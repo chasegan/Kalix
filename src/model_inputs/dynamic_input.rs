@@ -236,7 +236,8 @@ pub enum OptimizedExpressionNode {
         arg: Box<OptimizedExpressionNode>,
     },
 
-    /// Two-argument built-in (pow, atan2), lowered to a function pointer.
+    /// Two-argument built-in (pow, atan2, infill, two-argument min/max),
+    /// lowered to a function pointer.
     Func2 {
         f: fn(f64, f64) -> f64,
         a: Box<OptimizedExpressionNode>,
@@ -2565,6 +2566,13 @@ fn lower_function_call(
             if args.len() < 2 {
                 return arity_err("at least 2", args.len());
             }
+            // Two arguments, the common case, skip the Fold's Vec. Same f64::min/max.
+            if args.len() == 2 {
+                let b = args.pop().unwrap();
+                let a = args.pop().unwrap();
+                let f: fn(f64, f64) -> f64 = if builtin == B::Min { f64::min } else { f64::max };
+                return Ok(OptimizedExpressionNode::Func2 { f, a: Box::new(a), b: Box::new(b) });
+            }
             let op = if builtin == B::Min { FoldOp::Min } else { FoldOp::Max };
             Ok(OptimizedExpressionNode::Fold { op, args })
         }
@@ -2580,14 +2588,14 @@ fn lower_function_call(
                 return arity_err("3", args.len());
             }
             // Lowered as min(max(x, lo), hi); identical semantics to the generic
-            // path, including lo > hi => hi (the outer Min applied last wins) and
-            // NaN suppression (FoldOp::Max/Min use f64::max/min, so a NaN operand
-            // is dropped rather than propagated, matching the min/max builtins).
+            // path, including lo > hi => hi (the outer min applied last wins) and
+            // NaN suppression (f64::max/min drop a NaN operand rather than
+            // propagating it, matching the min/max builtins).
             let hi = args.pop().unwrap();
             let lo = args.pop().unwrap();
             let x = args.pop().unwrap();
-            let inner = OptimizedExpressionNode::Fold { op: FoldOp::Max, args: vec![x, lo] };
-            Ok(OptimizedExpressionNode::Fold { op: FoldOp::Min, args: vec![inner, hi] })
+            let inner = OptimizedExpressionNode::Func2 { f: f64::max, a: Box::new(x), b: Box::new(lo) };
+            Ok(OptimizedExpressionNode::Func2 { f: f64::min, a: Box::new(inner), b: Box::new(hi) })
         }
         // All single-argument built-ins were handled above.
         _ => unreachable!("built-in '{}' not handled in lowering", builtin.name()),
