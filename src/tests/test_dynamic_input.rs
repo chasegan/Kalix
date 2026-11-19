@@ -4,6 +4,7 @@
 /// constants, data references, or complex function expressions.
 
 use crate::model_inputs::DynamicInput;
+use crate::model_inputs::dynamic_input::{FoldOp, OptimizedExpressionNode};
 use crate::data_management::data_cache::DataCache;
 use crate::timeseries::Timeseries;
 use crate::tid::utils::wrap_to_u64;
@@ -1508,10 +1509,69 @@ fn test_lowered_builtin_values() {
 fn test_fold_builtin_values() {
     assert_eq!(eval_x("min(data.x, 3, 7)", 5.0), 3.0);
     assert_eq!(eval_x("max(data.x, 3, 7)", 5.0), 7.0);
+    assert_eq!(eval_x("min(data.x, 2)", 5.0), 2.0);
+    assert_eq!(eval_x("max(data.x, 2)", 5.0), 5.0);
+    assert_eq!(eval_x("max(2, data.x)", 1.0), 2.0);
     assert_eq!(eval_x("sum(data.x, 1, 2)", 5.0), 8.0);
     assert_eq!(eval_x("mean(data.x, 3)", 5.0), 4.0);
     // NaN handling matches f64::min/max (the non-NaN operand wins), as before.
     assert_eq!(eval_x("min(data.x, 2)", f64::NAN), 2.0);
+    assert_eq!(eval_x("max(2, data.x)", f64::NAN), 2.0);
+    assert_eq!(eval_x("min(data.x, 3, 7)", f64::NAN), 3.0);
+}
+
+/// The two-argument forms give the same bits as the two-argument Fold they
+/// replace (built here by hand), signed zeros and NaN included, on every
+/// target CI runs.
+#[test]
+fn test_two_argument_min_max_clamp_match_fold() {
+    let fold = |op, args| OptimizedExpressionNode::Fold { op, args };
+    let values = [0.0, -0.0, f64::NAN, 1.0, -1.0];
+    // NaN has no literal; 0/0 lowers to it.
+    let text = |v: f64| if v.is_nan() { "0/0".to_string() } else { format!("{:?}", v) };
+    for x in values {
+        let mut data_cache = cache_with_x(&[x]);
+        let x_idx = data_cache.get_existing_series_idx("data.x").unwrap();
+        let x_ref = || OptimizedExpressionNode::DataCacheReference { cache_index: x_idx };
+        // The literal's bits as the expression produces them (0/0's NaN sign).
+        let mut scratch = cache_with_x(&[0.0]);
+        let mut lit = |v: f64| OptimizedExpressionNode::Constant {
+            value: DynamicInput::from_string(&text(v), &mut scratch, true, None).unwrap().get_value(&mut scratch),
+        };
+        for k in values {
+            let k_text = text(k);
+            let mut cases = vec![];
+            for (name, op) in [("min", FoldOp::Min), ("max", FoldOp::Max)] {
+                cases.push((format!("{}(data.x, {})", name, k_text), fold(op, vec![x_ref(), lit(k)])));
+                cases.push((format!("{}({}, data.x)", name, k_text), fold(op, vec![lit(k), x_ref()])));
+            }
+            for (lo, hi) in [(k, 1.0), (-1.0, k)] {
+                let old = fold(FoldOp::Min, vec![fold(FoldOp::Max, vec![x_ref(), lit(lo)]), lit(hi)]);
+                cases.push((format!("clamp(data.x, {}, {})", text(lo), text(hi)), old));
+            }
+            for (expr, old) in cases {
+                let new = DynamicInput::from_string(&expr, &mut data_cache, true, None).unwrap();
+                assert_eq!(new.get_value(&mut data_cache).to_bits(), old.evaluate(&data_cache).to_bits(),
+                    "{} at x = {:?}", expr, x);
+            }
+        }
+    }
+}
+
+/// Two-argument min/max and clamp lower to plain two-argument calls, not a Fold.
+#[test]
+fn test_two_argument_min_max_clamp_lower_without_fold() {
+    for expr in ["min(data.x, 2)", "max(data.x, 2)", "clamp(data.x, 0, 10)"] {
+        let mut data_cache = cache_with_x(&[1.0]);
+        let input = DynamicInput::from_string(expr, &mut data_cache, true, None).unwrap();
+        match input {
+            DynamicInput::Function { optimised_ast: OptimizedExpressionNode::Func2 { a, .. }, .. } => {
+                // clamp's inner max must not be a Fold either.
+                assert!(!matches!(*a, OptimizedExpressionNode::Fold { .. }), "'{}' kept a Fold", expr);
+            }
+            other => panic!("'{}' should lower to Func2, got {:?}", expr, other),
+        }
+    }
 }
 
 /// if() short-circuits: only the taken branch is evaluated. Division by zero in
