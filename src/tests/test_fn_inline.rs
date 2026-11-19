@@ -115,18 +115,17 @@ fn test_expression_body_over_steps() {
 }
 
 /// A2. A zero-argument expression-body function (`two() = 2`) evaluates to its
-/// constant, and — because inlining leaves no statements — the plain-expression
-/// path unwraps it to a `Function` variant, NOT a `Program`. (It is a `Function`
-/// rather than a `Constant`: the empty-statement unwrap recovers the plain
-/// function variants, it does not constant-fold.)
+/// constant. Inlining leaves no statements, so the plain-expression path
+/// unwraps it to a plain function, NOT a `Program`, and literal folding then
+/// makes that a `Constant`.
 #[test]
-fn test_zero_arg_lowers_to_function() {
+fn test_zero_arg_lowers_to_constant() {
     let mut dc = cache_with_x(&[0.0, 0.0, 0.0]);
     dc.fns.parse_and_insert("two()", "2").unwrap();
     let input = DynamicInput::from_string("fn.two()", &mut dc, true, None)
         .expect("fn.two() should lower");
-    assert!(matches!(input, DynamicInput::Function { .. }),
-        "fn.two() should unwrap to a Function variant, got {:?}", input);
+    assert!(matches!(input, DynamicInput::Constant { value, .. } if value == 2.0),
+        "fn.two() should unwrap and fold to a Constant, got {:?}", input);
     let got = run_steps(&input, &mut dc, 3);
     assert_series(&got, &[2.0, 2.0, 2.0], "fn.two");
 }

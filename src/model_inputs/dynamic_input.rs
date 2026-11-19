@@ -36,6 +36,8 @@ use crate::functions::operators::{BinaryOperator, UnaryOperator};
 use crate::model_inputs::linear_combination::{detect_linear_combination, equal_weight_u_params, invert_stick_breaking_weights};
 use crate::misc::misc_functions::format_f64;
 use crate::numerical::lookup_table::{LookupTable, LookupTable1D, LookupTable2D, TableRegistry};
+// Short name for the lowered node type in the load-time rewrite passes.
+use self::OptimizedExpressionNode as N;
 
 /// Expand `this.` references in an expression to the full node reference.
 ///
@@ -1884,6 +1886,10 @@ impl DynamicInput {
     fn plain_function(expression: String, optimised_ast: OptimizedExpressionNode) -> Self {
         let mut reads = Vec::new();
         optimised_ast.for_each_read(&mut |idx| reads.push(idx));
+        let optimised_ast = fold_literals(optimised_ast, &DataCache::new());
+        if let (OptimizedExpressionNode::Constant { value }, true) = (&optimised_ast, reads.is_empty()) {
+            return DynamicInput::Constant { value: *value, original: expression };
+        }
         DynamicInput::Function { expression, optimised_ast, reads: reads.into_boxed_slice() }
     }
 
@@ -2365,6 +2371,74 @@ impl DynamicInput {
             DynamicInput::Program { expression, .. } => expression.as_str(),
             DynamicInput::StatefulFunction { expression, .. } => expression.as_str(),
         }
+    }
+}
+
+/// Replace every subtree that combines only literals with its value, and an
+/// `if` with a literal condition with the branch it takes. The value comes from
+/// `evaluate` itself (on `scratch`, which a literal-only subtree never reads),
+/// so it is bit-identical to computing it every step. Plain Function trees
+/// only: they hold no stateful nodes, whose state an untaken branch still
+/// advances.
+fn fold_literals(node: OptimizedExpressionNode, scratch: &DataCache) -> OptimizedExpressionNode {
+    let fold = |b: Box<N>| Box::new(fold_literals(*b, scratch));
+    let node = match node {
+        N::If { cond, then_branch, else_branch } => {
+            let cond = fold(cond);
+            match *cond {
+                N::Constant { value } => {
+                    let taken = if value != 0.0 { then_branch } else { else_branch };
+                    return fold_literals(*taken, scratch);
+                }
+                cond => N::If {
+                    cond: Box::new(cond),
+                    then_branch: fold(then_branch),
+                    else_branch: fold(else_branch),
+                },
+            }
+        }
+        N::BinaryOp { left, op, right } => N::BinaryOp { left: fold(left), op, right: fold(right) },
+        N::UnaryOp { op, operand } => N::UnaryOp { op, operand: fold(operand) },
+        N::Func1 { f, arg } => N::Func1 { f, arg: fold(arg) },
+        N::Func2 { f, a, b } => N::Func2 { f, a: fold(a), b: fold(b) },
+        N::Fold { op, args } =>
+            N::Fold { op, args: args.into_iter().map(|a| fold_literals(a, scratch)).collect() },
+        N::CalendarAt { kind, arg } => N::CalendarAt { kind, arg: fold(arg) },
+        N::Lookup1D { table, arg } => N::Lookup1D { table, arg: fold(arg) },
+        N::Lookup2D { table, col_key, row_key } =>
+            N::Lookup2D { table, col_key: fold(col_key), row_key: fold(row_key) },
+        N::Lookup2DBilinear { table, col_key, row_key } =>
+            N::Lookup2DBilinear { table, col_key: fold(col_key), row_key: fold(row_key) },
+        leaf @ (N::Constant { .. } | N::DataCacheReference { .. } | N::DataCacheReferenceWithOffset { .. }
+            | N::ConstantReference { .. } | N::StaticPropertyReference { .. } | N::SimContext { .. }
+            | N::Local { .. }) => leaf,
+        // Not expected in a plain Function; left untouched if ever present.
+        stateful @ (N::MovingWindow { .. } | N::StateSlot { .. }) => stateful,
+    };
+    if folds_to_constant(&node) {
+        N::Constant { value: node.evaluate(scratch) }
+    } else {
+        node
+    }
+}
+
+/// A pure operation whose operands are all literals. Refuses whatever reads
+/// the run (calendar, state, series) and exact-match 2D lookups, which panic
+/// on a missing column that the run itself might never look up.
+fn folds_to_constant(n: &OptimizedExpressionNode) -> bool {
+    let lit = |n: &N| matches!(n, N::Constant { .. });
+    match n {
+        N::BinaryOp { left, right, .. } => lit(left) && lit(right),
+        N::UnaryOp { operand, .. } => lit(operand),
+        N::Func1 { arg, .. } => lit(arg),
+        N::Func2 { a, b, .. } => lit(a) && lit(b),
+        N::Fold { args, .. } => args.iter().all(lit),
+        N::Lookup1D { arg, .. } => lit(arg),
+        N::Lookup2DBilinear { col_key, row_key, .. } => lit(col_key) && lit(row_key),
+        N::Lookup2D { .. } | N::CalendarAt { .. } | N::If { .. } => false,
+        N::Constant { .. } | N::DataCacheReference { .. } | N::DataCacheReferenceWithOffset { .. }
+        | N::ConstantReference { .. } | N::StaticPropertyReference { .. } | N::SimContext { .. }
+        | N::Local { .. } | N::MovingWindow { .. } | N::StateSlot { .. } => false,
     }
 }
 
