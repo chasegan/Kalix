@@ -12,6 +12,7 @@ pip: "pip install kalix==0.4.12"
 - New! Pixie is redesigned as a single `.pxy` file with new codecs. **Breaking:** an old `.pxt`/`.pxb` pair must be converted with `kalix convert old.pxt new.pxy`. See [Pixie files](https://kalix.org/docs/input-data/#pixie-binary-files-pxy).
 - New! Each map has its own toolbar for gridlines and node labels, so two open models can be drawn differently. See [Annotations](https://kalix.org/docs/conventions/#annotations).
 - Performance! `latch` and the `*_since` functions are about twice as fast.
+- Performance! Parts of an expression made only of numbers are now worked out once when the model loads instead of every timestep. Results are unchanged (checked on Windows).
 - IDE:
     - The linting button has left the main toolbar. Switch linting in `File → Preferences`.
     - Right-click, double-click and tooltips in the Run Manager and Optimiser trees work anywhere along a row, not only on its name.
