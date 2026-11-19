@@ -98,11 +98,8 @@ struct Window {
     known_in_full: Vec<usize>,
 }
 
-// Field order is deliberate: the per-step hot scalars (the series Vec header,
-// current_step, timestamps, calendar flags) sit together at the front so they
-// share cache lines, with the cold registries (name lookup, tables, fns)
-// behind them. Inserting cold registry fields between the hot ones was part
-// of a measured simulation regression (July 2026).
+// Fields are grouped for reading, hot then cold; the order sets no layout.
+// With the default repr, rustc chooses the offsets (per ADR-0004 §3.4).
 #[derive(Default)]
 #[derive(Clone)]
 pub struct DataCache {
