@@ -559,6 +559,14 @@ impl OptimizedExpressionNode {
     #[cold]
     #[inline(never)]
     pub fn validate_reads(&self, data_cache: &DataCache) {
+        // The checked read panics with the series name if no value exists
+        // yet; the value itself is discarded.
+        self.for_each_read(&mut |idx| { data_cache.get_current_value(idx); });
+    }
+
+    /// Every zero-offset DataCache reference in the subtree, in every branch,
+    /// in tree order. Defines what step-0 validation checks.
+    pub fn for_each_read(&self, f: &mut impl FnMut(usize)) {
         match self {
             OptimizedExpressionNode::Constant { .. }
             | OptimizedExpressionNode::ConstantReference { .. }
@@ -572,43 +580,41 @@ impl OptimizedExpressionNode {
             | OptimizedExpressionNode::DataCacheReferenceWithOffset { .. } => {}
 
             OptimizedExpressionNode::DataCacheReference { cache_index } => {
-                // The checked read panics with the series name if no value
-                // exists yet; the value itself is discarded.
-                data_cache.get_current_value(*cache_index);
+                f(*cache_index);
             }
 
             OptimizedExpressionNode::BinaryOp { left, right, .. } => {
-                left.validate_reads(data_cache);
-                right.validate_reads(data_cache);
+                left.for_each_read(f);
+                right.for_each_read(f);
             }
             OptimizedExpressionNode::UnaryOp { operand, .. } => {
-                operand.validate_reads(data_cache);
+                operand.for_each_read(f);
             }
-            OptimizedExpressionNode::Func1 { arg, .. } => arg.validate_reads(data_cache),
+            OptimizedExpressionNode::Func1 { arg, .. } => arg.for_each_read(f),
             OptimizedExpressionNode::Func2 { a, b, .. } => {
-                a.validate_reads(data_cache);
-                b.validate_reads(data_cache);
+                a.for_each_read(f);
+                b.for_each_read(f);
             }
             OptimizedExpressionNode::If { cond, then_branch, else_branch } => {
-                cond.validate_reads(data_cache);
-                then_branch.validate_reads(data_cache);
-                else_branch.validate_reads(data_cache);
+                cond.for_each_read(f);
+                then_branch.for_each_read(f);
+                else_branch.for_each_read(f);
             }
             OptimizedExpressionNode::Fold { args, .. } => {
                 for arg in args {
-                    arg.validate_reads(data_cache);
+                    arg.for_each_read(f);
                 }
             }
-            OptimizedExpressionNode::Lookup1D { arg, .. } => arg.validate_reads(data_cache),
+            OptimizedExpressionNode::Lookup1D { arg, .. } => arg.for_each_read(f),
             OptimizedExpressionNode::Lookup2D { col_key, row_key, .. } => {
-                col_key.validate_reads(data_cache);
-                row_key.validate_reads(data_cache);
+                col_key.for_each_read(f);
+                row_key.for_each_read(f);
             }
             OptimizedExpressionNode::Lookup2DBilinear { col_key, row_key, .. } => {
-                col_key.validate_reads(data_cache);
-                row_key.validate_reads(data_cache);
+                col_key.for_each_read(f);
+                row_key.for_each_read(f);
             }
-            OptimizedExpressionNode::CalendarAt { arg, .. } => arg.validate_reads(data_cache),
+            OptimizedExpressionNode::CalendarAt { arg, .. } => arg.for_each_read(f),
         }
     }
 
@@ -1490,7 +1496,11 @@ pub enum DynamicInput {
     /// Function expression (optimised for performance)
     Function {
         expression: String,  // Original expression for error messages and serialization
-        optimised_ast: OptimizedExpressionNode
+        optimised_ast: OptimizedExpressionNode,
+        /// Zero-offset reads of the expression as written, checked on step 0.
+        /// Taken before load-time rewrites, so a reference in a branch they
+        /// remove is still validated.
+        reads: Box<[usize]>,
     },
 
     /// `{ ... }` program block: statements (local assignments, asserts) and a
@@ -1869,6 +1879,14 @@ impl DynamicInput {
         }
     }
 
+    /// Build a plain Function from its lowered tree: the read list is taken
+    /// first, then the load-time rewrites run on the tree.
+    fn plain_function(expression: String, optimised_ast: OptimizedExpressionNode) -> Self {
+        let mut reads = Vec::new();
+        optimised_ast.for_each_read(&mut |idx| reads.push(idx));
+        DynamicInput::Function { expression, optimised_ast, reads: reads.into_boxed_slice() }
+    }
+
     /// Lower a parsed plain expression to Function or StatefulFunction.
     /// A tree whose lowering collected stateful calls needs the
     /// once-per-step advance guard; anything else stays a plain Function,
@@ -1901,10 +1919,7 @@ impl DynamicInput {
                 guard,
             })
         } else {
-            Ok(DynamicInput::Function {
-                expression: trimmed.to_string(),
-                optimised_ast,
-            })
+            Ok(Self::plain_function(trimmed.to_string(), optimised_ast))
         }
     }
 
@@ -2171,10 +2186,7 @@ impl DynamicInput {
                     guard,
                 }
             } else {
-                DynamicInput::Function {
-                    expression: original.to_string(),
-                    optimised_ast: result,
-                }
+                Self::plain_function(original.to_string(), result)
             });
         }
 
@@ -2242,7 +2254,7 @@ impl DynamicInput {
                     .map(|(&idx, &weight)| data_cache.get_current_value(idx) * weight)
                     .sum()
             }
-            DynamicInput::Function { optimised_ast, .. } => {
+            DynamicInput::Function { optimised_ast, reads, .. } => {
                 // First-timestep validation. No flag needed: `current_step == 0`
                 // is the whole condition, which also re-arms validation on every
                 // fresh run (a new run always starts by setting step 0). After
@@ -2251,7 +2263,7 @@ impl DynamicInput {
                 // unconditionally on every step, so their first real read IS the
                 // validation.
                 if data_cache.current_step == 0 {
-                    optimised_ast.validate_reads(data_cache);
+                    validate_read_list(reads, data_cache);
                 }
                 optimised_ast.evaluate(data_cache)
             }
@@ -2353,6 +2365,16 @@ impl DynamicInput {
             DynamicInput::Program { expression, .. } => expression.as_str(),
             DynamicInput::StatefulFunction { expression, .. } => expression.as_str(),
         }
+    }
+}
+
+/// Step-0 checked read of every series in a Function's read list (see
+/// `OptimizedExpressionNode::validate_reads`).
+#[cold]
+#[inline(never)]
+fn validate_read_list(reads: &[usize], data_cache: &DataCache) {
+    for &idx in reads {
+        data_cache.get_current_value(idx);
     }
 }
 

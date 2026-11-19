@@ -131,6 +131,21 @@ fn test_zero_arg_lowers_to_function() {
     assert_series(&got, &[2.0, 2.0, 2.0], "fn.two");
 }
 
+/// A2b. The unwrapped Function's step-0 read list includes references in
+/// branches of the inlined body that never run.
+#[test]
+fn test_unwrapped_function_reads_include_untaken_branch() {
+    let mut dc = cache_with_x(&[0.0]);
+    let y = add_series(&mut dc, "data.y", &[0.0], true);
+    dc.fns.parse_and_insert("ghost()", "if(0, data.y, 1)").unwrap();
+    let input = DynamicInput::from_string("fn.ghost()", &mut dc, true, None)
+        .expect("fn.ghost() should lower");
+    match input {
+        DynamicInput::Function { reads, .. } => assert_eq!(&*reads, &[y]),
+        other => panic!("fn.ghost() should unwrap to a Function, got {:?}", other),
+    }
+}
+
 /// A3. Hygiene: a block-body function's local `m` cannot collide with the
 /// caller's local `m`. Caller `{ m = 5; y = fn.addm(m); y + m }` with
 /// `addm(x) = { m = x + 1; m * 2 }` gives 17: inside the function m = 6, so

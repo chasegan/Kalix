@@ -1475,6 +1475,24 @@ fn eval_x(expression: &str, x: f64) -> f64 {
     input.get_value(&mut data_cache)
 }
 
+/// A Function's step-0 read list holds every zero-offset reference, from
+/// every branch, in tree order; offset references are not in it.
+#[test]
+fn test_function_read_list_in_tree_order() {
+    let mut data_cache = cache_with_x(&[1.0]);
+    for name in ["data.y", "data.z"] {
+        data_cache.get_or_add_new_series(name, true);
+    }
+    let input = DynamicInput::from_string(
+        "if(data.x > 0, data.y, data.z + data.x[-1, 0])", &mut data_cache, true, None).unwrap();
+    let idx = |n: &str| data_cache.get_existing_series_idx(n).unwrap();
+    match input {
+        DynamicInput::Function { reads, .. } =>
+            assert_eq!(&*reads, &[idx("data.x"), idx("data.y"), idx("data.z")]),
+        other => panic!("expected Function, got {:?}", other),
+    }
+}
+
 /// Unknown function names must be rejected at model load, not at runtime.
 #[test]
 fn test_unknown_function_errors_at_load() {
