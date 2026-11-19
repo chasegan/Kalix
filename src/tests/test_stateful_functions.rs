@@ -1032,6 +1032,9 @@ fn test_moving_default_accepts_signed_literal() {
     // is a literal, but not a valid window.
     assert!(DynamicInput::from_string("moving_sum(data.x, -3, 0)", &mut dc, false, None).is_err(),
         "negative window must still be rejected");
+    // Arguments are checked as written: literal folding runs after lowering.
+    assert!(DynamicInput::from_string("moving_sum(data.x, 2 + 3, 0)", &mut dc, false, None).is_err(),
+        "a computed window must still be rejected");
 }
 
 // ============================================================================

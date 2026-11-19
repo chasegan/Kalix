@@ -1546,6 +1546,52 @@ fn test_function_read_list_in_tree_order() {
     }
 }
 
+/// Subtrees of literals fold to their value at load; anything that reads the
+/// run stays in the tree.
+#[test]
+fn test_literal_subtrees_fold() {
+    let mut data_cache = cache_with_x(&[3.0]);
+    let input = DynamicInput::from_string("0.01 * 2 * data.x + sqrt(16)", &mut data_cache, true, None).unwrap();
+    match &input {
+        DynamicInput::Function { optimised_ast: OptimizedExpressionNode::BinaryOp { left, right, .. }, .. } => {
+            assert!(matches!(**right, OptimizedExpressionNode::Constant { value } if value == 4.0));
+            match &**left {
+                OptimizedExpressionNode::BinaryOp { left, .. } =>
+                    assert!(matches!(**left, OptimizedExpressionNode::Constant { value } if value == 0.01 * 2.0)),
+                other => panic!("expected 0.02 * data.x, got {:?}", other),
+            }
+        }
+        other => panic!("expected a Function sum, got {:?}", other),
+    }
+    assert_eq!(input.get_value(&mut data_cache), 0.01 * 2.0 * 3.0 + 4.0);
+
+    // The calendar is read every step, even with a literal offset.
+    let month = DynamicInput::from_string("month_at(3) + data.x", &mut data_cache, true, None).unwrap();
+    assert!(matches!(month, DynamicInput::Function { optimised_ast: OptimizedExpressionNode::BinaryOp { ref left, .. }, .. }
+        if matches!(**left, OptimizedExpressionNode::CalendarAt { .. })), "{:?}", month);
+}
+
+/// A literal `if` condition keeps only the branch it takes, but the step-0
+/// read list still holds the dropped branch's references.
+#[test]
+fn test_literal_if_keeps_taken_branch_and_all_reads() {
+    let mut data_cache = cache_with_x(&[3.0]);
+    let y = data_cache.get_or_add_new_series("data.y", true);
+    let x = data_cache.get_existing_series_idx("data.x").unwrap();
+    let input = DynamicInput::from_string("if(1 - 1, data.y, data.x)", &mut data_cache, true, None).unwrap();
+    match input {
+        DynamicInput::Function { optimised_ast: OptimizedExpressionNode::DataCacheReference { cache_index }, reads, .. } => {
+            assert_eq!(cache_index, x);
+            assert_eq!(&*reads, &[y, x]);
+        }
+        other => panic!("expected the else branch alone, got {:?}", other),
+    }
+
+    // Folded to a literal with nothing left to validate: a plain Constant.
+    let input = DynamicInput::from_string("if(1, 5, sim.month)", &mut data_cache, true, None).unwrap();
+    assert!(matches!(input, DynamicInput::Constant { value, .. } if value == 5.0), "{:?}", input);
+}
+
 /// Unknown function names must be rejected at model load, not at runtime.
 #[test]
 fn test_unknown_function_errors_at_load() {
