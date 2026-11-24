@@ -60,7 +60,7 @@ dependencies {
     implementation("net.java.dev.jna:jna:5.14.0")
 
     // Directory watching with native FSEvents on macOS (project tree live updates)
-    implementation("io.methvin:directory-watcher:0.18.0")
+    implementation("io.methvin:directory-watcher:0.19.1")
 
     testImplementation(platform("org.junit:junit-bom:5.9.1"))
     testImplementation("org.junit.jupiter:junit-jupiter")
