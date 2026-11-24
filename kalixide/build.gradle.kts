@@ -54,7 +54,7 @@ dependencies {
     implementation("com.fifesoft:autocomplete:3.3.2")
 
     // Diff utilities for model comparison
-    implementation("io.github.java-diff-utils:java-diff-utils:4.12")
+    implementation("io.github.java-diff-utils:java-diff-utils:4.18")
 
     // jna is directory-watcher's (FSEvents on macOS); pinned here so the transitive is not an old one.
     implementation("net.java.dev.jna:jna:5.14.0")
