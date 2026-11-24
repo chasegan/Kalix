@@ -57,7 +57,7 @@ dependencies {
     implementation("io.github.java-diff-utils:java-diff-utils:4.18")
 
     // jna is directory-watcher's (FSEvents on macOS); pinned here so the transitive is not an old one.
-    implementation("net.java.dev.jna:jna:5.14.0")
+    implementation("net.java.dev.jna:jna:5.19.1")
 
     // Directory watching with native FSEvents on macOS (project tree live updates)
     implementation("io.methvin:directory-watcher:0.19.1")
@@ -71,13 +71,13 @@ dependencies {
 
 application {
     mainClass.set("com.kalix.ide.KalixIDE")
-    // Grant native access for JNA (taskbar AppUserModelID, directory watcher) and the
-    // Foreign Function & Memory API (Windows "Reveal in File Manager" calls the Shell API
-    // directly). JDK 24+ (JEP 472) warns on restricted native access by default and will
-    // eventually block it; this covers `gradlew run`, the installDist start scripts, the
-    // jpackage app image and (below) the test JVM. Launchers that bypass the application
-    // plugin — an IDE "Application" run configuration, bare `java -cp` — must pass the
-    // same flag in their own VM options.
+    // Grant native access for JNA (the directory watcher) and the Foreign Function &
+    // Memory API (Windows taskbar AppUserModelID and "Reveal in File Manager" call the
+    // Shell API directly). JDK 24+ (JEP 472) warns on restricted native access by default
+    // and will eventually block it; this covers `gradlew run`, the installDist start
+    // scripts, the jpackage app image and (below) the test JVM. Launchers that bypass the
+    // application plugin — an IDE "Application" run configuration, bare `java -cp` — must
+    // pass the same flag in their own VM options.
     applicationDefaultJvmArgs = listOf("--enable-native-access=ALL-UNNAMED")
 }
 
