@@ -62,7 +62,7 @@ dependencies {
     // Directory watching with native FSEvents on macOS (project tree live updates)
     implementation("io.methvin:directory-watcher:0.19.1")
 
-    testImplementation(platform("org.junit:junit-bom:5.9.1"))
+    testImplementation(platform("org.junit:junit-bom:6.1.3"))
     testImplementation("org.junit.jupiter:junit-jupiter")
     // Gradle 9 no longer puts the JUnit Platform launcher on the test runtime classpath
     // for us; the version comes from the BOM above.
