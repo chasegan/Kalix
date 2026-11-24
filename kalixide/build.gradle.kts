@@ -42,7 +42,7 @@ dependencies {
     runtimeOnly("org.slf4j:slf4j-jdk14:2.0.20")
     
     // FlatLaf modern look and feel
-    implementation("com.formdev:flatlaf:3.2.5")
+    implementation("com.formdev:flatlaf:3.8")
     
     // Ikonli icons
     implementation("org.kordamp.ikonli:ikonli-core:12.4.0")
