@@ -33,8 +33,8 @@ repositories {
 }
 
 dependencies {
-    implementation("com.fasterxml.jackson.core:jackson-core:2.15.2")
-    implementation("com.fasterxml.jackson.core:jackson-databind:2.15.2")
+    implementation("com.fasterxml.jackson.core:jackson-core:2.21.8")
+    implementation("com.fasterxml.jackson.core:jackson-databind:2.21.8")
 
     // Logging: SLF4J over java.util.logging (slf4j-jdk14), configured by
     // src/main/resources/com/kalix/ide/logging/logging.properties.

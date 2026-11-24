@@ -17,7 +17,6 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
@@ -109,9 +108,7 @@ public class LinterSchema {
         JsonNode sectionsNode = schemaRoot.path("sections");
         if (sectionsNode.isMissingNode()) return;
 
-        Iterator<Map.Entry<String, JsonNode>> fields = sectionsNode.fields();
-        while (fields.hasNext()) {
-            Map.Entry<String, JsonNode> entry = fields.next();
+        for (Map.Entry<String, JsonNode> entry : sectionsNode.properties()) {
             String sectionName = entry.getKey();
             JsonNode sectionNode = entry.getValue();
 
@@ -122,9 +119,7 @@ public class LinterSchema {
             // Parse properties
             JsonNode propertiesNode = sectionNode.path("properties");
             if (propertiesNode.isObject()) {
-                Iterator<Map.Entry<String, JsonNode>> propFields = propertiesNode.fields();
-                while (propFields.hasNext()) {
-                    Map.Entry<String, JsonNode> propEntry = propFields.next();
+                for (Map.Entry<String, JsonNode> propEntry : propertiesNode.properties()) {
                     String propName = propEntry.getKey();
                     JsonNode propNode = propEntry.getValue();
 
@@ -146,9 +141,7 @@ public class LinterSchema {
         JsonNode rulesNode = schemaRoot.path("validation_rules");
         if (rulesNode.isMissingNode()) return;
 
-        Iterator<Map.Entry<String, JsonNode>> fields = rulesNode.fields();
-        while (fields.hasNext()) {
-            Map.Entry<String, JsonNode> entry = fields.next();
+        for (Map.Entry<String, JsonNode> entry : rulesNode.properties()) {
             String ruleName = entry.getKey();
             JsonNode ruleNode = entry.getValue();
 
@@ -168,9 +161,7 @@ public class LinterSchema {
         JsonNode typesNode = schemaRoot.path("node_types");
         if (typesNode.isMissingNode()) return;
 
-        Iterator<Map.Entry<String, JsonNode>> fields = typesNode.fields();
-        while (fields.hasNext()) {
-            Map.Entry<String, JsonNode> entry = fields.next();
+        for (Map.Entry<String, JsonNode> entry : typesNode.properties()) {
             String typeName = entry.getKey();
             JsonNode typeNode = entry.getValue();
 
@@ -251,9 +242,7 @@ public class LinterSchema {
             // Parse parameter definitions
             JsonNode parametersNode = typeNode.path("parameters");
             if (parametersNode.isObject()) {
-                Iterator<Map.Entry<String, JsonNode>> paramFields = parametersNode.fields();
-                while (paramFields.hasNext()) {
-                    Map.Entry<String, JsonNode> paramEntry = paramFields.next();
+                for (Map.Entry<String, JsonNode> paramEntry : parametersNode.properties()) {
                     String paramName = paramEntry.getKey();
                     JsonNode paramNode = paramEntry.getValue();
 
@@ -301,9 +290,7 @@ public class LinterSchema {
         JsonNode typesNode = schemaRoot.path("data_types");
         if (typesNode.isMissingNode()) return;
 
-        Iterator<Map.Entry<String, JsonNode>> fields = typesNode.fields();
-        while (fields.hasNext()) {
-            Map.Entry<String, JsonNode> entry = fields.next();
+        for (Map.Entry<String, JsonNode> entry : typesNode.properties()) {
             String typeName = entry.getKey();
             JsonNode typeNode = entry.getValue();
 

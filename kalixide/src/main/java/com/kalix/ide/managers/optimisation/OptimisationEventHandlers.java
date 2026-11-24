@@ -175,7 +175,7 @@ public class OptimisationEventHandlers {
                         : rootNode.get("parameters_physical");
                     if (paramsNode != null && paramsNode.isObject()) {
                         Map<String, Double> paramsPhysical = new HashMap<>();
-                        paramsNode.fields().forEachRemaining(entry ->
+                        paramsNode.properties().forEach(entry ->
                             paramsPhysical.put(entry.getKey(), entry.getValue().asDouble()));
                         result.setParametersPhysical(paramsPhysical);
                     }
