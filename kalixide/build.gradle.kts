@@ -38,8 +38,8 @@ dependencies {
 
     // Logging: SLF4J over java.util.logging (slf4j-jdk14), configured by
     // src/main/resources/com/kalix/ide/logging/logging.properties.
-    implementation("org.slf4j:slf4j-api:2.0.9")
-    runtimeOnly("org.slf4j:slf4j-jdk14:2.0.9")
+    implementation("org.slf4j:slf4j-api:2.0.20")
+    runtimeOnly("org.slf4j:slf4j-jdk14:2.0.20")
     
     // FlatLaf modern look and feel
     implementation("com.formdev:flatlaf:3.2.5")
