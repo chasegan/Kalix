@@ -730,6 +730,10 @@ impl Command for RunOptimisationCommand {
         // Parse optimisation configuration from INI format
         let config = OptimisationConfig::from_ini(config_str)
             .map_err(|e| CommandError::InvalidParameters(format!("Failed to parse optimisation config: {}", e)))?;
+        // The protocol has no warning message; the IDE shows stderr lines as session status.
+        for warning in &config.warnings {
+            eprintln!("Warning: {}", warning);
+        }
 
         // Load model with priority: inline model_ini > config model_file > session model
         // A model read here is checked as the load commands check theirs, so a bad

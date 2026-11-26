@@ -86,6 +86,20 @@ fn require_parsed<T>(ini: &IniDocument, key: &str, context: &str, expected: &str
         line_of(ini, "optimisation", key), key, value, context, expected))
 }
 
+/// Reads an optional [optimisation] setting with `parse`. An absent setting gives
+/// `None`. A value `parse` refuses also gives `None`, and adds a warning naming the
+/// line and `default`, the value used instead.
+fn optional_parsed<T>(ini: &IniDocument, key: &str, expected: &str, default: &str,
+                      parse: impl Fn(&str) -> Option<T>, warnings: &mut Vec<String>) -> Option<T> {
+    let value = ini.get_property("optimisation", key)?.trim();
+    let parsed = parse(value);
+    if parsed.is_none() {
+        warnings.push(format!("line {}: '{}' value '{}' is not {}; using {}",
+            line_of(ini, "optimisation", key), key, value, expected, default));
+    }
+    parsed
+}
+
 fn whole_number(s: &str) -> Option<usize> { s.parse::<usize>().ok() }
 
 fn finite_number(s: &str) -> Option<f64> { parse_finite_f64(s).ok() }
@@ -144,6 +158,10 @@ pub struct OptimisationConfig {
 
     // [parameters] section
     pub parameter_config: ParameterMappingConfig,
+
+    /// Holds one message for each setting whose value was malformed and replaced by its
+    /// default, for the caller to show.
+    pub warnings: Vec<String>,
 }
 
 impl OptimisationConfig {
@@ -179,11 +197,12 @@ impl OptimisationConfig {
         let termination_evaluations = require_parsed(ini,
             "termination_evaluations", "", "a whole number", whole_number)?;
 
-        let random_seed = ini.get_property("optimisation", "random_seed")
-            .and_then(|p| p.parse::<u64>().ok());
+        let mut warnings = Vec::new();
+        let random_seed = optional_parsed(ini, "random_seed", "a whole number",
+            "no seed, so each run differs", |s| s.parse::<u64>().ok(), &mut warnings);
 
-        let n_threads = ini.get_property("optimisation", "n_threads")
-            .and_then(|p| p.parse::<usize>().ok())
+        let n_threads = optional_parsed(ini, "n_threads", "a whole number",
+            "the default, 1", whole_number, &mut warnings)
             .unwrap_or(1);  // Default to single-threaded
 
         // Parse algorithm-specific parameters
@@ -195,12 +214,12 @@ impl OptimisationConfig {
                 let population_size = require_parsed(ini,
                     "population_size", " for DE", "a whole number", whole_number)?;
 
-                let f = ini.get_property("optimisation", "de_f")
-                    .and_then(|p| p.parse::<f64>().ok())
+                let f = optional_parsed(ini, "de_f", "a finite number",
+                    "the default, 0.8", finite_number, &mut warnings)
                     .unwrap_or(0.8);
 
-                let cr = ini.get_property("optimisation", "de_cr")
-                    .and_then(|p| p.parse::<f64>().ok())
+                let cr = optional_parsed(ini, "de_cr", "a finite number",
+                    "the default, 0.9", finite_number, &mut warnings)
                     .unwrap_or(0.9);
 
                 AlgorithmParams::DE { population_size, f, cr }
@@ -260,6 +279,7 @@ impl OptimisationConfig {
             n_threads,
             algorithm,
             parameter_config,
+            warnings,
         })
     }
 
@@ -727,5 +747,36 @@ node.x.x1 = lin_range(g(1), 0, 10)
         }
         OptimisationConfig::from_ini(&config_with(&["algorithm = SCE", "complexes = 2", "termination_evaluations = 50"]))
             .expect("a good config loads");
+    }
+
+    #[test]
+    fn test_malformed_optional_setting_warns_and_takes_its_default() {
+        let config = OptimisationConfig::from_ini(&config_with(&[
+            "algorithm = DE", "population_size = 30", "termination_evaluations = 50",
+            "random_seed = 4a", "n_threads = four", "de_f = x", "de_cr = nan"])).expect("loads");
+        assert_eq!(config.random_seed, None);
+        assert_eq!(config.n_threads, 1);
+        match config.algorithm {
+            AlgorithmParams::DE { f, cr, .. } => assert_eq!((f, cr), (0.8, 0.9)),
+            _ => panic!("Expected DE algorithm"),
+        }
+        assert_eq!(config.warnings, vec![
+            "line 5: 'random_seed' value '4a' is not a whole number; using no seed, so each run differs",
+            "line 6: 'n_threads' value 'four' is not a whole number; using the default, 1",
+            "line 7: 'de_f' value 'x' is not a finite number; using the default, 0.8",
+            "line 8: 'de_cr' value 'nan' is not a finite number; using the default, 0.9",
+        ]);
+    }
+
+    #[test]
+    fn test_absent_or_good_optional_settings_give_no_warning() {
+        let absent = OptimisationConfig::from_ini(&config_with(&[
+            "algorithm = DE", "population_size = 30", "termination_evaluations = 50"])).expect("loads");
+        assert!(absent.warnings.is_empty());
+        let good = OptimisationConfig::from_ini(&config_with(&[
+            "algorithm = DE", "population_size = 30", "termination_evaluations = 50",
+            "random_seed = 7", "n_threads = 4", "de_f = 0.5", "de_cr = 0.7"])).expect("loads");
+        assert!(good.warnings.is_empty(), "{:?}", good.warnings);
+        assert_eq!((good.random_seed, good.n_threads), (Some(7), 4));
     }
 }

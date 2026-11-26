@@ -322,6 +322,7 @@ mod tests {
                 cr: 0.9,
             },
             parameter_config: ParameterMappingConfig::new(),
+            warnings: Vec::new(),
         }
     }
 

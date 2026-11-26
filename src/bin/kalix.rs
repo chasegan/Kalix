@@ -392,6 +392,9 @@ fn main() {
                     std::process::exit(1);
                 }
             };
+            for warning in &config.warnings {
+                eprintln!("Warning: {}", warning);
+            }
 
             if !quiet {
                 println!("Objective expression: {}", config.objective_expression);

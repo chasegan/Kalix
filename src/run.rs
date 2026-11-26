@@ -115,6 +115,9 @@ pub fn optimise_from_file(
 
     // Load optimisation configuration.
     let config = OptimisationConfig::from_file(config_path)?;
+    for warning in &config.warnings {
+        eprintln!("Warning: {}", warning);
+    }
 
     // Resolve the model file: explicit override wins, else the config's value.
     let model_file_path = match model_path {
