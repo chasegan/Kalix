@@ -14,7 +14,7 @@
 
 use std::fs;
 use crate::io::custom_ini_parser::IniDocument;
-use crate::misc::misc_functions::sanitize_name;
+use crate::misc::misc_functions::{parse_finite_f64, sanitize_name};
 use crate::numerical::opt::parameter_mapping::ParameterMappingConfig;
 use crate::numerical::opt::objectives::ObjectiveFunction;
 use crate::timeseries_input::TimeseriesInput;
@@ -67,6 +67,28 @@ fn require_property<'a>(ini: &'a IniDocument, section: &str, key: &str) -> Resul
     ini.get_property(section, key)
         .ok_or_else(|| format!("Missing '{}' property in [{}] section", key, section))
 }
+
+/// Returns the line a property is on, ignoring case, or 0 if it is absent
+fn line_of(ini: &IniDocument, section: &str, key: &str) -> usize {
+    ini.get_section(section)
+        .and_then(|s| s.properties.get(key))
+        .map(|p| p.line_number)
+        .unwrap_or(0)
+}
+
+/// Reads a required [optimisation] setting with `parse`. A value it refuses is an
+/// error naming the line, the value and `expected`, such as "a whole number".
+fn require_parsed<T>(ini: &IniDocument, key: &str, context: &str, expected: &str,
+                     parse: impl Fn(&str) -> Option<T>) -> Result<T, String> {
+    let value = require_property(ini, "optimisation", key)?.trim();
+    parse(value).ok_or_else(|| format!(
+        "Error on line {}: Invalid '{}' value '{}'{}: must be {}",
+        line_of(ini, "optimisation", key), key, value, context, expected))
+}
+
+fn whole_number(s: &str) -> Option<usize> { s.parse::<usize>().ok() }
+
+fn finite_number(s: &str) -> Option<f64> { parse_finite_f64(s).ok() }
 
 /// How to identify a column within an observed-data CSV file
 #[derive(Debug, Clone, PartialEq)]
@@ -154,9 +176,8 @@ impl OptimisationConfig {
             .map(|s| s.to_string());
 
         // Algorithm configuration (same section)
-        let termination_evaluations = require_property(ini, "optimisation", "termination_evaluations")?
-            .parse::<usize>()
-            .map_err(|_| "Invalid 'termination_evaluations' value")?;
+        let termination_evaluations = require_parsed(ini,
+            "termination_evaluations", "", "a whole number", whole_number)?;
 
         let random_seed = ini.get_property("optimisation", "random_seed")
             .and_then(|p| p.parse::<u64>().ok());
@@ -171,9 +192,8 @@ impl OptimisationConfig {
 
         let algorithm = match algorithm_name.as_str() {
             "DE" => {
-                let population_size = require_property(ini, "optimisation", "population_size")?
-                    .parse::<usize>()
-                    .map_err(|_| "Invalid 'population_size' for DE")?;
+                let population_size = require_parsed(ini,
+                    "population_size", " for DE", "a whole number", whole_number)?;
 
                 let f = ini.get_property("optimisation", "de_f")
                     .and_then(|p| p.parse::<f64>().ok())
@@ -186,20 +206,17 @@ impl OptimisationConfig {
                 AlgorithmParams::DE { population_size, f, cr }
             },
             "CMAES" => {
-                let population_size = require_property(ini, "optimisation", "population_size")?
-                    .parse::<usize>()
-                    .map_err(|_| "Invalid 'population_size' for CMA-ES")?;
+                let population_size = require_parsed(ini,
+                    "population_size", " for CMA-ES", "a whole number", whole_number)?;
 
-                let sigma = require_property(ini, "optimisation", "sigma")?
-                    .parse::<f64>()
-                    .map_err(|_| "Invalid 'sigma' for CMA-ES")?;
+                let sigma = require_parsed(ini,
+                    "sigma", " for CMA-ES", "a finite number", finite_number)?;
 
                 AlgorithmParams::CMAES { population_size, sigma }
             },
             "SCE" => {
-                let complexes = require_property(ini, "optimisation", "complexes")?
-                    .parse::<usize>()
-                    .map_err(|_| "Invalid 'complexes' for SCE")?;
+                let complexes = require_parsed(ini,
+                    "complexes", " for SCE", "a whole number", whole_number)?;
 
                 // Note: points_per_complex is automatically calculated as 2*n_params + 1
                 // following Duan et al. (1994). If specified in config, it will be ignored.
@@ -681,5 +698,34 @@ node.x.x1 = lin_range(g(1), 0, 10)
         assert_eq!(SeriesSpec::parse("42"), SeriesSpec::ByIndex(42));
         assert_eq!(SeriesSpec::parse("flow"), SeriesSpec::ByName("flow".to_string()));
         assert_eq!(SeriesSpec::parse("Obs_Flow"), SeriesSpec::ByName("Obs_Flow".to_string()));
+    }
+
+    /// A config whose [optimisation] section is `settings`, one per line from line 2.
+    fn config_with(settings: &[&str]) -> String {
+        format!("[optimisation]\n{}\nobjective_expression = term1\n\n\
+                 [term.term1]\nsimulated = node.g.dsflow\nobserved_file = obs.csv\nobserved_series = flow\nstatistic = ONE_MINUS_NSE\n\n\
+                 [parameters]\nnode.g.x1 = lin_range(g(1), 1, 2)\n", settings.join("\n"))
+    }
+
+    #[test]
+    fn test_bad_required_setting_names_line_and_value() {
+        let cases: [(&[&str], &str); 5] = [
+            (&["algorithm = DE", "population_size = 30", "termination_evaluations = lots"],
+             "Error on line 4: Invalid 'termination_evaluations' value 'lots': must be a whole number"),
+            (&["algorithm = DE", "population_size = 3.5", "termination_evaluations = 50"],
+             "Error on line 3: Invalid 'population_size' value '3.5' for DE: must be a whole number"),
+            (&["algorithm = CMAES", "population_size = x", "sigma = 0.3", "termination_evaluations = 50"],
+             "Error on line 3: Invalid 'population_size' value 'x' for CMA-ES: must be a whole number"),
+            (&["algorithm = CMAES", "population_size = 10", "sigma = nan", "termination_evaluations = 50"],
+             "Error on line 4: Invalid 'sigma' value 'nan' for CMA-ES: must be a finite number"),
+            (&["algorithm = SCE", "complexes = -2", "termination_evaluations = 50"],
+             "Error on line 3: Invalid 'complexes' value '-2' for SCE: must be a whole number"),
+        ];
+        for (settings, want) in cases {
+            let err = OptimisationConfig::from_ini(&config_with(settings)).err().expect("refused");
+            assert_eq!(err, want);
+        }
+        OptimisationConfig::from_ini(&config_with(&["algorithm = SCE", "complexes = 2", "termination_evaluations = 50"]))
+            .expect("a good config loads");
     }
 }
