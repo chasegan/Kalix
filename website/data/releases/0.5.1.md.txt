@@ -18,6 +18,14 @@ pip: "pip install kalix==0.5.1"
     - An `[outputs]` entry written `Data.` is checked as a `data.` one is.
 - A bare name in `[data]` declares an input in any case, so `Rain` does what `rain` does. **Breaking:** to read a file called `Rain`, write `./Rain`. See [Declaring an input with no file](https://kalix.org/docs/input-data/#declaring-an-input-with-no-file).
 - A `data.*` reference that matches nothing is refused with the names it could have used. An unclosed quote in a CSV header is reported as one.
+- **Breaking:** Kalix refuses `nan`, `inf` and `infinity` in a table cell, a `[const]` value or a property that takes a plain number, such as `area`. Such a model used to load and give changed results. See [Tables](https://kalix.org/docs/conventions/#tables).
+- **Breaking:** A node table whose first row starts with a sign or a decimal point (`-2.5`, `.5`) keeps that row as data. It used to be read as a header and dropped, so results can change. A first value that starts like a number but is mistyped (`9O`) is refused, as is a header with a number in it. A first value of `nan`, `inf` or `infinity` reads as a number and is refused, so a header cannot start with one. See [Tables](https://kalix.org/docs/conventions/#tables).
+- A `[const]` key may be written bare, so `k = 2` defines `const.k`, as an `[fn]` key `f(x)` defines `fn.f`. The prefixed form still works, a patch may use either form to change a constant, and `model.get("const.k")` finds it either way. A save that rewrites `[const]` writes every key bare. See [`[const]`](https://kalix.org/docs/constants/).
 - IDE:
     - The linter, map and editor read the model in any case, and renaming a node or input alias updates every spelling of it.
     - Completions offer the column names Kalix reads from a data file. See [CSV files](https://kalix.org/docs/input-data/#csv-files).
+- Fixes:
+    - An optimisation setting Kalix cannot read, such as `n_threads = four`, still takes its default, and Kalix now warns, naming the line (in Python, `kalix.optimise` raises a `UserWarning`). A blank setting takes its default without a warning. The error for a bad required setting names the line and the value. See [Optimisation from the CLI](https://kalix.org/tutorials/12-optimisation-cli/).
+    - `--verify-mass-balance` exits with status 1 when the reports differ or the report cannot be read, so a script or CI job sees the failure. It used to exit 0. See [kalix simulate](https://kalix.org/docs/cli/#kalix-simulate).
+    - A canonical save no longer writes `const.x = 0` for a constant that is referenced but never declared, so the saved model is refused as the original was.
+    - When an expression uses `and`, `or` or `not`, the error tells you to write `&&`, `||` or `!`.
