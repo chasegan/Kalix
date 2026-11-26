@@ -1,4 +1,5 @@
 use crate::io::ini_model_io::IniModelIO;
+use crate::misc::configuration::SaveMethod;
 use crate::model::Model;
 use crate::nodes::Node;
 use crate::tests::test_helpers::print_text_diff;
@@ -638,4 +639,18 @@ fn test_extra_or_empty_list_parts_are_refused() {
         let err = load(&empty).err().unwrap_or_else(|| panic!("should be refused: {empty}"));
         assert!(format!("{err:?}").contains("Empty item"), "{empty}: {err:?}");
     }
+}
+
+#[test]
+fn test_canonical_save_does_not_declare_an_undeclared_constant() {
+    // A reference to a constant [const] never declares must keep failing after a save,
+    // not come back declared as zero.
+    let ini = "[kalix]\nstart = 2000-01-01\nend = 2000-01-03\n\n\
+               [node.a]\ntype = inflow\nloc = 0, 0\ninflow = const.k\n\n\
+               [const]\nconst.other = 2\n";
+    let mut model = IniModelIO::read_model_string(ini).expect("model should parse");
+    model.configuration.save_method = SaveMethod::Canonical;
+    let saved = IniModelIO::model_to_string(&model);
+    assert!(saved.contains("const.other = 2"), "declared constant is saved:\n{}", saved);
+    assert!(!saved.contains("const.k ="), "undeclared constant is not saved:\n{}", saved);
 }
