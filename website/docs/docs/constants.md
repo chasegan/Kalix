@@ -15,14 +15,13 @@ than an expression.
 
 ```ini
 [const]
-const.low_flow_threshold = 120
-const.demand_factor = 1.15
-const.wy_month = 7
+low_flow_threshold = 120
+demand_factor = 1.15
+wy_month = 7
 ```
 
-The name *includes* the `const.` prefix, and that is exactly how you reference
-it — the key on the left of the `=` and the reference in an expression are the
-same string:
+Each key defines a constant. An expression references it as `const.` followed by
+the key, as an [`[fn]`](fn.md) function `f(x)` is called as `fn.f`:
 
 ```ini
 [node.pump]
@@ -37,6 +36,11 @@ constant that isn't declared is refused when the engine loads the model, naming 
 constant. That includes a constant an optimisation calibrates: the optimisation sets
 its value, but the `[const]` section must declare it.
 
+A key may also carry the prefix, so writing `const.low_flow_threshold = 120` defines
+the same constant as `low_flow_threshold = 120`. Defining one constant both ways is
+refused, naming both lines. When Kalix rewrites the `[const]` section, as a canonical
+save does, or a save after an optimisation changes a value, it writes each key bare.
+
 ## Optimisable
 
 A constant is an [optimisable parameter](optimisable-parameters.md): give its
@@ -47,8 +51,9 @@ a rule threshold.
 
 ## Rules
 
-- Each value must be a **plain number** — not an expression. Use a
-  [`[var.*]`](vars.md) block for a computed value.
-- Names, after the `const.` prefix, are a letter, then letters, digits,
-  underscores and dots (not last). They are matched in any case.
+- Each value must be a **plain, finite number** — not an expression, and not
+  `nan` or `inf`. Use a [`[var.*]`](vars.md) block for a computed value.
+- A name, with or without the `const.` prefix, is a letter, then letters,
+  digits, underscores and dots, and does not end in a dot. It is matched in
+  any case. `levels.high = 3` defines `const.levels.high`.
 - Constants are fixed for the whole run; they never vary with time.
