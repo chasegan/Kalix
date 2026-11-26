@@ -48,7 +48,7 @@ public class SectionValidator implements ValidationStrategy {
 
     /**
      * A constant's name, after an optional const. prefix, as the engine's is_valid_variable_name;
-     * and one constant per name, since k and const.k both define const.k.
+     * and one constant per name, since k and const.k both define const.k (ADR-0033 §2).
      */
     private static void validateConstantNames(INIModelParser.ParsedModel model, LinterSchema schema, ValidationResult result) {
         INIModelParser.Section section = model.getSections().get("const");

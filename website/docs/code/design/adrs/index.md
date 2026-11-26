@@ -90,6 +90,7 @@ repository has the complete record.
 
 Newest first.
 
+- [ADR-0033 — A key is written bare and referenced through its section](0033-keys-are-referenced-through-their-section.md)
 - [ADR-0032 — Kalix behaves the same under any regional settings](0032-kalix-behaves-the-same-under-any-regional-settings.md)
 - [ADR-0031 — Accept any case in the model file; store names lowercase](0031-accept-any-case-in-the-model-file.md)
 - [ADR-0030 — Calibrate a loss or splitter table by the slope of each segment](0030-calibrate-a-table-by-the-slope-of-each-segment.md)
