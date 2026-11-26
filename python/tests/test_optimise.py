@@ -107,9 +107,9 @@ def test_optimise_returns_optimised_model_ini(tmp_path):
     ini = res["optimised_model_ini"]
     assert isinstance(ini, str) and "[const]" in ini
     # The tuned constants are serialised back into the model string and match
-    # the returned physical parameters (value-formatting-agnostic).
-    assert _constant(ini, "const.x") == pytest.approx(res["parameters"]["const.x"])
-    assert _constant(ini, "const.y") == pytest.approx(res["parameters"]["const.y"])
+    # the returned physical parameters (value-formatting-agnostic), as bare keys.
+    assert _constant(ini, "x") == pytest.approx(res["parameters"]["const.x"])
+    assert _constant(ini, "y") == pytest.approx(res["parameters"]["const.y"])
 
 
 def test_optimise_save_model_writes_file(tmp_path):

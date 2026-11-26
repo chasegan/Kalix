@@ -143,3 +143,11 @@ fn test_name_value_pairs_leave_out_unassigned_constants() {
     cache.add_if_needed_and_get_idx("const.referenced_only");
     assert_eq!(cache.get_name_value_pairs(), vec![("const.a".to_string(), 1.5)]);
 }
+
+#[test]
+fn test_unknown_constant_error_suggests_the_bare_key() {
+    let mut cache = ConstantsCache::new();
+    cache.add_if_needed_and_get_idx("const.k");
+    assert_eq!(cache.assert_all_constants_have_assigned_values(),
+               Err("Unknown constant 'const.k'. Declare it in [const] as 'k = <number>'.".to_string()));
+}

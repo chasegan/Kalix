@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::path::PathBuf;
 use crate::hydrology::accounts::account::Account;
 use crate::hydrology::accounts::account_manager::{AccountGroup, AccountManager, ACCOUNT_SERIES_FIELDS, GROUP_SERIES_FIELDS};
@@ -452,15 +453,20 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
             // -------------------------------------------------------------------------------------
             // Parsing constants
             // -------------------------------------------------------------------------------------
+            // `k` and `const.k` both define const.k, as an [fn] key `f(x)` defines fn.f.
+            let mut defined_on: HashMap<String, usize> = HashMap::new();
             for ini_property in ini_section.properties {
                 let name = ini_property.key.clone();
-                // Each name defines a constant, and each value should be a number
-                let const_name = name.to_lowercase();
+                let const_name = constant_name_for_key(&name);
                 // The name after an optional `const.` starts with a letter, as other names do
                 let bare = strip_prefix_ignore_case(&name, "const.").unwrap_or(&name);
                 if !is_valid_variable_name(bare) { Err(KalixIoError::Parse(format!("Error on line {}: Invalid constant name '{}'", ini_property.line_number, name)))?; }
+                if let Some(first) = defined_on.insert(const_name.clone(), ini_property.line_number) {
+                    Err(KalixIoError::Parse(format!("Error on line {}: Constant '{}' is already defined on line {}",
+                        ini_property.line_number, const_name, first)))?;
+                }
                 let const_value = parse_finite_f64(&ini_property.value)
-                    .map_err(|e| KalixIoError::Parse(format!("Error on line {}: Value for constant '{}': {}", ini_property.line_number, name, e)))?;
+                    .map_err(|e| KalixIoError::Parse(format!("Error on line {}: Value for constant '{}': {}", ini_property.line_number, const_name, e)))?;
                 model.data_cache.constants.set_value(const_name.as_str(), const_value);
             }
         } else if section_key.starts_with("node.") {
@@ -1727,6 +1733,13 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
 
 
 
+/// Returns the constant a [const] key defines. A key that carries the `const.` prefix
+/// names the constant itself, and any other key gets the prefix added.
+fn constant_name_for_key(key: &str) -> String {
+    let key = key.to_lowercase();
+    if key.starts_with("const.") { key } else { format!("const.{}", key) }
+}
+
 /// Render a model to an INI document canonically — every property formatted
 /// from the model's typed fields. Starts from the model's `ini_document` (when
 /// present) so leading comments, blank lines and section order survive, but all
@@ -1776,9 +1789,11 @@ pub fn render_canonical_0_0_1(model: &Model) -> IniDocument {
         ini_doc.set_property("data", k.as_str(), v.as_str());
     }
 
-    // List all constants
+    // List all constants as bare keys (ADR-0033 §1), whichever way the file wrote them
     for (name, value) in model.data_cache.constants.get_name_value_pairs() {
-        ini_doc.set_property("const", name.as_str(), value.to_string().as_str());
+        debug_assert!(name.starts_with("const."), "constant '{}' has no const. prefix", name);
+        let key = name.strip_prefix("const.").unwrap_or(&name);
+        ini_doc.set_property("const", key, value.to_string().as_str());
     }
 
     // List all account groups ([acc.*] sections), each as its headed accounts

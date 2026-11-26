@@ -99,8 +99,10 @@ impl ConstantsCache {
     pub fn assert_all_constants_have_assigned_values(&self) -> Result<(), String> {
         for i in 0..self.len() {
             if !self.is_assigned[i] {
+                let name = &self.names[i];
+                let key = name.strip_prefix("const.").unwrap_or(name);
                 return Err(format!(
-                    "Unknown constant '{0}'. Declare it in [const] as '{0} = <number>'.", self.names[i]));
+                    "Unknown constant '{}'. Declare it in [const] as '{} = <number>'.", name, key));
             }
         }
         Ok(())

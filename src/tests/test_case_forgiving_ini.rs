@@ -116,7 +116,7 @@ fn patch_merge_respells_only_what_it_sets() {
 fn standard_save_respells_only_a_changed_section() {
     let ini = format!("[Kalix]\nVersion = {}\n\n[Const]  # tuning\nk = 1\n\n[node.a]\nLOC = 0, 0\ntype = blackhole\n", env!("KALIX_VERSION"));
     let mut model = load(&ini);
-    model.data_cache.constants.set_value("k", 5.0);
+    model.data_cache.constants.set_value("const.k", 5.0);
     model.configuration.save_method = SaveMethod::Standard;
     let text = IniModelIO::model_to_string(&model);
     assert_eq!(text, format!("[Kalix]\nVersion = {}\n\n[const]  # tuning\nk = 5\n\n[node.a]\nLOC = 0, 0\ntype = blackhole\n", env!("KALIX_VERSION")));
@@ -315,7 +315,7 @@ fn canonical_save_writes_a_data_alias_lowercase() {
 fn canonical_save_writes_names_lowercase() {
     let text = saved(DEFINITIONS, SaveMethod::Canonical);
     // Names and expressions are written lowercase; [outputs] entries keep the text as typed
-    for expected in ["const.rate = 2", "twice(x) = x * 2", "[table.scale]", "[acc.pools]", "mp_a, 100, 50,",
+    for expected in ["[const]\nrate = 2\n", "twice(x) = x * 2", "[table.scale]", "[acc.pools]", "mp_a, 100, 50,",
                      "[ras.top_up]", "[var.calc]\ndoubled = fn.twice(const.rate)\n", "[node.user]", "accounts = mp_a\n",
                      "ds_1 = user\n", "inflow = var.calc.doubled + table.scale(5) + ras.top_up.fired\n",
                      "acc.MP_A.closing_balance"] {
