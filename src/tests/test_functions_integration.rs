@@ -183,3 +183,16 @@ fn test_scientific_notation() {
     assert_eq!(evaluate_expression("sqrt(1e4)", &vars).unwrap(), 100.0);
     assert_eq!(evaluate_expression("max(1e-3, 1e-2, 1e-1)", &vars).unwrap(), 0.1);
 }
+/// A word some languages use as a logical operator gets a hint, inside parentheses,
+/// in a call and at the top level. An unclosed parenthesis is still reported as one.
+#[test]
+fn test_word_operators_get_a_hint() {
+    for (expr, symbol) in [("(1 and 1)", "&&"), ("1 and 1", "&&"), ("max(1 OR 0, 2)", "||"), ("(1 not 2)", "!")] {
+        let err = parse_function(expr).expect_err("refused").to_string();
+        assert!(err.contains("is not an operator") && err.contains(&format!("write '{symbol}'")), "{expr}: {err}");
+    }
+    let err = parse_function("(1 + 2").expect_err("refused").to_string();
+    assert!(err.contains("Unmatched parentheses"), "{err}");
+    let err = parse_function("(1 2)").expect_err("refused").to_string();
+    assert!(err.contains("Expected ')' but found '2'"), "{err}");
+}

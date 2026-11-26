@@ -47,6 +47,47 @@ enum Token {
     EOF,
 }
 
+/// Writes the token as the modeller typed it, for error messages.
+fn describe_token(token: &Token) -> String {
+    match token {
+        Token::Number(n) => n.to_string(),
+        Token::Identifier(s) | Token::Operator(s) => s.clone(),
+        Token::LeftParen => "(".to_string(),
+        Token::RightParen => ")".to_string(),
+        Token::LeftBracket => "[".to_string(),
+        Token::RightBracket => "]".to_string(),
+        Token::LeftBrace => "{".to_string(),
+        Token::RightBrace => "}".to_string(),
+        Token::Semicolon => ";".to_string(),
+        Token::Comma => ",".to_string(),
+        Token::EOF => "end of expression".to_string(),
+    }
+}
+
+/// Gives a hint when the token is a word that other languages use as a logical operator.
+fn word_operator_hint(token: &Token) -> Option<String> {
+    let Token::Identifier(word) = token else { return None };
+    let symbol = match word.to_ascii_lowercase().as_str() {
+        "and" => "&&",
+        "or" => "||",
+        "not" => "!",
+        _ => return None,
+    };
+    Some(format!("'{}' is not an operator: write '{}'", word, symbol))
+}
+
+/// Builds the error for a missing ')'. At the end of input the parenthesis is unmatched;
+/// anywhere else the error names what was found.
+fn expected_close_paren(token: &Token, position: usize) -> ParseError {
+    if *token == Token::EOF {
+        ParseError::UnmatchedParentheses { position }
+    } else if let Some(message) = word_operator_hint(token) {
+        ParseError::SyntaxError { position, message }
+    } else {
+        ParseError::UnexpectedToken { expected: ")".to_string(), found: describe_token(token), position }
+    }
+}
+
 #[derive(Debug)]
 struct Tokenizer {
     input: Vec<char>,
@@ -481,7 +522,8 @@ impl FunctionParser {
         if parser.current_token != Token::EOF {
             return Err(ParseError::SyntaxError {
                 position: parser.tokenizer.position,
-                message: "Unexpected tokens after expression".to_string(),
+                message: word_operator_hint(&parser.current_token)
+                    .unwrap_or_else(|| "Unexpected tokens after expression".to_string()),
             });
         }
         
@@ -544,11 +586,7 @@ impl FunctionParser {
                     parser.consume_token()?; // consume '('
                     let cond = parser.parse_expression()?;
                     if parser.current_token != Token::RightParen {
-                        return Err(ParseError::UnexpectedToken {
-                            expected: ")".to_string(),
-                            found: format!("{:?}", parser.current_token),
-                            position: parser.tokenizer.position,
-                        });
+                        return Err(expected_close_paren(&parser.current_token, parser.tokenizer.position));
                     }
                     parser.consume_token()?; // consume ')'
                     let stmt_end = parser.tokenizer.last_token_start;
@@ -649,7 +687,7 @@ impl FunctionParser {
                 _ => {
                     return Err(ParseError::SyntaxError {
                         position: parser.tokenizer.last_token_start,
-                        message: format!("unexpected token in program: {:?}", parser.current_token),
+                        message: format!("unexpected token in program: {}", describe_token(&parser.current_token)),
                     });
                 }
             }
@@ -904,11 +942,7 @@ impl FunctionParser {
                     }
 
                     if self.current_token != Token::RightParen {
-                        return Err(ParseError::UnexpectedToken {
-                            expected: ")".to_string(),
-                            found: format!("{:?}", self.current_token),
-                            position: self.tokenizer.position,
-                        });
+                        return Err(expected_close_paren(&self.current_token, self.tokenizer.position));
                     }
 
                     self.consume_token()?; // consume ')'
@@ -950,7 +984,7 @@ impl FunctionParser {
                                 _ => {
                                     return Err(ParseError::UnexpectedToken {
                                         expected: "integer after minus sign".to_string(),
-                                        found: format!("{:?}", self.current_token),
+                                        found: describe_token(&self.current_token),
                                         position: self.tokenizer.position,
                                     });
                                 }
@@ -959,7 +993,7 @@ impl FunctionParser {
                         _ => {
                             return Err(ParseError::UnexpectedToken {
                                 expected: "integer (negative for past, positive for future)".to_string(),
-                                found: format!("{:?}", self.current_token),
+                                found: describe_token(&self.current_token),
                                 position: self.tokenizer.position,
                             });
                         }
@@ -987,7 +1021,7 @@ impl FunctionParser {
                                 _ => {
                                     return Err(ParseError::UnexpectedToken {
                                         expected: "number after minus sign".to_string(),
-                                        found: format!("{:?}", self.current_token),
+                                        found: describe_token(&self.current_token),
                                         position: self.tokenizer.position,
                                     });
                                 }
@@ -996,7 +1030,7 @@ impl FunctionParser {
                         _ => {
                             return Err(ParseError::UnexpectedToken {
                                 expected: "default value (number or nan)".to_string(),
-                                found: format!("{:?}", self.current_token),
+                                found: describe_token(&self.current_token),
                                 position: self.tokenizer.position,
                             });
                         }
@@ -1006,7 +1040,7 @@ impl FunctionParser {
                     if self.current_token != Token::RightBracket {
                         return Err(ParseError::UnexpectedToken {
                             expected: "]".to_string(),
-                            found: format!("{:?}", self.current_token),
+                            found: describe_token(&self.current_token),
                             position: self.tokenizer.position,
                         });
                     }
@@ -1023,9 +1057,7 @@ impl FunctionParser {
                 let expr = self.parse_expression()?;
                 
                 if self.current_token != Token::RightParen {
-                    return Err(ParseError::UnmatchedParentheses {
-                        position: self.tokenizer.position,
-                    });
+                    return Err(expected_close_paren(&self.current_token, self.tokenizer.position));
                 }
                 
                 self.consume_token()?; // consume ')'
@@ -1033,7 +1065,7 @@ impl FunctionParser {
             }
             _ => Err(ParseError::SyntaxError {
                 position: self.tokenizer.position,
-                message: format!("Unexpected token: {:?}", self.current_token),
+                message: format!("Unexpected token: {}", describe_token(&self.current_token)),
             }),
         }
     }
