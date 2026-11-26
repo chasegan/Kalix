@@ -611,12 +611,14 @@ fn reset_allocation_then_allocate_refills_in_the_balances_units() {
 
 #[test]
 fn the_factor_must_be_finite_and_greater_than_zero() {
-    for bad in ["0", "-1.2", "nan", "inf"] {
+    for bad in ["0", "-1.2"] {
         let e = load_error(&unregulated_model(1.0, &format!("a, 1000, 100, {bad},"), "accounts = a"));
         assert!(e.contains("Account 'a' has debit factor") && e.contains("finite number greater than 0"), "{bad}: {e}");
     }
-    let e = load_error(&unregulated_model(1.0, "a, 1000, 100, lots,", "accounts = a"));
-    assert!(e.contains("Invalid debit factor 'lots' for account 'a'"), "{e}");
+    for bad in ["lots", "nan", "inf"] {
+        let e = load_error(&unregulated_model(1.0, &format!("a, 1000, 100, {bad},"), "accounts = a"));
+        assert!(e.contains(&format!("Invalid debit factor '{bad}' for account 'a'")), "{bad}: {e}");
+    }
 }
 
 // ------------------------------------------------------------------------------------------

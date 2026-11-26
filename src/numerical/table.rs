@@ -1,5 +1,5 @@
 use std::fs;
-use crate::misc::misc_functions::{split_list, starts_with_numeric_char};
+use crate::misc::misc_functions::{parse_finite_f64, split_list, starts_with_numeric_char};
 
 /// The rounding allowed when the difference `x - y` on one row is compared with
 /// the difference on the row before. On a segment whose slope is 1:1 the two
@@ -80,8 +80,8 @@ impl Table {
         let mut col = 0;
         while i < n_elements {
             //Parse the element at location i
-            let value = ss[i].parse::<f64>()
-                .map_err(|_| format!("Could not read '{}' (cell {}) as a number", ss[i], i + 1))?;
+            let value = parse_finite_f64(ss[i])
+                .map_err(|_| format!("Could not read '{}' (cell {}) as a finite number", ss[i], i + 1))?;
 
             //Put it into the table
             answer.set_value(row, col, value);

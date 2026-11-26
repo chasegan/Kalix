@@ -16,7 +16,7 @@ use crate::numerical::table::Table;
 use crate::model::{ExecItem, Model, RasSlotItem, VarBlock, VarDef, VarPhase};
 use crate::misc::link_helper::LinkHelper;
 use crate::tid::utils::{date_string_to_u64_flexible, u64_to_date_string_for_step_size};
-use crate::misc::misc_functions::{is_valid_variable_name, is_valid_bare_name, is_valid_name_segment, parse_csv_to_bool_option_u8, parse_plain_index, split_list, true_or_false, require_non_empty, format_vec_as_multiline_table, set_property_if_not_empty, set_property_unless_default, format_f64};
+use crate::misc::misc_functions::{is_valid_variable_name, parse_finite_f64, is_valid_bare_name, is_valid_name_segment, parse_csv_to_bool_option_u8, parse_plain_index, split_list, true_or_false, require_non_empty, format_vec_as_multiline_table, set_property_if_not_empty, set_property_unless_default, format_f64};
 use crate::nodes::{NodeEnum, blackhole_node::BlackholeNode, confluence_node::ConfluenceNode, gauge_node::GaugeNode, loss_node::LossNode, splitter_node::SplitterNode, regulated_user_node::RegulatedUserNode, field_node::{FieldNode, CropSlot, crop_slot_property, MAX_CROPS}, unregulated_user_node::UnregulatedUserNode, gr4j_node::Gr4jNode, inflow_node::InflowNode, routing_node::{RoutingNode, RoutingSpec}, sacramento_node::SacramentoNode, storage_node::StorageNode, order_control_node::OrderControlNode, awbm_node::AwbmNode, surm_node::SurmNode, gr4jsg_node::Gr4jsgNode, Node};
 use crate::hydrology::rainfall_runoff::gr4j::Gr4Variant;
 use crate::hydrology::rainfall_runoff::awbm::AwbmVariant;
@@ -150,16 +150,18 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
             let key = &ini_property.key;
             let v = require_non_empty(&ini_property.value, key, ini_property.line_number).map_err(KalixIoError::Validate)?;
             match key.to_lowercase().as_str() {
-                "root_depth" => root_depth = Some(v.parse::<f64>()
+                "root_depth" => root_depth = Some(parse_finite_f64(v)
                     .map_err(|_| KalixIoError::Parse(format!("Error on line {}: root_depth must be a number for crop '{}', got '{}'", ini_property.line_number, crop_name, v)))?),
-                "initial_root_depth" => initial_root_depth = Some(v.parse::<f64>()
+                "initial_root_depth" => initial_root_depth = Some(parse_finite_f64(v)
                     .map_err(|_| KalixIoError::Parse(format!("Error on line {}: initial_root_depth must be a number for crop '{}', got '{}'", ini_property.line_number, crop_name, v)))?),
-                "p" => p = v.parse::<f64>()
+                "p" => p = parse_finite_f64(v)
                     .map_err(|_| KalixIoError::Parse(format!("Error on line {}: p must be a number for crop '{}', got '{}'", ini_property.line_number, crop_name, v)))?,
                 "kc" => return Err(KalixIoError::Validate(format!("Error on line {}: Crop '{}' has 'kc', a single coefficient; a crop declares its basal coefficient 'kcb' (FAO-56 Table 17). From a Kc table: 0.15 for the initial stage, 0.05 off the mid-season value, 0.05 to 0.10 off the end. See the field docs, 'Coming from a single coefficient'", ini_property.line_number, crop_name))),
                 key_lower @ "kcb" => {
-                    let curve = if let Ok(constant) = v.parse::<f64>() {
+                    let curve = if let Ok(constant) = parse_finite_f64(v) {
                         KcCurve::Constant(constant)
+                    } else if v.trim().parse::<f64>().is_ok() {
+                        return Err(KalixIoError::Parse(format!("Error on line {}: {} for crop '{}' must be a finite number, got '{}'", ini_property.line_number, key_lower, crop_name, v.trim())));
                     } else {
                         // A table's header, if any, is two labels: a label beside a number would
                         // otherwise be read as a header and the number lost with it
@@ -331,7 +333,7 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
             let key = &ini_property.key;
             let key_lower = key.to_lowercase();
             if NODE_STATIC_F64_PROPERTIES.contains(&(node_type.as_str(), key_lower.as_str())) {
-                if let Ok(value) = ini_property.value.trim().parse::<f64>() {
+                if let Ok(value) = parse_finite_f64(&ini_property.value) {
                     model.data_cache.static_properties.set_value(
                         &format!("node.{}.{}", node_name.to_ascii_lowercase(), key_lower), value);
                 }
@@ -457,7 +459,7 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
                 // The name after an optional `const.` starts with a letter, as other names do
                 let bare = strip_prefix_ignore_case(&name, "const.").unwrap_or(&name);
                 if !is_valid_variable_name(bare) { Err(KalixIoError::Parse(format!("Error on line {}: Invalid constant name '{}'", ini_property.line_number, name)))?; }
-                let const_value = ini_property.value.parse::<f64>()
+                let const_value = parse_finite_f64(&ini_property.value)
                     .map_err(|_| KalixIoError::Parse(format!("Error on line {}: Value for constant '{}': must be a number", ini_property.line_number, ini_property.value)))?;
                 model.data_cache.constants.set_value(const_name.as_str(), const_value);
             }
@@ -636,7 +638,7 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
                             n.rain_mm_input = DynamicInput::from_string(v, &mut model.data_cache, true, self_ctx)
                                 .map_err(|e| KalixIoError::Parse(format!("Error on line {}: {}", ini_property.line_number, e)))?;
                         } else if name_lower == "area" {
-                            n.area_km2 = v.parse::<f64>()
+                            n.area_km2 = parse_finite_f64(v)
                                 .map_err(|_| KalixIoError::Parse(format!("Error on line {}: Invalid '{}' value for node '{}': not a valid number",
                                                      ini_property.line_number, name, node_name)))?;
                         } else if name_lower == "variant" {
@@ -694,7 +696,7 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
                             n.tmin_input = DynamicInput::from_string(v, &mut model.data_cache, true, self_ctx)
                                 .map_err(|e| KalixIoError::Parse(format!("Error on line {}: {}", ini_property.line_number, e)))?;
                         } else if name_lower == "area" {
-                            n.area_km2 = v.parse::<f64>()
+                            n.area_km2 = parse_finite_f64(v)
                                 .map_err(|_| KalixIoError::Parse(format!("Error on line {}: Invalid '{}' value for node '{}': not a valid number",
                                                      ini_property.line_number, name, node_name)))?;
                         } else if name_lower == "params" {
@@ -765,7 +767,7 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
                             n.rain_mm_input = DynamicInput::from_string(v, &mut model.data_cache, true, self_ctx)
                                 .map_err(|e| KalixIoError::Parse(format!("Error on line {}: {}", ini_property.line_number, e)))?;
                         } else if name_lower == "area" {
-                            n.area_km2 = v.parse::<f64>().map_err(|_| KalixIoError::Parse(format!(
+                            n.area_km2 = parse_finite_f64(v).map_err(|_| KalixIoError::Parse(format!(
                                 "Error on line {}: Invalid '{}' value for node '{}': not a valid number",
                                 ini_property.line_number, name, node_name
                             )))?;
@@ -822,7 +824,7 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
                             n.rain_mm_input = DynamicInput::from_string(v, &mut model.data_cache, true, self_ctx)
                                 .map_err(|e| KalixIoError::Parse(format!("Error on line {}: {}", ini_property.line_number, e)))?;
                         } else if name_lower == "area" {
-                            n.area_km2 = v.parse::<f64>().map_err(|_| KalixIoError::Parse(format!(
+                            n.area_km2 = parse_finite_f64(v).map_err(|_| KalixIoError::Parse(format!(
                                 "Error on line {}: Invalid '{}' value for node '{}': not a valid number",
                                 ini_property.line_number, name, node_name
                             )))?;
@@ -924,7 +926,7 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
                                 .map_err(|_| KalixIoError::Parse(format!("Error on line {}: Invalid '{}' value for node '{}': required non-negative integer",
                                                      ini_property.line_number, name, node_name)))?;
                         } else if name_lower == "x" {
-                            spec.x = v.parse::<f64>()
+                            spec.x = parse_finite_f64(v)
                                 .map_err(|_| KalixIoError::Parse(format!("Error on line {}: Invalid '{}' value for node '{}': not a valid number",
                                                      ini_property.line_number, name, node_name)))?;
                         } else if name_lower == "nlm" {
@@ -960,7 +962,7 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
                                 .map_err(|e| KalixIoError::Parse(format!("Error on line {}: Could not parse dimensions for node '{}': {}",
                                                      ini_property.line_number, node_name, e)))?);
                         } else if name_lower == "typical_regulated_flow" {
-                            spec.typical_regulated_flow = v.parse::<f64>()
+                            spec.typical_regulated_flow = parse_finite_f64(v)
                                 .map_err(|_| KalixIoError::Parse(format!("Error on line {}: Invalid '{}' value for node '{}': not a valid number",
                                                      ini_property.line_number, name, node_name)))?;
                         } else {
@@ -992,7 +994,7 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
                             n.rain_mm_input = DynamicInput::from_string(v, &mut model.data_cache, true, self_ctx)
                                 .map_err(|e| KalixIoError::Parse(format!("Error on line {}: {}", ini_property.line_number, e)))?;
                         } else if name_lower == "area" {
-                            n.area_km2 = v.parse::<f64>()
+                            n.area_km2 = parse_finite_f64(v)
                                 .map_err(|_| KalixIoError::Parse(format!("Error on line {}: Invalid '{}' value for node '{}': not a valid number",
                                                      ini_property.line_number, name, node_name)))?;
                         } else if name_lower == "params" {
@@ -1154,7 +1156,7 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
                                 .map_err(|e| KalixIoError::Parse(format!("Error on line {}: Could not parse dimensions table for node '{}': {}",
                                                      ini_property.line_number, node_name, e)))?;
                         } else if name_lower == "initial_volume" {
-                            n.vol_initial = v.parse::<f64>()
+                            n.vol_initial = parse_finite_f64(v)
                                 .map_err(|_| KalixIoError::Parse(format!("Error on line {}: Invalid '{}' value for node '{}': not a valid number",
                                                      ini_property.line_number, name, node_name)))?;
                         } else if name_lower == "order_through" {
@@ -1260,7 +1262,7 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
                             n.opportunistic_demand = DynamicInput::from_string(v, &mut model.data_cache, true, self_ctx)
                                 .map_err(|e| KalixIoError::Parse(format!("Error on line {}: {}", ini_property.line_number, e)))?;
                         } else if name_lower == "order_factor" {
-                            n.order_factor = v.parse::<f64>()
+                            n.order_factor = parse_finite_f64(v)
                                 .map_err(|_| KalixIoError::Parse(format!("Error on line {}: order_factor must be a number for node '{}', got '{}'", ini_property.line_number, node_name, v)))?;
                         } else if name_lower == "accounts" {
                             match read_accounts_property(v, node_name, &model.account_manager)
@@ -1308,37 +1310,37 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
                             n.evap_input = DynamicInput::from_string(v, &mut model.data_cache, true, self_ctx)
                                 .map_err(|e| KalixIoError::Parse(format!("Error on line {}: {}", ini_property.line_number, e)))?;
                         } else if name_lower == "area" {
-                            n.area = v.parse::<f64>()
+                            n.area = parse_finite_f64(v)
                                 .map_err(|_| KalixIoError::Parse(format!("Error on line {}: area must be a number for node '{}', got '{}'", ini_property.line_number, node_name, v)))?;
                         } else if name_lower == "available_water" {
-                            n.available_water = v.parse::<f64>()
+                            n.available_water = parse_finite_f64(v)
                                 .map_err(|_| KalixIoError::Parse(format!("Error on line {}: available_water must be a number for node '{}', got '{}'", ini_property.line_number, node_name, v)))?;
                         } else if name_lower == "initial_depletion" {
-                            n.initial_depletion = v.parse::<f64>()
+                            n.initial_depletion = parse_finite_f64(v)
                                 .map_err(|_| KalixIoError::Parse(format!("Error on line {}: initial_depletion must be a number for node '{}', got '{}'", ini_property.line_number, node_name, v)))?;
                         } else if name_lower == "interception" {
-                            n.interception = v.parse::<f64>()
+                            n.interception = parse_finite_f64(v)
                                 .map_err(|_| KalixIoError::Parse(format!("Error on line {}: interception must be a number for node '{}', got '{}'", ini_property.line_number, node_name, v)))?;
                         } else if name_lower == "return_fraction" {
-                            n.return_fraction = v.parse::<f64>()
+                            n.return_fraction = parse_finite_f64(v)
                                 .map_err(|_| KalixIoError::Parse(format!("Error on line {}: return_fraction must be a number for node '{}', got '{}'", ini_property.line_number, node_name, v)))?;
                         } else if name_lower == "efficiency" {
-                            n.efficiency = v.parse::<f64>()
+                            n.efficiency = parse_finite_f64(v)
                                 .map_err(|_| KalixIoError::Parse(format!("Error on line {}: efficiency must be a number for node '{}', got '{}'", ini_property.line_number, node_name, v)))?;
                         } else if name_lower == "curve_number" {
-                            n.curve_number = Some(v.parse::<f64>()
+                            n.curve_number = Some(parse_finite_f64(v)
                                 .map_err(|_| KalixIoError::Parse(format!("Error on line {}: curve_number must be a number for node '{}', got '{}'", ini_property.line_number, node_name, v)))?);
                         } else if name_lower == "tew" {
-                            n.tew = Some(v.parse::<f64>()
+                            n.tew = Some(parse_finite_f64(v)
                                 .map_err(|_| KalixIoError::Parse(format!("Error on line {}: tew must be a number for node '{}', got '{}'", ini_property.line_number, node_name, v)))?);
                         } else if name_lower == "rew" {
-                            n.rew = Some(v.parse::<f64>()
+                            n.rew = Some(parse_finite_f64(v)
                                 .map_err(|_| KalixIoError::Parse(format!("Error on line {}: rew must be a number for node '{}', got '{}'", ini_property.line_number, node_name, v)))?);
                         } else if name_lower == "kc_max" {
-                            n.kc_max = v.parse::<f64>()
+                            n.kc_max = parse_finite_f64(v)
                                 .map_err(|_| KalixIoError::Parse(format!("Error on line {}: kc_max must be a number for node '{}', got '{}'", ini_property.line_number, node_name, v)))?;
                         } else if name_lower == "wetted_fraction" {
-                            n.wetted_fraction = v.parse::<f64>()
+                            n.wetted_fraction = parse_finite_f64(v)
                                 .map_err(|_| KalixIoError::Parse(format!("Error on line {}: wetted_fraction must be a number for node '{}', got '{}'", ini_property.line_number, node_name, v)))?;
                         } else if name_lower == "fallow" {
                             let idx = model.crops.get_idx(v)
@@ -2346,9 +2348,8 @@ fn parse_account_table(flat: &str, model: &mut Model) -> Result<AccountTableData
                     }
                 }
                 "size" => {
-                    // NaN parses as an f64 but is not a number, and would pass the comparisons below
-                    size = cell.parse::<f64>().ok().filter(|v| !v.is_nan())
-                        .ok_or_else(|| format!("Invalid size '{}' for account '{}': must be a number",
+                    size = parse_finite_f64(cell)
+                        .map_err(|_| format!("Invalid size '{}' for account '{}': must be a number",
                             cell, table_name))?;
                     if size < 0.0 {
                         return Err(format!("Account '{}' has negative size {}",
@@ -2356,9 +2357,8 @@ fn parse_account_table(flat: &str, model: &mut Model) -> Result<AccountTableData
                     }
                 }
                 "initial" => {
-                    // As for size: the range check below would let NaN through
-                    initial = cell.parse::<f64>().ok().filter(|v| !v.is_nan())
-                        .ok_or_else(|| format!("Invalid initial balance '{}' for account '{}': must be a number",
+                    initial = parse_finite_f64(cell)
+                        .map_err(|_| format!("Invalid initial balance '{}' for account '{}': must be a number",
                             cell, table_name))?;
                 }
                 "pair" => {
@@ -2370,12 +2370,11 @@ fn parse_account_table(flat: &str, model: &mut Model) -> Result<AccountTableData
                     table.pairs.as_mut().expect("header contains pair").push(pair);
                 }
                 "debit_factor" => {
-                    debit_factor = cell.parse::<f64>()
+                    debit_factor = parse_finite_f64(cell)
                         .map_err(|_| format!("Invalid debit factor '{}' for account '{}': must be a number",
                             cell, table_name))?;
                     // A factor of zero would make any take available from the account, and a
-                    // negative one would credit it. NaN fails the comparison and is refused
-                    // with them.
+                    // negative one would credit it. NaN and infinities were refused on reading.
                     if !(debit_factor > 0.0 && debit_factor.is_finite()) {
                         return Err(format!("Account '{}' has debit factor {}: it must be a finite number greater than 0",
                             table_name, cell));
@@ -2424,7 +2423,7 @@ fn parse_ras_trigger(s: &str, model: &mut Model, line: usize) -> Result<RasTrigg
     }
     if let Some(inner) = strip_prefix_ignore_case(trimmed, "start_water_year(").and_then(|r| r.strip_suffix(')')) {
         let arg = inner.trim();
-        let month_value = if let Ok(m) = arg.parse::<f64>() {
+        let month_value = if let Ok(m) = parse_finite_f64(arg) {
             m
         } else if strip_prefix_ignore_case(arg, "const.").is_some() {
             model.data_cache.constants.get_value_by_name(arg)

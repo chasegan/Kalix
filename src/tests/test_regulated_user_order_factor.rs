@@ -136,14 +136,14 @@ fn order_factor_is_a_static_output() {
 
 #[test]
 fn bad_values_are_rejected() {
-    for bad in ["-0.5", "inf", "nan"] {
-        let mut m = IniModelIO::read_model_string(&model("100", &format!("order_factor = {bad}"), "0")).expect("parses as a number");
-        let err = m.configure().expect_err(&format!("configure must reject order_factor = {bad}"));
-        assert!(err.contains("order_factor") && err.contains("user"), "{err}");
-    }
-    match IniModelIO::read_model_string(&model("100", "order_factor = lots", "0")) {
-        Ok(_) => panic!("'lots' must not parse as an order_factor"),
-        Err(e) => assert!(format!("{e:?}").contains("order_factor"), "{e:?}"),
+    let mut m = IniModelIO::read_model_string(&model("100", "order_factor = -0.5", "0")).expect("parses as a number");
+    let err = m.configure().expect_err("configure must reject order_factor = -0.5");
+    assert!(err.contains("order_factor") && err.contains("user"), "{err}");
+    for bad in ["lots", "inf", "nan"] {
+        match IniModelIO::read_model_string(&model("100", &format!("order_factor = {bad}"), "0")) {
+            Ok(_) => panic!("'{bad}' must not parse as an order_factor"),
+            Err(e) => assert!(format!("{e:?}").contains("order_factor"), "{e:?}"),
+        }
     }
 }
 
