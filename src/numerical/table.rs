@@ -1,5 +1,5 @@
 use std::fs;
-use crate::misc::misc_functions::{parse_finite_f64, split_list, starts_with_numeric_char};
+use crate::misc::misc_functions::{parse_finite_f64, split_list};
 
 /// The rounding allowed when the difference `x - y` on one row is compared with
 /// the difference on the row before. On a segment whose slope is 1:1 the two
@@ -66,9 +66,10 @@ impl Table {
             return Err(format!("Number of elements must be divisible by {}", ncols));
         }
 
-        // If the first element starts with a non-numeric char, then parse ncol header elements
+        // If the first element is not a number, then parse ncol header elements. `nan` and
+        // `inf` read as numbers here, so they are data and refused below.
         let mut i = 0;
-        if !starts_with_numeric_char(&ss[0]) || force_read_header {
+        if ss[0].parse::<f64>().is_err() || force_read_header {
             while i < ncols {
                 answer.col_names.push(ss[i].to_string());
                 i += 1;

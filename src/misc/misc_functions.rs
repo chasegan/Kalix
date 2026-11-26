@@ -106,15 +106,6 @@ pub fn true_or_false(s: &str) -> Result<bool, String> {
 }
 
 
-pub fn starts_with_numeric_char(s: &str) -> bool {
-    match s.bytes().next() {
-        //Some(b) => b.is_ascii_digit() || b == b'.',
-        Some(b) => b.is_ascii_digit(),
-        None => false,
-    }
-}
-
-
 /// The rule for BARE definition names — [fn] function names and parameters,
 /// [var.*] block and key names, crops, account groups and accounts, RAS
 /// names: an ASCII letter first, then letters, digits and underscores, in

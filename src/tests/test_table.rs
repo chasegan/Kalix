@@ -98,3 +98,28 @@ fn test_slope_not_exceeding_one_fp_rounding() {
     bad.set_value(2, 0, 5.0);  bad.set_value(2, 1, 5.0);
     assert_eq!(true, bad.assert_slope_not_exceeding_one(0, 1).is_err());
 }
+/// The first row is a header only if its first cell is not a number. A first row that
+/// starts with a sign or a decimal point (a level below datum, say) is data.
+#[test]
+fn test_first_row_starting_with_sign_or_point_is_data() {
+    for first in ["-2.5", "+1", ".5", "-0"] {
+        let tab = Table::from_csv_string(&format!("{first}, 0, 10, 100"), 2, false).unwrap();
+        assert_eq!(tab.nrows(), 2, "first cell '{first}' is data");
+        assert_eq!(tab.get_value(0, 0), first.parse::<f64>().unwrap());
+    }
+}
+
+#[test]
+fn test_text_first_row_is_a_header() {
+    let tab = Table::from_csv_string("level, volume, 0, 0, 10, 100", 2, false).unwrap();
+    assert_eq!(tab.nrows(), 2);
+    assert_eq!(tab.get_value(0, 1), 0.0);
+}
+
+#[test]
+fn test_non_finite_first_cell_is_refused_not_a_header() {
+    for first in ["nan", "inf", "-Infinity"] {
+        let err = Table::from_csv_string(&format!("{first}, 0, 10, 100"), 2, false).err().expect("refused");
+        assert!(err.contains("finite number"), "{first}: {err}");
+    }
+}
