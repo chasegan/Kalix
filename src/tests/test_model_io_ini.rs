@@ -654,3 +654,10 @@ fn test_canonical_save_does_not_declare_an_undeclared_constant() {
     assert!(saved.contains("const.other = 2"), "declared constant is saved:\n{}", saved);
     assert!(!saved.contains("const.k ="), "undeclared constant is not saved:\n{}", saved);
 }
+
+#[test]
+fn test_bad_constant_value_names_the_constant() {
+    let ini = "[kalix]\n\n[const]\nconst.k = lots\n";
+    let err = IniModelIO::read_model_string(ini).err().expect("bad value is refused").to_string();
+    assert!(err.contains("Value for constant 'const.k'") && err.contains("'lots' is not a number"), "{err}");
+}

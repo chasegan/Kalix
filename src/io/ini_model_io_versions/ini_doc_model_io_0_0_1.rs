@@ -460,7 +460,7 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
                 let bare = strip_prefix_ignore_case(&name, "const.").unwrap_or(&name);
                 if !is_valid_variable_name(bare) { Err(KalixIoError::Parse(format!("Error on line {}: Invalid constant name '{}'", ini_property.line_number, name)))?; }
                 let const_value = parse_finite_f64(&ini_property.value)
-                    .map_err(|_| KalixIoError::Parse(format!("Error on line {}: Value for constant '{}': must be a number", ini_property.line_number, ini_property.value)))?;
+                    .map_err(|e| KalixIoError::Parse(format!("Error on line {}: Value for constant '{}': {}", ini_property.line_number, name, e)))?;
                 model.data_cache.constants.set_value(const_name.as_str(), const_value);
             }
         } else if section_key.starts_with("node.") {

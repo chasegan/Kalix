@@ -65,7 +65,7 @@ fn test_non_finite_constant_is_refused() {
     for s in NON_FINITE {
         let ini = storage_model("5", "100", "0, 0").replace("const.k = 2", &format!("const.k = {s}"));
         let err = load_error(&ini, &format!("const.k = {s}"));
-        assert!(err.contains("Error on line 13: Value for constant") && err.contains("must be a number"), "{s}: {err}");
+        assert!(err.contains(&format!("Value for constant 'const.k': '{s}' is not a finite number")), "{s}: {err}");
     }
 }
 
