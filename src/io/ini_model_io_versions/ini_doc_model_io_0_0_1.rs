@@ -91,7 +91,7 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
     // Tables are parsed before everything else so that node expressions can resolve
     // table.* references regardless of where the [table.*] section sits in the file.
     for ini_section in &ini_doc.sections {
-        let section_name = ini_section.name.as_str();
+        let section_name = ini_section.name.trim();
         if let Some(table_name) = strip_prefix_ignore_case(section_name, "table.") {
             // Table names follow the same rules as constants, and additionally must not
             // contain '.' so that table.<name>(...) call syntax stays unambiguous.
@@ -136,7 +136,7 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
     // Parsing crops (pre-pass): position-free declarations a field's crop slots refer to
     // -------------------------------------------------------------------------------------
     for ini_section in &ini_doc.sections {
-        let section_name = ini_section.name.as_str();
+        let section_name = ini_section.name.trim();
         let Some(crop_name) = strip_prefix_ignore_case(section_name, "crop.") else { continue };
         if !is_valid_bare_name(crop_name) {
             return Err(KalixIoError::Parse(format!("Error on line {}: Invalid crop name '{}' (lowercase letter first, then lowercase letters, digits and underscores)", ini_section.line_number, crop_name)));
@@ -229,7 +229,7 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
     // every account exists — a pair may live in a later [acc.*] section.
     let mut pending_pairs: Vec<(usize, String, usize)> = Vec::new(); // (account_idx, pair_name, line)
     for ini_section in &ini_doc.sections {
-        let section_name = ini_section.name.as_str();
+        let section_name = ini_section.name.trim();
         if let Some(group_name) = strip_prefix_ignore_case(section_name, "acc.") {
             if !is_valid_bare_name(group_name) {
                 return Err(KalixIoError::Parse(format!("Error on line {}: Invalid account group name '{}'", ini_section.line_number, group_name)));
@@ -316,7 +316,7 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
     // reported - the main loop's existing per-property validation reports
     // them properly, with its usual line-numbered error, once it gets there.
     for ini_section in &ini_doc.sections {
-        let section_name = ini_section.name.as_str();
+        let section_name = ini_section.name.trim();
         let Some(node_name) = strip_prefix_ignore_case(section_name, "node.") else { continue };
         if !is_valid_name_segment(node_name) {
             return Err(KalixIoError::Parse(format!(
@@ -346,7 +346,7 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
     // constants, which parse below.
     let mut ras_defs: Vec<(String, usize, String, String, String)> = Vec::new();
     for ini_section in &ini_doc.sections {
-        let section_name = ini_section.name.as_str();
+        let section_name = ini_section.name.trim();
         if let Some(ras_name) = strip_prefix_ignore_case(section_name, "ras.") {
             if !is_valid_bare_name(ras_name) {
                 return Err(KalixIoError::Parse(format!("Error on line {}: Invalid RAS name '{}'", ini_section.line_number, ras_name)));
@@ -390,7 +390,7 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
     let mut seen_node_section = false;
     let mut ras_slot_items: Vec<(usize, RasSlotItem)> = Vec::new();
     for ini_section in ini_doc.sections {
-        let section_name = ini_section.name.clone();
+        let section_name = ini_section.name.trim().to_string();
         let section_key = fold(&section_name).into_owned();
 
         if section_key == "kalix" {
@@ -1727,13 +1727,16 @@ pub fn render_canonical_0_0_1(model: &Model) -> IniDocument {
         None => IniDocument::new(),
     };
 
-    // Invalidate the ini_doc
+    // Invalidate the ini_doc; headers are written without spaces inside the brackets
     ini_doc.invalidate_all();
+    for section in ini_doc.sections.values_mut() {
+        section.padded_name = None;
+    }
 
     // Keep the [kalix] section, and its version line if present, respelled as
     // Kalix's own vocabulary is
     if let Some(section) = ini_doc.sections.get_mut("kalix") {
-        section.name = "kalix".to_string();
+        section.respell("kalix");
         section.valid = true;
     }
     let version = ini_doc.get_property("kalix", "version").map(str::to_string);

@@ -4,8 +4,9 @@ use std::ops::Index;
 use indexmap::IndexMap;
 
 /// The lookup form of a section header or key: names that differ only in
-/// case are the same name.
+/// case, or in surrounding spaces, are the same name.
 pub fn fold(name: &str) -> Cow<'_, str> {
+    let name = name.trim();
     if name.bytes().any(|b| b.is_ascii_uppercase()) {
         Cow::Owned(name.to_ascii_lowercase())
     } else {
@@ -136,8 +137,11 @@ pub struct IniProperty {
 
 #[derive(Debug, Clone)]
 pub struct IniSection {
-    /// The header text as written, between the brackets
+    /// The header name as written, without spaces inside the brackets
     pub name: String,
+    /// The text between the brackets as written, when it has spaces around the
+    /// name; kept so an unchanged header is written back verbatim
+    pub padded_name: Option<String>,
     pub properties: FoldMap<IniProperty>,
     /// Comments and blank lines before [section]
     pub leading_lines: Vec<String>,
@@ -225,7 +229,8 @@ impl IniDocument {
                 if !code.ends_with(']') || code.len() < 2 {
                     return Err(format!("Malformed section header at line {}: {}", line_number, trimmed));
                 }
-                let section_name = code[1..code.len()-1].to_string();
+                let padded = &code[1..code.len()-1];
+                let section_name = padded.trim().to_string();
                 // A repeat would replace the earlier section and drop its properties.
                 if let Some(earlier) = sections.get(&section_name) {
                     return Err(if earlier.name == section_name {
@@ -245,6 +250,7 @@ impl IniDocument {
 
                 sections.insert(IniSection {
                     name: section_name.clone(),
+                    padded_name: (padded != section_name).then(|| padded.to_string()),
                     properties: FoldMap::new(),
                     leading_lines: pending_comments.clone(),
                     header_comment,
@@ -441,7 +447,7 @@ impl IniDocument {
             self.sections.insert(IniSection::new(section_name));
         }
         let section = self.sections.get_mut(section_name).unwrap();
-        section.name = section_name.to_string();
+        section.respell(section_name);
         section.valid = true;
 
         if let Some(property) = section.properties.get_mut(key) {
@@ -481,8 +487,10 @@ impl IniDocument {
 
     /// Inserts `section` under its own name, replacing a section of that name
     /// (in any case) wholesale and in place, or appending it otherwise. The new
-    /// section's header spelling is kept. Returns a mutable reference to it.
-    pub fn set_section(&mut self, section: IniSection) -> &mut IniSection {
+    /// section's header spelling is kept, without spaces inside the brackets.
+    /// Returns a mutable reference to it.
+    pub fn set_section(&mut self, mut section: IniSection) -> &mut IniSection {
+        section.padded_name = None;
         let name = section.name.clone();
         self.sections.insert(section);
         self.sections.get_mut(&name).unwrap()
@@ -557,7 +565,8 @@ impl IniDocument {
             }
 
             // Add section header
-            result.push_str(&format!("[{}]{}\n", section.name, section.header_comment.as_deref().unwrap_or("")));
+            let header = section.padded_name.as_deref().unwrap_or(&section.name);
+            result.push_str(&format!("[{}]{}\n", header, section.header_comment.as_deref().unwrap_or("")));
 
             // Iterate properties in insertion order
             for property in &section.properties {
@@ -675,12 +684,24 @@ impl IniSection {
     /// A new, empty section with header `name`, with no line in a file
     pub fn new(name: &str) -> Self {
         IniSection {
-            name: name.to_string(),
+            name: name.trim().to_string(),
+            padded_name: None,
             properties: FoldMap::new(),
             leading_lines: Vec::new(),
             header_comment: None,
             line_number: 0,
             valid: true,
+        }
+    }
+}
+
+impl IniSection {
+    /// Sets the header to `name`, trimmed. A new spelling drops the padding as written.
+    pub fn respell(&mut self, name: &str) {
+        let name = name.trim();
+        if self.name != name {
+            self.name = name.to_string();
+            self.padded_name = None;
         }
     }
 }

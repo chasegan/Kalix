@@ -447,3 +447,21 @@ fn a_repeated_data_entry_in_another_case_names_both_spellings() {
     let err = IniModelIO::read_model_string("[kalix]\n\n[data]\nRain.csv\nrain.csv\n").err().unwrap().to_string();
     assert!(err.contains("Duplicate entry 'rain.csv' at line 5 in [data] (also listed as 'Rain.csv' on line 4; entries are compared ignoring case)"), "{}", err);
 }
+
+#[test]
+fn spaces_inside_section_brackets_are_not_part_of_the_name() {
+    let ini = mixed_case_model(env!("KALIX_VERSION")).replace("[NODE.Src]", "[  NODE.Src ]");
+    let model = load(&ini);
+    assert!(list_sections(&model).contains(&"NODE.Src".to_string()), "{:?}", list_sections(&model));
+    // An unchanged header is written as it was; a patch writes its own spelling, unpadded
+    assert_eq!(saved(&ini, SaveMethod::Standard), ini);
+    let patched = patch_merge(&load(&ini), "[ node.SRC  ]\ninflow = 9\n").unwrap();
+    let text = IniModelIO::model_to_string(&patched);
+    assert!(text.contains("\n[node.SRC]\n"), "{}", text);
+    let replaced = patch_replace(&load(&ini), "[ node.SRC  ]\nloc = 0, 0\ntype = inflow\ninflow = 9\nds_1 = sink\n").unwrap();
+    let text = IniModelIO::model_to_string(&replaced);
+    assert!(text.contains("\n[node.SRC]\n"), "{}", text);
+    // Padding alone does not make a second header
+    let err = IniModelIO::read_model_string("[kalix]\n\n[node.a]\nloc = 0, 0\ntype = blackhole\n\n[ node.a ]\n").err().unwrap().to_string();
+    assert!(err.contains("Duplicate section header at line 7: [node.a] (also defined on line 3)"), "{}", err);
+}
