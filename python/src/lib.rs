@@ -757,8 +757,8 @@ impl PyModel {
             ));
         };
         let dict = PyDict::new_bound(py);
-        for (key, property) in &section.properties {
-            dict.set_item(key, &property.value)?;
+        for property in &section.properties {
+            dict.set_item(&property.key, &property.value)?;
         }
         Ok(dict)
     }

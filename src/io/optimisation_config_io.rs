@@ -85,10 +85,11 @@ impl OptimisationConfigData {
         let ini = IniDocument::parse(content)?;
         let mut sections = IndexMap::new();
 
-        for (section_name, section) in &ini.sections {
+        for section in &ini.sections {
+            let section_name = &section.name;
             let mut properties = IndexMap::new();
-            for (prop_name, prop) in &section.properties {
-                properties.insert(prop_name.to_lowercase(), prop.value.clone());
+            for prop in &section.properties {
+                properties.insert(prop.key.to_lowercase(), prop.value.clone());
             }
             sections.insert(
                 section_name.to_lowercase(),
