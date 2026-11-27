@@ -399,7 +399,6 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
             // -------------------------------------------------------------------------------------
             for ini_property in ini_section.properties {
                 let name = ini_property.key.clone();
-                // Each property is a path to an input file
                 let name_lower = name.to_lowercase();
                 if name_lower == "start" {
                     let timestamp = date_string_to_u64_flexible(ini_property.value.as_str()).map_err(KalixIoError::Parse)?.0;
@@ -407,6 +406,9 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
                 } else if name_lower == "end" {
                     let timestamp = date_string_to_u64_flexible(ini_property.value.as_str()).map_err(KalixIoError::Parse)?.0;
                     model.configuration.specified_sim_end_timestamp = Some(timestamp);
+                } else if name_lower != "version" {
+                    return Err(KalixIoError::Validate(format!("Error on line {}: Unexpected property '{}' in section '[{}]' (it takes start, end and version)",
+                        ini_property.line_number, name, section_name)));
                 }
             }
         } else if section_key == "data" {
