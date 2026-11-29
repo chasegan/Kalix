@@ -431,7 +431,7 @@ public class MapRenderer {
                                node.getX() * zoomLevel + panX, node.getY() * zoomLevel + panY, nodeTheme);
             }
             // The box name and its proxy are labels, so they go in the label pass; the
-            // hidden mode has neither (clusters.md, settled decision 8).
+            // hidden mode has neither (clusters.md rule 8).
             if (box != null && labelMode.drawsLabels()) {
                 boolean selected = layer.nodes().stream().allMatch(node -> model.isNodeSelected(node.getName()));
                 renderBoxName(g2d, layer.clusterName(), layer.nodes().size(), selected, box, fm, metrics, textStyle);

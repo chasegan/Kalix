@@ -935,12 +935,11 @@ public class MapPanel extends JPanel {
      * Selects a node and centers the view on it, without triggering the
      * map→editor scroll callback. Used by the editor's "Show on Map" action and by Find….
      *
-     * <p>A member of a collapsed cluster is hidden, so its cluster is expanded first:
-     * otherwise the map would pan to empty space with a node selected that isn't drawn, for
-     * Delete or Cut to act on unseen. The selection rule (clusters.md rule 10) would expand
-     * it anyway when the cluster has other members, which are left unselected; expanding
-     * here also covers a cluster of one, which the rule would leave collapsed and selected,
-     * since the modeller asked for the node.</p>
+     * <p>A member of a collapsed cluster is hidden, so its cluster is expanded first.
+     * Otherwise the map would pan to a node that isn't drawn, for Delete or Cut to act on
+     * unseen. The selection rule (clusters.md rule 10) expands a cluster with other members
+     * anyway, but would leave a cluster of one collapsed and selected; the modeller asked
+     * for the node, so it is expanded here.</p>
      *
      * @param nodeName The name of the node to select and center on
      */
@@ -1096,7 +1095,7 @@ public class MapPanel extends JPanel {
         final double LINK_HIT_TOLERANCE = 8.0; // pixels
 
         // Check each link to see if the screen point is near the line; a link drawn to an
-        // icon can't be selected (clusters.md, settled decision 12)
+        // icon can't be selected (clusters.md rule 12)
         for (com.kalix.ide.model.ModelLink link : model.getAllLinks()) {
             if (isHidden(link)) {
                 continue;

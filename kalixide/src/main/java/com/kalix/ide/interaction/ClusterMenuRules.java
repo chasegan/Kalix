@@ -18,7 +18,7 @@ import java.util.Set;
  *
  * <p>The selection is sorted into three kinds. A <em>collapsed</em> cluster with every
  * member selected counts as one selected thing, which is how it is selected
- * (clusters.md, settled decision 10). A <em>member</em> is a selected node of any other
+ * (clusters.md rule 10). A <em>member</em> is a selected node of any other
  * cluster, including part of a collapsed one, since selecting part of a cluster expands
  * it. A <em>loose</em> node is in no cluster. Links take no part: the menu passes only
  * the selected nodes.
@@ -77,9 +77,8 @@ final class ClusterMenuRules {
                 .toList();
         collapseTargets = index.names().stream().filter(memberClusters::contains).toList();
         expandTargets = List.copyOf(collapsedSelected);
-        // A collapsed cluster is one thing, not a node to rename (clusters.md, settled
-        // decision 12), and only counts as one thing towards the two that Rotate needs
-        // (decision 17).
+        // A collapsed cluster is one thing, not a node to rename (clusters.md rule 12), and
+        // only counts as one thing towards the two that Rotate needs (rule 17).
         nodeRename = selected.size() == 1 && collapsedSelected.isEmpty();
         rotate = loose + members + collapsedSelected.size() >= 2;
         // Collapse state outlives the clusters it names, so only live names count.

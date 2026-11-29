@@ -9,8 +9,7 @@ import java.awt.geom.Rectangle2D;
  * its members' centroid. Pure functions of screen positions, like {@link ClusterBox}, so
  * the renderer draws what it is given and the shape can be tested without a display.
  *
- * <p>Sizes are in screen pixels and taken from the agreed demo
- * ({@code cluster-ui-spike.html}): a 34 × 24 face with 4 px corners and a back card 3 px
+ * <p>Sizes are in screen pixels: a 34 × 24 face with 4 px corners and a back card 3 px
  * down and to the right, the pair centred on the centroid.</p>
  */
 public final class ClusterIcon {
@@ -39,7 +38,7 @@ public final class ClusterIcon {
     static final double PROXY_STACK_OFFSET = 2;
     static final float PROXY_COUNT_SIZE = 9f;
 
-    /** The cards' colours, the same on every theme, as the box's are (clusters.md, settled decision 7). */
+    /** The cards' colours, the same on every theme, as the box's are (clusters.md rule 7). */
     static final Color BACK = new Color(0xbd, 0xbd, 0xbd);
     static final Color FACE = new Color(0xd9, 0xd9, 0xd9);
     static final Color BORDER = new Color(0x55, 0x55, 0x55);

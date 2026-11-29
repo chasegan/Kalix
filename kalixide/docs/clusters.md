@@ -1,17 +1,11 @@
 # Node Clusters
 
-Status: **design settled; the model, rules, drawing, interaction and boxes setting are done:
-`#@cluster` is parsed and indexed, the map's menu offers every cluster item, the map draws
-boxes, proxies and collapsed icons, a cluster is selected and dragged from its icon, box name
-or proxy, rotated and deleted, and a toolbar button shows or hides boxes; the user docs are
-written (`website/docs/docs/ide.md`, Clusters); the boxes' menu-bar item waits for the map's
-menu-bar items** (stages below).
-Issue [#476](https://github.com/chasegan/Kalix/issues/476).
-The present tense below describes the design. A few choices are marked for checking at
-user testing (see Context menu).
+Status: **built.** The user docs are `website/docs/docs/ide.md`, Clusters. Issue
+[#476](https://github.com/chasegan/Kalix/issues/476). A few choices are marked for checking
+at user testing (see Context menu); what waits is under Later.
 
-Clusters group nodes on the schematic map, so a modeller can fold part of a large model
-into one icon and open it again. A cluster has no section of its own: it is a name, in
+Clusters group nodes on the schematic map, so a modeller can collapse part of a large model
+into one icon and expand it again. A cluster has no section of its own: it is a name, in
 a `#@cluster` annotation above the header of each node in it (ADR-0010 §6.2). It is
 IDE-only: no simulation code reads it (ADR-0010 §1).
 
@@ -48,7 +42,8 @@ small copy of its icon and its name at the box's top left.
 - **Box:** the translucent grey rectangle under an expanded cluster's members.
 - **Box name:** the cluster's name, drawn at the box's top left, after the proxy, looking
   like a node label.
-- **Proxy:** a small copy of the icon, node count included, drawn before the box name.
+- **Proxy:** a small copy of the icon, node count included, drawn before the box name. The
+  user docs call it that, a small copy of the icon, and don't use "proxy".
 
 ## Settled decisions (discussed October and November 2026)
 
@@ -79,13 +74,15 @@ small copy of its icon and its name at the box's top left.
    Proposed). Everything starts collapsed on load, and so does a new cluster, even one
    just made from the map, since people may make several in a row. The nodes turning
    into an icon shows it worked. A three-state collapse button with a remembered
-   arrangement was dropped for V1; it may return if user testing misses it. "Load" means
+   arrangement was dropped; it may return if user testing misses it. "Load" means
    opening a file: a reload in place keeps the state, as undo does. That is the
    auto-reload of a file changed on disk, and the optimiser's `Copy to Main Window`; both
    usually bring back the same clusters.
 
 6. **Showing or hiding boxes is a setting built like node-label mode:** a saved
-   preference, applied to every open map, on the toolbar and the menu bar (ADR-0015 §2).
+   preference, applied to every open map, on the toolbar (ADR-0015 §2). The menu bar has
+   no map view items yet (gridlines and node labels are toolbar-only too); the boxes item
+   joins them when they come.
    With boxes hidden, an expanded cluster has no box, box name or proxy, so only its
    members draw and only they can be clicked. Collapsed icons still show. The context
    menu doesn't change: those members still offer `Remove from cluster`.
@@ -99,7 +96,7 @@ small copy of its icon and its name at the box's top left.
    name or proxy, and the icon label shows on hover, like a node's. The node count is
    always on the icon, like the text inside a node's shape.
 
-9. **No markers for overlapping boxes in V1.** Numbered markers showing which box a node
+9. **No markers for overlapping boxes.** Numbered markers showing which box a node
    belongs to were designed and set aside: telling things apart without colour should be
    solved for Kalix as a whole.
 
@@ -277,7 +274,7 @@ the bottom to keep the symmetry; a long name widens the box, and in hidden label
 is no band. The proxy is 22 × 15 px with a 2 px stack and a 9 px count: about a name's
 height, so the band barely grows. One switch, `ClusterBox.showsProxy`, turns the proxy off
 everywhere it is used, so boxes can be compared with and without it; it has no menu or
-button.
+button, and goes once review decides whether to keep the proxy.
 
 **Links.** A link with one end on a member of a collapsed cluster is drawn to that
 cluster's icon. A link between two collapsed clusters runs icon to icon; a link within one
@@ -306,28 +303,7 @@ shapes; an expanded cluster's members are visible, so they need none. For now a 
 the `loc` property; once the IDE implements ADR-0010 §8, it writes whichever form each
 member has.
 
-## Stages
-
-- **V1a: model and rules.** Parsing, the edits, the label helper, the menu rules as pure
-  functions with table tests, three lint rules (an invalid name; two `#@cluster` lines; one
-  cluster spelled with different capitalisation). A thin slice of the menu, so the edits
-  can be tried by hand: Create, Add, Remove, Rename and Disband, with every cluster counted
-  as expanded.
-- **V1b: drawing.** Boxes, icons, links to icons, collapse state. `Collapse cluster(s)`,
-  `Collapse all clusters` and `Expand all clusters` came forward from V1c, so both states
-  can be reached; hidden members drop out of hit-tests.
-- **V1c: interaction.** The rest of the menu (`Select nodes ▸ Cluster`, `Expand
-  cluster(s)`), selection (rule 10 in full), the proxy, icon hit-testing (and so the icon
-  label on hover in hidden mode, rule 8), drag, rotate, Delete, and a paste expanding the
-  cluster it joins (rule 16).
-- **V1d: toolbar and menu bar.** The boxes setting, its preference
-  (`map.showClusterBoxes`, shown by default) and its toolbar button, beside the node-label
-  button. The last code stage, since nothing depends on it. The menu bar has no map view
-  items yet (gridlines and node labels are toolbar-only too); the boxes item joins them
-  when they come.
-- **V1e: docs.** A clusters section in `website/docs/docs/ide.md`, a release-note bullet.
-
-## V1 limitations (known, accepted)
+## Limitations (known, accepted)
 
 - A collapsed icon sits at the centroid, even when its members are far apart. Leave far-off
   nodes out of the cluster.
@@ -346,6 +322,6 @@ member has.
 
 ## Later
 
-Overlap markers; box colour per theme; a remembered arrangement for collapse; lint hints
-(near-duplicate names, a cluster named like a node); a per-cluster +/− toggle on the map;
-nested clusters.
+The boxes item in the menu bar (rule 6); overlap markers; box colour per theme; a
+remembered arrangement for collapse; lint hints (near-duplicate names, a cluster named like
+a node); a per-cluster +/− toggle on the map; nested clusters.

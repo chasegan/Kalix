@@ -21,8 +21,7 @@ import java.util.stream.Collectors;
  * The cluster edits as pure functions from text to edits; {@link CommandExecutor} is the
  * one place that applies them. Add is {@link #assign}, and Create is too once it has the
  * name's spelling. All of them read the text through {@link NodeSectionLocator}, never
- * the model, so Rename and Disband reach a section that isn't on the map, which would
- * otherwise keep the old name.
+ * the model, so Rename and Disband also reach a section that isn't on the map.
  *
  * <p>A node ends with at most one {@code #@cluster} line, so it can't fall back to an
  * earlier line. The last line is rewritten in place and any others deleted, which keeps a

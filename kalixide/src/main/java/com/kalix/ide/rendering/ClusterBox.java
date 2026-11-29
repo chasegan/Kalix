@@ -54,7 +54,7 @@ public final class ClusterBox {
      */
     static final double CORNER_RADIUS = 6;
 
-    /** The fill: grey, 72% transparent, on every theme, with no theme key (clusters.md, settled decision 7). */
+    /** The fill: grey, 72% transparent, on every theme, with no theme key (clusters.md rule 7). */
     static final Color FILL = new Color(0x80, 0x80, 0x80, Math.round(0.28f * 255));
 
     /** The padding around a label's text on its strip. */
@@ -221,7 +221,7 @@ public final class ClusterBox {
     /**
      * The border colour: the fill's grey moved {@link #BORDER_SHIFT} of the way towards
      * black on a light theme and towards white on a dark one, opaque, so the box keeps an
-     * edge on either (clusters.md, settled decision 7).
+     * edge on either (clusters.md rule 7).
      */
     static Color border(boolean lightTheme) {
         int target = lightTheme ? 0 : 255;
