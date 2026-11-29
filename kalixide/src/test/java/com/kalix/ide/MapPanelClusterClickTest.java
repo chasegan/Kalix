@@ -320,7 +320,9 @@ class MapPanelClusterClickTest {
             panel.setShowClusterBoxes(false);
             int[] hidden = paint();
 
-            // Same nodes, same places; only north's box differs.
+            // Same nodes, same places; only north's box differs. This checks only that the
+            // panel hands the setting to the renderer (any pixel differs);
+            // MapRendererClusterBoxTest pins what is drawn.
             assertFalse(Arrays.equals(shown, hidden), "the panel still painted the box");
         });
     }

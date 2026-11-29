@@ -1,0 +1,16 @@
+---
+version: "0.4.12"
+date: TBD
+prerelease: false
+assets:
+  Windows: "https://github.com/chasegan/Kalix/releases/download/v0.4.12/KalixIDE-Windows-0.4.12-Portable.zip"
+  macOS: "https://github.com/chasegan/Kalix/releases/download/v0.4.12/KalixIDE-macOS-0.4.12-Portable.zip"
+  Linux: "https://github.com/chasegan/Kalix/releases/download/v0.4.12/KalixIDE-Linux-0.4.12-Portable.zip"
+pip: "pip install kalix==0.4.12"
+---
+
+- New! Node clusters (#476). A `#@cluster` annotation groups nodes, and the schematic collapses a cluster into one icon. See [clusters](https://kalix.org/docs/ide/#clusters).
+    - Create, add to, rename, disband, collapse and expand clusters from the map's context menu.
+    - Click or drag a cluster to select or move all its nodes.
+    - A toolbar button shows or hides cluster boxes.
+- IDE: a node's label is drawn over the shapes of the nodes around it, and the label under the mouse over everything (#495).

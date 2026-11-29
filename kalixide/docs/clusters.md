@@ -3,8 +3,9 @@
 Status: **design settled; the model, rules, drawing, interaction and boxes setting are done:
 `#@cluster` is parsed and indexed, the map's menu offers every cluster item, the map draws
 boxes, proxies and collapsed icons, a cluster is selected and dragged from its icon, box name
-or proxy, rotated and deleted, and a toolbar button shows or hides boxes; its menu-bar item
-waits for the map's menu-bar items** (stages below).
+or proxy, rotated and deleted, and a toolbar button shows or hides boxes; the user docs are
+written (`website/docs/docs/ide.md`, Clusters); the boxes' menu-bar item waits for the map's
+menu-bar items** (stages below).
 Issue [#476](https://github.com/chasegan/Kalix/issues/476).
 The present tense below describes the design. A few choices are marked for checking at
 user testing (see Context menu).
