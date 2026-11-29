@@ -420,7 +420,6 @@ public class MapRenderer {
                 renderNodeShape(g2d, node, model, nodeTheme, zoomLevel, panX, panY, originalTransform);
             }
             for (ModelNode node : layer.nodes()) {
-                // The label the mouse is over waits for the end, over everything.
                 if (node.getName().equals(hoveredNodeName)) {
                     hovered = node;
                     continue;
@@ -438,9 +437,8 @@ public class MapRenderer {
             }
         }
 
-        // The icons of collapsed clusters, over every layer: every icon's cards, then every
-        // icon's name. The hidden mode shows only the name of the icon under the mouse, as
-        // it does a node's (clusters.md rule 8), last of all, below.
+        // Icons go over every layer: every icon's cards, then every name. In the hidden mode only
+        // the hovered icon's name shows, drawn last (clusters.md rule 8).
         for (MapLayers.Icon icon : icons) {
             renderIcon(g2d, icon.count(), icon.selected(), icon.x() * zoomLevel + panX, icon.y() * zoomLevel + panY, fm);
         }
@@ -525,7 +523,6 @@ public class MapRenderer {
         g2d.setStroke(DEFAULT_STROKE);
     }
 
-    /** Draws two stacked cards, the back then the face, with {@code count} centred on the face. */
     private void renderCards(Graphics2D g2d, Rectangle2D back, Rectangle2D face, double arc,
                              int count, Font countFont) {
         g2d.setStroke(DEFAULT_STROKE);
@@ -551,7 +548,6 @@ public class MapRenderer {
         g2d.draw(shape);
     }
 
-    /** Fills and outlines a cluster's box, in the one box colour on every theme. */
     private void renderClusterBox(Graphics2D g2d, Rectangle2D box) {
         double arc = 2 * ClusterBox.CORNER_RADIUS;
         RoundRectangle2D shape = new RoundRectangle2D.Double(box.getX(), box.getY(),
@@ -564,9 +560,8 @@ public class MapRenderer {
     }
 
     /**
-     * Draws a cluster's proxy, with its member count, at its box's top left, if boxes show
-     * one ({@link ClusterBox#showsProxy}), and its name after it, looking like a node label.
-     * A selected cluster's proxy looks like a selected icon.
+     * Draws a cluster's proxy, if boxes show one, then its box name, looking like a node label.
+     * A selected cluster's proxy has a selected icon's border.
      */
     private void renderBoxName(Graphics2D g2d, String name, int count, boolean selected, Rectangle2D box,
                                FontMetrics fm, ClusterBox.TextMetrics metrics, NodeTheme.TextStyle textStyle) {

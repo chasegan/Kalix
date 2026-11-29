@@ -9,15 +9,12 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Which clusters the map shows collapsed: a session map keyed by {@link ClusterKey},
- * never saved (clusters.md, Architecture, "Collapse state"). A cluster with no entry is
- * collapsed, so everything starts collapsed. Entries are never removed when a cluster
- * vanishes, so one that undo brings back finds its old state.
+ * Which clusters the map shows collapsed, for the session only (clusters.md rule 5), keyed
+ * by {@link ClusterKey}. A cluster with no entry is collapsed. Entries are never removed
+ * when a cluster vanishes, so one that undo brings back finds its old state.
  *
- * <p>The map panel holds one, for its model. It is view state, so it isn't kept on
- * {@link HydrologicalModel}, which models the text. Only the map's
- * {@code ClusterCollapseManager} calls its setters; everything else only asks it questions.
- * Used on the event thread only.</p>
+ * <p>View state, so held by the map panel, not {@link HydrologicalModel}. Only
+ * {@code ClusterCollapseManager} calls the setters. Event thread only.</p>
  */
 public final class ClusterCollapse {
 
@@ -59,8 +56,6 @@ public final class ClusterCollapse {
      * Records a Create named {@code name}. A new name starts collapsed, even if an earlier
      * cluster of that name left an entry; a name that already exists in {@code before}, by
      * any spelling, is a join, which leaves that cluster's state alone.
-     *
-     * @param before the clusters before the edit
      */
     public void created(ClusterIndex before, String name) {
         if (before.name(name) == null) {
@@ -73,8 +68,6 @@ public final class ClusterCollapse {
      * name's state; a name that already exists in {@code before} is a merge, which keeps
      * the target's state; a change of capitalisation alone keeps the same key, so nothing
      * changes.
-     *
-     * @param before the clusters before the edit
      */
     public void renamed(ClusterIndex before, String oldName, String newName) {
         if (before.name(newName) == null) {

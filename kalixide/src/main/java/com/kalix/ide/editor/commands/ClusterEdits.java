@@ -18,20 +18,15 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * The cluster edits as pure functions from text to edits; {@link CommandExecutor} is the
- * one place that applies them. Add is {@link #assign}, and Create is too once it has the
- * name's spelling. All of them read the text through {@link NodeSectionLocator}, never
- * the model, so Rename and Disband also reach a section that isn't on the map.
+ * The text changes behind the map's cluster items (Create, Add, Remove, Rename, Disband),
+ * as pure functions from text to edits; {@link CommandExecutor} applies them. They read
+ * the text through {@link NodeSectionLocator}, never the model, so Rename and Disband also
+ * reach a section that isn't on the map.
  *
- * <p>A node ends with at most one {@code #@cluster} line, so it can't fall back to an
- * earlier line. The last line is rewritten in place and any others deleted, which keeps a
- * comment below the line inside the section. A node with none gets one directly above its
- * header, below any comments: those belong to the section above with or without the line
- * (ADR-0010 §3), so a later Cut takes the same text plus the annotation.</p>
- *
- * <p>A cluster is found from any spelling ({@link ClusterKey}), but every line an
- * edit touches gets exactly the name it is given, so the edit brings its nodes'
- * spellings back together.</p>
+ * <p>A node is left with at most one {@code #@cluster} line, so it can't fall back to an
+ * earlier one. The last line is rewritten in place, which keeps a comment below it inside
+ * the section; a node with none gets one directly above its header, below its comments
+ * (ADR-0010 §3).</p>
  */
 final class ClusterEdits {
 
@@ -46,10 +41,9 @@ final class ClusterEdits {
     }
 
     /**
-     * Puts each node in the cluster named {@code typed}, as {@link #assign}. A cluster that
-     * exists with other capitalisation is joined with its own spelling, read from the text
-     * through {@link ClusterIndex} so the spelling is chosen in one place: a mistyped
-     * capital never rewrites the other members (Rename is how a spelling changes).
+     * Puts each node in the cluster named {@code typed}. If that cluster exists with other
+     * capitalisation, its spelling is written instead, so a mistyped capital never rewrites
+     * the other members.
      */
     static List<CommandExecutor.TextEdit> create(String text, Collection<String> nodes, String typed) {
         String existing = ClusterIndex.of(ModelParser.parse(text).getNodes()).name(typed);
@@ -62,10 +56,9 @@ final class ClusterEdits {
     }
 
     /**
-     * Moves every member of {@code oldName} to {@code newName}. A rename within one cluster
-     * (a change of capitalisation alone) rewrites every member to the new spelling. A
-     * rename onto another existing cluster merges into it with that cluster's spelling, as
-     * {@link #create} joins one, so its own members are never rewritten.
+     * Moves every member of {@code oldName} to {@code newName}. A change of capitalisation
+     * alone rewrites every member to the new spelling; a rename onto another existing
+     * cluster merges into it with that cluster's spelling, so its members aren't rewritten.
      */
     static List<CommandExecutor.TextEdit> rename(String text, String oldName, String newName) {
         String written = newName;

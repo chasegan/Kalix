@@ -14,25 +14,14 @@ import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
- * The one owner of which clusters the map shows collapsed (clusters.md, Architecture,
- * "Collapse state"). Every collapse or expand is a command here, or the selection rule
- * below; each writes the state, keeps the selection to the rule, and tells its listeners
- * once, so no caller has to remember those steps and no second caller can forget one. The
- * state itself is a {@link ClusterCollapse}, which only answers questions; this is its one
- * writer, a rule held by Javadoc and review, since the two live in different packages.
+ * Collapses and expands the map's clusters, and holds the selection to clusters.md rule 10.
+ * It is the one writer of the {@link ClusterCollapse} (clusters.md, Architecture, "Collapse
+ * state"): each command writes it, keeps the selection to the rule and tells the listeners
+ * once.
  *
- * <p>Like the map's other managers it holds the model and acts on it. Unlike them it owns
- * durable session state and has listeners, which is the shape ADR-0016 §3 asks of a view's
- * state. The map panel holds one for its model and repaints on each change. It listens to
- * the model and never stops, so it must live as long as the model: one per model, as the map
- * panel is. A second manager on the same model would run the rule a second time.</p>
- *
- * <p><b>The selection rule</b> (clusters.md rule 10) runs after every selection change and
- * every reparse, so undo, redo and hand edits are held to it as well as the map: a collapsed
- * cluster with all its members selected is selected, and its icon is drawn so; one with
- * only some selected is expanded, so the modeller sees what they selected. A selected link
- * with an end in a collapsed cluster is deselected, since it can't be shown or picked
- * there; links never decide whether a cluster expands.</p>
+ * <p>It listens to the model and never stops, so there is one per model, as there is one map
+ * panel; a second would run the rule twice. The rule runs after every selection change and
+ * every reparse, so undo, redo and hand edits are held to it as well as the map.</p>
  */
 public final class ClusterCollapseManager {
 
@@ -49,10 +38,9 @@ public final class ClusterCollapseManager {
     }
 
     /**
-     * Runs {@code listener} once after every command that can change collapse state, whether
-     * or not it did (a Create that turns out to join an existing cluster still tells), and
-     * after the selection rule expands a cluster. Only {@link #added} can't change the state,
-     * so only it is silent. The selection is already final when a listener runs.
+     * Runs {@code listener} once after every command but {@link #added}, whether or not the
+     * state changed, and after the selection rule expands a cluster. The selection is final
+     * when a listener runs.
      */
     public void addListener(Runnable listener) {
         listeners.add(listener);
@@ -64,10 +52,9 @@ public final class ClusterCollapseManager {
     }
 
     /**
-     * Collapses the clusters, by any spelling. A wholly selected one stays selected; a partly
-     * selected one has its members deselected, since they were selected some other way and
-     * the rule would otherwise expand it straight back. Each command changes the selection
-     * in one batch, so the rule, run on that change, never sees one half made.
+     * Collapses the clusters, by any spelling. A partly selected one has its members
+     * deselected, in one batch, or the selection rule would expand it straight back; a wholly
+     * selected one stays selected.
      */
     public void collapse(Collection<String> clusters) {
         collapse.setCollapsed(clusters, true);
@@ -96,8 +83,8 @@ public final class ClusterCollapseManager {
 
     /**
      * After a Create named {@code name} that put {@code nodes} in it. A new name starts
-     * collapsed and its nodes stay selected: the icon is drawn selected once the model is
-     * reparsed. A join leaves the cluster's state alone, and is treated as {@link #added}.
+     * collapsed, its nodes still selected; a join leaves the cluster's state alone and
+     * deselects as {@link #added} does.
      *
      * @param before the clusters before the edit, read at the click: only they say whether
      *               the name is new, since the model is reparsed only later, on the event thread
@@ -111,10 +98,9 @@ public final class ClusterCollapseManager {
     }
 
     /**
-     * After a Rename of {@code oldName} to {@code newName} ({@link ClusterCollapse#renamed}).
-     * A new name, or a change of capitalisation alone, keeps the cluster and its selection
-     * as they were. A merge is an Add of the members moved in (clusters.md rule 13): into a
-     * collapsed cluster that isn't selected it deselects them, as {@link #added} does.
+     * After a Rename of {@code oldName} to {@code newName}. A merge into another cluster is
+     * treated as an {@link #added} of the members moved in (clusters.md rule 13); any other
+     * rename leaves the selection alone.
      */
     public void renamed(ClusterIndex before, String oldName, String newName) {
         collapse.renamed(before, oldName, newName);
@@ -127,10 +113,9 @@ public final class ClusterCollapseManager {
     }
 
     /**
-     * After an Add that put {@code nodes} in {@code cluster}. No collapse state changes, so no
-     * listener runs. If the cluster is collapsed and not selected, the nodes are deselected
-     * (clusters.md rule 15), with the links that end at them: the cluster stays as it was, and
-     * the nodes vanishing into it shows the Add worked.
+     * After an Add that put {@code nodes} in {@code cluster}. If the cluster is collapsed and
+     * not selected, the nodes and their selected links are deselected (clusters.md rule 15),
+     * so it stays as it was and the nodes vanishing into it show the Add worked.
      */
     public void added(Collection<String> nodes, String cluster) {
         deselectIfJoiningUnselected(model.getClusters(), nodes, cluster);
@@ -138,8 +123,7 @@ public final class ClusterCollapseManager {
 
     /**
      * Deselects {@code nodes}, and the selected links that end at them, if {@code cluster} is
-     * collapsed and not wholly selected in {@code before}. Decided from the index before the
-     * edit, because the model is reparsed only later, on the event thread.
+     * collapsed and not wholly selected in {@code before}.
      */
     private void deselectIfJoiningUnselected(ClusterIndex before, Collection<String> nodes, String cluster) {
         if (!collapse.isCollapsed(cluster) || selection(before.members(cluster)) == Selection.ALL) {

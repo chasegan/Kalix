@@ -8,9 +8,6 @@ import java.awt.geom.Rectangle2D;
  * cards with the member count on the front one and the cluster's name below, centred on
  * its members' centroid. Pure functions of screen positions, like {@link ClusterBox}, so
  * the renderer draws what it is given and the shape can be tested without a display.
- *
- * <p>Sizes are in screen pixels: a 34 × 24 face with 4 px corners and a back card 3 px
- * down and to the right, the pair centred on the centroid.</p>
  */
 public final class ClusterIcon {
 

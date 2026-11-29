@@ -9,14 +9,14 @@ import java.util.List;
 import java.util.OptionalInt;
 
 /**
- * The geometry and colours of the box under an expanded cluster (clusters.md, Architecture,
- * "Box bounds"), as pure functions of screen positions and measured text widths, so the
- * renderer only draws what it is given and the rules can be tested without a display.
+ * The geometry and colours of the box under an expanded cluster, in screen pixels
+ * (clusters.md, Architecture, "Box bounds"), as pure functions of positions and measured
+ * text widths, so the renderer draws what it is given and the rules can be tested without
+ * a display.
  *
- * <p>Nodes and labels draw at a fixed screen size while only positions scale with zoom, so
- * the box is computed in screen pixels on every repaint. It is also the one place that says
- * where a node's label strips lie ({@link #labelStrip}), which the renderer draws from, so
- * the box can't drift away from the labels it must cover.</p>
+ * <p>It is also the one place that says where a node's label strips lie
+ * ({@link #labelStrip}); the renderer draws from it, so the box can't drift away from the
+ * labels it must cover.</p>
  */
 public final class ClusterBox {
 
@@ -28,10 +28,9 @@ public final class ClusterBox {
             UIConstants.Map.NODE_SIZE / 2.0 + UIConstants.Map.LINK_HANDLE_RING_PX / 2.0 + 1;
 
     /**
-     * How far a member's drawing can reach from its centre, in every direction: the furthest
-     * any shape's selected border reaches, which the shape renderer states, or the link ring
-     * drawn on hover, whichever is more, rounded up to whole pixels. Reserving all of it keeps
-     * the box the same size whether or not a member is selected or hovered.
+     * How far a member's drawing can reach from its centre, in every direction: a selected
+     * shape or the hover link ring, whichever reaches further. Reserving all of it keeps the
+     * box the same size whether or not a member is selected or hovered.
      */
     static final double SHAPE_CLEARANCE = Math.ceil(Math.max(NodeShapeRenderer.REACH, LINK_RING_REACH));
 
@@ -39,11 +38,9 @@ public final class ClusterBox {
     static final double GAP = 4;
 
     /**
-     * Whether a box shows the proxy before its name. On by default. It is a switch, not a
-     * setting: no menu, toolbar or preference sets it, so turning the proxy off to compare
-     * means changing this line. With it off, nothing uses the proxy: the band holds only
-     * the name, and the name sits {@link #GAP} in from the corner. Tests flip it, and put it
-     * back.
+     * Whether a box shows the proxy before its name. Temporary: it lets review compare boxes
+     * with and without the proxy, and goes once that is decided (see PR #531). Not a
+     * setting: nothing in the UI sets it, and tests that flip it put it back.
      */
     static boolean showsProxy = true;
 
@@ -102,20 +99,11 @@ public final class ClusterBox {
     }
 
     /**
-     * The box around {@code members}, in screen pixels. It holds every member's shape out
-     * to {@link #SHAPE_CLEARANCE}, every label strip the member shows without hover, and,
-     * when {@code nameWidth} is present, a band along the top for the box name; all of it
-     * {@link #GAP} clear of the border. The box is symmetric about the centre of the
-     * members' positions: it reaches as far left as right and as far up as down, each pair
-     * set by whichever side needs more room. So the band for the name is mirrored below the
-     * members, where their labels already take most of that room.
-     *
-     * <p>Labels shown only on hover aren't passed in, so they never move the box.</p>
-     *
-     * <p>The band holds the proxy (a small copy of the collapsed icon; clusters.md, Terms)
-     * and then the name, {@link #GAP} apart: its height is the taller of the two, and the
-     * box is at least as wide as both. The band exists only when the name does (none in
-     * hidden label mode), and so does the proxy.</p>
+     * The box around {@code members}, in screen pixels: every shape out to
+     * {@link #SHAPE_CLEARANCE} and every label strip a member shows without hover, plus, when
+     * {@code nameWidth} is present, a band along the top for the proxy and name; all
+     * {@link #GAP} clear of the border. It is symmetric about the centre of the members'
+     * positions, so the band is mirrored below them (clusters.md, "Box bounds").
      *
      * @param members at least one
      * @param nameWidth the box name's text width, or empty when the label mode hides it

@@ -60,12 +60,11 @@ public class MapInteractionManager {
     }
 
     /**
-     * Check if a rotation operation can start: at least two things selected, a collapsed
-     * cluster counting as one (clusters.md rule 17), as the menu decides it.
-     * @return true if rotation can start
+     * A rotation can start if at least two things are selected (a collapsed cluster counts
+     * as only one, per clusters.md rule 17).
      */
     public boolean canStartRotation() {
-        // Every idle mouse move asks, so the usual case skips the rules.
+        // Asked on every mouse move while Ctrl is held, so the common case returns early.
         if (model.getSelectedNodeCount() < 2) {
             return false;
         }

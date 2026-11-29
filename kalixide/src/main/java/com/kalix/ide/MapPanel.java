@@ -126,7 +126,6 @@ public class MapPanel extends JPanel {
     private boolean showClusterBoxes = true;
     private NodeLabelMode labelMode = NodeLabelMode.NAMES;
 
-    /** Which clusters are collapsed, for this panel's model, for the session. */
     private final ClusterCollapse clusterCollapse = new ClusterCollapse();
 
     /** The one writer of {@link #clusterCollapse}; the panel repaints on each of its changes. */
@@ -315,8 +314,7 @@ public class MapPanel extends JPanel {
                     // Request focus for keyboard events (delete key)
                     requestFocusInWindow();
                     
-                    // In the order of clusters.md, "Hit-testing": an icon, a node, then a
-                    // box name or proxy, each of which stands for its cluster.
+                    // As clusters.md, "Hit-testing": icon, then node, then box name or proxy.
                     String clusterAtPoint = getClusterAtPoint(e.getPoint());
                     String nodeAtPoint = clusterAtPoint == null ? getNodeAtPoint(e.getPoint()) : null;
 
@@ -799,9 +797,8 @@ public class MapPanel extends JPanel {
     }
 
     /**
-     * Whether a node is hidden in a collapsed cluster. Hidden nodes and their links drop out
-     * of every hit-test: click, hover, the link ring and rectangle selection (clusters.md,
-     * "Hit-testing").
+     * Whether a node is hidden in a collapsed cluster, so never picked by its own position
+     * (clusters.md, "Hit-testing").
      */
     public boolean isHidden(String node) {
         return clusterCollapse.isHidden(node, model.getClusters());
@@ -935,11 +932,9 @@ public class MapPanel extends JPanel {
      * Selects a node and centers the view on it, without triggering the
      * map→editor scroll callback. Used by the editor's "Show on Map" action and by Find….
      *
-     * <p>A member of a collapsed cluster is hidden, so its cluster is expanded first.
-     * Otherwise the map would pan to a node that isn't drawn, for Delete or Cut to act on
-     * unseen. The selection rule (clusters.md rule 10) expands a cluster with other members
-     * anyway, but would leave a cluster of one collapsed and selected; the modeller asked
-     * for the node, so it is expanded here.</p>
+     * <p>A hidden node's cluster is expanded first, or the map would pan to a node that
+     * isn't drawn, for Delete or Cut to act on unseen. The selection rule (clusters.md
+     * rule 10) would leave a cluster of one collapsed, since all its members are selected.</p>
      *
      * @param nodeName The name of the node to select and center on
      */
@@ -970,8 +965,7 @@ public class MapPanel extends JPanel {
     // Hit testing for node interaction
     
     /**
-     * Find the node at the given screen coordinates: the one drawn on top, so the layers
-     * are scanned in reverse of their drawing order, and hidden nodes are never found.
+     * Find the node at the given screen coordinates: the one drawn on top, never a hidden one.
      * @param screenPoint Screen coordinates (mouse position)
      * @return Node name if found, null if no node at that position
      */
@@ -1010,9 +1004,8 @@ public class MapPanel extends JPanel {
     }
 
     /**
-     * The expanded cluster whose box name, or proxy, is drawn on top at the screen point, or
-     * null. Neither is drawn with boxes hidden or in hidden label mode, nor the proxy when
-     * boxes show none.
+     * The expanded cluster whose box name or proxy is drawn on top at the screen point, or
+     * null; none with boxes or labels hidden.
      */
     public String getBoxNameAtPoint(Point screenPoint) {
         NodeTheme.TextStyle textStyle = nodeTheme.getCurrentTextStyle();
@@ -1059,16 +1052,15 @@ public class MapPanel extends JPanel {
         return getBoxNameAtPoint(screenPoint);
     }
 
-    /** Whether every member of the cluster is selected, as a collapsed one is when selected. */
+    /** Whether every member of the cluster is selected. */
     public boolean isClusterSelected(String cluster) {
         return model.getSelectedNodes().containsAll(model.getClusters().members(cluster));
     }
 
     /**
-     * A click on a cluster's icon, box name or proxy, as {@link #handleNodeSelection} is on a
-     * node: it selects all the members; Shift adds them, or removes them when all are
-     * selected. Each is one change, so the selection rule never sees a cluster half selected
-     * (clusters.md rules 10, 11).
+     * A click on a cluster's icon, box name or proxy: selects all the members; Shift adds
+     * them, or removes them when all are selected. Each is one batch, so the selection rule
+     * never sees a cluster half selected (clusters.md rules 10, 11).
      */
     private void handleClusterSelection(String cluster, boolean addToSelection) {
         List<String> members = model.getClusters().members(cluster);

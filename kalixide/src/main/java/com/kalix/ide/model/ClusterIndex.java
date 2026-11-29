@@ -10,18 +10,11 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The clusters of a model, in order of each cluster's first mention in the file, which
- * is the order overlapping clusters are drawn in. Nothing here is stored that isn't
- * derived from the text: this is rebuilt from the nodes at every parse, so a cluster
- * with no members does not exist. Only complete nodes count, as only they are on the
- * map, so a section with no {@code type} or {@code loc} is neither a mention nor a
- * member. Immutable. Two indexes are equal only if their clusters, spellings and members
- * are the same and in the same order.
- *
- * <p>Names that differ only in capitalisation are one cluster (ADR-0010 §6.2), found from any
- * spelling. Two choices about that are assumptions, each made in one place so it is
- * cheap to change: that capitalisation is ignored at all ({@link ClusterKey}), and that a
- * cluster shows the spelling of its first mention in the file ({@link #of}).</p>
+ * The clusters of a model, in order of first mention in the file, which is the order
+ * overlapping boxes draw in. Rebuilt from the complete nodes at every parse, so it holds
+ * nothing the text doesn't and a cluster with no members doesn't exist (clusters.md rule 4).
+ * Immutable. Names are matched by {@link ClusterKey}; a cluster shows the spelling of its
+ * first mention ({@link #of}).
  */
 public final class ClusterIndex {
 
@@ -59,7 +52,6 @@ public final class ClusterIndex {
             String cluster = node.getCluster();
             if (cluster != null) {
                 ClusterKey key = new ClusterKey(cluster);
-                // The first mention's spelling is the one shown (an assumption: see above).
                 nameByKey.putIfAbsent(key, cluster);
                 membersByKey.computeIfAbsent(key, k -> new ArrayList<>()).add(node.getName());
             }

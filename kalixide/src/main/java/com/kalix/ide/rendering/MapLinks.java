@@ -43,11 +43,7 @@ public final class MapLinks {
     private MapLinks() {
     }
 
-    /**
-     * The links to draw, in the order of their first link in {@code links}.
-     *
-     * @param selected whether a link is selected
-     */
+    /** The links to draw, in the order of their first link in {@code links}. */
     public static List<Drawn> of(Collection<ModelLink> links, ClusterIndex index,
                                  ClusterCollapse collapse, Predicate<ModelLink> selected) {
         Map<List<End>, Drawn> drawn = new LinkedHashMap<>();

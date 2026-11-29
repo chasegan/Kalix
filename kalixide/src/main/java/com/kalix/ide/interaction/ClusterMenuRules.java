@@ -11,17 +11,14 @@ import java.util.Set;
 
 /**
  * The one place that decides which cluster items the map's context menu offers for a
- * selection (ADR-0002 §4: an item that can't apply is absent). Pure: a function of the
- * selected nodes, the model's clusters and which of them are collapsed, so every case
- * can be tested without a menu. It names clusters, never labels them; the menu turns
- * names into labels through {@link ClusterLabels} (ADR-0003 §2).
+ * selection (ADR-0002 §4: an item that can't apply is absent). Pure, so every case can be
+ * tested without a menu. It names clusters; {@link ClusterLabels} turns names into labels
+ * (ADR-0003 §2).
  *
  * <p>The selection is sorted into three kinds. A <em>collapsed</em> cluster with every
- * member selected counts as one selected thing, which is how it is selected
- * (clusters.md rule 10). A <em>member</em> is a selected node of any other
- * cluster, including part of a collapsed one, since selecting part of a cluster expands
- * it. A <em>loose</em> node is in no cluster. Links take no part: the menu passes only
- * the selected nodes.
+ * member selected counts as one selected thing (clusters.md rule 10). A <em>member</em> is
+ * a selected node of any other cluster, including part of a collapsed one, since selecting
+ * part of a cluster expands it. A <em>loose</em> node is in no cluster. Links take no part.</p>
  */
 final class ClusterMenuRules {
 
@@ -77,16 +74,13 @@ final class ClusterMenuRules {
                 .toList();
         collapseTargets = index.names().stream().filter(memberClusters::contains).toList();
         expandTargets = List.copyOf(collapsedSelected);
-        // A collapsed cluster is one thing, not a node to rename (clusters.md rule 12), and
-        // only counts as one thing towards the two that Rotate needs (rule 17).
+        // A collapsed cluster is one thing, not a node to rename (clusters.md rule 12).
         nodeRename = selected.size() == 1 && collapsedSelected.isEmpty();
         rotate = loose + members + collapsedSelected.size() >= 2;
-        // Collapse state outlives the clusters it names, so only live names count.
         collapseAll = index.names().stream().anyMatch(cluster -> !collapsed.contains(new ClusterKey(cluster)));
         expandAll = index.names().stream().anyMatch(cluster -> collapsed.contains(new ClusterKey(cluster)));
     }
 
-    /** The rules for {@code selectedNodes}, given the model's clusters and the keys of the collapsed ones. */
     static ClusterMenuRules of(Collection<String> selectedNodes, ClusterIndex index, Set<ClusterKey> collapsed) {
         return new ClusterMenuRules(selectedNodes, index, collapsed);
     }
@@ -133,7 +127,7 @@ final class ClusterMenuRules {
         return disbandTargets;
     }
 
-    /** The expanded clusters with a selected member, which {@code Collapse} folds. */
+    /** The expanded clusters with a selected member: what {@code Collapse} collapses. */
     List<String> collapseTargets() {
         return collapseTargets;
     }

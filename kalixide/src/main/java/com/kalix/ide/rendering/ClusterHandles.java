@@ -11,10 +11,10 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * What stands for a cluster on the map, as the map draws it, in screen pixels: a collapsed
- * cluster's icon, and an expanded cluster's proxy and box name (clusters.md rule 11). The
- * map's hit-tests ask this, so a click finds what {@link MapRenderer} drew, from the same
- * {@link ClusterIcon} and {@link ClusterBox} geometry. Pure, so tested without a display.
+ * Where the map's hit-tests find a cluster: a collapsed cluster's icon, and an expanded
+ * cluster's proxy and box name (clusters.md rule 11), in screen pixels. Laid out from the
+ * same {@link ClusterIcon} and {@link ClusterBox} geometry as {@link MapRenderer}, so a
+ * click finds what was drawn. Pure, so tested without a display.
  */
 public final class ClusterHandles {
 

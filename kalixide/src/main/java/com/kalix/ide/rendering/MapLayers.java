@@ -10,18 +10,14 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The one place that decides the order the map draws its nodes in, as layers drawn one
- * after another (clusters.md, Architecture, "Drawing order"): the loose nodes first, then
- * each cluster in order of its first mention in the file, with its members in file order.
- * Loose nodes go first so that one lying inside a box takes the box's tint, and each
- * member goes after its own box so its label stays clear of it.
+ * The one place that decides the order the map draws its nodes in, as layers (clusters.md,
+ * Architecture, "Drawing order", says why): the loose nodes, then each expanded cluster in
+ * order of first mention, its members in file order. A collapsed cluster has no layer; it
+ * is drawn as an {@link Icon}, after every layer.
  *
  * <p>The renderer draws every shape in a layer before any of its labels, so within a
  * layer no shape covers a label (#495). A single labels-last pass over the whole map
  * would put loose labels on top of boxes and lose the tint.</p>
- *
- * <p>A collapsed cluster has no layer: its members aren't drawn. It is drawn as an
- * {@link Icon} instead, after every layer.</p>
  */
 public final class MapLayers {
 
@@ -95,8 +91,7 @@ public final class MapLayers {
     private static List<ModelNode> membersOnTheMap(HydrologicalModel model, String cluster) {
         List<ModelNode> members = new ArrayList<>();
         for (String name : model.getClusters().members(cluster)) {
-            // The index and the nodes come from the same parse; the check only keeps a
-            // node the map doesn't hold from reaching the renderer.
+            // Defensive: the index and the node map are replaced at different moments.
             ModelNode node = model.getNode(name);
             if (node != null) {
                 members.add(node);

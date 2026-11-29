@@ -7,15 +7,12 @@ import java.util.HashSet;
 import java.util.Set;
 
 /**
- * The one place a menu label that names a cluster is made (ADR-0003 §2.3), so the
- * suffix rule below can't be applied at one call site and missed at another.
- *
- * <p>A cluster whose name is also a node's name, anywhere in the model, is labelled
- * with {@code (cluster)} after the name and outside any quotes: {@code Rename "farm_3"
- * (cluster)…}. Otherwise one menu could hold the node's {@code Rename "farm_3"} and the
- * cluster's beside it, reading the same. Compared against the whole model, not the
- * selection, so a cluster's label doesn't change with what is selected. Node names
- * match ignoring case (ADR-0006 amendment, 2026-10-29), so the comparison does too.
+ * The one place a menu label that names a cluster is made (ADR-0003 §2.3). A cluster whose
+ * name is also a node's, anywhere in the model and ignoring case, gets {@code (cluster)}
+ * after the name, outside any quotes, so one menu never holds two items that read the
+ * same: {@code Rename "farm_3"} and {@code Rename "farm_3" (cluster)…}.
+ * Compared against the whole model, not the selection, so a cluster's label doesn't
+ * change with what is selected.
  */
 final class ClusterLabels {
 
@@ -23,14 +20,13 @@ final class ClusterLabels {
 
     private final Set<String> nodeKeys = new HashSet<>();
 
-    /** Labels for a model whose nodes are named {@code nodeNames}. */
     ClusterLabels(Collection<String> nodeNames) {
         for (String name : nodeNames) {
             nodeKeys.add(EngineNames.nodeKey(name));
         }
     }
 
-    /** The bare name, as a child of {@code Add to cluster ▸}. */
+    /** The name without quotes, as a child of {@code Add to cluster ▸}. */
     String name(String cluster) {
         return cluster + suffix(cluster);
     }

@@ -272,9 +272,9 @@ public class NodeShapeRenderer {
 
     /**
      * How far a node's drawing can reach from its centre along either axis, over every shape,
-     * with its selected border: what anything that must stay clear of a node allows for. The
-     * shapes aren't all within the node's box, and a mitred corner carries a border past its vertex: the water drop's tip, the furthest,
-     * by about three times the border's half-width. Pure geometry, no display, so safe here.
+     * with its selected border: what anything that must stay clear of a node allows for. Some
+     * shapes leave the node's box, and a mitred corner carries the border past its vertex (the
+     * water drop's tip is furthest). Pure geometry with no display, so safe in a static field.
      */
     public static final double REACH = reach(SELECTED_BORDER);
 

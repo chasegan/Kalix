@@ -697,7 +697,6 @@ public class CommandExecutor {
 
     /**
      * Puts the nodes in the cluster named {@code typed} (the map's {@code Create cluster…}).
-     * A name that exists with other capitalisation joins that cluster with its spelling.
      *
      * @return false if the name is invalid (reported) or nothing needed changing
      */

@@ -49,8 +49,7 @@ public class MapContextMenuManager {
     // Track where the context menu was invoked for potential future use (e.g., paste location)
     private Point lastContextMenuLocation;
 
-    // The owner of which clusters are collapsed: the map panel's, given here so the menu can
-    // be built without a panel. The menu only issues it commands.
+    // Passed in rather than read from the map panel, so tests can build the menu with no panel.
     private final ClusterCollapseManager collapseManager;
 
     public MapContextMenuManager(MapPanel mapPanel, MapInteractionManager interactionManager,
@@ -100,7 +99,6 @@ public class MapContextMenuManager {
 
         JPopupMenu menu = buildMenu();
 
-        // Show the menu if it has items
         if (menu.getComponentCount() > 0) {
             menu.show(mapPanel, clickPoint.x, clickPoint.y);
         }
@@ -196,7 +194,7 @@ public class MapContextMenuManager {
                 selectMenu.add(growSelectionItem("Connected upstream", NodeAdjacency::connectedUpstream));
             }
             if (clusterRules.offersSelectCluster()) {
-                // The clusters of the selected members are the ones Collapse would fold.
+                // The clusters of the selected members, as for Collapse.
                 List<String> clusters = clusterRules.collapseTargets();
                 selectMenu.addSeparator();
                 selectMenu.add(selectClusterItem(clusters));
@@ -239,8 +237,6 @@ public class MapContextMenuManager {
 
         if (clusterRules.offersCreate()) {
             menu.add(clusterItem("Create cluster…", () -> {
-                // The clusters before the edit, read at the click: only they say whether
-                // the name is new.
                 ClusterIndex before = model.getClusters();
                 String name = textEditor.createCluster(selectedNodes);
                 if (name == null) {
@@ -369,10 +365,6 @@ public class MapContextMenuManager {
         }
     }
 
-    /**
-     * Puts the nodes in the cluster ({@code Add to}); the owner deselects them if it's
-     * collapsed and not selected (clusters.md rule 15).
-     */
     private boolean addTo(Collection<String> nodes, String cluster) {
         if (!textEditor.addToCluster(nodes, cluster)) {
             return false;
@@ -381,10 +373,7 @@ public class MapContextMenuManager {
         return true;
     }
 
-    /**
-     * A collapse or expand: a command to the owner of the collapse state, which deselects
-     * what it hides and repaints the map through its listeners, so nothing is done here.
-     */
+    /** A collapse or expand; the collapse manager repaints the map through its listeners. */
     private static JMenuItem viewItem(String label, Runnable command) {
         JMenuItem item = new JMenuItem(label);
         item.addActionListener(e -> command.run());
