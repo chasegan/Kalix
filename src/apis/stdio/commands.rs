@@ -1023,6 +1023,11 @@ impl Command for SaveResultsCommand {
         // (ADR-0021 §6), as `kalix simulate -o` refuses it.
         crate::model::Model::check_output_name(&file_path).map_err(CommandError::InvalidParameters)?;
 
+        // The name decides the format (ADR-0021 §1). A path named .pxy is
+        // written as Pixie whatever format was asked for, so a file's bytes
+        // never disagree with its name.
+        let format = if pixie::is_pixie_path(&file_path) { "pixie" } else { format };
+
         // Collect the output series that are valid to export. Outputs that no component
         // populated (e.g. an invalid recorder) have a mismatched length and are omitted
         // rather than failing the whole export — see Model::collect_output_series.
@@ -1193,6 +1198,11 @@ mod tests {
         assert!(reply["path"].as_str().unwrap().ends_with("named.pxy"), "{reply}");
         assert!(!dir.join("named.pxy.pxy").exists());
 
+        // The name decides: a .pxy path is Pixie even when CSV was asked for.
+        let reply = save(&mut session, "by_name.pxy", "csv").expect("save to a .pxy name");
+        assert_eq!(reply["format"], "pixie");
+        assert!(pixie::PixieFile::open(&dir.join("by_name.pxy").display().to_string()).is_ok());
+
         // The old pair's names are refused under either format, and nothing is written.
         for (name, format) in [("old.pxt", "pixie"), ("old.pxb", "pixie"), ("old.pxt", "csv")] {
             let error = match save(&mut session, name, format) {
@@ -1203,7 +1213,7 @@ mod tests {
         }
         let written: Vec<String> = std::fs::read_dir(&dir).unwrap()
             .map(|entry| entry.unwrap().file_name().to_string_lossy().to_string()).collect();
-        assert_eq!(written.len(), 2, "{written:?}");
+        assert_eq!(written.len(), 3, "{written:?}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -259,7 +259,7 @@ End the session and exit.
 - Supported formats:
   - `"csv"` (default): single wide CSV with a `date` column (`datetime` when the timestamps carry a time of day) and one column per output series.
   - `"csv.zip"`, `"csv.gz"`: the same CSV, zip-compressed (a one-entry archive) or gzip-compressed. The `path`'s own extension decides the bytes; `format` only picks the default file name's extension.
-  - `"pixie"`: writes a Pixie file (`.pxy`). A `path` that does not end in `.pxy` gains it, and `r.path` reports the file written. A `path` ending in `.pxt` or `.pxb` is refused under any format, since those name the old Pixie pair.
+  - `"pixie"`: writes a Pixie file (`.pxy`). A `path` that does not end in `.pxy` gains it, and `r.path` reports the file written. A `path` that ends in `.pxy` is written as Pixie under any format, and `r.format` reports `pixie`. A `path` ending in `.pxt` or `.pxb` is refused under any format, since those name the old Pixie pair.
 
 **get_version**
 - Description: Get kalixcli version information
