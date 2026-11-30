@@ -10,7 +10,6 @@ import java.lang.ref.SoftReference;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -38,7 +37,7 @@ import java.util.concurrent.Executors;
  * <p><b>Changed files.</b> The records are only valid for the bytes they were read from.
  * {@link #open} stamps the file's size and modification time, and every request
  * checks the stamp first, whether it is served from the cache or decoded: if the file
- * has changed, the request fails with {@link StaleIndexException} rather than handing
+ * has changed, the request fails with {@link StaleFileException} rather than handing
  * out data decoded from the old bytes or decoding the new bytes against the old
  * offsets. The caller re-opens the file to pick up the new records. (A rewrite within
  * the filesystem's timestamp resolution that also keeps the size slips past the
@@ -50,8 +49,8 @@ import java.util.concurrent.Executors;
 public final class PixieStore {
 
     /** A request against a file that has changed on disk since {@link #open}. */
-    public static final class StaleIndexException extends IOException {
-        StaleIndexException(File file) {
+    public static final class StaleFileException extends IOException {
+        StaleFileException(File file) {
             super("Pixie file has changed since it was opened: " + file.getName());
         }
     }
@@ -79,23 +78,23 @@ public final class PixieStore {
         final PixieFile records;
         final long generation;
         final Stamp stamp;
-        final Map<Integer, PixieReader.SeriesInfo> index; // insertion order = the file's order
+        final List<PixieReader.SeriesInfo> series; // by series number
         final Map<Integer, SoftReference<TimeSeriesData>> decoded = new HashMap<>();
         final Map<Integer, CompletableFuture<TimeSeriesData>> inFlight = new HashMap<>();
 
         Entry(File file, PixieFile records, long generation, Stamp stamp,
-              Map<Integer, PixieReader.SeriesInfo> index) {
+              List<PixieReader.SeriesInfo> series) {
             this.file = file;
             this.records = records;
             this.generation = generation;
             this.stamp = stamp;
-            this.index = index;
+            this.series = series;
         }
     }
 
     private final Map<File, Entry> entries = new HashMap<>();
 
-    /** Next index generation; every index read gets its own, store-wide. */
+    /** Next generation; every reading of a file's records gets its own, store-wide. */
     private long nextGeneration = 1;
 
     /**
@@ -134,13 +133,13 @@ public final class PixieStore {
      */
     private static final long DECODE_BYTES_PER_POINT = 8;
 
-    /** Estimated peak memory to decode and hold every series in {@code index}. */
-    public static long estimateWholeLoadBytes(List<PixieReader.SeriesInfo> index) {
+    /** Estimated peak memory to decode and hold every one of {@code series}. */
+    public static long estimateWholeLoadBytes(List<PixieReader.SeriesInfo> series) {
         long totalPoints = 0;
         long longestSeries = 0;
-        for (PixieReader.SeriesInfo info : index) {
-            totalPoints += info.pointCount;
-            longestSeries = Math.max(longestSeries, info.pointCount);
+        for (PixieReader.SeriesInfo info : series) {
+            totalPoints += info.pointCount();
+            longestSeries = Math.max(longestSeries, info.pointCount());
         }
         return estimateWholeLoadBytes(totalPoints, longestSeries);
     }
@@ -148,7 +147,7 @@ public final class PixieStore {
     /**
      * Estimated peak memory to decode and hold series totalling {@code totalPoints}
      * points, the longest of them {@code longestSeries} points, for callers that count
-     * series the index does not list together (the Run Manager's pool and pending fetches).
+     * series that one file does not list together (the Run Manager's pool and pending fetches).
      */
     public static long estimateWholeLoadBytes(long totalPoints, long longestSeries) {
         return totalPoints * WHOLE_LOAD_BYTES_PER_POINT + longestSeries * DECODE_BYTES_PER_POINT;
@@ -196,10 +195,7 @@ public final class PixieStore {
         // mid-read fails the next stamp check instead of being trusted.
         Stamp stamp = Stamp.of(file);
         PixieFile records = PixieFile.open(file);
-        Map<Integer, PixieReader.SeriesInfo> index = new LinkedHashMap<>();
-        for (PixieReader.SeriesInfo info : PixieReader.seriesInfo(records)) {
-            index.put(info.index, info);
-        }
+        List<PixieReader.SeriesInfo> series = List.copyOf(PixieReader.seriesInfo(records));
         synchronized (this) {
             // A concurrent open of the same bytes may have installed an entry while we
             // read. Reuse it: replacing it would start a new generation and make the
@@ -208,28 +204,26 @@ public final class PixieStore {
             if (concurrent != null && concurrent.stamp.equals(stamp)) {
                 return keysOf(concurrent);
             }
-            Entry entry = new Entry(file, records, nextGeneration++, stamp,
-                Collections.unmodifiableMap(index));
+            Entry entry = new Entry(file, records, nextGeneration++, stamp, series);
             entries.put(file, entry);
             return keysOf(entry);
         }
     }
 
     /**
-     * What the file says about a series: name, point count, time span, timestep. A copy,
-     * so callers cannot disturb the store's own.
+     * What the file says about a series: name, point count, time span, timestep.
      *
      * @throws IllegalArgumentException if the key's file is not open, the key is from an
      *                                  older generation of its records, or it has no such series
      */
     public synchronized PixieReader.SeriesInfo info(PixieSeriesKey key) {
-        return copyOf(indexRow(key));
+        return seriesRow(key);
     }
 
     /**
      * The decoded series, from the cache if it is still there, otherwise decoded on
      * the store's background thread. Concurrent requests for one series share a
-     * single decode. The future fails with {@link StaleIndexException} if the file
+     * single decode. The future fails with {@link StaleFileException} if the file
      * changed since the key's {@link #open}, whether or not it has been re-opened since,
      * and with {@link IllegalArgumentException} if the key's file is not open or has no
      * such series.
@@ -238,13 +232,13 @@ public final class PixieStore {
         synchronized (this) {
             Entry current = entries.get(key.file());
             if (current != null && current.generation != key.generation()) {
-                return CompletableFuture.failedFuture(new StaleIndexException(key.file()));
+                return CompletableFuture.failedFuture(new StaleFileException(key.file()));
             }
             Entry entry;
             PixieReader.SeriesInfo info;
             try {
                 entry = entryFor(key);
-                info = indexRow(key);
+                info = seriesRow(key);
             } catch (IllegalArgumentException e) {
                 return CompletableFuture.failedFuture(e);
             }
@@ -255,7 +249,7 @@ public final class PixieStore {
                 // A cached series is only as valid as the bytes it was decoded from.
                 // Serve it only while the file is unchanged, as a decode would be.
                 if (!entry.stamp.equals(currentStamp(entry))) {
-                    return CompletableFuture.failedFuture(new StaleIndexException(entry.file));
+                    return CompletableFuture.failedFuture(new StaleFileException(entry.file));
                 }
                 return CompletableFuture.completedFuture(data);
             }
@@ -274,7 +268,7 @@ public final class PixieStore {
     /**
      * {@link #get}, waited for: for worker threads that need a series before going on.
      * Never call on the EDT. Failures surface as thrown: an {@link IOException}
-     * (including {@link StaleIndexException}), a {@link RuntimeException}, or an
+     * (including {@link StaleFileException}), a {@link RuntimeException}, or an
      * {@link Error} such as running out of memory.
      */
     public TimeSeriesData read(PixieSeriesKey key) throws IOException {
@@ -302,14 +296,14 @@ public final class PixieStore {
     private void decodeInto(Entry entry, PixieReader.SeriesInfo info, CompletableFuture<TimeSeriesData> decode) {
         try {
             if (!entry.stamp.equals(currentStamp(entry))) {
-                throw new StaleIndexException(entry.file);
+                throw new StaleFileException(entry.file);
             }
-            TimeSeriesData data = PixieReader.readSeries(entry.records, info.index);
+            TimeSeriesData data = PixieReader.readSeries(entry.records, info.index());
             synchronized (this) {
                 // Caching into an entry that has since been replaced or closed is
                 // harmless: nothing can reach it any more.
-                entry.decoded.put(info.index, new SoftReference<>(data));
-                entry.inFlight.remove(info.index);
+                entry.decoded.put(info.index(), new SoftReference<>(data));
+                entry.inFlight.remove(info.index());
             }
             decode.complete(data);
         } catch (Throwable e) {
@@ -317,7 +311,7 @@ public final class PixieStore {
             // would otherwise leave its series "loading" forever, and the stuck in-flight
             // entry would hand the same unsettled future to every later request.
             synchronized (this) {
-                entry.inFlight.remove(info.index);
+                entry.inFlight.remove(info.index());
             }
             decode.completeExceptionally(e);
         }
@@ -361,30 +355,19 @@ public final class PixieStore {
         return entry;
     }
 
-    private PixieReader.SeriesInfo indexRow(PixieSeriesKey key) {
-        PixieReader.SeriesInfo info = entryFor(key).index.get(key.index());
-        if (info == null) {
+    private PixieReader.SeriesInfo seriesRow(PixieSeriesKey key) {
+        List<PixieReader.SeriesInfo> series = entryFor(key).series;
+        if (key.index() < 0 || key.index() >= series.size()) {
             throw new IllegalArgumentException("No series " + key.index() + " in " + key.file().getName());
         }
-        return info;
+        return series.get(key.index());
     }
 
     private static List<PixieSeriesKey> keysOf(Entry entry) {
-        List<PixieSeriesKey> keys = new ArrayList<>(entry.index.size());
-        for (Integer index : entry.index.keySet()) {
+        List<PixieSeriesKey> keys = new ArrayList<>(entry.series.size());
+        for (int index = 0; index < entry.series.size(); index++) {
             keys.add(new PixieSeriesKey(entry.file, entry.generation, index));
         }
         return Collections.unmodifiableList(keys);
-    }
-
-    private static PixieReader.SeriesInfo copyOf(PixieReader.SeriesInfo source) {
-        PixieReader.SeriesInfo copy = new PixieReader.SeriesInfo();
-        copy.index = source.index;
-        copy.name = source.name;
-        copy.pointCount = source.pointCount;
-        copy.startTime = source.startTime;
-        copy.endTime = source.endTime;
-        copy.timestepSeconds = source.timestepSeconds;
-        return copy;
     }
 }

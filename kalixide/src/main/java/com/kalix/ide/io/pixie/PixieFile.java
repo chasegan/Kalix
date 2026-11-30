@@ -363,9 +363,8 @@ public final class PixieFile {
                 where + "a block uses codec " + block.codecId + ", which is not known to this version of Kalix"));
             try {
                 codec.decode(bytes, block.steps, out, written);
-            } catch (PixieFormatException e) {
-                throw e;
             } catch (IOException e) {
+                // The codec says what is wrong with the block; add which block it is.
                 throw new PixieFormatException(where + e.getMessage());
             }
             written += block.steps;

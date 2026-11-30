@@ -80,7 +80,7 @@ class SeriesFileWriterTest {
         File written = SeriesFileWriter.write(oneSeries(), dir.resolve("out.pxy").toFile(), null, null);
         assertEquals("out.pxy", written.getName());
         assertEquals(1, dir.toFile().list().length, "one file and nothing beside it");
-        assertEquals(2, new PixieReader().readAllSeries(written.getPath()).get(0).data().getPointCount());
+        assertEquals(2, PixieReader.readAllSeries(written.getPath()).get(0).data().getPointCount());
     }
 
     @Test

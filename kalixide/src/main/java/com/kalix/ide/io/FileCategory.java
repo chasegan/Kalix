@@ -1,5 +1,6 @@
 package com.kalix.ide.io;
 
+import com.kalix.ide.io.pixie.PixieFormat;
 import java.io.File;
 
 /**
@@ -38,7 +39,7 @@ public enum FileCategory {
         if (lower.endsWith(".res.csv")) {
             return SOURCE_RESULT;
         }
-        if (CompressedCsvFormat.isCsvOrCompressedCsv(lower) || lower.endsWith(".pxy")) {
+        if (CompressedCsvFormat.isCsvOrCompressedCsv(lower) || PixieFormat.isPixieName(lower)) {
             return DATA;
         }
         return OTHER;

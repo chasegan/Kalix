@@ -10,8 +10,8 @@ public final class PixieFormat {
     public static final String EXTENSION = ".pxy";
 
     /** The extensions of the old Pixie pair, which the IDE does not read or write. */
-    public static final String OLD_INDEX_EXTENSION = ".pxt";
-    public static final String OLD_VALUES_EXTENSION = ".pxb";
+    private static final String OLD_INDEX_EXTENSION = ".pxt";
+    private static final String OLD_VALUES_EXTENSION = ".pxb";
 
     static final byte[] MAGIC = {'P', 'I', 'X', 'I', 'E', 0};
     static final int VERSION = 1;
@@ -43,11 +43,19 @@ public final class PixieFormat {
         return lower.endsWith(OLD_INDEX_EXTENSION) || lower.endsWith(OLD_VALUES_EXTENSION);
     }
 
-    /** The message for an old Pixie pair named where the IDE reads or writes data. */
+    /**
+     * The message for an old Pixie pair named where the IDE reads data. It gives the
+     * conversion to run, with the file's own name, as the engine's message does.
+     */
     public static String oldPixieNotSupported(String fileName) {
-        return "'" + fileName + "' is in the old Pixie format (.pxt and .pxb), which is no longer supported. "
-            + "Convert it with: kalix convert <name>.pxt <name>.pxy";
+        String base = fileName.substring(0, fileName.length() - OLD_INDEX_EXTENSION.length());
+        return "'" + fileName + "' is in the old Pixie format (.pxt and .pxb), which is read only by "
+            + "'kalix convert'. Convert it with: kalix convert " + base + OLD_INDEX_EXTENSION + " " + base + EXTENSION;
     }
+
+    /** The message for an old Pixie pair named as a file to write. */
+    public static final String OLD_PIXIE_NOT_WRITTEN =
+        "The old Pixie format (.pxt and .pxb) can't be written. Save as .pxy, .csv, .csv.zip or .csv.gz.";
 
     static int crc32(byte[] bytes, int from, int length) {
         CRC32 crc = new CRC32();

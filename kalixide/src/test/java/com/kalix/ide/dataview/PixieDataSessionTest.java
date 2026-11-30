@@ -200,7 +200,7 @@ class PixieDataSessionTest {
     }
 
     @Test
-    void aFileCutShortRefusesHonestly() throws IOException {
+    void aFileCutShortIsRefused() throws IOException {
         File pxt = writePixie("cut", List.of(
             new NamedSeries("flow", daily(LocalDateTime.of(2020, 1, 1, 0, 0), 1.0))));
         byte[] bytes = java.nio.file.Files.readAllBytes(pxt.toPath());
@@ -211,7 +211,7 @@ class PixieDataSessionTest {
     }
 
     @Test
-    void reloadPicksUpARewrittenPair() throws IOException {
+    void reloadPicksUpARewrittenFile() throws IOException {
         File pxt = writePixie("rewrite", List.of(
             new NamedSeries("flow", daily(LocalDateTime.of(2020, 1, 1, 0, 0), 1.0))));
         PixieDataSession session = openLoaded(pxt, 1000);

@@ -560,7 +560,7 @@ public class DatasetLoaderManager {
                 PixieStore store = PixieStore.shared();
                 List<IndexedSeries> index = new ArrayList<>();
                 for (PixieSeriesKey key : store.open(pixieFile)) {
-                    index.add(new IndexedSeries(key, store.info(key).name));
+                    index.add(new IndexedSeries(key, store.info(key).name()));
                 }
                 publish(100);
                 return index;

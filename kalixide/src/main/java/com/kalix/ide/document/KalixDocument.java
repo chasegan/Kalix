@@ -2,6 +2,7 @@ package com.kalix.ide.document;
 
 import com.kalix.ide.MapPanel;
 import com.kalix.ide.editor.EnhancedTextEditor;
+import com.kalix.ide.io.pixie.PixieFormat;
 import com.kalix.ide.linter.parsing.INIModelParser;
 import com.kalix.ide.model.HydrologicalModel;
 
@@ -108,7 +109,7 @@ public abstract class KalixDocument implements OpenModel {
             case DATA -> {
                 // Format dispatch within the kind, like .res.csv's downstream
                 // header dispatch: a Pixie file gets its decode-based bundle.
-                yield com.kalix.ide.io.pixie.PixieFormat.isPixieName(file.getName())
+                yield PixieFormat.isPixieName(file.getName())
                     ? new PixieDocument(file) : new DataDocument(file);
             }
             case TEXT -> new TextDocument();

@@ -35,8 +35,7 @@ public final class SeriesFileWriter {
     public static File write(DataSet dataSet, File file, PlotType plotType, LabelResolver labels)
             throws IOException {
         if (PixieFormat.isOldPixieName(file.getName())) {
-            throw new IllegalArgumentException(
-                "The old Pixie format (.pxt and .pxb) can't be written. Save as .pxy, .csv, .csv.zip or .csv.gz.");
+            throw new IllegalArgumentException(PixieFormat.OLD_PIXIE_NOT_WRITTEN);
         }
         if (isPixie(file)) {
             List<NamedSeries> series = new ArrayList<>();

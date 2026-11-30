@@ -16,34 +16,32 @@ class VerifyTimestepFixTest {
 
     @Test
     void testThreeRexRainTimesteps() throws IOException {
-        PixieReader reader = new PixieReader();
         String resourcePath = "src/test/resources/three_rex_rain.pxy";
 
         // Load series info to check timesteps
-        List<PixieReader.SeriesInfo> seriesInfo = reader.getSeriesInfo(resourcePath);
+        List<PixieReader.SeriesInfo> seriesInfo = PixieReader.getSeriesInfo(resourcePath);
 
         assertEquals(3, seriesInfo.size());
 
         // All series should have 86400 second timestep (daily)
         for (int i = 0; i < seriesInfo.size(); i++) {
             PixieReader.SeriesInfo info = seriesInfo.get(i);
-            assertEquals(86400, info.timestepSeconds, "Series " + (i+1) + " should have 86400 second timestep (daily)");
-            assertTrue(info.name.contains("rex_rain"), "Series name should contain 'rex_rain'");
+            assertEquals(86400, info.timestepSeconds(), "Series " + (i+1) + " should have 86400 second timestep (daily)");
+            assertTrue(info.name().contains("rex_rain"), "Series name should contain 'rex_rain'");
         }
 
         System.out.println("Verified timesteps in three_rex_rain.pxy:");
         for (PixieReader.SeriesInfo info : seriesInfo) {
-            System.out.println("  " + info.name + ": " + info.timestepSeconds + " seconds");
+            System.out.println("  " + info.name() + ": " + info.timestepSeconds() + " seconds");
         }
     }
 
     @Test
     void testLoadActualData() throws IOException {
-        PixieReader reader = new PixieReader();
         String resourcePath = "src/test/resources/three_rex_rain.pxy";
 
         // Load all series
-        List<NamedSeries> loadedSeries = reader.readAllSeries(resourcePath);
+        List<NamedSeries> loadedSeries = PixieReader.readAllSeries(resourcePath);
 
         assertNotNull(loadedSeries);
         assertEquals(3, loadedSeries.size());

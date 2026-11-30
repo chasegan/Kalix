@@ -45,7 +45,7 @@ class PixieRoundTripTest {
     void reloadedSeriesNestsByDottedName() throws Exception {
         new PixieWriter().writeToFile(path("run_out"), List.of(new NamedSeries("node.x.dsflow", daily(Y2020, 2, 1.0))));
 
-        List<NamedSeries> read = new PixieReader().readAllSeries(path("run_out"));
+        List<NamedSeries> read = PixieReader.readAllSeries(path("run_out"));
         assertEquals(1, read.size());
         // Name stays whole for the legend; path nests like the in-memory run (matching CSV).
         assertEquals("node.x.dsflow", read.get(0).name());
@@ -67,15 +67,15 @@ class PixieRoundTripTest {
         TimeSeriesData data = new TimeSeriesData(times, values);
         new PixieWriter().writeToFile(path("daily"), List.of(new NamedSeries("flow", data)));
 
-        TimeSeriesData read = new PixieReader().readSeries(path("daily"), "flow");
+        TimeSeriesData read = PixieReader.readSeries(path("daily"), "flow");
         assertArrayEquals(data.getTimestamps(), read.getTimestamps());
         assertArrayEquals(values, read.getValues(), 0.0);
 
-        PixieReader.SeriesInfo info = new PixieReader().getSeriesInfo(path("daily")).get(0);
-        assertEquals(86_400, info.timestepSeconds);
-        assertEquals(365, info.pointCount);
-        assertEquals(Y2020, info.startTime);
-        assertEquals(Y2020.plusDays(364), info.endTime);
+        PixieReader.SeriesInfo info = PixieReader.getSeriesInfo(path("daily")).get(0);
+        assertEquals(86_400, info.timestepSeconds());
+        assertEquals(365, info.pointCount());
+        assertEquals(Y2020, info.startTime());
+        assertEquals(Y2020.plusDays(364), info.endTime());
     }
 
     @Test
@@ -84,7 +84,7 @@ class PixieRoundTripTest {
         assertTrue(data.getFirstTimestamp() < 0);
         new PixieWriter().writeToFile(path("old"), List.of(new NamedSeries("flow", data)));
 
-        TimeSeriesData read = new PixieReader().readSeries(path("old"), "flow");
+        TimeSeriesData read = PixieReader.readSeries(path("old"), "flow");
         assertArrayEquals(data.getTimestamps(), read.getTimestamps());
         assertArrayEquals(data.getValues(), read.getValues(), 0.0);
     }
@@ -104,7 +104,7 @@ class PixieRoundTripTest {
         TimeSeriesData gappy = new TimeSeriesData(times, values);
         new PixieWriter().writeToFile(path("gappy"), List.of(new NamedSeries("flow", gappy)));
 
-        TimeSeriesData read = new PixieReader().readSeries(path("gappy"), "flow");
+        TimeSeriesData read = PixieReader.readSeries(path("gappy"), "flow");
         assertEquals(20, read.getPointCount());
         assertTrue(Double.isNaN(read.getValues()[7]));
         assertEquals(6.0, read.getValues()[6]);
@@ -128,7 +128,7 @@ class PixieRoundTripTest {
         values[12] = Double.NEGATIVE_INFINITY;
         new PixieWriter().writeToFile(path("inf"), List.of(new NamedSeries("flow", new TimeSeriesData(times, values))));
 
-        double[] read = new PixieReader().readSeries(path("inf"), "flow").getValues();
+        double[] read = PixieReader.readSeries(path("inf"), "flow").getValues();
         assertEquals(20, read.length);
         assertEquals(Double.POSITIVE_INFINITY, read[2]);
         assertEquals(Double.NEGATIVE_INFINITY, read[13], "the point after the gap sits one slot later");
@@ -203,10 +203,10 @@ class PixieRoundTripTest {
     void aFileOfOnePointSeriesRecordsNoTimestep() throws Exception {
         new PixieWriter().writeToFile(path("one"), List.of(new NamedSeries("s", daily(Y2020, 1, 1.5))));
 
-        PixieReader.SeriesInfo info = new PixieReader().getSeriesInfo(path("one")).get(0);
-        assertEquals(0, info.timestepSeconds);
-        assertEquals(1, info.pointCount);
-        assertEquals(1.5, new PixieReader().readSeries(path("one"), "s").getValues()[0]);
+        PixieReader.SeriesInfo info = PixieReader.getSeriesInfo(path("one")).get(0);
+        assertEquals(0, info.timestepSeconds());
+        assertEquals(1, info.pointCount());
+        assertEquals(1.5, PixieReader.readSeries(path("one"), "s").getValues()[0]);
     }
 
     @Test
@@ -219,7 +219,7 @@ class PixieRoundTripTest {
             new NamedSeries("late", late),
             new NamedSeries("one", daily(Y2020.plusDays(2), 1, 9.0))));
 
-        List<NamedSeries> read = new PixieReader().readAllSeries(path("mixed"));
+        List<NamedSeries> read = PixieReader.readAllSeries(path("mixed"));
         assertEquals(List.of("full", "empty", "late", "one"), read.stream().map(NamedSeries::name).toList());
         assertEquals(30, read.get(0).data().getPointCount());
         assertEquals(0, read.get(1).data().getPointCount());
@@ -227,16 +227,16 @@ class PixieRoundTripTest {
         assertArrayEquals(late.getValues(), read.get(2).data().getValues(), 0.0);
         assertEquals(9.0, read.get(3).data().getValues()[0]);
 
-        List<PixieReader.SeriesInfo> infos = new PixieReader().getSeriesInfo(path("mixed"));
-        assertNull(infos.get(1).startTime, "an empty series has no start");
-        assertEquals(Y2020.plusDays(10), infos.get(2).startTime);
-        assertEquals(86_400, infos.get(3).timestepSeconds, "a one-point series takes the file's step");
+        List<PixieReader.SeriesInfo> infos = PixieReader.getSeriesInfo(path("mixed"));
+        assertNull(infos.get(1).startTime(), "an empty series has no start");
+        assertEquals(Y2020.plusDays(10), infos.get(2).startTime());
+        assertEquals(86_400, infos.get(3).timestepSeconds(), "a one-point series takes the file's step");
     }
 
     @Test
     void aSeriesThatIsNotInTheFileIsReported() throws Exception {
         new PixieWriter().writeToFile(path("named"), List.of(new NamedSeries("a", daily(Y2020, 3, 1.0))));
-        IOException e = assertThrows(IOException.class, () -> new PixieReader().readSeries(path("named"), "b"));
+        IOException e = assertThrows(IOException.class, () -> PixieReader.readSeries(path("named"), "b"));
         assertTrue(e.getMessage().contains("b"), e.getMessage());
     }
 }

@@ -153,7 +153,7 @@ final class Lz4Block {
 
         while (true) {
             if (at >= block.length) {
-                throw new IOException("lz4 block ends inside a sequence");
+                throw new PixieFormatException("lz4 block ends inside a sequence");
             }
             int token = block[at++] & 0xFF;
 
@@ -162,22 +162,22 @@ final class Lz4Block {
                 int more;
                 do {
                     if (at >= block.length) {
-                        throw new IOException("lz4 block ends inside a sequence");
+                        throw new PixieFormatException("lz4 block ends inside a sequence");
                     }
                     more = block[at++] & 0xFF;
                     literals += more;
                     // Literals are bytes of the block, so a longer run cannot be there.
                     // Stopping here also keeps the count from overflowing an int.
                     if (literals > block.length) {
-                        throw new IOException("lz4 block ends inside a sequence");
+                        throw new PixieFormatException("lz4 block ends inside a sequence");
                     }
                 } while (more == 255);
             }
             if (literals > block.length - at) {
-                throw new IOException("lz4 block ends inside a sequence");
+                throw new PixieFormatException("lz4 block ends inside a sequence");
             }
             if (literals > size - written) {
-                throw new IOException("lz4 block decompresses to more than " + size + " bytes");
+                throw new PixieFormatException("lz4 block decompresses to more than " + size + " bytes");
             }
             System.arraycopy(block, at, out, written, literals);
             written += literals;
@@ -187,32 +187,32 @@ final class Lz4Block {
             }
 
             if (block.length - at < 2) {
-                throw new IOException("lz4 block ends inside a sequence");
+                throw new PixieFormatException("lz4 block ends inside a sequence");
             }
             int offset = (block[at] & 0xFF) | (block[at + 1] & 0xFF) << 8;
             at += 2;
             if (offset == 0 || offset > written) {
-                throw new IOException("lz4 block copies from " + offset + " bytes back with " + written + " written");
+                throw new PixieFormatException("lz4 block copies from " + offset + " bytes back with " + written + " written");
             }
             int length = token & 15;
             if (length == 15) {
                 int more;
                 do {
                     if (at >= block.length) {
-                        throw new IOException("lz4 block ends inside a sequence");
+                        throw new PixieFormatException("lz4 block ends inside a sequence");
                     }
                     more = block[at++] & 0xFF;
                     length += more;
                     // A longer match cannot fit the output. Stopping here also keeps
                     // the count from overflowing an int.
                     if (length > size) {
-                        throw new IOException("lz4 block decompresses to more than " + size + " bytes");
+                        throw new PixieFormatException("lz4 block decompresses to more than " + size + " bytes");
                     }
                 } while (more == 255);
             }
             length += MIN_MATCH;
             if (length > size - written) {
-                throw new IOException("lz4 block decompresses to more than " + size + " bytes");
+                throw new PixieFormatException("lz4 block decompresses to more than " + size + " bytes");
             }
             // The copy may overlap what it writes: the bytes from `from` repeat with
             // period `offset`, so each pass can copy all that is there so far.
@@ -227,7 +227,7 @@ final class Lz4Block {
         }
 
         if (written != size) {
-            throw new IOException("lz4 block decompresses to " + written + " bytes where " + size + " are expected");
+            throw new PixieFormatException("lz4 block decompresses to " + written + " bytes where " + size + " are expected");
         }
         return out;
     }

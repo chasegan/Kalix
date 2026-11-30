@@ -2,6 +2,7 @@ package com.kalix.ide.editor.autocomplete;
 
 import com.kalix.ide.constants.UIConstants;
 import com.kalix.ide.io.CompressedCsvFormat;
+import com.kalix.ide.io.pixie.PixieFormat;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -125,6 +126,6 @@ public class InputFileScanner {
     /** Whether a file name is one {@code [data]} will accept. */
     private static boolean isOfferable(String fileName) {
         String lower = fileName.toLowerCase();
-        return CompressedCsvFormat.isCsvOrCompressedCsv(lower) || lower.endsWith(".pxy");
+        return CompressedCsvFormat.isCsvOrCompressedCsv(lower) || PixieFormat.isPixieName(lower);
     }
 }

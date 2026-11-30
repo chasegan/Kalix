@@ -15,8 +15,8 @@ import java.awt.GridBagConstraints;
 import java.awt.Insets;
 
 /**
- * Data and visualization preferences page: export precision, FlowViz display
- * options, and the STDIO wire format.
+ * Data and visualization preferences page: FlowViz display options and the
+ * STDIO wire format.
  *
  * <p>(Formerly the misnamed {@code CompressionPreferencePanel}.)
  */

@@ -115,7 +115,7 @@ final class Px1Codec {
         /** Reads {@code bits} bits, 1 to 56. */
         long readShort(int bits) throws IOException {
             if (position + bits > data.length * 8L) {
-                throw new IOException(SHORT);
+                throw new PixieFormatException(SHORT);
             }
             int at = (int) (position >>> 3);
             long word = 0;
@@ -154,13 +154,13 @@ final class Px1Codec {
                     lead = (int) (header >>> 6);
                     int width = (int) (header & 63) + 1;
                     if (lead + width > 64) {
-                        throw new IOException("px1 block sets a window of " + width + " bits below " + lead + " leading bits");
+                        throw new PixieFormatException("px1 block sets a window of " + width + " bits below " + lead + " leading bits");
                     }
                     trail = 64 - lead - width;
                     hasWindow = true;
                 }
                 if (!hasWindow) {
-                    throw new IOException("px1 block uses a window before setting one");
+                    throw new PixieFormatException("px1 block uses a window before setting one");
                 }
                 previous ^= reader.read(64 - lead - trail) << trail;
             }
@@ -172,7 +172,7 @@ final class Px1Codec {
         int padding = (int) (used * 8L - reader.position);
         boolean paddingIsZero = padding == 0 || (block[used - 1] & ((1 << padding) - 1)) == 0;
         if (used != block.length || !paddingIsZero) {
-            throw new IOException("px1 block holds " + block.length + " bytes but its " + count + " values end after " + used);
+            throw new PixieFormatException("px1 block holds " + block.length + " bytes but its " + count + " values end after " + used);
         }
     }
 }

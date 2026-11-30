@@ -741,9 +741,7 @@ public class RunContextMenuManager {
                 return;
             }
             if (PixieFormat.isOldPixieName(lowerName)) {
-                DialogUtils.showError(parentFrame,
-                    "The old Pixie format (.pxt and .pxb) can't be written. Save as .pxy, .csv, .csv.zip or .csv.gz.",
-                    "Save Results");
+                DialogUtils.showError(parentFrame, PixieFormat.OLD_PIXIE_NOT_WRITTEN, "Save Results");
                 return;
             }
 

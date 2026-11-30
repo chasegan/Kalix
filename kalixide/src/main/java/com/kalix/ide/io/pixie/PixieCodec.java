@@ -90,7 +90,7 @@ public enum PixieCodec {
         switch (this) {
             case RAW -> {
                 if (block.length != count * 8L) {
-                    throw new IOException("raw block holds " + block.length + " bytes where " + count * 8L + " are expected");
+                    throw new PixieFormatException("raw block holds " + block.length + " bytes where " + count * 8L + " are expected");
                 }
                 for (int i = 0; i < count; i++) {
                     long bits = 0;

@@ -1,5 +1,6 @@
 package com.kalix.ide.io;
 
+import com.kalix.ide.io.pixie.PixieFormat;
 import com.kalix.ide.utils.ThemeUtils;
 import org.kordamp.ikonli.Ikon;
 import org.kordamp.ikonli.fontawesome6.FontAwesomeSolid;
@@ -122,7 +123,7 @@ public final class FileVisuals {
         if (lower.endsWith(".csv")) {
             return FontAwesomeSolid.FILE_CSV;
         }
-        if (lower.endsWith(".pxy")) {
+        if (PixieFormat.isPixieName(lower)) {
             return FontAwesomeSolid.DATABASE;
         }
         if (lower.endsWith(".md") || lower.endsWith(".txt") || lower.endsWith(".log")) {

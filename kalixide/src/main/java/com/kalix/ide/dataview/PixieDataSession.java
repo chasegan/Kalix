@@ -25,7 +25,7 @@ import java.util.function.LongSupplier;
  * and plot. Pixie inverts the CSV physics — there is no row text to index
  * (values exist only after the file's blocks are decoded), so this is a
  * <b>decode-once, serve-both-views-from-arrays</b> session: the file's records
- * are read first for an honest pre-decode gate, then every series
+ * are read first for the pre-decode gate, then every series
  * decodes on a worker, through the shared {@link PixieStore}, and both views
  * read the arrays.
  *
@@ -123,7 +123,7 @@ public final class PixieDataSession implements FindableData {
         reloadFromDisk();
     }
 
-    /** The manifest file this session was opened from (identity for series refs). */
+    /** The file this session was opened from (identity for series refs). */
     public File file() {
         return file;
     }
@@ -154,11 +154,11 @@ public final class PixieDataSession implements FindableData {
         loader.start();
     }
 
-    /** One decode: gate from the metadata alone, then the full pair. Worker thread. */
+    /** One decode: gate from the file's records alone, then every series. Worker thread. */
     private void loadOnce() {
         Snapshot fresh;
         try {
-            // Re-opening re-reads the index only if the pair changed on disk.
+            // Re-opening re-reads the records only if the file changed on disk.
             PixieStore store = PixieStore.shared();
             List<PixieSeriesKey> keys = store.open(file);
             List<PixieReader.SeriesInfo> infos = new ArrayList<>(keys.size());
@@ -166,7 +166,7 @@ public final class PixieDataSession implements FindableData {
             for (PixieSeriesKey key : keys) {
                 PixieReader.SeriesInfo info = store.info(key);
                 infos.add(info);
-                longestSeries = Math.max(longestSeries, info.pointCount);
+                longestSeries = Math.max(longestSeries, info.pointCount());
             }
             long limit = rowLimit.getAsLong();
             long estimate = PixieStore.estimateWholeLoadBytes(infos);
@@ -197,7 +197,7 @@ public final class PixieDataSession implements FindableData {
                 for (int i = 0; i < keys.size(); i++) {
                     TimeSeriesData data = store.read(keys.get(i));
                     // Dotted names nest as a whole-file read's would (NamedSeries.dotted).
-                    series.add(NamedSeries.dotted(infos.get(i).name, data));
+                    series.add(NamedSeries.dotted(infos.get(i).name(), data));
                 }
                 fresh = new Snapshot(true, null, List.copyOf(series), unionTimestamps(series));
             }

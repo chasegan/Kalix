@@ -55,7 +55,7 @@ class PixieStoreHeapTest {
     @BeforeAll
     static void writeFixture() throws Exception {
         // One shared TimeSeriesData keeps this JVM's footprint to a single series; constant
-        // values Gorilla-compress to almost nothing, so the file on disk stays small while
+        // values compress to almost nothing, so the file on disk stays small while
         // its decoded size does not.
         long[] timestamps = new long[POINTS];
         double[] values = new double[POINTS];
@@ -136,7 +136,7 @@ class PixieStoreHeapTest {
             int expectedPoints = Integer.parseInt(args[3]);
             try {
                 if (mode.equals("eager")) {
-                    List<NamedSeries> all = new PixieReader().readAllSeries(base + ".pxy");
+                    List<NamedSeries> all = PixieReader.readAllSeries(base + ".pxy");
                     System.out.println("read " + all.size() + " series");
                 } else {
                     // What the Run Manager does: open the index, then decode series one

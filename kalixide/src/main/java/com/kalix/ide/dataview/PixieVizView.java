@@ -44,10 +44,9 @@ import java.util.Set;
  * a reload replaces data under stable {@link DatasetSeries} refs (file path +
  * series name), so plot state survives file rewrites.
  *
- * <p>Known limit: two manifest entries sharing a series name produce equal
- * {@link DatasetSeries} refs, so the table shows both columns while the pool
- * holds only the last — a malformed-manifest case, left visible rather than
- * silently renamed.
+ * <p>Known limit: a Pixie file may hold two series with one name. They produce
+ * equal {@link DatasetSeries} refs, so the table shows both columns while the
+ * pool holds only the last. The case is left visible and not silently renamed.
  */
 public final class PixieVizView extends JPanel {
 

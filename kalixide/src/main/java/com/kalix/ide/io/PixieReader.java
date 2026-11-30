@@ -19,13 +19,16 @@ import java.util.List;
  * {@code TimeSeriesData} holds a timestamp per point in epoch milliseconds, and the
  * conversion happens here, once.
  */
-public class PixieReader {
+public final class PixieReader {
+
+    private PixieReader() {
+    }
 
     /**
      * Reads every series of the file. Each result pairs the series name with nameless
      * {@link TimeSeriesData}; the caller builds the {@code SeriesRef} identity.
      */
-    public List<NamedSeries> readAllSeries(String path) throws IOException {
+    public static List<NamedSeries> readAllSeries(String path) throws IOException {
         PixieFile file = PixieFile.open(new File(path));
         List<double[]> values = file.readAllValues();
         List<NamedSeries> result = new ArrayList<>();
@@ -39,14 +42,14 @@ public class PixieReader {
     }
 
     /** Reads the first series named {@code seriesName}. */
-    public TimeSeriesData readSeries(String path, String seriesName) throws IOException {
+    public static TimeSeriesData readSeries(String path, String seriesName) throws IOException {
         PixieFile file = PixieFile.open(new File(path));
         for (int index = 0; index < file.series().size(); index++) {
             if (seriesName.equals(file.series().get(index).name())) {
                 return readSeries(file, index);
             }
         }
-        throw new IOException("Series not found: " + seriesName);
+        throw new IOException("No series named '" + seriesName + "' in " + path);
     }
 
     /** Reads the series numbered {@code index} of an open file. */
@@ -55,7 +58,7 @@ public class PixieReader {
     }
 
     /** The file's series, without reading any values. */
-    public List<SeriesInfo> getSeriesInfo(String path) throws IOException {
+    public static List<SeriesInfo> getSeriesInfo(String path) throws IOException {
         return seriesInfo(PixieFile.open(new File(path)));
     }
 
@@ -65,17 +68,14 @@ public class PixieReader {
         long step = file.stepSeconds();
         for (int index = 0; index < file.series().size(); index++) {
             PixieFile.Series series = file.series().get(index);
-            SeriesInfo info = new SeriesInfo();
-            info.index = index;
-            info.name = series.name();
-            info.pointCount = series.length();
-            info.timestepSeconds = step;
+            LocalDateTime startTime = null;
+            LocalDateTime endTime = null;
             if (series.startSeconds().isPresent()) {
                 long start = series.startSeconds().getAsLong();
-                info.startTime = dateTime(start);
-                info.endTime = dateTime(start + (series.length() - 1) * step);
+                startTime = dateTime(start);
+                endTime = dateTime(start + (series.length() - 1) * step);
             }
-            result.add(info);
+            result.add(new SeriesInfo(index, series.name(), series.length(), startTime, endTime, step));
         }
         return result;
     }
@@ -97,22 +97,17 @@ public class PixieReader {
         return TimeSeriesData.adopting(timestamps, values);
     }
 
-    /** What a Pixie file says about one series, without its values. */
-    public static class SeriesInfo {
-        /** The series' number in the file, from 0. */
-        public int index;
-        public String name;
-        public int pointCount;
-        /** Time of the first value, or null for an empty series. */
-        public LocalDateTime startTime;
-        /** Time of the last value, or null for an empty series. */
-        public LocalDateTime endTime;
-        public long timestepSeconds;
-
-        @Override
-        public String toString() {
-            return String.format("SeriesInfo{name='%s', points=%d, start=%s, end=%s, timestep=%ds}",
-                name, pointCount, startTime, endTime, timestepSeconds);
-        }
+    /**
+     * What a Pixie file says about one series, without its values.
+     *
+     * @param index           the series' number in the file, from 0
+     * @param name            the series' name, as the file spells it
+     * @param pointCount      the number of values
+     * @param startTime       time of the first value, or null for an empty series
+     * @param endTime         time of the last value, or null for an empty series
+     * @param timestepSeconds the file's step in seconds; 0 means unknown
+     */
+    public record SeriesInfo(int index, String name, int pointCount, LocalDateTime startTime,
+                             LocalDateTime endTime, long timestepSeconds) {
     }
 }

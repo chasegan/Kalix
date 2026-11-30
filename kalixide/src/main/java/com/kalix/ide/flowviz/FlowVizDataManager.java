@@ -462,7 +462,7 @@ public class FlowVizDataManager {
                 for (PixieSeriesKey key : keys) {
                     PixieReader.SeriesInfo info = store.info(key);
                     infos.add(info);
-                    longestSeries = Math.max(longestSeries, info.pointCount);
+                    longestSeries = Math.max(longestSeries, info.pointCount());
                 }
                 long estimate = PixieStore.estimateWholeLoadBytes(infos);
                 long budget = PixieStore.defaultWholeLoadBudget();
@@ -478,7 +478,7 @@ public class FlowVizDataManager {
                 List<NamedSeries> seriesList = new ArrayList<>(keys.size());
                 for (int i = 0; i < keys.size(); i++) {
                     // Dotted names, as a whole-file read's NamedSeries.dotted would give.
-                    seriesList.add(NamedSeries.dotted(infos.get(i).name, store.read(keys.get(i))));
+                    seriesList.add(NamedSeries.dotted(infos.get(i).name(), store.read(keys.get(i))));
                     publish(10 + 90 * (i + 1) / keys.size());
                 }
                 return new PixieLoad(seriesList, null);

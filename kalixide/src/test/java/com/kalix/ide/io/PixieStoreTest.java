@@ -44,8 +44,8 @@ class PixieStoreTest {
         List<PixieSeriesKey> keys = store.open(pxt);
         assertEquals(2, keys.size());
         assertEquals(List.of("node.a.dsflow", "node.b.dsflow"),
-            keys.stream().map(k -> store.info(k).name).toList());
-        assertEquals(400, store.info(keys.get(1)).pointCount);
+            keys.stream().map(k -> store.info(k).name()).toList());
+        assertEquals(400, store.info(keys.get(1)).pointCount());
 
         for (int i = 0; i < keys.size(); i++) {
             TimeSeriesData data = await(store.get(keys.get(i)));
@@ -65,7 +65,7 @@ class PixieStoreTest {
         Files.write(pxt.toPath(), bytes);
 
         List<PixieSeriesKey> keys = store.open(pxt);
-        assertEquals("s", store.info(keys.get(0)).name);
+        assertEquals("s", store.info(keys.get(0)).name());
         ExecutionException e = assertThrows(ExecutionException.class, () -> await(store.get(keys.get(0))));
         assertInstanceOf(IOException.class, e.getCause());
     }
@@ -100,7 +100,7 @@ class PixieStoreTest {
     }
 
     @Test
-    void rewrittenPairFailsStaleUntilReopened() throws Exception {
+    void aRewrittenFileFailsStaleUntilReopened() throws Exception {
         File pxt = write("rewritten", List.of(new NamedSeries("s", daily(10, 1.0))));
         PixieSeriesKey key = store.open(pxt).get(0);
 
@@ -108,7 +108,7 @@ class PixieStoreTest {
         bumpModified(pxt);
 
         ExecutionException stale = assertThrows(ExecutionException.class, () -> await(store.get(key)));
-        assertInstanceOf(PixieStore.StaleIndexException.class, stale.getCause());
+        assertInstanceOf(PixieStore.StaleFileException.class, stale.getCause());
 
         PixieSeriesKey reopened = store.open(pxt).get(0);
         TimeSeriesData fresh = await(store.get(reopened));
@@ -127,7 +127,7 @@ class PixieStoreTest {
         bumpModified(pxt);
 
         ExecutionException stale = assertThrows(ExecutionException.class, () -> await(store.get(key)));
-        assertInstanceOf(PixieStore.StaleIndexException.class, stale.getCause());
+        assertInstanceOf(PixieStore.StaleFileException.class, stale.getCause());
     }
 
     /**
@@ -144,10 +144,10 @@ class PixieStoreTest {
             new NamedSeries("b", daily(10, 2.0)), new NamedSeries("a", daily(10, 1.0))));
         bumpModified(pxt);
         List<PixieSeriesKey> fresh = store.open(pxt);
-        assertEquals("b", store.info(fresh.get(0)).name, "the re-opening window sees the new index");
+        assertEquals("b", store.info(fresh.get(0)).name(), "the re-opening window sees the new index");
 
         ExecutionException stale = assertThrows(ExecutionException.class, () -> await(store.get(old.get(0))));
-        assertInstanceOf(PixieStore.StaleIndexException.class, stale.getCause(),
+        assertInstanceOf(PixieStore.StaleFileException.class, stale.getCause(),
             "an old key must not resolve to series b now sitting at its index");
         assertThrows(IllegalArgumentException.class, () -> store.info(old.get(0)));
     }
@@ -178,7 +178,7 @@ class PixieStoreTest {
                 for (Future<List<PixieSeriesKey>> open : opens) {
                     List<PixieSeriesKey> keys = open.get(10, TimeUnit.SECONDS);
                     assertEquals(first, keys, "round " + round + ": every opener gets the same keys");
-                    assertEquals("b", fresh.info(keys.get(1)).name, "and none of them is stale");
+                    assertEquals("b", fresh.info(keys.get(1)).name(), "and none of them is stale");
                 }
             }
         } finally {
@@ -187,7 +187,7 @@ class PixieStoreTest {
     }
 
     @Test
-    void closeForgetsThePair() throws Exception {
+    void closeForgetsTheFile() throws Exception {
         File pxt = write("closed", List.of(new NamedSeries("s", daily(10, 1.0))));
         PixieSeriesKey key = store.open(pxt).get(0);
         assertTrue(store.isOpen(pxt));
@@ -197,17 +197,6 @@ class PixieStoreTest {
         assertFalse(store.isOpen(pxt));
         ExecutionException e = assertThrows(ExecutionException.class, () -> await(store.get(key)));
         assertInstanceOf(IllegalArgumentException.class, e.getCause());
-    }
-
-    @Test
-    void infoIsACopy() throws Exception {
-        File pxt = write("copy", List.of(new NamedSeries("s", daily(10, 1.0))));
-        PixieSeriesKey key = store.open(pxt).get(0);
-
-        store.info(key).pointCount = 999_999;
-
-        assertEquals(10, store.info(key).pointCount, "the store's own copy is untouched");
-        assertEquals(10, await(store.get(key)).getPointCount());
     }
 
     @Test
@@ -222,8 +211,8 @@ class PixieStoreTest {
     }
 
     /** Rewrites can land within the filesystem's timestamp resolution; make the change visible. */
-    private static void bumpModified(File pxt) {
-        pxt.setLastModified(System.currentTimeMillis() + 10_000);
+    private static void bumpModified(File file) {
+        file.setLastModified(System.currentTimeMillis() + 10_000);
     }
 
     private static TimeSeriesData await(CompletableFuture<TimeSeriesData> future) throws Exception {

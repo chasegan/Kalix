@@ -24,7 +24,6 @@ import com.kalix.ide.managers.DatasetLoaderManager;
 import com.kalix.ide.managers.DatasetSeriesSource;
 import com.kalix.ide.managers.OutputsTreeBuilder;
 import com.kalix.ide.managers.TimeSeriesRequestManager;
-import com.kalix.ide.preferences.PreferenceKeys;
 import com.kalix.ide.utils.DialogUtils;
 import com.kalix.ide.utils.StatusReporter;
 
@@ -365,7 +364,7 @@ class DerivedSeriesController {
                 case DatasetSeriesSource.Pixie pixie -> {
                     PixieStore store = PixieStore.shared();
                     try {
-                        int points = store.info(pixie.key()).pointCount;
+                        int points = store.info(pixie.key()).pointCount();
                         return new Read(name, () -> store.get(pixie.key()), points, points);
                     } catch (IllegalArgumentException stale) {
                         throw new CannotRead(originLabel(origin)

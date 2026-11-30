@@ -16,6 +16,7 @@ import org.slf4j.LoggerFactory;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.BlockingQueue;
@@ -445,7 +446,7 @@ public class TimeSeriesRequestManager {
         double[] values = new double[totalPoints];
         long[] timestamps = new long[totalPoints];
         if (totalPoints > 0) {
-            codec.decode(java.util.Base64.getDecoder().decode(base64Data), totalPoints, values, 0);
+            codec.decode(Base64.getDecoder().decode(base64Data), totalPoints, values, 0);
             long startMillis = LocalDateTime.parse(startTimestamp.trim(), DateTimeFormatter.ISO_OFFSET_DATE_TIME)
                 .toInstant(ZoneOffset.UTC).toEpochMilli();
             long stepMillis = timestepSeconds * 1000L;
