@@ -481,3 +481,119 @@ fn a_block_that_does_not_hold_its_steps_is_refused() {
         assert!(message.contains("'a'") && message.contains(expected), "{message}");
     }
 }
+
+#[test]
+fn the_listing_gives_one_line_per_series() {
+    let flow = series("node.gauge.flow", START_2020, DAY, vec![1.0; 366]);
+    let empty = series("not recorded", 0, DAY, vec![]);
+    let file = Scratch::new("listing.pxy");
+    write_file(&file.0, &[&flow, &empty], Codec::Raw).unwrap();
+    let listing = PixieFile::open(&file.0).unwrap().listing();
+    let lines: Vec<&str> = listing.lines().collect();
+    assert_eq!(lines[0], format!("{}: 2 series, step 86400 s", file.0));
+    assert_eq!(lines[1], "series  values  start       end         codec  bytes  name");
+    assert_eq!(lines[2], "0       366     2020-01-01  2020-12-31  raw    2928   node.gauge.flow");
+    assert_eq!(lines[3], "1       0       -           -           -      0      not recorded");
+    assert_eq!(lines.len(), 4);
+}
+
+// ----- The fixture shared with the IDE -----
+
+/// The values of the shared fixture. Only integer arithmetic and exact
+/// conversions are used, so the IDE's test builds the same bits.
+mod fixture {
+    pub const START_1890: i64 = -2_524_521_600;
+    pub const LEN: usize = 3000;
+    pub const CUTS: [usize; 4] = [0, 1000, 1001, LEN];
+
+    pub fn flow() -> Vec<f64> {
+        (0..LEN)
+            .map(|i| if i % 5 == 0 { 0.0 } else { (i % 97) as f64 * 0.37 + (i / 97) as f64 * 1e-3 })
+            .collect()
+    }
+
+    pub fn level() -> Vec<f64> {
+        (0..LEN)
+            .map(|i| if i % 211 == 7 { f64::NAN } else { 80_000.0 + ((i * 7919) % 1000) as f64 * 1e-7 })
+            .collect()
+    }
+
+    /// Unrelated bit patterns, from a xorshift generator.
+    pub fn late() -> Vec<f64> {
+        let mut state = 0x9e37_79b9_7f4a_7c15u64;
+        (0..LEN - 1000)
+            .map(|_| {
+                state ^= state << 13;
+                state ^= state >> 7;
+                state ^= state << 17;
+                f64::from_bits(state)
+            })
+            .collect()
+    }
+}
+
+/// The fixture file: three chunks of unequal length, one per codec, with a
+/// series defined part-way and a series that stays empty.
+fn fixture_bytes() -> Vec<u8> {
+    use fixture::*;
+    let (flow, level, late) = (flow(), level(), late());
+    let mut writer = PixieWriter::new(Vec::new(), DAY).unwrap();
+    writer.define("node.gauge.flow").unwrap();
+    writer.define("node.dam.level").unwrap();
+    writer.define("never written").unwrap();
+    for (cut, codec) in CUTS.windows(2).zip([Codec::Lz4s, Codec::Px1, Codec::Raw]) {
+        let (from, to) = (cut[0], cut[1]);
+        if from == 1000 {
+            writer.define("late, with ünïcode").unwrap();
+        }
+        let mut blocks: Vec<(u32, &[f64])> = vec![(0, &flow[from..to]), (1, &level[from..to])];
+        if from >= 1000 {
+            blocks.push((3, &late[from - 1000..to - 1000]));
+        }
+        writer.write_chunk(START_1890 + (from as u64 * DAY) as i64, &blocks, codec).unwrap();
+    }
+    // One long chunk each of px1 and lz4s, so both encoders are pinned on full-size blocks.
+    writer.define("flow again, px1").unwrap();
+    writer.define("level again, lz4s").unwrap();
+    writer.write_chunk(START_2020, &[(4, &flow)], Codec::Px1).unwrap();
+    writer.write_chunk(START_2020, &[(5, &level)], Codec::Lz4s).unwrap();
+    writer.finish().unwrap()
+}
+
+const FIXTURE: &str = "./src/tests/example_data/pixie/shared_fixture.pxy";
+
+/// The committed fixture is what the writer produces today, byte for byte. The
+/// IDE's `PixieFixtureTest` holds its reader and writer to the same file, so a
+/// change to the format or to an encoder on either side fails one of the two.
+///
+/// To replace the fixture after a deliberate change, run this test with
+/// `KALIX_WRITE_PIXIE_FIXTURE=1` and update the IDE to match.
+#[test]
+fn the_writer_reproduces_the_fixture_shared_with_the_ide() {
+    let bytes = fixture_bytes();
+    if std::env::var_os("KALIX_WRITE_PIXIE_FIXTURE").is_some() {
+        fs::create_dir_all("./src/tests/example_data/pixie").unwrap();
+        fs::write(FIXTURE, &bytes).unwrap();
+    }
+    let committed = fs::read(FIXTURE).expect("the shared fixture is committed");
+    assert!(bytes == committed, "the writer no longer produces the shared fixture");
+}
+
+#[test]
+fn the_shared_fixture_reads_back_as_the_values_it_was_built_from() {
+    use fixture::*;
+    let read = read_all_series(FIXTURE).unwrap();
+    let late_start = START_1890 + 1000 * DAY as i64;
+    let expected = [
+        series("node.gauge.flow", START_1890, DAY, flow()),
+        series("node.dam.level", START_1890, DAY, level()),
+        series("never written", 0, DAY, vec![]),
+        series("late, with ünïcode", late_start, DAY, late()),
+        series("flow again, px1", START_2020, DAY, flow()),
+        series("level again, lz4s", START_2020, DAY, level()),
+    ];
+    assert_eq!(read.len(), expected.len());
+    for (r, w) in read.iter().zip(&expected) {
+        assert_same(r, w);
+    }
+}
