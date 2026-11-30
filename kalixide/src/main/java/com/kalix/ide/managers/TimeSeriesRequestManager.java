@@ -399,11 +399,11 @@ public class TimeSeriesRequestManager {
                 JsonNode metadata = result.path("metadata");
                 // The payload holds values only, so a reply without these cannot be placed
                 // in time. A missing count would otherwise read as an empty series.
-                for (String field : new String[] {"start_timestamp", "timestep_seconds", "total_points"}) {
-                    if (!metadata.has(field)) {
-                        throw new java.io.IOException(
-                            "get_result reply for '" + seriesName + "' has no metadata." + field);
-                    }
+                if (!metadata.path("start_timestamp").isTextual()
+                        || !metadata.path("timestep_seconds").isIntegralNumber()
+                        || !metadata.path("total_points").isIntegralNumber()) {
+                    throw new java.io.IOException("get_result reply for '" + seriesName
+                        + "' lacks its start_timestamp, timestep_seconds or total_points");
                 }
                 timeSeriesData = decodePixiePayload(seriesName, dataString,
                     result.path("codec").asText(),
