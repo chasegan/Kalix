@@ -1802,17 +1802,26 @@ impl Model {
         Ok(vec_ts)
     }
 
+    /// Whether `filename` names a format that outputs can be written in. The
+    /// name alone decides this, so a caller checks it before a run and does
+    /// not lose the run to a name that was never writable (ADR-0021 §6).
+    pub fn check_output_name(filename: &str) -> Result<(), String> {
+        if oldpixie::is_old_pixie_path(filename) {
+            return Err(oldpixie::write_refusal(filename));
+        }
+        Ok(())
+    }
+
     pub fn write_outputs(&self, filename: &str) -> Result<(), String> {
+        Self::check_output_name(filename)?;
         let vec_ts = self.collect_output_series();
 
         // The name decides the format: .pxy is Pixie, anything else is CSV
         // (compressed when named .csv.zip or .csv.gz; write_ts keys off the
-        // same extension test as the reader). The old Pixie pair is refused.
+        // same extension test as the reader).
         if pixie::is_pixie_path(filename) {
             pixie::write_file(filename, &vec_ts, pixie::Codec::DEFAULT)
                 .map_err(|e| format!("Could not write file {}: {}", filename, e))
-        } else if oldpixie::is_old_pixie_path(filename) {
-            Err(format!("Could not write file {}: {}", filename, oldpixie::write_refusal(filename)))
         } else {
             write_ts(filename, vec_ts)
                 .map_err(|e| format!("Could not write file {}: {}", filename, String::from(e)))

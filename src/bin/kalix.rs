@@ -203,6 +203,13 @@ fn main() {
         Commands::Simulate { model_file, output_file,
             mass_balance, verify_mass_balance, profile } => {
 
+            // An output name that cannot be written is refused before the
+            // run, not after it.
+            if let Some(Err(s)) = output_file.as_deref().map(kalix::model::Model::check_output_name) {
+                eprintln!("Error: {}", s);
+                std::process::exit(1);
+            }
+
             let total_start = Instant::now();
 
             // Load + configure
