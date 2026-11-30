@@ -311,6 +311,13 @@ impl PixieFile {
 
     /// Reads the series numbered `index`.
     pub fn read_series(&self, index: usize) -> Result<Timeseries, PixieError> {
+        if index >= self.series.len() {
+            return Err(PixieError::Format(format!(
+                "'{}' has {} series, so it has no series {index}",
+                self.path,
+                self.series.len()
+            )));
+        }
         let mut file = self.open_for_values()?;
         self.read_from(&mut file, index)
     }

@@ -217,6 +217,8 @@ fn one_series_is_read_by_name() {
     let file = Scratch::new("by_name.pxy");
     write_file(&file.0, &[&a, &b], Codec::DEFAULT).unwrap();
     assert_same(&read_series(&file.0, "b").unwrap(), &b);
+    let beyond = PixieFile::open(&file.0).unwrap().read_series(2).err().unwrap().to_string();
+    assert!(beyond.contains("has 2 series"), "{beyond}");
     let missing = read_series(&file.0, "c").err().unwrap().to_string();
     assert!(missing.contains("no series named 'c'"), "{missing}");
 }
