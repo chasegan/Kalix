@@ -23,9 +23,15 @@ pub fn is_old_pixie_path(path: &str) -> bool {
     lower.ends_with(".pxt") || lower.ends_with(".pxb")
 }
 
+/// The path the pair's two files share: `path` without its `.pxt` or `.pxb`.
+/// A path that names neither is returned whole.
+fn base_of(path: &str) -> &str {
+    if is_old_pixie_path(path) { &path[..path.len() - 4] } else { path }
+}
+
 /// The message for an old pair named where it is not read: anywhere but `kalix convert`.
 pub fn read_refusal(path: &str) -> String {
-    let base = &path[..path.len() - 4];
+    let base = base_of(path);
     format!(
         "'{path}' is in the old Pixie format (.pxt and .pxb), which is read only by \
          'kalix convert'. Convert it with: kalix convert {base}.pxt {base}.pxy"
@@ -49,7 +55,7 @@ struct SeriesMetadata {
 
 /// Reads every series of the pair that `path` names. `path` is either half.
 pub fn read_all_series(path: &str) -> Result<Vec<Timeseries>, String> {
-    let base = &path[..path.len() - 4];
+    let base = base_of(path);
     let (index_path, values_path) = (format!("{base}.pxt"), format!("{base}.pxb"));
     for half in [&index_path, &values_path] {
         if !std::path::Path::new(half).is_file() {

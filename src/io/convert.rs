@@ -96,9 +96,8 @@ pub fn convert_ts_file(
     let series: Vec<Timeseries> = match input_format {
         // read_ts reads the compression off the input name.
         TsFileFormat::Csv => csv_io::read_ts(input).map_err(|e| format!("reading '{input}': {e}"))?,
-        TsFileFormat::Pixie => {
-            pixie::read_all_series(input).map_err(|e| format!("reading '{input}': {e}"))?
-        }
+        // The Pixie reader's messages name the file and the byte.
+        TsFileFormat::Pixie => pixie::read_all_series(input).map_err(String::from)?,
         TsFileFormat::OldPixie => {
             oldpixie::read_all_series(input).map_err(|e| format!("reading '{input}': {e}"))?
         }

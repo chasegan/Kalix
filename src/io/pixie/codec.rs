@@ -46,6 +46,15 @@ impl Codec {
         Codec::ALL.into_iter().find(|codec| codec.name() == name)
     }
 
+    /// The codec named `name`, or the message for a name that is not one. The
+    /// CLI and the Python package both report an unknown codec with this text.
+    pub fn parse(name: &str) -> Result<Codec, String> {
+        Codec::from_name(name).ok_or_else(|| {
+            let known: Vec<&str> = Codec::ALL.iter().map(|codec| codec.name()).collect();
+            format!("unknown codec '{name}' (expected {})", known.join(", "))
+        })
+    }
+
     /// The fewest bytes a block of `count` values can take. A reader refuses a
     /// shorter block before reading it, so a damaged or crafted block table
     /// cannot claim more values than the file could hold.
@@ -189,6 +198,8 @@ mod tests {
         }
         assert_eq!(Codec::from_id(3), None);
         assert_eq!(Codec::from_name("gorilla"), None);
+        assert_eq!(Codec::parse("px1"), Ok(Codec::Px1));
+        assert_eq!(Codec::parse("gorilla").unwrap_err(), "unknown codec 'gorilla' (expected raw, px1, lz4s)");
     }
 
     #[test]

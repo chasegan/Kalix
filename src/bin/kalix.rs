@@ -587,9 +587,8 @@ fn main() {
         Commands::Convert { input_file, output_file, codec } => {
             use kalix::io::pixie::Codec;
             let codec = codec.map(|name| {
-                Codec::from_name(&name).unwrap_or_else(|| {
-                    let known: Vec<&str> = Codec::ALL.iter().map(|codec| codec.name()).collect();
-                    eprintln!("Error: unknown codec '{}' (expected {})", name, known.join(", "));
+                Codec::parse(&name).unwrap_or_else(|message| {
+                    eprintln!("Error: {}", message);
                     std::process::exit(1);
                 })
             });
@@ -605,6 +604,11 @@ fn main() {
             }
         }
         Commands::List { file } => {
+            // The old pair is refused with the conversion to run, as everywhere else.
+            if kalix::io::oldpixie::is_old_pixie_path(&file) {
+                eprintln!("Error: {}", kalix::io::oldpixie::read_refusal(&file));
+                std::process::exit(1);
+            }
             if !kalix::io::pixie::is_pixie_path(&file) {
                 eprintln!("Error: '{}' is not named as a Pixie file (.pxy)", file);
                 std::process::exit(1);
