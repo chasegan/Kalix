@@ -75,6 +75,11 @@ public final class PixieFile {
             return total;
         }
 
+        /** The number of blocks the series is stored in, which is the number of chunks that hold it. */
+        int blockCount() {
+            return blocks.size();
+        }
+
         /** The codec ids the series' blocks use, each once, in order of first use. */
         public Set<Integer> codecIds() {
             Set<Integer> ids = new LinkedHashSet<>();

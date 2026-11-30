@@ -112,6 +112,64 @@ class PixieRoundTripTest {
         assertEquals(19.0, read.getValues()[19]);
     }
 
+    /** Filling gaps changes no value: an infinity stays an infinity. */
+    @Test
+    void infiniteValuesSurviveInASeriesWithGaps() throws Exception {
+        LocalDateTime[] times = new LocalDateTime[19];
+        double[] values = new double[19];
+        for (int i = 0, day = 0; i < times.length; i++, day++) {
+            if (day == 7) {
+                day++;
+            }
+            times[i] = Y2020.plusDays(day);
+            values[i] = day;
+        }
+        values[2] = Double.POSITIVE_INFINITY;
+        values[12] = Double.NEGATIVE_INFINITY;
+        new PixieWriter().writeToFile(path("inf"), List.of(new NamedSeries("flow", new TimeSeriesData(times, values))));
+
+        double[] read = new PixieReader().readSeries(path("inf"), "flow").getValues();
+        assertEquals(20, read.length);
+        assertEquals(Double.POSITIVE_INFINITY, read[2]);
+        assertEquals(Double.NEGATIVE_INFINITY, read[13], "the point after the gap sits one slot later");
+        assertTrue(Double.isNaN(read[7]));
+    }
+
+    /** A point that is off the grid is refused, and is not moved onto it. */
+    @Test
+    void aPointOffTheGridIsRefusedWhetherOrNotTheSeriesHasGaps() {
+        LocalDateTime[] times = new LocalDateTime[19];
+        double[] values = new double[19];
+        for (int i = 0, day = 0; i < times.length; i++, day++) {
+            if (day == 7) {
+                day++;
+            }
+            times[i] = Y2020.plusDays(day);
+            values[i] = day;
+        }
+        times[12] = times[12].plusMinutes(10);
+        TimeSeriesData jittered = new TimeSeriesData(times, values);
+        IOException e = assertThrows(IOException.class,
+            () -> new PixieWriter().writeToFile(path("jitter"), List.of(new NamedSeries("gauge", jittered))));
+        assertTrue(e.getMessage().contains("'gauge'") && e.getMessage().contains("not on"), e.getMessage());
+    }
+
+    @Test
+    void aSeriesWhoseGapsWouldFillTooManyValuesIsRefused() {
+        // Twenty daily points, then twenty more a million years on.
+        long day = 86_400_000L;
+        long[] times = new long[40];
+        double[] values = new double[40];
+        for (int i = 0; i < 40; i++) {
+            times[i] = (i < 20 ? i : 365_250_000L + i) * day;
+            values[i] = i;
+        }
+        TimeSeriesData sparse = new TimeSeriesData(times, values);
+        IOException e = assertThrows(IOException.class,
+            () -> new PixieWriter().writeToFile(path("sparse"), List.of(new NamedSeries("s", sparse))));
+        assertTrue(e.getMessage().contains("too many") || e.getMessage().contains("regular step"), e.getMessage());
+    }
+
     @Test
     void aSeriesWithNoRegularStepIsRefusedByName() {
         LocalDateTime[] times = {Y2020, Y2020.plusMinutes(13), Y2020.plusHours(7), Y2020.plusHours(7).plusSeconds(90),

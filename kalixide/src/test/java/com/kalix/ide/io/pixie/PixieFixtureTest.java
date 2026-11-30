@@ -132,6 +132,51 @@ class PixieFixtureTest {
             "the IDE's writer no longer produces the fixture shared with the engine");
     }
 
+    /** Whole series cut into several chunks read back whole, as they do from one. */
+    @Test
+    void wholeSeriesWrittenInSeveralChunksReadBackWhole() throws IOException {
+        double[] flow = flow();
+        double[] level = level();
+        double[] late = late();
+        List<PixieFileWriter.Series> series = List.of(
+            new PixieFileWriter.Series("flow", START_2020, flow, LEN),
+            new PixieFileWriter.Series("level", START_2020, level, LEN),
+            new PixieFileWriter.Series("empty", 0, new double[0], 0),
+            new PixieFileWriter.Series("late", START_2020 + 1000 * DAY, late, late.length));
+        // Room for two series of 4096 steps per chunk does not apply here: 4096 is the
+        // fewest steps a chunk is cut to, so 3000 steps stay whole and a target of 1 byte
+        // only shows that the minimum holds.
+        ByteArrayOutputStream small = new ByteArrayOutputStream();
+        PixieFileWriter.writeAll(small, DAY, series, PixieCodec.LZ4S, 1);
+        File file = File.createTempFile("pixie-chunks", ".pxy");
+        try {
+            Files.write(file.toPath(), small.toByteArray());
+            PixieFile read = PixieFile.open(file);
+            assertEquals(1, read.series().get(0).blockCount(), "3000 steps are below the fewest a chunk is cut to");
+            assertSameBits(flow, read.readValues(0), "flow");
+            assertSameBits(level, read.readValues(1), "level");
+            assertEquals(0, read.readValues(2).length);
+            assertSameBits(late, read.readValues(3), "late");
+
+            // A longer series is cut: 10,000 steps at 4096 a chunk is three chunks.
+            double[] longSeries = new double[10_000];
+            for (int i = 0; i < longSeries.length; i++) {
+                longSeries[i] = i % 5 == 0 ? 0.0 : (i % 97) * 0.37;
+            }
+            ByteArrayOutputStream cut = new ByteArrayOutputStream();
+            PixieFileWriter.writeAll(cut, DAY,
+                List.of(new PixieFileWriter.Series("a", START_1890, longSeries, longSeries.length),
+                    new PixieFileWriter.Series("b", START_1890, longSeries, longSeries.length)),
+                PixieCodec.PX1, 2L * 8 * 4096);
+            Files.write(file.toPath(), cut.toByteArray());
+            PixieFile chunked = PixieFile.open(file);
+            assertEquals(3, chunked.series().get(0).blockCount());
+            assertSameBits(longSeries, chunked.readValues(1), "a series cut into three chunks");
+        } finally {
+            Files.delete(file.toPath());
+        }
+    }
+
     @Test
     void everyCodecRoundTripsEachLength() throws IOException {
         double[] values = level();

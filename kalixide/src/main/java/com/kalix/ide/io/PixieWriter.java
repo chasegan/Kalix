@@ -3,13 +3,14 @@ package com.kalix.ide.io;
 import com.kalix.ide.flowviz.data.TimeSeriesData;
 import com.kalix.ide.io.pixie.PixieCodec;
 import com.kalix.ide.io.pixie.PixieFileWriter;
-import com.kalix.ide.io.pixie.PixieFormat;
+import com.kalix.ide.utils.TimeFormatUtil;
 
 import java.io.BufferedOutputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -17,18 +18,19 @@ import java.util.List;
  * {@link PixieFileWriter}; this class puts {@link TimeSeriesData} into the shape the format
  * holds.
  *
- * <p>A Pixie file holds values on one regular step, in whole seconds. A series whose
- * missing points were dropped is put back on its grid with NaN in the gaps. A series with no
- * regular step, or a file of series on different steps, is refused.
+ * <p>A Pixie file holds values on one regular step, in whole seconds, from a start for each
+ * series. {@code TimeSeriesData} holds a timestamp per point and may have dropped its
+ * missing points. A dropped point is written as NaN in its place on the grid. No value is
+ * moved in time or changed: a series with a point that is not on its grid is refused, and so
+ * is a file of series on different steps.
  */
 public class PixieWriter {
 
     /**
-     * The uncompressed size a chunk is kept under, so that writing a large file does not
-     * hold all of its blocks in memory at once. The engine's writer uses the same figures.
+     * The most values a series may hold once its gaps are filled. A series with two points a
+     * long way apart would otherwise ask for a grid of any length.
      */
-    private static final long TARGET_CHUNK_BYTES = 128L << 20;
-    private static final int MIN_CHUNK_STEPS = 4096;
+    private static final long MAX_GRID_VALUES = 1L << 28;
 
     /** One series ready to write: on its grid, with its start and step in seconds. */
     private record Gridded(String name, long startSeconds, long stepSeconds, double[] values, int length) {
@@ -50,44 +52,16 @@ public class PixieWriter {
         // One step for the file. A series of one point or none has no step of its own (0)
         // and takes the others'.
         long step = gridded.stream().mapToLong(Gridded::stepSeconds).filter(s -> s > 0).findFirst().orElse(0);
+        List<PixieFileWriter.Series> series = new ArrayList<>();
         for (Gridded one : gridded) {
             if (one.stepSeconds != 0 && one.stepSeconds != step) {
                 throw new IOException("A Pixie file has one step size, but series '" + one.name
                     + "' has a step of " + one.stepSeconds + "s and another has a step of " + step + "s");
             }
+            series.add(new PixieFileWriter.Series(one.name, one.startSeconds, one.values, one.length));
         }
-
         try (OutputStream out = new BufferedOutputStream(new FileOutputStream(path), 1 << 16)) {
-            PixieFileWriter writer = new PixieFileWriter(out, step);
-            for (Gridded one : gridded) {
-                writer.define(one.name);
-            }
-            // Series that share a start and a length go in the same chunks. Groups are
-            // written in the order their first series appears.
-            boolean[] written = new boolean[gridded.size()];
-            for (int first = 0; first < gridded.size(); first++) {
-                Gridded lead = gridded.get(first);
-                if (written[first] || lead.length == 0) {
-                    continue;
-                }
-                List<Integer> group = new ArrayList<>();
-                for (int i = first; i < gridded.size(); i++) {
-                    Gridded other = gridded.get(i);
-                    if (other.startSeconds == lead.startSeconds && other.length == lead.length) {
-                        group.add(i);
-                        written[i] = true;
-                    }
-                }
-                int[] numbers = group.stream().mapToInt(Integer::intValue).toArray();
-                double[][] values = group.stream().map(i -> gridded.get(i).values).toArray(double[][]::new);
-                long chunkSteps = Math.max(MIN_CHUNK_STEPS,
-                    Math.min(PixieFormat.MAX_CHUNK_STEPS, TARGET_CHUNK_BYTES / (8L * numbers.length)));
-                for (int from = 0; from < lead.length; from += (int) chunkSteps) {
-                    int to = (int) Math.min(lead.length, from + chunkSteps);
-                    writer.writeChunk(lead.startSeconds + from * step, numbers, values, from, to, PixieCodec.DEFAULT);
-                }
-            }
-            writer.finish();
+            PixieFileWriter.writeAll(out, step, series, PixieCodec.DEFAULT);
         }
     }
 
@@ -95,38 +69,67 @@ public class PixieWriter {
     // holds epoch MILLISECONDS. This method is the single ms->s boundary for writing.
     private static Gridded onGrid(NamedSeries named) throws IOException {
         TimeSeriesData series = named.data();
-        if (stepMillisOf(series) < 0) {
-            // Missing points may have been dropped; put the series back on its grid.
-            series = series.densified();
-        }
+        long[] timestamps = series.getTimestamps();
+        double[] values = series.getValues();
         int length = series.getPointCount();
         if (length == 0) {
             return new Gridded(named.name(), 0, 0, new double[0], 0);
         }
-        long firstMillis = series.getFirstTimestamp();
-        if (Math.floorMod(firstMillis, 1000L) != 0) {
+        long first = timestamps[0];
+        if (Math.floorMod(first, 1000L) != 0) {
             throw new IOException("Series '" + named.name()
                 + "' does not start on a whole second, so it cannot be written as Pixie");
         }
-        long stepMillis = stepMillisOf(series);
-        if (stepMillis < 0 || stepMillis % 1000L != 0) {
+        long startSeconds = Math.floorDiv(first, 1000L);
+        if (length == 1) {
+            return new Gridded(named.name(), startSeconds, 0, values, 1);
+        }
+
+        // Evenly spaced points are the grid already. Otherwise the series' cadence is the
+        // grid, and the points it does not have are its gaps.
+        long step = evenSpacing(timestamps, length);
+        if (step < 0) {
+            step = series.getNominalIntervalMillis();
+        }
+        if (step <= 0 || step % 1000L != 0) {
             throw new IOException("Series '" + named.name()
                 + "' is not on a regular step of whole seconds, so it cannot be written as Pixie");
         }
-        return new Gridded(named.name(), Math.floorDiv(firstMillis, 1000L), stepMillis / 1000L,
-            series.getValues(), length);
+        long slots = (timestamps[length - 1] - first) / step + 1;
+        if (slots > MAX_GRID_VALUES) {
+            throw new IOException("Series '" + named.name() + "' would hold " + slots
+                + " values once its gaps are filled, which is too many to write as Pixie");
+        }
+        requireOnGrid(named.name(), timestamps, length, first, step);
+        if (slots == length) {
+            return new Gridded(named.name(), startSeconds, step / 1000L, values, length);
+        }
+        double[] grid = new double[(int) slots];
+        Arrays.fill(grid, Double.NaN);
+        for (int i = 0; i < length; i++) {
+            grid[(int) ((timestamps[i] - first) / step)] = values[i];
+        }
+        return new Gridded(named.name(), startSeconds, step / 1000L, grid, grid.length);
     }
 
     /**
-     * The step between every pair of neighbouring points, in milliseconds: 0 for a series of
-     * one point or none, which has no step, and -1 if the points are not evenly spaced.
+     * Refuses a series with a point that is not a whole number of steps after its first, or
+     * that shares its time with the point before it. Writing either would move a value in time
+     * or lose one.
      */
-    private static long stepMillisOf(TimeSeriesData series) {
-        long[] timestamps = series.getTimestamps();
-        int length = series.getPointCount();
-        if (length < 2) {
-            return 0;
+    private static void requireOnGrid(String name, long[] timestamps, int length, long first, long step)
+            throws IOException {
+        for (int i = 1; i < length; i++) {
+            if ((timestamps[i] - first) % step != 0 || timestamps[i] == timestamps[i - 1]) {
+                throw new IOException("Series '" + name + "' has a value at "
+                    + TimeFormatUtil.formatForStepSize(timestamps[i], step / 1000L) + " that is not on its " + step / 1000L
+                    + "s step, so it cannot be written as Pixie");
+            }
         }
+    }
+
+    /** The step between every pair of neighbouring points, in milliseconds, or -1 if they are not evenly spaced. */
+    private static long evenSpacing(long[] timestamps, int length) {
         long step = timestamps[1] - timestamps[0];
         if (step <= 0) {
             return -1;

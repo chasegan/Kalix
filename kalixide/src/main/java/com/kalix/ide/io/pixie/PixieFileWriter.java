@@ -114,6 +114,65 @@ public final class PixieFileWriter {
         }
     }
 
+    /**
+     * One whole series to write: its name, the time of its first value in seconds since
+     * 1970-01-01T00:00:00Z, and its first {@code length} values. The start of an empty series
+     * is not used.
+     */
+    public record Series(String name, long startSeconds, double[] values, int length) {
+    }
+
+    /**
+     * The uncompressed size {@link #writeAll} aims to keep a chunk under, so that writing a
+     * large file does not hold all of its blocks in memory at once, and the fewest steps it
+     * will cut a chunk to. The engine's {@code write_file} uses the same figures.
+     */
+    private static final long TARGET_CHUNK_BYTES = 128L << 20;
+    private static final int MIN_CHUNK_STEPS = 4096;
+
+    /**
+     * Writes whole series as one complete file. Series that share a start and a length are
+     * written side by side in the same chunks, as the engine's {@code write_file} does.
+     */
+    public static void writeAll(OutputStream out, long stepSeconds, List<Series> series, PixieCodec codec)
+            throws IOException {
+        writeAll(out, stepSeconds, series, codec, TARGET_CHUNK_BYTES);
+    }
+
+    /** {@link #writeAll}, with the chunk size target given so tests can ask for small chunks. */
+    static void writeAll(OutputStream out, long stepSeconds, List<Series> series, PixieCodec codec,
+                         long targetChunkBytes) throws IOException {
+        PixieFileWriter writer = new PixieFileWriter(out, stepSeconds);
+        for (Series one : series) {
+            writer.define(one.name);
+        }
+        // Groups are written in the order their first series appears.
+        boolean[] written = new boolean[series.size()];
+        for (int first = 0; first < series.size(); first++) {
+            Series lead = series.get(first);
+            if (written[first] || lead.length == 0) {
+                continue;
+            }
+            List<Integer> group = new ArrayList<>();
+            for (int i = first; i < series.size(); i++) {
+                Series other = series.get(i);
+                if (other.startSeconds == lead.startSeconds && other.length == lead.length) {
+                    group.add(i);
+                    written[i] = true;
+                }
+            }
+            int[] numbers = group.stream().mapToInt(Integer::intValue).toArray();
+            double[][] values = group.stream().map(i -> series.get(i).values).toArray(double[][]::new);
+            int chunkSteps = (int) Math.max(MIN_CHUNK_STEPS,
+                Math.min(PixieFormat.MAX_CHUNK_STEPS, targetChunkBytes / (8L * numbers.length)));
+            for (int from = 0; from < lead.length; from += chunkSteps) {
+                int to = Math.min(lead.length, from + chunkSteps);
+                writer.writeChunk(lead.startSeconds + from * stepSeconds, numbers, values, from, to, codec);
+            }
+        }
+        writer.finish();
+    }
+
     /** Writes the end record and flushes. A file is complete only after this. */
     public void finish() throws IOException {
         ByteBuffer record = littleEndian(9);
