@@ -166,6 +166,11 @@ final class Lz4Block {
                     }
                     more = block[at++] & 0xFF;
                     literals += more;
+                    // Literals are bytes of the block, so a longer run cannot be there.
+                    // Stopping here also keeps the count from overflowing an int.
+                    if (literals > block.length) {
+                        throw new IOException("lz4 block ends inside a sequence");
+                    }
                 } while (more == 255);
             }
             if (literals > block.length - at) {
@@ -198,6 +203,11 @@ final class Lz4Block {
                     }
                     more = block[at++] & 0xFF;
                     length += more;
+                    // A longer match cannot fit the output. Stopping here also keeps
+                    // the count from overflowing an int.
+                    if (length > size) {
+                        throw new IOException("lz4 block decompresses to more than " + size + " bytes");
+                    }
                 } while (more == 255);
             }
             length += MIN_MATCH;

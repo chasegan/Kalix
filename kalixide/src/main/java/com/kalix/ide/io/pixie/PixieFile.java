@@ -131,6 +131,9 @@ public final class PixieFile {
             if (length > fileLength - offset) {
                 throw invalid(recordStart, "the file ends inside this record");
             }
+            if (length > Integer.MAX_VALUE - 8) {
+                throw invalid(recordStart, "a record of " + length + " bytes is too long for the IDE to hold");
+            }
             byte[] bytes = new byte[(int) length];
             in.readFully(bytes);
             offset += length;
