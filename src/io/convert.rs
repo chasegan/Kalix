@@ -119,14 +119,14 @@ pub fn convert_ts_file(
             // hold series that start and end at different times. Refuse a
             // misaligned set rather than silently stamping every series with
             // the first one's clock.
-            let (t0, dt) = (series[0].start_timestamp, series[0].step_size);
+            let (t0, dt, len) = (series[0].start_timestamp, series[0].step_size, series[0].values.len());
             if let Some(s) = series
                 .iter()
-                .find(|s| s.start_timestamp != t0 || s.step_size != dt)
+                .find(|s| s.start_timestamp != t0 || s.step_size != dt || s.values.len() != len)
             {
                 return Err(format!(
                     "cannot write '{output}': CSV shares one time column, but series '{}' \
-                     has a different start or timestep to '{}'",
+                     has a different start, timestep or length to '{}'",
                     s.name, series[0].name
                 ));
             }
@@ -259,6 +259,24 @@ mod tests {
         let out = Scratch::new("misaligned_out.csv");
         let err = convert_ts_file(&pxy.0, &out.0, None).unwrap_err();
         assert!(err.contains("time column"), "{err}");
+        assert!(fs::metadata(&out.0).is_err(), "nothing was written");
+    }
+
+    #[test]
+    fn pixie_series_of_different_lengths_are_refused_for_csv_by_name() {
+        let mut a = Timeseries::new_daily();
+        a.name = "long".to_string();
+        a.start_timestamp = crate::tid::utils::wrap_to_u64(1577836800);
+        a.values = vec![1.0, 2.0, 3.0, 4.0, 5.0];
+        let mut b = a.clone();
+        b.name = "short".to_string();
+        b.values.truncate(3);
+
+        let pxy = Scratch::new("lengths.pxy");
+        pixie::write_file(&pxy.0, &[&a, &b], Codec::DEFAULT).unwrap();
+        let out = Scratch::new("lengths_out.csv");
+        let err = convert_ts_file(&pxy.0, &out.0, None).unwrap_err();
+        assert!(err.contains("time column") && err.contains("'short'") && err.contains("'long'"), "{err}");
         assert!(fs::metadata(&out.0).is_err(), "nothing was written");
     }
 
