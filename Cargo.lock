@@ -361,6 +361,7 @@ dependencies = [
  "base64",
  "chrono",
  "clap",
+ "crc32fast",
  "csv",
  "flate2",
  "indexmap",
