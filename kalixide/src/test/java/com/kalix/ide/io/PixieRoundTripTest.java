@@ -167,7 +167,7 @@ class PixieRoundTripTest {
         TimeSeriesData sparse = new TimeSeriesData(times, values);
         IOException e = assertThrows(IOException.class,
             () -> new PixieWriter().writeToFile(path("sparse"), List.of(new NamedSeries("s", sparse))));
-        assertTrue(e.getMessage().contains("too many") || e.getMessage().contains("regular step"), e.getMessage());
+        assertTrue(e.getMessage().contains("too many"), e.getMessage());
     }
 
     @Test
@@ -189,13 +189,56 @@ class PixieRoundTripTest {
         assertTrue(e.getMessage().contains("whole second"), e.getMessage());
     }
 
+    /**
+     * The file has one step, the smallest that any series shows. A series with fewer points
+     * is put on that grid, with NaN where it has none.
+     */
     @Test
-    void seriesOnDifferentStepsAreRefused() {
-        TimeSeriesData hourly = new TimeSeriesData(
-            new LocalDateTime[] {Y2020, Y2020.plusHours(1), Y2020.plusHours(2)}, new double[] {1, 2, 3});
-        IOException e = assertThrows(IOException.class, () -> new PixieWriter().writeToFile(path("steps"),
-            List.of(new NamedSeries("daily", daily(Y2020, 3, 1.0)), new NamedSeries("hourly", hourly))));
-        assertTrue(e.getMessage().contains("one step size") && e.getMessage().contains("'hourly'"), e.getMessage());
+    void sparserSeriesAreWrittenOnTheFilesStepWithNaNInTheirGaps() throws Exception {
+        // Beside a full daily series: one that holds only days 3 and 8, and one that holds
+        // every second day.
+        TimeSeriesData two = new TimeSeriesData(
+            new LocalDateTime[] {Y2020.plusDays(3), Y2020.plusDays(8)}, new double[] {30, 80});
+        LocalDateTime[] alternate = new LocalDateTime[6];
+        double[] alternateValues = new double[6];
+        for (int i = 0; i < 6; i++) {
+            alternate[i] = Y2020.plusDays(2L * i);
+            alternateValues[i] = 2 * i;
+        }
+        new PixieWriter().writeToFile(path("sparser"), List.of(
+            new NamedSeries("daily", daily(Y2020, 30, 1.0)),
+            new NamedSeries("two", two),
+            new NamedSeries("alternate", new TimeSeriesData(alternate, alternateValues))));
+
+        List<NamedSeries> read = PixieReader.readAllSeries(path("sparser"));
+        assertEquals(86_400, PixieReader.getSeriesInfo(path("sparser")).get(0).timestepSeconds());
+        assertEquals(30, read.get(0).data().getPointCount());
+        double[] twoRead = read.get(1).data().getValues();
+        assertEquals(6, twoRead.length);
+        assertEquals(30.0, twoRead[0]);
+        assertEquals(80.0, twoRead[5]);
+        assertTrue(Double.isNaN(twoRead[1]) && Double.isNaN(twoRead[4]));
+        assertEquals(Y2020.plusDays(3), PixieReader.getSeriesInfo(path("sparser")).get(1).startTime());
+        double[] alternateRead = read.get(2).data().getValues();
+        assertEquals(11, alternateRead.length);
+        for (int day = 0; day <= 10; day++) {
+            if (day % 2 == 0) {
+                assertEquals(day, alternateRead[day]);
+            } else {
+                assertTrue(Double.isNaN(alternateRead[day]), "day " + day);
+            }
+        }
+    }
+
+    @Test
+    void aSeriesThatIsNotOnTheFilesStepIsRefused() {
+        // Every second day and every third day: the third-day points are off a two-day grid.
+        LocalDateTime[] seconds = {Y2020, Y2020.plusDays(2), Y2020.plusDays(4), Y2020.plusDays(6)};
+        LocalDateTime[] thirds = {Y2020, Y2020.plusDays(3), Y2020.plusDays(6)};
+        IOException e = assertThrows(IOException.class, () -> new PixieWriter().writeToFile(path("steps"), List.of(
+            new NamedSeries("seconds", new TimeSeriesData(seconds, new double[] {1, 2, 3, 4})),
+            new NamedSeries("thirds", new TimeSeriesData(thirds, new double[] {1, 2, 3})))));
+        assertTrue(e.getMessage().contains("'thirds'") && e.getMessage().contains("step of 172800s"), e.getMessage());
     }
 
     /** One point gives no timestep. The file records 0, as the engine's writer does. */
