@@ -177,9 +177,11 @@ fn read_block(file: &mut File, meta: &SeriesMetadata) -> Result<Timeseries, Stri
     Ok(timeseries)
 }
 
-/// The most values a series may hold once its gaps are filled. A damaged
-/// timestamp could otherwise ask for a grid of any length.
-const MAX_GRID_VALUES: i128 = 1 << 28;
+/// A series may grow to this many values when its gaps are filled, or to
+/// `MAX_GROWTH` times its values if that is more. A damaged timestamp could
+/// otherwise ask for a grid of any length.
+const MAX_FILLED_VALUES: i128 = 5_000_000;
+const MAX_GROWTH: i128 = 8;
 
 /// Puts timestamped values on the regular grid a `Timeseries` holds: one value
 /// per `step` seconds from the first timestamp.
@@ -196,6 +198,7 @@ fn on_grid(points: &[(i64, f64)], step: u64) -> Result<Vec<f64>, String> {
         return Err(format!("it has {} values and a timestep of 0", points.len()));
     }
     let date = |t: i64| u64_to_date_string_for_step_size(wrap_to_u64(t), step);
+    let limit = MAX_FILLED_VALUES.max(MAX_GROWTH * points.len() as i128);
     let mut values: Vec<f64> = Vec::with_capacity(points.len());
     for &(timestamp, value) in points {
         let after_first = timestamp as i128 - first as i128;
@@ -210,9 +213,10 @@ fn on_grid(points: &[(i64, f64)], step: u64) -> Result<Vec<f64>, String> {
         if slot < values.len() as i128 {
             return Err(format!("its value at {} is not later than the value before it", date(timestamp)));
         }
-        if slot >= MAX_GRID_VALUES {
+        if slot >= limit {
             return Err(format!(
-                "its value at {} is more than {MAX_GRID_VALUES} timesteps after its first",
+                "its value at {} is more than {limit} timesteps after its first, which is too \
+                 many gaps to fill",
                 date(timestamp)
             ));
         }
