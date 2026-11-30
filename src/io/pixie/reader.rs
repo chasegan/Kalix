@@ -201,6 +201,12 @@ impl PixieFile {
                         );
                     }
 
+                    // The same limit the writer holds: the chunk's end is a timestamp.
+                    let end = start as i128 + steps as i128 * step_size as i128;
+                    if i64::try_from(end).is_err() {
+                        return walk.invalid(record_start, "a chunk ends beyond the range of a timestamp");
+                    }
+
                     let mut block_offset = walk.offset;
                     let mut previous: Option<usize> = None;
                     for entry in table.chunks_exact(TABLE_ENTRY_LEN) {
@@ -236,6 +242,17 @@ impl PixieFile {
                         }
                         if step_size == 0 && steps != 1 {
                             return walk.invalid(record_start, "a chunk has more than one step and the step size is unknown");
+                        }
+                        let too_short = Codec::from_id(entry[4])
+                            .is_some_and(|codec| (length as usize) < codec.min_block_len(steps as usize));
+                        if too_short {
+                            return walk.invalid(
+                                record_start,
+                                format!(
+                                    "a block of {length} bytes for series '{}' is too short to hold {steps} values",
+                                    one.name
+                                ),
+                            );
                         }
                         one.len += steps as usize;
                         one.blocks.push(BlockRef {
@@ -363,7 +380,9 @@ impl PixieFile {
         if let Some(start) = entry.start {
             timeseries.start_timestamp = wrap_to_u64(start);
         }
-        timeseries.values.reserve_exact(entry.len);
+        // No space is reserved for the whole series here. Each block is checked
+        // and decoded before the next, so a series only grows by values that a
+        // block has been shown to hold.
 
         let io_error = |e: std::io::Error| PixieError::Io(format!("Reading '{}': {e}", self.path));
         let mut block = Vec::new();

@@ -46,6 +46,19 @@ impl Codec {
         Codec::ALL.into_iter().find(|codec| codec.name() == name)
     }
 
+    /// The fewest bytes a block of `count` values can take. A reader refuses a
+    /// shorter block before reading it, so a damaged or crafted block table
+    /// cannot claim more values than the file could hold.
+    pub(super) fn min_block_len(self, count: usize) -> usize {
+        match self {
+            Codec::Raw => count * 8,
+            // The first value whole, then at least one bit for each later value.
+            Codec::Px1 => 8 + (count - 1).div_ceil(8),
+            // An LZ4 length grows by at most 255 for each byte that extends it.
+            Codec::Lz4s => count * 8 / 255,
+        }
+    }
+
     /// Appends the block for `values` to `out`. `values` must not be empty.
     pub fn encode(self, values: &[f64], out: &mut Vec<u8>) {
         match self {
@@ -149,6 +162,21 @@ mod tests {
             for count in [92, 108] {
                 assert!(codec.decode(&block, count, &mut Vec::new()).is_err(),
                     "{} accepted {count} values from a block of 100", codec.name());
+            }
+        }
+    }
+
+    #[test]
+    fn no_block_is_shorter_than_its_stated_minimum() {
+        // The most compressible input: one value, repeated.
+        for count in [1usize, 2, 9, 255, 256, 100_000, 1 << 20] {
+            let values = vec![0.0; count];
+            for codec in Codec::ALL {
+                let mut block = Vec::new();
+                codec.encode(&values, &mut block);
+                assert!(block.len() >= codec.min_block_len(count),
+                    "{}: {} bytes for {count} values, below the minimum {}",
+                    codec.name(), block.len(), codec.min_block_len(count));
             }
         }
     }
