@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
 
@@ -29,6 +30,10 @@ import java.util.Set;
  */
 public final class PixieFile {
 
+    /** The range of times the IDE's series can hold: they keep epoch milliseconds in a long. */
+    private static final long EARLIEST_SECONDS = Long.MIN_VALUE / 1000;
+    private static final long LATEST_SECONDS = Long.MAX_VALUE / 1000;
+
     /** Where one block is, and how to read it. */
     private record Block(long offset, int length, int crc, int codecId, int steps) {
     }
@@ -37,6 +42,8 @@ public final class PixieFile {
     public static final class Series {
         private final String name;
         private long startSeconds;
+        /** Where the series' next chunk must start. Meaningful once it has a start. */
+        private long endSeconds;
         private boolean hasStart;
         private int length;
         private final List<Block> blocks = new ArrayList<>();
@@ -251,6 +258,17 @@ public final class PixieFile {
                 "a chunk has " + steps + " steps, outside 1 to " + PixieFormat.MAX_CHUNK_STEPS);
         }
 
+        // The same limit the writer holds: the chunk's end is a timestamp.
+        long end;
+        try {
+            end = Math.addExact(start, Math.multiplyExact(steps, stepSeconds));
+        } catch (ArithmeticException e) {
+            throw walk.invalid(recordStart, "a chunk ends beyond the range of a timestamp");
+        }
+        if (start < EARLIEST_SECONDS || end > LATEST_SECONDS) {
+            throw walk.invalid(recordStart, "a chunk's dates are beyond what the IDE can show");
+        }
+
         long blockOffset = walk.offset;
         long previous = -1;
         for (int entry = 0; entry < blockCount; entry++) {
@@ -273,7 +291,7 @@ public final class PixieFile {
             } else if (stepSeconds == 0) {
                 throw walk.invalid(recordStart,
                     "series '" + one.name + "' has more than one value and the step size is unknown");
-            } else if (one.startSeconds + one.length * stepSeconds != start) {
+            } else if (one.endSeconds != start) {
                 throw walk.invalid(recordStart,
                     "a chunk for series '" + one.name + "' does not continue from the previous one");
             }
@@ -283,7 +301,13 @@ public final class PixieFile {
             if (length > Integer.MAX_VALUE - 8 || (long) one.length + steps > Integer.MAX_VALUE - 8) {
                 throw walk.invalid(recordStart, "series '" + one.name + "' is too long for the IDE to hold");
             }
+            Optional<PixieCodec> codec = PixieCodec.byId(codecId);
+            if (codec.isPresent() && length < codec.get().minBlockLength(steps)) {
+                throw walk.invalid(recordStart, "a block of " + length + " bytes for series '" + one.name
+                    + "' is too short to hold " + steps + " values");
+            }
             one.length += (int) steps;
+            one.endSeconds = end;
             one.blocks.add(new Block(blockOffset, (int) length, blockCrc, codecId, (int) steps));
             blockOffset += length;
         }

@@ -57,6 +57,21 @@ public enum PixieCodec {
         return Optional.empty();
     }
 
+    /**
+     * The fewest bytes a block of {@code count} values can take. A reader refuses a shorter
+     * block before reading it, so a damaged or crafted block table cannot claim more values
+     * than the file could hold.
+     */
+    long minBlockLength(long count) {
+        return switch (this) {
+            case RAW -> count * 8;
+            // The first value whole, then at least one bit for each later value.
+            case PX1 -> 8 + (count - 1 + 7) / 8;
+            // An LZ4 length grows by at most 255 for each byte that extends it.
+            case LZ4S -> count * 8 / 255;
+        };
+    }
+
     /** The block for {@code values[from..to)}. The range must not be empty. */
     public byte[] encode(double[] values, int from, int to) {
         return switch (this) {
