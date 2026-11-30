@@ -102,16 +102,31 @@ enum Commands {
     ///
     /// Formats are chosen by extension: .csv for date-indexed CSV, .csv.zip
     /// for the same CSV zip-compressed (one file per archive, as pandas
-    /// reads and writes), .csv.gz for the same CSV gzip-compressed,
-    /// .pxt/.pxb for the Pixie pair (either half names the dataset; both
-    /// halves are always written).
+    /// reads and writes), .csv.gz for the same CSV gzip-compressed, and
+    /// .pxy for Pixie.
     ///
-    /// Example: kalix convert flows.csv flows.pxt
+    /// The input may also be an old Pixie pair (.pxt and .pxb), named by
+    /// either file. The old pair cannot be written.
+    ///
+    /// Example: kalix convert flows.csv flows.pxy
     Convert {
-        /// Path to the input file (.csv, .csv.zip, .csv.gz, .pxt or .pxb)
+        /// Path to the input file (.csv, .csv.zip, .csv.gz, .pxy, or an old .pxt or .pxb)
         input_file: String,
-        /// Path to the output file (.csv, .csv.zip, .csv.gz, .pxt or .pxb)
+        /// Path to the output file (.csv, .csv.zip, .csv.gz or .pxy)
         output_file: String,
+        /// Codec for a .pxy output: raw, px1 or lz4s. The default is lz4s
+        #[arg(long = "codec")]
+        codec: Option<String>,
+    },
+    /// List the series in a Pixie file (.pxy)
+    ///
+    /// Prints one line per series: its number, the number of values, the first
+    /// and last timestamps, the codec, the bytes stored and the name.
+    ///
+    /// Example: kalix list flows.pxy
+    List {
+        /// Path to the Pixie file
+        file: String,
     },
 }
 
@@ -562,12 +577,33 @@ fn main() {
                 println!("  Total time:        {:>10.3} ms", total_time.as_secs_f64() * 1000.0);
             }
         }
-        Commands::Convert { input_file, output_file } => {
-            match kalix::io::convert::convert_ts_file(&input_file, &output_file) {
+        Commands::Convert { input_file, output_file, codec } => {
+            use kalix::io::pixie::Codec;
+            let codec = codec.map(|name| {
+                Codec::from_name(&name).unwrap_or_else(|| {
+                    let known: Vec<&str> = Codec::ALL.iter().map(|codec| codec.name()).collect();
+                    eprintln!("Error: unknown codec '{}' (expected {})", name, known.join(", "));
+                    std::process::exit(1);
+                })
+            });
+            match kalix::io::convert::convert_ts_file(&input_file, &output_file, codec) {
                 Ok(summary) => println!(
                     "Converted {} series ({} points): {} -> {}",
                     summary.n_series, summary.n_points, input_file, summary.outputs.join(" + ")
                 ),
+                Err(e) => {
+                    eprintln!("Error: {}", e);
+                    std::process::exit(1);
+                }
+            }
+        }
+        Commands::List { file } => {
+            if !kalix::io::pixie::is_pixie_path(&file) {
+                eprintln!("Error: '{}' is not named as a Pixie file (.pxy)", file);
+                std::process::exit(1);
+            }
+            match kalix::io::pixie::PixieFile::open(&file) {
+                Ok(pixie_file) => print!("{}", pixie_file.listing()),
                 Err(e) => {
                     eprintln!("Error: {}", e);
                     std::process::exit(1);

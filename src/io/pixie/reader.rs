@@ -9,7 +9,7 @@ use super::{
     crc32, Codec, PixieError, CHUNK_FIXED_LEN, END_LEN, HEADER_LEN, MAGIC, MAX_CHUNK_STEPS,
     TABLE_ENTRY_LEN, TAG_CHUNK, TAG_DEFINE, TAG_END, VERSION,
 };
-use crate::tid::utils::wrap_to_u64;
+use crate::tid::utils::{u64_to_date_string_for_step_size, wrap_to_u64};
 use crate::timeseries::Timeseries;
 
 /// Where one block is, and how to read it.
@@ -302,6 +302,53 @@ impl PixieFile {
     pub fn read_all(&self) -> Result<Vec<Timeseries>, PixieError> {
         let mut file = self.open_for_values()?;
         (0..self.series.len()).map(|index| self.read_from(&mut file, index)).collect()
+    }
+
+    /// A table of the file's series, one per line: its number, the number of
+    /// values, the first and last timestamps, the codecs its blocks use, the
+    /// bytes they take in the file, and its name. This is what `kalix list` prints.
+    pub fn listing(&self) -> String {
+        let step = match self.step_size {
+            0 => "unknown step".to_string(),
+            seconds => format!("step {seconds} s"),
+        };
+        let mut text = format!("{}: {} series, {step}\n", self.path, self.series.len());
+        let mut rows = vec![["series", "values", "start", "end", "codec", "bytes", "name"].map(String::from)];
+        for (number, entry) in self.series.iter().enumerate() {
+            let date = |timestamp: i64| u64_to_date_string_for_step_size(wrap_to_u64(timestamp), self.step_size);
+            let (start, end) = match entry.start {
+                Some(start) => {
+                    (date(start), date(start + (entry.len as i64 - 1) * self.step_size as i64))
+                }
+                None => ("-".to_string(), "-".to_string()),
+            };
+            let codecs: Vec<String> = entry
+                .codec_ids()
+                .into_iter()
+                .map(|id| Codec::from_id(id).map_or(format!("codec {id}"), |codec| codec.name().to_string()))
+                .collect();
+            let codecs = if codecs.is_empty() { "-".to_string() } else { codecs.join("+") };
+            rows.push([
+                number.to_string(),
+                entry.len.to_string(),
+                start,
+                end,
+                codecs,
+                entry.stored_bytes().to_string(),
+                entry.name.clone(),
+            ]);
+        }
+        // Every column but the name is padded to its widest cell. The name is last, unpadded.
+        let width = |column: usize| rows.iter().map(|row| row[column].len()).max().unwrap_or(0);
+        let widths: Vec<usize> = (0..6).map(width).collect();
+        for row in &rows {
+            for (cell, width) in row.iter().zip(&widths) {
+                text.push_str(&format!("{cell:<width$}  "));
+            }
+            text.push_str(&row[6]);
+            text.push('\n');
+        }
+        text
     }
 
     fn open_for_values(&self) -> Result<File, PixieError> {

@@ -447,3 +447,18 @@ fn a_block_that_does_not_hold_its_steps_is_refused() {
     let message = refusal("short_block.pxy", &bytes);
     assert!(message.contains("'a'") && message.contains("8 bytes where 16"), "{message}");
 }
+
+#[test]
+fn the_listing_gives_one_line_per_series() {
+    let flow = series("node.gauge.flow", START_2020, DAY, vec![1.0; 366]);
+    let empty = series("not recorded", 0, DAY, vec![]);
+    let file = Scratch::new("listing.pxy");
+    write_file(&file.0, &[&flow, &empty], Codec::Raw).unwrap();
+    let listing = PixieFile::open(&file.0).unwrap().listing();
+    let lines: Vec<&str> = listing.lines().collect();
+    assert_eq!(lines[0], format!("{}: 2 series, step 86400 s", file.0));
+    assert_eq!(lines[1], "series  values  start       end         codec  bytes  name");
+    assert_eq!(lines[2], "0       366     2020-01-01  2020-12-31  raw    2928   node.gauge.flow");
+    assert_eq!(lines[3], "1       0       -           -           -      0      not recorded");
+    assert_eq!(lines.len(), 4);
+}

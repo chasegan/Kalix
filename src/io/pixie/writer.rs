@@ -165,7 +165,8 @@ impl<W: Write> PixieWriter<W> {
 /// Writes `series` to a new Pixie file at `path`, replacing any file there.
 ///
 /// Every series must have the same step size. Series that share a start and a
-/// length are written side by side in the same chunks.
+/// length are written side by side in the same chunks. Error messages do not
+/// name `path`; the caller knows which file it asked for.
 pub fn write_file(path: &str, series: &[&Timeseries], codec: Codec) -> Result<(), PixieError> {
     write_file_in_chunks_of(path, series, codec, TARGET_CHUNK_BYTES)
 }
@@ -180,28 +181,23 @@ pub(super) fn write_file_in_chunks_of(
     let step_size = series.first().map_or(0, |first| first.step_size);
     if let Some(other) = series.iter().find(|s| s.step_size != step_size) {
         return Err(PixieError::Format(format!(
-            "cannot write '{path}': a Pixie file has one step size, but series '{}' has a step \
-             of {}s and series '{}' has a step of {step_size}s",
+            "a Pixie file has one step size, but series '{}' has a step of {}s and series '{}' \
+             has a step of {step_size}s",
             other.name, other.step_size, series[0].name
         )));
     }
     if let Some(long) = series.iter().find(|s| step_size == 0 && s.values.len() > 1) {
         return Err(PixieError::Format(format!(
-            "cannot write '{path}': series '{}' has {} values and no step size",
+            "series '{}' has {} values and no step size",
             long.name,
             long.values.len()
         )));
     }
 
-    let file = File::create(path)
-        .map_err(|e| PixieError::Io(format!("Failed to create file '{path}': {e}")))?;
-    let in_file = |error: PixieError| match error {
-        PixieError::Io(message) => PixieError::Io(format!("Error writing file '{path}': {message}")),
-        PixieError::Format(message) => PixieError::Format(format!("'{path}': {message}")),
-    };
-    let mut writer = PixieWriter::new(BufWriter::new(file), step_size).map_err(in_file)?;
+    let file = File::create(path).map_err(io_error)?;
+    let mut writer = PixieWriter::new(BufWriter::new(file), step_size)?;
     for one in series {
-        writer.define(&one.name).map_err(in_file)?;
+        writer.define(&one.name)?;
     }
 
     // Series that share a start and a length go in the same chunks. Groups are
@@ -223,13 +219,13 @@ pub(super) fn write_file_in_chunks_of(
             let blocks: Vec<(u32, &[f64])> =
                 group.iter().map(|&i| (i as u32, &series[i].values[from..to])).collect();
             let chunk_start = wrap_to_i64(series[first].timestamp_at(from));
-            writer.write_chunk(chunk_start, &blocks, codec).map_err(in_file)?;
+            writer.write_chunk(chunk_start, &blocks, codec)?;
             from = to;
         }
         for i in group {
             written[i] = true;
         }
     }
-    writer.finish().map_err(in_file)?;
+    writer.finish()?;
     Ok(())
 }

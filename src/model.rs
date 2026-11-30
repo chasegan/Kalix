@@ -4,7 +4,7 @@ use crate::hydrology::allocation_systems::ras::RasSystem;
 use crate::io::csv_io::write_ts;
 use crate::io::custom_ini_parser::IniDocument;
 use crate::io::error::KalixIoError;
-use crate::io::pixie_io;
+use crate::io::{oldpixie, pixie};
 use crate::misc::configuration::Configuration;
 use crate::misc::simulation_context::{
     clear_context, clear_context_item, format_simulation_error, set_context_node,
@@ -1805,14 +1805,14 @@ impl Model {
     pub fn write_outputs(&self, filename: &str) -> Result<(), String> {
         let vec_ts = self.collect_output_series();
 
-        // Dispatch by extension: .pxb or .pxt → paired Pixie format,
-        // anything else → CSV (compressed when named .csv.zip or .csv.gz —
-        // write_ts keys off the same extension test as the reader).
-        let lower = filename.to_ascii_lowercase();
-        if lower.ends_with(".pxb") || lower.ends_with(".pxt") {
-            let base_path = &filename[..filename.len() - 4];
-            pixie_io::write_series(base_path, &vec_ts)
-                .map_err(|e| format!("Could not write file {}: {:?}", filename, e))
+        // The name decides the format: .pxy is Pixie, anything else is CSV
+        // (compressed when named .csv.zip or .csv.gz; write_ts keys off the
+        // same extension test as the reader). The old Pixie pair is refused.
+        if pixie::is_pixie_path(filename) {
+            pixie::write_file(filename, &vec_ts, pixie::Codec::DEFAULT)
+                .map_err(|e| format!("Could not write file {}: {}", filename, e))
+        } else if oldpixie::is_old_pixie_path(filename) {
+            Err(format!("Could not write file {}: {}", filename, oldpixie::write_refusal(filename)))
         } else {
             write_ts(filename, vec_ts)
                 .map_err(|e| format!("Could not write file {}: {}", filename, String::from(e)))
