@@ -8,7 +8,7 @@
 //! the data, all big-endian. The data is a bitstream that carries its own
 //! timestep, count and timestamps, with values at 64 or 32 bits.
 
-use crate::tid::utils::wrap_to_u64;
+use crate::tid::utils::{u64_to_date_string_for_step_size, wrap_to_u64};
 use crate::timeseries::Timeseries;
 use chrono::NaiveDateTime;
 use std::fs::File;
@@ -89,8 +89,8 @@ fn read_index(index_path: &str) -> Result<Vec<SeriesMetadata>, String> {
         if fields.len() != 7 {
             return Err(bad("expected 7 fields"));
         }
-        // The start and end are checked so a damaged index is refused, but the
-        // values' own timestamps are what the series takes.
+        // The start and end are checked so a damaged index is refused. The
+        // series takes its times from the timestamps stored with its values.
         for field in [&fields[2], &fields[3]] {
             if !field.trim().is_empty() {
                 parse_timestamp(field.trim()).map_err(|e| bad(&e))?;
@@ -139,20 +139,20 @@ fn read_block(file: &mut File, meta: &SeriesMetadata) -> Result<Timeseries, Stri
     let mut data = vec![0u8; length as usize];
     file.read_exact(&mut data).map_err(io)?;
 
-    // The bitstream holds signed Unix seconds; a Timeseries holds them wrapped.
+    // The bitstream holds a timestamp, in signed Unix seconds, for every value.
     let decoder = GorillaCompressor::new(meta.timestep);
-    let points: Vec<(u64, f64)> = match codec {
+    let points: Vec<(i64, f64)> = match codec {
         CODEC_DOUBLE => decoder
             .decompress_double(&data)
             .map_err(io)?
             .into_iter()
-            .map(|p| (wrap_to_u64(p.timestamp as i64), p.value))
+            .map(|p| (p.timestamp as i64, p.value))
             .collect(),
         CODEC_FLOAT => decoder
             .decompress_float(&data)
             .map_err(io)?
             .into_iter()
-            .map(|p| (wrap_to_u64(p.timestamp as i64), p.value as f64))
+            .map(|p| (p.timestamp as i64, p.value as f64))
             .collect(),
         other => return Err(format!("unsupported codec {other}")),
     };
@@ -160,10 +160,55 @@ fn read_block(file: &mut File, meta: &SeriesMetadata) -> Result<Timeseries, Stri
     let mut timeseries = Timeseries::new(meta.timestep);
     timeseries.name = meta.series_name.clone();
     if let Some(&(first, _)) = points.first() {
-        timeseries.start_timestamp = first;
+        timeseries.start_timestamp = wrap_to_u64(first);
     }
-    timeseries.values.extend(points.iter().map(|&(_, value)| value));
+    timeseries.values = on_grid(&points, meta.timestep)?;
     Ok(timeseries)
+}
+
+/// The most values a series may hold once its gaps are filled. A damaged
+/// timestamp could otherwise ask for a grid of any length.
+const MAX_GRID_VALUES: i128 = 1 << 28;
+
+/// Puts timestamped values on the regular grid a `Timeseries` holds: one value
+/// per `step` seconds from the first timestamp.
+///
+/// The old format stored a timestamp with every value, so a series could skip
+/// timesteps or sit off any grid. A skipped timestep becomes NaN here. A value
+/// that is not a whole number of steps after the first, or not later than the
+/// one before it, is refused: placing it on the grid would move it in time.
+fn on_grid(points: &[(i64, f64)], step: u64) -> Result<Vec<f64>, String> {
+    let Some(&(first, _)) = points.first() else {
+        return Ok(Vec::new());
+    };
+    if points.len() > 1 && step == 0 {
+        return Err(format!("it has {} values and a timestep of 0", points.len()));
+    }
+    let date = |t: i64| u64_to_date_string_for_step_size(wrap_to_u64(t), step);
+    let mut values: Vec<f64> = Vec::with_capacity(points.len());
+    for &(timestamp, value) in points {
+        let after_first = timestamp as i128 - first as i128;
+        let slot = if step == 0 { 0 } else { after_first / step as i128 };
+        if after_first < 0 || (step != 0 && after_first % step as i128 != 0) {
+            return Err(format!(
+                "its value at {} is not on the {step}s timestep that starts at {}",
+                date(timestamp),
+                date(first)
+            ));
+        }
+        if slot < values.len() as i128 {
+            return Err(format!("its value at {} is not later than the value before it", date(timestamp)));
+        }
+        if slot >= MAX_GRID_VALUES {
+            return Err(format!(
+                "its value at {} is more than {MAX_GRID_VALUES} timesteps after its first",
+                date(timestamp)
+            ));
+        }
+        values.resize(slot as usize, f64::NAN);
+        values.push(value);
+    }
+    Ok(values)
 }
 
 // ----- The old bitstream, decode only. Unchanged from the codec that wrote these files. -----
@@ -541,6 +586,81 @@ mod tests {
         let message = read_all_series(index.to_str().unwrap()).err().expect("refused");
         assert!(message.contains("lonely.pxb"), "{message}");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Builds an old 64-bit block's bitstream by hand, with every timestamp
+    /// and value written in its longest form.
+    fn old_stream(timestep: u64, points: &[(i64, f64)]) -> Vec<u8> {
+        let mut bits: Vec<bool> = Vec::new();
+        let mut push = |value: u64, count: u32| {
+            for i in (0..count).rev() {
+                bits.push((value >> i) & 1 == 1);
+            }
+        };
+        push(timestep, 64);
+        push(points.len() as u64, 32);
+        push(points[0].0 as u64, 64);
+        push(points[0].1.to_bits(), 64);
+        let mut previous_delta = 0i64;
+        for pair in points.windows(2) {
+            let delta = pair[1].0 - pair[0].0;
+            // `11`, then `11` for a 32-bit change in the delta.
+            push(0b1111, 4);
+            push((delta - previous_delta) as u32 as u64, 32);
+            previous_delta = delta;
+            // `11`, then the value's 64 bits.
+            push(0b11, 2);
+            push(pair[1].1.to_bits(), 64);
+        }
+        bits.chunks(8)
+            .map(|byte| byte.iter().enumerate().fold(0u8, |acc, (i, &bit)| acc | (bit as u8) << (7 - i)))
+            .collect()
+    }
+
+    fn decode_on_grid(timestep: u64, points: &[(i64, f64)]) -> Result<Vec<f64>, String> {
+        let decoded = GorillaCompressor::new(timestep)
+            .decompress_double(&old_stream(timestep, points))
+            .expect("the hand-built stream decodes");
+        let read: Vec<(i64, f64)> = decoded.iter().map(|p| (p.timestamp as i64, p.value)).collect();
+        assert_eq!(read, points, "the stream holds the points it was built from");
+        on_grid(&read, timestep)
+    }
+
+    #[test]
+    fn skipped_timesteps_become_nan_and_no_value_moves() {
+        let day = DAY as i64;
+        // Days 0, 1, 2, then 13 and 14: ten days were never written.
+        let points: Vec<(i64, f64)> =
+            [0, 1, 2, 13, 14].iter().map(|&d| (START_1890 + d * day, d as f64)).collect();
+        let values = decode_on_grid(DAY, &points).unwrap();
+        assert_eq!(values.len(), 15);
+        for (day_number, value) in values.iter().enumerate() {
+            match day_number {
+                0..=2 | 13 | 14 => assert_eq!(*value, day_number as f64),
+                _ => assert!(value.is_nan(), "day {day_number} was never written"),
+            }
+        }
+    }
+
+    #[test]
+    fn a_value_off_the_grid_or_out_of_order_is_refused() {
+        let day = DAY as i64;
+        let off = decode_on_grid(DAY, &[(START_2020, 1.0), (START_2020 + day, 2.0), (START_2020 + 2 * day + 600, 3.0)])
+            .unwrap_err();
+        assert!(off.contains("is not on the 86400s timestep") && off.contains("2020-01-03"), "{off}");
+
+        let twice = decode_on_grid(DAY, &[(START_2020, 1.0), (START_2020 + day, 2.0), (START_2020 + day, 3.0)])
+            .unwrap_err();
+        assert!(twice.contains("not later than the value before it"), "{twice}");
+
+        let back = decode_on_grid(DAY, &[(START_2020, 1.0), (START_2020 - day, 2.0)]).unwrap_err();
+        assert!(back.contains("is not on the 86400s timestep"), "{back}");
+
+        let no_step = decode_on_grid(0, &[(START_2020, 1.0), (START_2020 + day, 2.0)]).unwrap_err();
+        assert!(no_step.contains("timestep of 0"), "{no_step}");
+
+        let far = decode_on_grid(1, &[(0, 1.0), (1 << 30, 2.0)]).unwrap_err();
+        assert!(far.contains("timesteps after its first"), "{far}");
     }
 
     #[test]
