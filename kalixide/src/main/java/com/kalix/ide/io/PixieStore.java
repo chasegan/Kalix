@@ -200,8 +200,12 @@ public final class PixieStore {
             // A concurrent open of the same bytes may have installed an entry while we
             // read. Reuse it: replacing it would start a new generation and make the
             // other caller's keys stale although nothing changed on disk.
+            // If the file was rewritten while we read, a concurrent open may instead
+            // hold the newer bytes. Ours are then the stale ones, and installing them
+            // would replace a current entry with an old one.
             Entry concurrent = entries.get(file);
-            if (concurrent != null && concurrent.stamp.equals(stamp)) {
+            if (concurrent != null
+                    && (concurrent.stamp.equals(stamp) || concurrent.stamp.equals(Stamp.of(file)))) {
                 return keysOf(concurrent);
             }
             Entry entry = new Entry(file, records, nextGeneration++, stamp, series);
