@@ -1019,6 +1019,10 @@ impl Command for SaveResultsCommand {
             format!("simulation_results_{}.{}", timestamp, ext)
         };
 
+        // A name that cannot be written is refused whatever the format asked for
+        // (ADR-0021 §6), as `kalix simulate -o` refuses it.
+        crate::model::Model::check_output_name(&file_path).map_err(CommandError::InvalidParameters)?;
+
         // Collect the output series that are valid to export. Outputs that no component
         // populated (e.g. an invalid recorder) have a mismatched length and are omitted
         // rather than failing the whole export — see Model::collect_output_series.
@@ -1053,7 +1057,7 @@ impl Command for SaveResultsCommand {
                     format!("{}{}", file_path, pixie::EXTENSION)
                 };
                 pixie::write_file(&path, &timeseries_refs, pixie::Codec::DEFAULT)
-                    .map_err(|e| CommandError::IoError(format!("Failed to write Pixie file: {}", e)))?;
+                    .map_err(|e| CommandError::IoError(format!("Failed to write Pixie file '{}': {}", path, e)))?;
                 path
             }
             _ => unreachable!("format already validated to be csv, csv.zip, csv.gz or pixie"),
@@ -1112,6 +1116,54 @@ mod tests {
             assert!(same && values.len() == 5, "{}", codec.name());
         }
         assert_eq!(pixie_payload(&Timeseries::new_daily(), pixie::Codec::DEFAULT), "");
+    }
+
+    /// A session holding the hourly example model, run.
+    fn session_with_a_run() -> Session {
+        let mut model = IniModelIO::read_model_file("./src/tests/example_models/hourly_test/hourly.ini")
+            .expect("load the example model");
+        model.configure().expect("configure");
+        model.run().expect("run");
+        let mut session = Session::new();
+        session.set_model(model);
+        session
+    }
+
+    #[test]
+    fn save_results_writes_pixie_as_pxy_and_refuses_the_old_pair() {
+        let mut session = session_with_a_run();
+        let dir = std::env::temp_dir().join(format!("kalix_save_results_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let save = |session: &mut Session, name: &str, format: &str| {
+            SaveResultsCommand.execute(
+                session,
+                serde_json::json!({"path": dir.join(name).display().to_string(), "format": format}),
+                Box::new(|_| {}),
+            )
+        };
+
+        // A path without the extension gains it, and the reply reports the file written.
+        let reply = save(&mut session, "bare", "pixie").expect("save as pixie");
+        assert!(reply["path"].as_str().unwrap().ends_with("bare.pxy"), "{reply}");
+        let series = pixie::read_all_series(&dir.join("bare.pxy").display().to_string()).unwrap();
+        assert_eq!(series.len(), reply["n_series"].as_u64().unwrap() as usize);
+
+        let reply = save(&mut session, "named.pxy", "pixie").expect("save as pixie");
+        assert!(reply["path"].as_str().unwrap().ends_with("named.pxy"), "{reply}");
+        assert!(!dir.join("named.pxy.pxy").exists());
+
+        // The old pair's names are refused under either format, and nothing is written.
+        for (name, format) in [("old.pxt", "pixie"), ("old.pxb", "pixie"), ("old.pxt", "csv")] {
+            let error = match save(&mut session, name, format) {
+                Err(CommandError::InvalidParameters(message)) => message,
+                other => panic!("expected a refusal for {name} as {format}, got {:?}", other.map(|_| ())),
+            };
+            assert!(error.contains("no longer writes"), "{error}");
+        }
+        let written: Vec<String> = std::fs::read_dir(&dir).unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().to_string()).collect();
+        assert_eq!(written.len(), 2, "{written:?}");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
