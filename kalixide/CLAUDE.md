@@ -40,19 +40,19 @@ Cross-platform "open a terminal at this folder" feature, designed to be call-sit
 Key files: `TerminalLauncher.java`, `TerminalActions.java`; tests in `TerminalLauncherTest.java`
 
 ### Pixie Format (.pxy)
-One binary file of records, with a codec per block. The byte-level reference is
-`docs/pixie-format.md` at the repository root.
+A Pixie file is one binary file of records, with a codec per block. The byte-level
+reference is `docs/pixie-format.md` at the repository root.
 - **`io.pixie` is the format**: `PixieFile` walks the records and reads one series at a
-  time, `PixieFileWriter` writes them, and `PixieCodec` holds the codecs (`raw`, `px1`,
-  `lz4s`). It mirrors the engine's `src/io/pixie/` and produces the same bytes for the same
+  time, `PixieFileWriter` writes them, `PixieFileWriter.writeAll` writes whole series as the engine's
+  `write_file` does, and `PixieCodec` holds the codecs (`raw`, `px1`, `lz4s`). It mirrors the engine's `src/io/pixie/` and produces the same bytes for the same
   calls. `PixieFixtureTest` holds both directions to
   `src/tests/example_data/pixie/shared_fixture.pxy`, which an engine test pins, so a change
   to the format or an encoder on either side fails one of the two suites. Change both
   together.
 - **`io.PixieReader` / `io.PixieWriter` are the IDE's boundary**: they turn the file's start
   and step (epoch SECONDS) into `TimeSeriesData` (epoch milliseconds per point) and back.
-  A file holds one regular step, so the writer puts a series with dropped points back on
-  its grid with NaN and refuses a series with no regular step.
+  A file holds one regular step, so the writer fills a series' dropped points with NaN and
+  refuses a series with a point off its grid. It changes no value and moves none.
 - **`PixieStore`** serves series lazily and keys them by `PixieSeriesKey` (file, generation,
   series number).
 - **A `.pxy` document is read-only**: the file is binary and has no text side.

@@ -132,7 +132,7 @@ Supported data formats are listed below.
 | .csv.gz | Gzipped CSV. | see below… |
 | .pxy | Pixie binary format. | see below… |
 
-A model input with any other extension is read as CSV. This lets you name files as you like, such as `rain.001` and `rain.002`.
+A model input with any other extension is read as CSV. This lets you name files as you like, such as `rain.001` and `rain.002`. The exceptions are `.pxt` and `.pxb`, which name the [old Pixie pair](#pixie-binary-files-pxy) and are refused.
 
 ### CSV files
 
@@ -186,7 +186,7 @@ Series are referenced by the sanitised file name, so `climate.pxy` gives `data.c
 
 **Advantages**
 
-- **Smaller files.** The table shows the results of one 100-year daily model with 11 output series, saved in each format.
+- A Pixie file is smaller than the same data as CSV. The table shows the results of one 100-year daily model with 11 output series, saved in each format.
 
 | Commandline output flag | Size |
 | --- | --- |
@@ -194,13 +194,13 @@ Series are referenced by the sanitised file name, so `climate.pxy` gives `data.c
 | -o results.csv.gz | 1.6 MB |
 | -o results.pxy | 0.8 MB |
 
-- **One series at a time.** A single series can be read without reading the rest of the file.
+- A single series can be read without reading the rest of the file.
 
-- **Fast.** Values are written and read as binary, so no time is spent turning numbers into text and back.
+- Reading and writing are fast. Values are stored as binary, so no time is spent turning numbers into text and back.
 
-- **Lossless.** Every value is stored at full 64-bit precision and is returned bit for bit, including special values like NaN.
+- No precision is lost. Every value is stored at full 64-bit precision and is returned bit for bit, including special values like NaN.
 
-- **Checked.** Every part of the file carries a checksum. A damaged file, or one that was cut short while being written, is refused.
+- Damage is detected. Every part of the file carries a checksum. A damaged file is refused when it is read, and so is a file that was cut short while being written.
 
 **Disadvantages**
 
@@ -237,7 +237,7 @@ Earlier versions of Kalix wrote Pixie data as a pair of files, `.pxt` and `.pxb`
 kalix convert climate.pxt climate.pxy
 ```
 
-A model that named `climate.pxt` in `[data]` then names `climate.pxy`. Its references change from `data.climate_pxt` to `data.climate_pxy`, unless the file was given an alias. An old pair that held series on different timesteps cannot be converted to one `.pxy` file.
+A model that named `climate.pxt` in `[data]` then names `climate.pxy`. Its references change from `data.climate_pxt` to `data.climate_pxy`, unless the file was given an alias. A `.pxy` file has one timestep, so an old pair that held series on different timesteps cannot be converted. An old pair whose series skipped timesteps is converted with NaN in the gaps.
 
 ### How to think about timestamps and timeseries data
 

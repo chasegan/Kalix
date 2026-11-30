@@ -63,7 +63,7 @@ Run a simulation. Alias: `sim`.
 **Options**
 
 `-o`, `--output-file <OUTPUT_FILE>`
-:   File to save the model results to. A `.csv` extension writes CSV; `.csv.zip` writes the same CSV zip-compressed, and `.csv.gz` writes it gzip-compressed; `.pxy` writes a [Pixie file](input-data.md#pixie-binary-files-pxy). Any other extension writes CSV. CSV values are written at full double precision in the shortest form that reads back to the same number, so very small or very large values appear in exponent notation (`1.5e-7`, `1e20`) rather than as long runs of zeros.
+:   File to save the model results to. A `.csv` extension writes CSV; `.csv.zip` writes the same CSV zip-compressed, and `.csv.gz` writes it gzip-compressed; `.pxy` writes a [Pixie file](input-data.md#pixie-binary-files-pxy). Any other extension writes CSV, except `.pxt` and `.pxb`: they name the old Pixie pair, which is no longer written, and are refused before the run starts. CSV values are written at full double precision in the shortest form that reads back to the same number, so very small or very large values appear in exponent notation (`1.5e-7`, `1e20`) rather than as long runs of zeros.
 
 `-p`, `--profile`
 :   Report performance-profiling figures to the console.
@@ -147,7 +147,7 @@ $ kalix resave my_model.ini --in-place --save-method canonical
 
 Convert a timeseries data file between formats. Formats are chosen by file extension: `.csv` for date-indexed CSV, `.csv.zip` for the same CSV zip-compressed (one file per archive, as pandas reads and writes), `.csv.gz` for the same CSV gzip-compressed, and `.pxy` for a [Pixie file](input-data.md#pixie-binary-files-pxy).
 
-The input is read completely before the output is written, so converting a file onto itself (to re-encode it) is safe. Source result files (`.res.csv`) are not supported. A Pixie file whose series have different starts is refused for CSV output, because a CSV has one time column.
+The input is read completely before the output is written, so converting a file onto itself (to re-encode it) is safe. Source result files (`.res.csv`) are not supported. A Pixie file whose series differ in start or in length is refused for CSV output, because a CSV has one time column.
 
 The input may also be an old Pixie pair, named by its `.pxt` or its `.pxb`. The old pair cannot be written.
 
@@ -174,6 +174,11 @@ The input may also be an old Pixie pair, named by its `.pxt` or its `.pxb`. The 
 ```console
 $ kalix convert flows.csv flows.pxy
 Converted 3 series (32874 points): flows.csv -> flows.pxy
+```
+
+The same command converts a Pixie file to CSV, brings an old pair into the new format, and re-encodes a file in place with another codec. Each prints a line like the one above.
+
+```console
 $ kalix convert flows.pxy flows_out.csv
 $ kalix convert old_flows.pxt flows.pxy
 $ kalix convert flows.pxy flows.pxy --codec px1

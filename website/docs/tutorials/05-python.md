@@ -126,7 +126,7 @@ ax.legend();
 
 ## Step 5 (bonus) — Pixie format
 
-Kalix's native output format is **Pixie** — compressed timeseries in a single `.pxy` file. It's much smaller and faster to read than CSV for big runs (think: many nodes over multi-decade simulations). For this little 30-year, 6-output example the win isn't visible, but the syntax is identical and worth knowing.
+Kalix's native output format is **Pixie**. It stores compressed timeseries in a single `.pxy` file. It's much smaller and faster to read than CSV for big runs (think: many nodes over multi-decade simulations). For this little 30-year, 6-output example the win isn't visible, but the syntax is identical and worth knowing.
 
 Switch the output by giving the simulator a `.pxy` extension:
 

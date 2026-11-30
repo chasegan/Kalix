@@ -250,7 +250,7 @@ End the session and exit.
 - Description: Retrieve timeseries result data
 - Parameters: `series_name` (string, required), `format` (string, default "pixie")
 - Supported formats:
-  - `"pixie"` (recommended): the series' values as one block of a Pixie codec, base64-encoded into `r.data`. `r.codec` names the codec (`lz4s`, `px1` or `raw`; see `docs/pixie-format.md`). The block holds values only. `r.metadata` gives what is needed to place them in time: `start_timestamp`, `timestep_seconds` and `total_points`, which is the count the decoder needs. An empty series has an empty `r.data`. A decoder that meets a codec name it does not know must fail and name it.
+  - `"pixie"` (recommended): the series' values as one block of a Pixie codec, base64-encoded into `r.data`. `r.codec` names the codec (`lz4s`, `px1` or `raw`; see `docs/pixie-format.md`). The block holds values only. `r.metadata` gives what is needed to place them in time: `start_timestamp`, `timestep_seconds` and `total_points`, which is the count the decoder needs. `start_timestamp` is UTC in the form `2020-01-01T00:00:00.000Z`. An empty series has an empty `r.data`. A decoder that meets a codec name it does not know must fail and name it.
   - `"csv"`: Comma-separated `start_timestamp,timestep_seconds,value1,value2,…` ASCII string in `r.data`. Retained for human inspection / external consumers.
 
 **save_results**
@@ -259,7 +259,7 @@ End the session and exit.
 - Supported formats:
   - `"csv"` (default): single wide CSV with a `date` column (`datetime` when the timestamps carry a time of day) and one column per output series.
   - `"csv.zip"`, `"csv.gz"`: the same CSV, zip-compressed (a one-entry archive) or gzip-compressed. The `path`'s own extension decides the bytes; `format` only picks the default file name's extension.
-  - `"pixie"`: writes a Pixie file (`.pxy`). A `path` that does not end in `.pxy` gains it, and `r.path` reports the file written.
+  - `"pixie"`: writes a Pixie file (`.pxy`). A `path` that does not end in `.pxy` gains it, and `r.path` reports the file written. A `path` ending in `.pxt` or `.pxb` is refused under any format, since those name the old Pixie pair.
 
 **get_version**
 - Description: Get kalixcli version information

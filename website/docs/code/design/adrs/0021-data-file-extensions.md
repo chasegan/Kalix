@@ -83,9 +83,10 @@ and is recorded here so the subject sits in one place.
 6. **The old Pixie pair is refused by name.** `.pxt` and `.pxb` name the
    pair of files that earlier versions wrote. They are the one exception to
    §2: read as CSV, a `.pxb` would fail on its first row with a message
-   that says nothing useful. For model inputs and outputs either name is an
-   error that gives the `kalix convert` command to run. `kalix convert`
-   reads the pair and does not write it.
+   that says nothing useful. For a model input either name is an error
+   that gives the `kalix convert` command to run. For an output either
+   name is an error that says to name a `.pxy` file, and it is raised
+   before the run. `kalix convert` reads the pair and does not write it.
 
 ### Consequences
 
@@ -149,8 +150,10 @@ In the IDE, opening `results.res.csv.gz` gives the message from §5.
   the tests in `convert.rs`. For §5, `CsvGzDataViewTest`,
   `FileCategoryTest` and `SeriesFileWriterTest` pin the classifier, the
   file category and the two writers. §6 is held by
-  `TimeseriesInput::read_source` and `Model::write_outputs`, with tests in
-  `test_timeseries_input.rs` and `convert.rs`.
+  `TimeseriesInput::read_source` and `Model::check_output_name`, which
+  `kalix simulate`, `save_results` and the Python package call. The tests
+  are in `test_timeseries_input.rs`, `run.rs`, `commands.rs` and
+  `convert.rs`.
 - **Advisory**: the Pixie test in §1 is repeated at each read and write
   site. §3 is the absence of a check. The messages §5 shows on opening,
   plotting, dataset loading, comparing and Save Results have no tests,

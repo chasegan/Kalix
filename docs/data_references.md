@@ -85,7 +85,7 @@ Kalix sanitises filenames and column names to ensure valid references:
 | `Climate-Data.csv` | `climate_data_csv` |
 | `Flow (ML/d)` | `flow__ml_d_` |
 | `Station_001` | `station_001` |
-| `Climate.pxt` | `climate_pxt` |
+| `Climate.pxy` | `climate_pxy` |
 | `Flows.csv.zip` | `flows_csv_zip` |
 | `Flows.csv.gz` | `flows_csv_gz` |
 
