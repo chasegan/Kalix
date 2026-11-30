@@ -1129,6 +1129,47 @@ mod tests {
         session
     }
 
+    /// The reply carries everything a client needs to rebuild the series: the
+    /// codec's name, and the start, timestep and count that place the values
+    /// in time. The IDE decodes from these fields alone.
+    #[test]
+    fn get_result_names_its_codec_and_carries_the_time_axis() {
+        use base64::{Engine, engine::general_purpose::STANDARD};
+
+        let mut session = session_with_a_run();
+        let (name, expected) = {
+            let model = session.get_model().unwrap();
+            let name = model.outputs[0].clone();
+            let index = model.data_cache.get_existing_series_idx(&name).unwrap();
+            (name, model.data_cache.series[index].clone())
+        };
+        assert!(expected.values.len() > 1, "the example run has values");
+
+        let reply = GetResultCommand
+            .execute(&mut session, serde_json::json!({"series_name": name, "format": "pixie"}), Box::new(|_| {}))
+            .expect("get_result");
+
+        assert_eq!(reply["format"], "pixie");
+        let codec = pixie::Codec::from_name(reply["codec"].as_str().unwrap()).expect("a known codec name");
+        assert_eq!(codec, pixie::Codec::DEFAULT);
+        let metadata = &reply["metadata"];
+        assert_eq!(metadata["total_points"], expected.values.len());
+        assert_eq!(metadata["timestep_seconds"], 3600);
+        assert_eq!(metadata["start_timestamp"], "2020-01-01T00:00:00.000Z");
+
+        let block = STANDARD.decode(reply["data"].as_str().unwrap()).unwrap();
+        let mut values = Vec::new();
+        codec.decode(&block, expected.values.len(), &mut values).unwrap();
+        assert_eq!(values, expected.values);
+    }
+
+    /// The form of `start_timestamp` that clients parse, for a date before 1970.
+    #[test]
+    fn get_result_start_timestamp_is_utc_with_milliseconds_and_a_z() {
+        let start = crate::tid::utils::wrap_to_u64(-2_556_057_600); // 1889-01-01
+        assert_eq!(tid::utils::u64_to_iso_datetime_string(start), "1889-01-01T00:00:00.000Z");
+    }
+
     #[test]
     fn save_results_writes_pixie_as_pxy_and_refuses_the_old_pair() {
         let mut session = session_with_a_run();
