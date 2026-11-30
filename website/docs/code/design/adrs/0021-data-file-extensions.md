@@ -41,7 +41,7 @@ showed the Source header as rows, with no error.
 1. **An unknown extension is CSV** — the engine reads and writes any name it
    does not recognise as plain CSV.
 2. **A fixed list of extensions** — the engine refuses any name outside
-   `.csv`, `.csv.zip`, `.csv.gz` and `.pxt`.
+   `.csv`, `.csv.zip`, `.csv.gz` and `.pxy`.
 
 For a compressed Source result, the options were to refuse it by name
 everywhere, or only where Kalix knows what a Source result is.
@@ -50,12 +50,11 @@ everywhere, or only where Kalix knows what a Source result is.
 
 Chosen option: **1**, because it keeps a freedom modellers already have and
 loses nothing in correctness. A compressed Source result is refused by name
-in the IDE and in `kalix convert`, and nowhere else. §4 and §6 were already
-in force and are recorded here so the subject sits in one place.
+in the IDE and in `kalix convert`, and nowhere else. §4 was already in force
+and is recorded here so the subject sits in one place.
 
-1. **The file name decides the format.** `.pxt` is Pixie, and so is `.pxb`
-   for an output or in `kalix convert`. `.csv.zip` is a CSV in a one-entry
-   zip archive, and `.csv.gz` is a CSV in a gzip stream. Model inputs and
+1. **The file name decides the format.** `.pxy` is Pixie. `.csv.zip` is a
+   CSV in a one-entry zip archive, and `.csv.gz` is a CSV in a gzip stream. Model inputs and
    outputs ignore case in this test. The name is what the modeller sees, so
    nothing else decides the bytes. `save_results` is the one place with a
    `format` argument. There it chooses between CSV and Pixie, and among the
@@ -81,9 +80,12 @@ in force and are recorded here so the subject sits in one place.
    it into a plot or a dataset, comparing it, or saving under such a name
    gives a not-supported message. Without this nothing fails: the header is
    shown as data.
-6. **A Pixie input is named by its `.pxt`.** Naming the `.pxb` in `[data]`
-   is an error that gives the `.pxt` to use. One spelling means one source
-   name.
+6. **The old Pixie pair is refused by name.** `.pxt` and `.pxb` name the
+   pair of files that earlier versions wrote. They are the one exception to
+   §2: read as CSV, a `.pxb` would fail on its first row with a message
+   that says nothing useful. For model inputs and outputs either name is an
+   error that gives the `kalix convert` command to run. `kalix convert`
+   reads the pair and does not write it.
 
 ### Consequences
 
@@ -134,7 +136,7 @@ Could not parse date 'Missing data value' with any known format in '<path>/data/
 ```
 
 In the IDE, opening `results.res.csv.gz` gives the message from §5.
-`kalix convert rain.001 rain.pxt` is refused under §4. Renaming the input to
+`kalix convert rain.001 rain.pxy` is refused under §4. Renaming the input to
 `rain.csv` makes the conversion run.
 
 ## Enforcement
@@ -147,7 +149,8 @@ In the IDE, opening `results.res.csv.gz` gives the message from §5.
   the tests in `convert.rs`. For §5, `CsvGzDataViewTest`,
   `FileCategoryTest` and `SeriesFileWriterTest` pin the classifier, the
   file category and the two writers. §6 is held by
-  `TimeseriesInput::read_source`.
+  `TimeseriesInput::read_source` and `Model::write_outputs`, with tests in
+  `test_timeseries_input.rs` and `convert.rs`.
 - **Advisory**: the Pixie test in §1 is repeated at each read and write
   site. §3 is the absence of a check. The messages §5 shows on opening,
   plotting, dataset loading, comparing and Save Results have no tests,

@@ -30,10 +30,11 @@ print(results.head())
 
 ## Converting data files
 
-`kalix.convert()` mirrors [`kalix convert`](cli.md#kalix-convert) on the commandline. It is the same engine conversion between date-indexed CSV and the Pixie pair, with formats chosen by file extension. The CSV can be plain, zip-compressed (`.csv.zip`, one file per archive, as pandas writes it) or gzip-compressed (`.csv.gz`).
+`kalix.convert()` mirrors [`kalix convert`](cli.md#kalix-convert) on the commandline. It is the same engine conversion between date-indexed CSV and Pixie (`.pxy`), with formats chosen by file extension. The CSV can be plain, zip-compressed (`.csv.zip`, one file per archive, as pandas writes it) or gzip-compressed (`.csv.gz`).
 
 ```python
-kalix.convert("flows.csv", "flows.pxt")   # writes flows.pxt + flows.pxb
+kalix.convert("flows.csv", "flows.pxy")
+kalix.convert("flows.csv", "flows.pxy", codec="px1")   # choose the codec
 ```
 
 It returns the list of files written. To work with Pixie data in memory instead, `kalix.read_pixie()` and `kalix.write_pixie()` move whole pandas DataFrames in and out of the format.
