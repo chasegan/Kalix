@@ -9,7 +9,8 @@ use kalix::io::error::KalixIoError;
 use kalix::io::ini_model_io::IniModelIO;
 use kalix::io::model_input_swap::{self, SetInputError};
 use kalix::io::model_patch::{patch_delete, patch_merge, patch_replace, PatchError};
-use kalix::io::{model_query, pixie_io};
+use kalix::io::pixie::{self, Codec, PixieError};
+use kalix::io::{model_query, oldpixie};
 use kalix::model::{Model, OutputLookupError};
 use kalix::run;
 use kalix::tid::utils::{wrap_to_i64, wrap_to_u64};
@@ -66,28 +67,42 @@ fn set_input_err_to_py(py: Python<'_>, e: SetInputError) -> PyErr {
     }
 }
 
-/// Strip `.pxt` or `.pxb` extension from a path, returning the base.
-///
-/// Defers to the engine's pair convention (`pixie_io::strip_pixie_extension`)
-/// so the bindings and the `[data]` reader can't drift apart on what names a
-/// Pixie dataset. A path with neither extension is passed through unchanged --
-/// the Python API additionally accepts a bare base path, which `[data]` does
-/// not (there an extensionless key is an alias declaration).
-fn strip_ext(path: &str) -> &str {
-    pixie_io::strip_pixie_extension(path).unwrap_or(path)
+/// Maps a Pixie failure to the exception its kind calls for: the filesystem
+/// refusing is an `OSError`, and anything about the content is a `ValueError`.
+fn pixie_err_to_py(path: &str, e: PixieError) -> PyErr {
+    match e {
+        PixieError::Io(message) => PyIOError::new_err(format!("'{path}': {message}")),
+        PixieError::Format(message) => PyValueError::new_err(message),
+    }
+}
+
+/// Names a Pixie codec, or `None` for the default.
+fn codec_from_name(name: Option<&str>) -> PyResult<Option<Codec>> {
+    name.map(|name| {
+        Codec::from_name(name).ok_or_else(|| {
+            let known: Vec<&str> = Codec::ALL.iter().map(|codec| codec.name()).collect();
+            PyValueError::new_err(format!("Unknown codec '{name}' (expected {})", known.join(", ")))
+        })
+    })
+    .transpose()
 }
 
 /// Convert a timeseries file between formats (csv, csv.zip, csv.gz, pixie), mirroring the
 /// CLI's `kalix convert` — both call the same engine conversion. Returns
 /// (n_series, n_points, files_written).
 #[pyfunction]
-fn _convert_file_raw(input_path: &str, output_path: &str) -> PyResult<(usize, usize, Vec<String>)> {
-    let summary = kalix::io::convert::convert_ts_file(input_path, output_path)
+#[pyo3(signature = (input_path, output_path, codec=None))]
+fn _convert_file_raw(
+    input_path: &str,
+    output_path: &str,
+    codec: Option<&str>,
+) -> PyResult<(usize, usize, Vec<String>)> {
+    let summary = kalix::io::convert::convert_ts_file(input_path, output_path, codec_from_name(codec)?)
         .map_err(PyValueError::new_err)?;
     Ok((summary.n_series, summary.n_points, summary.outputs))
 }
 
-/// Read a Pixie .pxt/.pxb pair into (timestamps_unix_seconds, {series_name: values_array}).
+/// Read a Pixie file (.pxy) into (timestamps_unix_seconds, {series_name: values_array}).
 ///
 /// The Python wrapper assembles this into a pandas DataFrame.
 #[pyfunction]
@@ -95,9 +110,10 @@ fn _read_pixie_raw<'py>(
     py: Python<'py>,
     path: &str,
 ) -> PyResult<(Bound<'py, PyArray1<i64>>, Bound<'py, PyDict>)> {
-    let base = strip_ext(path);
-    let series_list = pixie_io::read_all_series(base)
-        .map_err(|e| PyIOError::new_err(format!("Failed to read Pixie file: {:?}", e)))?;
+    if oldpixie::is_old_pixie_path(path) {
+        return Err(PyValueError::new_err(oldpixie::read_refusal(path)));
+    }
+    let series_list = pixie::read_all_series(path).map_err(|e| pixie_err_to_py(path, e))?;
 
     if series_list.is_empty() {
         return Err(PyValueError::new_err("No series in file"));
@@ -140,20 +156,30 @@ fn _read_pixie_raw<'py>(
     Ok((ts_array, dict))
 }
 
-/// Write a Pixie .pxt/.pxb pair from regularly spaced timestamps and per-series values.
+/// Write a Pixie file (.pxy) from regularly spaced timestamps and per-series values.
 ///
 /// - `timestamps_unix_seconds`: 1-D numpy array (int64) of Unix seconds; must be regular.
 /// - `series_names`: list of column names, one per array in `values_per_series`.
 /// - `values_per_series`: list of 1-D numpy arrays (float64), same length as timestamps.
-/// - `use_64bit_precision`: true → Gorilla double (lossless); false → Gorilla float.
+/// - `codec`: the codec's name, or `None` for the default.
 #[pyfunction]
+#[pyo3(signature = (path, series_names, timestamps_unix_seconds, values_per_series, codec=None))]
 fn _write_pixie_raw(
     path: &str,
     series_names: Vec<String>,
     timestamps_unix_seconds: PyReadonlyArray1<i64>,
     values_per_series: Vec<PyReadonlyArray1<f64>>,
-    use_64bit_precision: bool,
+    codec: Option<&str>,
 ) -> PyResult<()> {
+    let codec = codec_from_name(codec)?.unwrap_or(Codec::DEFAULT);
+    if oldpixie::is_old_pixie_path(path) {
+        return Err(PyValueError::new_err(oldpixie::write_refusal(path)));
+    }
+    if !pixie::is_pixie_path(path) {
+        return Err(PyValueError::new_err(format!(
+            "'{path}' is not named as a Pixie file; a Pixie file is named .pxy"
+        )));
+    }
     if series_names.len() != values_per_series.len() {
         return Err(PyValueError::new_err(
             "series_names and values_per_series must have the same length",
@@ -165,7 +191,7 @@ fn _write_pixie_raw(
     }
 
     // Derive step from first two timestamps. One point gives no step; 0 is
-    // written as is, so the Pixie is refused at run exactly as a one-row CSV is.
+    // written as is, so the Pixie is refused at run as a one-row CSV is.
     let step_size: u64 = if ts.len() >= 2 {
         let diff = ts[1] - ts[0];
         if diff <= 0 {
@@ -210,16 +236,13 @@ fn _write_pixie_raw(
         series_vec.push(t);
     }
 
-    let base = strip_ext(path);
     let refs: Vec<&Timeseries> = series_vec.iter().collect();
-    pixie_io::write_series_with_precision(base, &refs, use_64bit_precision)
-        .map_err(|e| PyIOError::new_err(format!("Failed to write Pixie file: {:?}", e)))?;
-    Ok(())
+    pixie::write_file(path, &refs, codec).map_err(|e| pixie_err_to_py(path, e))
 }
 
 /// Run a simulation from an INI model file and write optional outputs to disk.
 ///
-/// Output format is inferred from the file extension (`.csv`, `.pxb`, etc.)
+/// Output format is inferred from the file extension (`.csv`, `.pxy`, etc.)
 /// by `Model::write_outputs`. The GIL is released during the run so other
 /// Python threads can make progress on long simulations.
 #[pyfunction]
