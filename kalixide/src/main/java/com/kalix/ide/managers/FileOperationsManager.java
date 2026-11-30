@@ -8,6 +8,7 @@ import com.kalix.ide.document.DocumentKind;
 import com.kalix.ide.document.DocumentManager;
 import com.kalix.ide.document.KalixDocument;
 import com.kalix.ide.io.CompressedCsvFormat;
+import com.kalix.ide.io.pixie.PixieFormat;
 import com.kalix.ide.preferences.PreferenceKeys;
 import com.kalix.ide.utils.DialogUtils;
 import com.kalix.ide.utils.StatusReporter;
@@ -122,17 +123,6 @@ public class FileOperationsManager {
      * @param file The file to load
      */
     public void loadModelFile(File file) {
-        // A .pxb is the binary half of a Pixie pair: open it via its .pxt
-        // manifest when one exists (the engine names datasets by the .pxt; the
-        // Python API's read_pixie accepts either half - same courtesy here).
-        if (file.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".pxb")) {
-            File manifest = new File(
-                file.getAbsolutePath().substring(0, file.getAbsolutePath().length() - 4) + ".pxt");
-            if (manifest.exists()) {
-                file = manifest;
-            }
-        }
-
         // If the file is already open, just focus its tab.
         KalixDocument existing = documentManager.findByFile(file);
         if (existing != null) {
@@ -148,14 +138,23 @@ public class FileOperationsManager {
             return;
         }
 
+        // The old Pixie pair is refused by name. Its .pxb is binary and must never
+        // enter a text buffer, and neither half is a format the IDE reads any more.
+        if (PixieFormat.isOldPixieName(file.getName())) {
+            DialogUtils.showError(parentComponent,
+                PixieFormat.oldPixieNotSupported(file.getName()), AppConstants.ERROR_FILE_OPEN);
+            statusUpdateCallback.accept(AppConstants.ERROR_FAILED_TO_OPEN + file.getName());
+            return;
+        }
+
         // A large data file never enters an editor buffer — the tab's virtual views
         // read it directly (docs/data-file-viewer.md). Everything else loads as text.
         KalixDocument document;
-        boolean pixieBinary = file.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".pxb");
+        boolean pixie = PixieFormat.isPixieName(file.getName());
         boolean compressedCsv = CompressedCsvFormat.isCompressedCsv(file.getName());
         if (DocumentKind.forFile(file) == DocumentKind.DATA
-                && (pixieBinary || compressedCsv || DataDocument.exceedsEditableGate(file))) {
-            // pixieBinary: a manifest-less .pxb must never enter a text buffer.
+                && (pixie || compressedCsv || DataDocument.exceedsEditableGate(file))) {
+            // pixie: a Pixie file is binary and must never enter a text buffer.
             // compressedCsv: nor may compressed bytes — a compressed CSV is
             // read-only, served decompressed by the DATA document's virtual views.
             document = documentFactory.apply(file); // the DATA ctor takes the backing file

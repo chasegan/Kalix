@@ -8,6 +8,7 @@ import com.kalix.ide.io.PixieReader;
 import com.kalix.ide.io.PixieSeriesKey;
 import com.kalix.ide.io.PixieStore;
 import com.kalix.ide.io.NamedSeries;
+import com.kalix.ide.io.pixie.PixieFormat;
 import com.kalix.ide.filedialog.FileDialogFilter;
 import com.kalix.ide.filedialog.KalixFileDialog;
 import com.kalix.ide.flowviz.data.DataSet;
@@ -132,7 +133,7 @@ public class FlowVizDataManager {
 
     /**
      * Opens a file chooser dialog and loads selected files with support for multiple selection.
-     * Supports both CSV files and Pixie files (.pxt).
+     * Supports both CSV files and Pixie files (.pxy).
      *
      * <p>This method presents a standard file chooser dialog filtered for supported file types, allowing
      * users to select one or multiple files for import. The method automatically detects file types and
@@ -145,7 +146,7 @@ public class FlowVizDataManager {
             .startIn(baseDirectorySupplier != null ? baseDirectorySupplier.get() : null)
             .filters(FileDialogFilter.withAllSupported(FileDialogFilter.csvThen(
                 FileDialogFilter.of("Source Result CSV (*.res.csv)", "res.csv"),
-                FileDialogFilter.of("Pixie Files (*.pxt)", "pxt"))))
+                FileDialogFilter.of("Pixie Files (*.pxy)", "pxy"))))
             .showAll();
 
         if (selected.size() == 1) {
@@ -173,11 +174,13 @@ public class FlowVizDataManager {
             loadResCsvFile(file);
         } else if (CompressedCsvFormat.isCsvOrCompressedCsv(fileName)) {
             loadCsvFile(file);
-        } else if (fileName.endsWith(".pxt")) {
+        } else if (PixieFormat.isPixieName(fileName)) {
             loadPixieFile(file);
+        } else if (PixieFormat.isOldPixieName(fileName)) {
+            DialogUtils.showError(parentFrame, PixieFormat.oldPixieNotSupported(file.getName()), "Load Error");
         } else {
             DialogUtils.showError(parentFrame,
-                "Unsupported file type: " + file.getName() + "\nSupported types: .csv, .csv.zip, .csv.gz, .res.csv, .pxt",
+                "Unsupported file type: " + file.getName() + "\nSupported types: .csv, .csv.zip, .csv.gz, .res.csv, .pxy",
                 "Load Error");
         }
     }
@@ -420,22 +423,11 @@ public class FlowVizDataManager {
     }
 
     /**
-     * Loads a single Pixie file (.pxt + .pxb) with progress dialog.
+     * Loads a single Pixie file (.pxy) with progress dialog.
      *
-     * @param pixieFile The .pxt metadata file to load
+     * @param pixieFile The .pxy file to load
      */
     public void loadPixieFile(File pixieFile) {
-        // Verify the corresponding .pxb file exists
-        String basePath = pixieFile.getAbsolutePath().replaceAll("\\.pxt$", "");
-        File pxbFile = new File(basePath + ".pxb");
-
-        if (!pxbFile.exists()) {
-            DialogUtils.showError(parentFrame,
-                "Binary data file not found: " + pxbFile.getName() + "\nBoth .pxt and .pxb files are required.",
-                "Load Error");
-            return;
-        }
-
         // Create progress dialog
         JProgressBar progressBar = new JProgressBar(0, 100);
         progressBar.setStringPainted(true);
@@ -470,7 +462,7 @@ public class FlowVizDataManager {
                 for (PixieSeriesKey key : keys) {
                     PixieReader.SeriesInfo info = store.info(key);
                     infos.add(info);
-                    longestSeries = Math.max(longestSeries, info.pointCount);
+                    longestSeries = Math.max(longestSeries, info.pointCount());
                 }
                 long estimate = PixieStore.estimateWholeLoadBytes(infos);
                 long budget = PixieStore.defaultWholeLoadBudget();
@@ -486,7 +478,7 @@ public class FlowVizDataManager {
                 List<NamedSeries> seriesList = new ArrayList<>(keys.size());
                 for (int i = 0; i < keys.size(); i++) {
                     // Dotted names, as a whole-file read's NamedSeries.dotted would give.
-                    seriesList.add(NamedSeries.dotted(infos.get(i).name, store.read(keys.get(i))));
+                    seriesList.add(NamedSeries.dotted(infos.get(i).name(), store.read(keys.get(i))));
                     publish(10 + 90 * (i + 1) / keys.size());
                 }
                 return new PixieLoad(seriesList, null);
@@ -533,7 +525,7 @@ public class FlowVizDataManager {
     /**
      * Processes the result of a Pixie import operation.
      *
-     * @param pixieFile The source .pxt file
+     * @param pixieFile The source .pxy file
      * @param seriesList The loaded time series data
      */
     private void handlePixieImportResult(File pixieFile, List<NamedSeries> seriesList) {
@@ -550,7 +542,7 @@ public class FlowVizDataManager {
 
         addSeriesBatched(() -> {
             for (NamedSeries ns : seriesList) {
-                // Display label: "filename.pxt: SeriesName"; identity is a DatasetSeries ref.
+                // Display label: "filename.pxy: SeriesName"; identity is a DatasetSeries ref.
                 String displayName = fileName + ": " + ns.name();
                 SeriesRef ref = uniqueRefFor(pixieFile, displayName);
                 dataSet.addSeries(ref, ns.data());
@@ -707,7 +699,9 @@ public class FlowVizDataManager {
                                 String name = file.getName().toLowerCase();
                                 return CompressedCsvFormat.isCsvOrCompressedCsv(name)
                                     || CompressedCsvFormat.isCompressedSourceResult(name)
-                                    || name.endsWith(".pxt");
+                                    || PixieFormat.isPixieName(name)
+                                    // Refused by name in loadFile, with the conversion.
+                                    || PixieFormat.isOldPixieName(name);
                             })
                             .toList();
 
