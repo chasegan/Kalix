@@ -136,6 +136,11 @@ fn read_block(file: &mut File, meta: &SeriesMetadata) -> Result<Timeseries, Stri
     file.read_exact(&mut header).map_err(io)?;
     let codec = u16::from_be_bytes([header[0], header[1]]);
     let length = u32::from_be_bytes([header[2], header[3], header[4], header[5]]);
+    // Checked before allocating, so a damaged length cannot ask for more than the file holds.
+    let file_len = file.metadata().map_err(io)?.len();
+    if meta.offset + 6 + length as u64 > file_len {
+        return Err(format!("its block of {length} bytes at byte {} runs past the end of the file", meta.offset));
+    }
     let mut data = vec![0u8; length as usize];
     file.read_exact(&mut data).map_err(io)?;
 
@@ -375,7 +380,10 @@ impl GorillaCompressor {
                         f64::from_bits(prev_value_bits)
                     } else {
                         let meaningful_value = reader.read_bits(meaningful_bits).ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "Invalid value encoding"))?;
-                        let trailing_zeros = 64 - leading_zeros - meaningful_bits;
+                        // A damaged block can declare more bits than a value has.
+                        let trailing_zeros = 64usize
+                            .checked_sub(leading_zeros + meaningful_bits)
+                            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "Invalid value encoding"))?;
                         let xor = meaningful_value << trailing_zeros;
                         f64::from_bits(prev_value_bits ^ xor)
                     }
@@ -464,7 +472,10 @@ impl GorillaCompressor {
                         f32::from_bits(prev_value_bits)
                     } else {
                         let meaningful_value = reader.read_bits(meaningful_bits).ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "Invalid value encoding"))? as u32;
-                        let trailing_zeros = 32 - leading_zeros - meaningful_bits;
+                        // A damaged block can declare more bits than a value has.
+                        let trailing_zeros = 32usize
+                            .checked_sub(leading_zeros + meaningful_bits)
+                            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "Invalid value encoding"))?;
                         let xor = meaningful_value << trailing_zeros;
                         f32::from_bits(prev_value_bits ^ xor)
                     }
@@ -661,6 +672,27 @@ mod tests {
 
         let far = decode_on_grid(1, &[(0, 1.0), (1 << 30, 2.0)]).unwrap_err();
         assert!(far.contains("timesteps after its first"), "{far}");
+    }
+
+    #[test]
+    fn a_damaged_block_is_refused_without_panicking() {
+        // A value window of 63 bits below 31 leading zeros: more than 64 bits.
+        // First value, then timestamp bit `0`, value bits `1`, `0`, lead 31, length 63.
+        let mut stream = old_stream(DAY, &[(0, 1.0)]);
+        stream[11] = 2; // the count field: two points
+        stream.extend_from_slice(&[0b0101_1111, 0b1111_1100, 0, 0, 0, 0, 0, 0, 0, 0]);
+        assert!(GorillaCompressor::new(DAY).decompress_double(&stream).is_err());
+
+        // An index whose offset points at a block longer than the file.
+        let dir = std::env::temp_dir().join(format!("kalix_oldpixie_len_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::copy(format!("{DIR}/one_row.pxt"), dir.join("cut.pxt")).unwrap();
+        let mut values = std::fs::read(format!("{DIR}/one_row.pxb")).unwrap();
+        values[2..6].copy_from_slice(&u32::MAX.to_be_bytes());
+        std::fs::write(dir.join("cut.pxb"), values).unwrap();
+        let message = read_all_series(dir.join("cut.pxt").to_str().unwrap()).err().expect("refused");
+        assert!(message.contains("runs past the end of the file"), "{message}");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
