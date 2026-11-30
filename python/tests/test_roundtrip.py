@@ -491,10 +491,10 @@ def test_cli_pixie_output_is_readable(tmp_path):
     # The repository's own build first, newest of the two: a released kalix on
     # the PATH may be older than this package and not write .pxy.
     built = [p for p in (repo_root / "target/debug/kalix", repo_root / "target/release/kalix") if p.exists()]
-    kalix_bin = str(max(built, key=lambda p: p.stat().st_mtime)) if built else (shutil.which("kalix") or "")
+    kalix_bin = str(max(built, key=lambda p: p.stat().st_mtime)) if built else shutil.which("kalix")
     model_ini = repo_root / "src/tests/example_models/4/linked_model.ini"
 
-    if not model_ini.exists() or not Path(kalix_bin).exists():
+    if not model_ini.exists() or not kalix_bin or not Path(kalix_bin).exists():
         pytest.skip("kalix binary or example model unavailable")
 
     out_base = tmp_path / "sim"
