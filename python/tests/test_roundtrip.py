@@ -79,7 +79,7 @@ def test_roundtrip_under_each_codec(tmp_path, codec):
 
 
 def test_write_rejects_an_unknown_codec(tmp_path):
-    with pytest.raises(ValueError, match="Unknown codec 'gorilla'"):
+    with pytest.raises(ValueError, match="unknown codec 'gorilla'"):
         kalix.write_pixie(tmp_path / "test.pxy", _make_df(5), codec="gorilla")
     assert not (tmp_path / "test.pxy").exists()
 
@@ -96,13 +96,20 @@ def test_write_requires_the_pxy_extension(tmp_path):
 
 def test_read_refuses_the_old_pair_with_the_conversion(tmp_path):
     for old in ["x.pxt", "x.pxb"]:
-        with pytest.raises(ValueError, match="kalix convert"):
+        with pytest.raises(ValueError, match=r"kalix\.convert\('.*x\.pxt', '.*x\.pxy'\)"):
             kalix.read_pixie(tmp_path / old)
 
 
 def test_read_of_a_missing_file_is_an_oserror(tmp_path):
-    with pytest.raises(OSError, match="missing.pxy"):
+    with pytest.raises(OSError, match="missing.pxy") as refused:
         kalix.read_pixie(tmp_path / "missing.pxy")
+    assert str(refused.value).count("missing.pxy") == 1, "the file is named once"
+
+
+def test_simulate_refuses_an_old_pixie_output_name_before_the_run(tmp_path):
+    """The name is refused before the model is looked for, so no run is lost to it."""
+    with pytest.raises(RuntimeError, match="no longer writes"):
+        kalix.simulate(tmp_path / "no_such_model.ini", output_file=tmp_path / "out.pxb")
 
 
 def test_read_of_a_damaged_file_is_a_valueerror(tmp_path):
@@ -395,7 +402,7 @@ def test_convert_takes_a_codec_for_a_pixie_output(tmp_path):
 
     with pytest.raises(ValueError, match="only to a .pxy output"):
         kalix.convert(pxy, tmp_path / "back.csv", codec="raw")
-    with pytest.raises(ValueError, match="Unknown codec"):
+    with pytest.raises(ValueError, match="unknown codec"):
         kalix.convert(csv, pxy, codec="zstd")
     with pytest.raises(ValueError, match="no longer writes"):
         kalix.convert(csv, tmp_path / "flows.pxt")

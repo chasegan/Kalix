@@ -1,7 +1,7 @@
 //! PyO3 bindings for kalix.
 //!
-//! v0.1: just Pixie (.pxt/.pxb) I/O. Functions are prefixed with `_` and re-exported
-//! through the Python `kalix` package, which adds pandas/numpy ergonomics.
+//! Functions are prefixed with `_` and re-exported through the Python `kalix`
+//! package, which adds pandas/numpy ergonomics.
 
 mod error;
 
@@ -67,24 +67,38 @@ fn set_input_err_to_py(py: Python<'_>, e: SetInputError) -> PyErr {
     }
 }
 
-/// Maps a Pixie failure to the exception its kind calls for: the filesystem
-/// refusing is an `OSError`, and anything about the content is a `ValueError`.
-fn pixie_err_to_py(path: &str, e: PixieError) -> PyErr {
+/// Maps a failure to read a Pixie file to the exception its kind calls for: the
+/// filesystem refusing is an `OSError`, and anything about the content is a
+/// `ValueError`. The reader's messages name the file.
+fn pixie_read_err_to_py(e: PixieError) -> PyErr {
     match e {
-        PixieError::Io(message) => PyIOError::new_err(format!("'{path}': {message}")),
+        PixieError::Io(message) => PyIOError::new_err(message),
         PixieError::Format(message) => PyValueError::new_err(message),
+    }
+}
+
+/// The same for a failure to write. The writer's messages do not name the
+/// file, so it is added here.
+fn pixie_write_err_to_py(path: &str, e: PixieError) -> PyErr {
+    match e {
+        PixieError::Io(message) => PyIOError::new_err(format!("Failed to write '{path}': {message}")),
+        PixieError::Format(message) => PyValueError::new_err(format!("Cannot write '{path}': {message}")),
     }
 }
 
 /// Names a Pixie codec, or `None` for the default.
 fn codec_from_name(name: Option<&str>) -> PyResult<Option<Codec>> {
-    name.map(|name| {
-        Codec::from_name(name).ok_or_else(|| {
-            let known: Vec<&str> = Codec::ALL.iter().map(|codec| codec.name()).collect();
-            PyValueError::new_err(format!("Unknown codec '{name}' (expected {})", known.join(", ")))
-        })
-    })
-    .transpose()
+    name.map(|name| Codec::parse(name).map_err(PyValueError::new_err)).transpose()
+}
+
+/// The message for an old Pixie pair given to `read_pixie`. The engine's own
+/// message gives the command line; a Python caller has `kalix.convert`.
+fn old_pair_read_refusal(path: &str) -> String {
+    let base = &path[..path.len() - 4];
+    format!(
+        "'{path}' is in the old Pixie format (.pxt and .pxb), which read_pixie does not read. \
+         Convert it with: kalix.convert('{base}.pxt', '{base}.pxy')"
+    )
 }
 
 /// Convert a timeseries file between formats (csv, csv.zip, csv.gz, pixie), mirroring the
@@ -111,9 +125,9 @@ fn _read_pixie_raw<'py>(
     path: &str,
 ) -> PyResult<(Bound<'py, PyArray1<i64>>, Bound<'py, PyDict>)> {
     if oldpixie::is_old_pixie_path(path) {
-        return Err(PyValueError::new_err(oldpixie::read_refusal(path)));
+        return Err(PyValueError::new_err(old_pair_read_refusal(path)));
     }
-    let series_list = pixie::read_all_series(path).map_err(|e| pixie_err_to_py(path, e))?;
+    let series_list = pixie::read_all_series(path).map_err(pixie_read_err_to_py)?;
 
     if series_list.is_empty() {
         return Err(PyValueError::new_err("No series in file"));
@@ -237,7 +251,7 @@ fn _write_pixie_raw(
     }
 
     let refs: Vec<&Timeseries> = series_vec.iter().collect();
-    pixie::write_file(path, &refs, codec).map_err(|e| pixie_err_to_py(path, e))
+    pixie::write_file(path, &refs, codec).map_err(|e| pixie_write_err_to_py(path, e))
 }
 
 /// Run a simulation from an INI model file and write optional outputs to disk.
