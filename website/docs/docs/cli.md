@@ -27,6 +27,9 @@ title: Commandline
 `convert`
 :   Convert a timeseries data file between formats — see [`kalix convert`](#kalix-convert).
 
+`list`
+:   List the series in a Pixie file — see [`kalix list`](#kalix-list).
+
 `new-session`
 :   Open an interactive session; the engine communicates two-way over STDIO using a bespoke protocol (used internally by KalixIDE).
 
@@ -63,7 +66,7 @@ Run a simulation. Alias: `sim`.
 **Options**
 
 `-o`, `--output-file <OUTPUT_FILE>`
-:   File to save the model results to. A `.csv` extension writes CSV; `.csv.zip` writes the same CSV zip-compressed, and `.csv.gz` writes it gzip-compressed; `.pxy` writes a [Pixie file](input-data.md#pixie-binary-files-pxy). Any other extension writes CSV, except `.pxt` and `.pxb`: they name the old Pixie pair, which is no longer written, and are refused before the run starts. CSV values are written at full double precision in the shortest form that reads back to the same number, so very small or very large values appear in exponent notation (`1.5e-7`, `1e20`) rather than as long runs of zeros.
+:   File to save the model results to. A `.csv` extension writes CSV; `.csv.zip` writes the same CSV zip-compressed, and `.csv.gz` writes it gzip-compressed; `.pxy` writes a [Pixie file](input-data.md#pixie-binary-files-pxy). Any other extension writes CSV, with one exception. `.pxt` and `.pxb` name the old Pixie pair, which is no longer written. They are refused before the run starts. CSV values are written at full double precision in the shortest form that reads back to the same number, so very small or very large values appear in exponent notation (`1.5e-7`, `1e20`) rather than as long runs of zeros.
 
 `-p`, `--profile`
 :   Report performance-profiling figures to the console.

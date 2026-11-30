@@ -200,13 +200,13 @@ Series are referenced by the sanitised file name, so `climate.pxy` gives `data.c
 
 - No precision is lost. Every value is stored at full 64-bit precision and is returned bit for bit, including special values like NaN.
 
-- Damage is detected. Every part of the file carries a checksum. A damaged file is refused when it is read, and so is a file that was cut short while being written.
+- Damage is detected. Every part of the file carries a checksum. A file that was cut short while being written is refused, and a damaged series is refused when it is read.
 
 **Disadvantages**
 
 - You cannot see the data in a text editor. `kalix list` and the IDE show what a file holds.
 
-**Listing a file**
+**File listing**
 
 `kalix list results.pxy` prints one line per series.
 
@@ -219,7 +219,7 @@ series  values  start       end         codec  bytes   name
 
 **Codecs**
 
-A Pixie file compresses each series with a codec. Every codec returns the values unchanged, so the choice affects only file size and speed. Kalix writes `lz4s` unless told otherwise. [`kalix convert --codec`](cli.md#kalix-convert) writes a file with a chosen codec.
+A Pixie file stores each series' values in blocks, and each block is written with a codec. Every codec returns the values unchanged, so the choice affects only file size and speed. Kalix writes `lz4s` unless told otherwise. [`kalix convert --codec`](cli.md#kalix-convert) writes a file with a chosen codec.
 
 | Codec | Method |
 | --- | --- |

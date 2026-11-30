@@ -92,8 +92,8 @@ and is recorded here so the subject sits in one place.
 
 - ✅ A modeller reads the format off the name in the model file.
 - ✅ No list of permitted extensions to maintain for model inputs.
-- ✅ The engine's rule for model inputs and outputs does not single out
-  any kind of file.
+- ✅ The engine's rule for model inputs and outputs singles out one kind
+  of file only, the old Pixie pair (§6).
 - ❌ A Source result named in `[data]` fails with a date-parse error at its
   header, not with a message that says what the file is. Accepted: the
   error names the file and the line.
@@ -109,7 +109,7 @@ and is recorded here so the subject sits in one place.
 ### Option 1: An unknown extension is CSV
 
 - ✅ Existing models with unusual file names keep loading.
-- ✅ One rule, with no exceptions in the engine.
+- ✅ One rule in the engine, with the old Pixie pair as its only exception.
 - ❌ A file of the wrong kind is caught by the parser, not by its name.
 
 ### Option 2: A fixed list of extensions

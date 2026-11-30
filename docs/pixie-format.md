@@ -88,10 +88,11 @@ The following rules apply to chunks.
 - A chunk refers only to series defined earlier in the file.
 - Table entries are in increasing order of series number, so a series appears
   at most once in a chunk.
+- The end of a chunk is the first timestamp plus the step count times the
+  step size. It is the timestamp one step after the chunk's last value, and
+  it must fit a signed 64-bit integer.
 - The chunks that hold a given series are in time order and are contiguous.
-  Each one starts one step after the previous one ends.
-- The end of a chunk is a timestamp. The end is the first timestamp plus the
-  step count times the step size, and it must fit a signed 64-bit integer.
+  Each one starts at the end of the previous one.
 
 A series is the concatenation of its blocks. A series may start and end at
 different times from the other series in the file. A series with no blocks is
@@ -179,8 +180,9 @@ written with `lead` of 31.
 
 An encoder may choose either case whenever both are valid. The Kalix encoders
 compare the current window's width `w` with `m`, the width of the window the
-third case would set for `x`. That window runs from `lead` leading bits, capped
-at 31, to the lowest set bit of `x`. The encoders use the current window when
+third case would set for `x`. That window's `lead` is the number of leading
+zero bits of `x`, capped at 31, and its `trail` is the number of trailing zero
+bits of `x`. The encoders use the current window when
 `x` fits within it and `w` is at most `m + 11`. Eleven bits is the cost of
 setting a new window.
 
@@ -209,19 +211,31 @@ values.
 
 ## Errors
 
-A reader refuses a file in the following cases, and names the file and the
-byte offset.
+A reader checks a file in two stages, and names the file and the byte offset
+when it refuses.
+
+When it walks the records, a reader refuses the file in the following cases.
 
 - The header does not start with the expected bytes, or its version is not
   known.
-- A checksum does not match.
+- The checksum of the header or of a record does not match.
+- A record's tag is not known.
 - The file ends inside a record or a block.
 - The file has no end record, or has bytes after it.
 - The end record's series count is not the number of series defined.
 - A series name is not valid UTF-8.
-- A chunk breaks one of the rules above.
-- A block is shorter than its codec can produce, or does not decode to the
-  chunk's step count.
+- A chunk breaks one of the rules above, or a series holds more than one
+  value when the step size is 0.
+- A block is shorter than its codec can produce.
+
+When it reads a series, a reader refuses that series in the following cases.
+
+- The checksum of one of its blocks does not match.
+- One of its blocks uses a codec the reader does not know.
+- One of its blocks does not decode to its chunk's step count.
+
+A reader that only walks the records, as `kalix list` does, does not find
+damage inside a block.
 
 A file that was not finished is not read up to its last complete chunk. A
 result that is cut short is refused, as a cut-short `.csv.gz` is.
@@ -233,5 +247,6 @@ reader also refuses the following, because of what its series can hold.
 
 - A step size of 2^63 seconds or more.
 - A series of more than about 2^31 values.
+- A series name, or any other single record, of 2 GB or more.
 - A timestamp more than about 292 million years from 1970, which is the range
   of a signed 64-bit count of milliseconds.
