@@ -54,16 +54,20 @@ class PixieStoreTest {
         }
     }
 
-    /** The issue's guard: opening must not depend on, or read, the .pxb's contents. */
+    /** The issue's guard: opening walks the records and must not read, or depend on, the values. */
     @Test
-    void openReadsOnlyTheIndex() throws Exception {
+    void openReadsOnlyTheRecords() throws Exception {
         File pxt = write("lazy", List.of(new NamedSeries("s", daily(10, 1.0))));
-        Path pxb = Path.of(pxt.getPath().replace(".pxt", ".pxb"));
-        byte[] junk = new byte[(int) Files.size(pxb)];
-        Files.write(pxb, junk); // same size, unreadable blocks
+        // Damage one byte inside the only block. Its checksum is in the chunk record,
+        // which is intact, so the damage shows only when the block is read.
+        byte[] bytes = Files.readAllBytes(pxt.toPath());
+        bytes[bytes.length - 12] ^= 0x10; // the block ends where the 9-byte end record starts
+        Files.write(pxt.toPath(), bytes);
 
         List<PixieSeriesKey> keys = store.open(pxt);
         assertEquals("s", store.info(keys.get(0)).name);
+        ExecutionException e = assertThrows(ExecutionException.class, () -> await(store.get(keys.get(0))));
+        assertInstanceOf(IOException.class, e.getCause());
     }
 
     @Test
@@ -76,16 +80,23 @@ class PixieStoreTest {
     }
 
     @Test
-    void eitherHalfOpensTheSamePairAndKeepsItsCache() throws Exception {
-        File pxt = write("halves", List.of(new NamedSeries("s", daily(10, 1.0))));
-        File pxb = new File(pxt.getPath().replace(".pxt", ".pxb"));
+    void reopeningAnUnchangedFileKeepsItsKeysAndItsCache() throws Exception {
+        File pxt = write("again", List.of(new NamedSeries("s", daily(10, 1.0))));
 
-        PixieSeriesKey viaPxt = store.open(pxt).get(0);
-        TimeSeriesData data = await(store.get(viaPxt));
-        PixieSeriesKey viaPxb = store.open(pxb).get(0);
+        PixieSeriesKey first = store.open(pxt).get(0);
+        TimeSeriesData data = await(store.get(first));
+        PixieSeriesKey second = store.open(new File(pxt.getParentFile(), "./" + pxt.getName())).get(0);
 
-        assertEquals(viaPxt, viaPxb);
-        assertSame(data, await(store.get(viaPxb)), "re-opening an unchanged pair keeps what was decoded");
+        assertEquals(first, second);
+        assertSame(data, await(store.get(second)), "re-opening an unchanged file keeps what was decoded");
+    }
+
+    @Test
+    void theOldPairIsRefusedByName() {
+        for (String name : List.of("old.pxt", "old.pxb")) {
+            IOException e = assertThrows(IOException.class, () -> store.open(tempDir.resolve(name).toFile()));
+            assertTrue(e.getMessage().contains("kalix convert"), e.getMessage());
+        }
     }
 
     @Test
@@ -193,31 +204,26 @@ class PixieStoreTest {
         File pxt = write("copy", List.of(new NamedSeries("s", daily(10, 1.0))));
         PixieSeriesKey key = store.open(pxt).get(0);
 
-        store.info(key).offset = 999_999;
+        store.info(key).pointCount = 999_999;
 
-        assertEquals(10, await(store.get(key)).getPointCount(), "store decodes from its own offsets");
+        assertEquals(10, store.info(key).pointCount, "the store's own copy is untouched");
+        assertEquals(10, await(store.get(key)).getPointCount());
     }
 
     @Test
-    void missingHalfIsRefusedOnOpen() throws Exception {
-        File pxt = write("lonely", List.of(new NamedSeries("s", daily(3, 1.0))));
-        Files.delete(Path.of(pxt.getPath().replace(".pxt", ".pxb")));
-
-        assertThrows(IOException.class, () -> store.open(pxt));
+    void aMissingFileIsRefusedOnOpen() {
+        assertThrows(IOException.class, () -> store.open(tempDir.resolve("absent.pxy").toFile()));
     }
 
     private File write(String name, List<NamedSeries> series) throws Exception {
         String base = tempDir.resolve(name).toString();
-        new PixieWriter().writeToFile(base, series, true);
-        return new File(base + ".pxt");
+        new PixieWriter().writeToFile(base + ".pxy", series);
+        return new File(base + ".pxy");
     }
 
     /** Rewrites can land within the filesystem's timestamp resolution; make the change visible. */
     private static void bumpModified(File pxt) {
-        File pxb = new File(pxt.getPath().replace(".pxt", ".pxb"));
-        long later = System.currentTimeMillis() + 10_000;
-        pxt.setLastModified(later);
-        pxb.setLastModified(later);
+        pxt.setLastModified(System.currentTimeMillis() + 10_000);
     }
 
     private static TimeSeriesData await(CompletableFuture<TimeSeriesData> future) throws Exception {

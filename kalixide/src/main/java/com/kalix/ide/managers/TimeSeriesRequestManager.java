@@ -5,7 +5,7 @@ import com.kalix.ide.cli.JsonStdioProtocol;
 import com.kalix.ide.cli.JsonStdioTypes;
 import com.kalix.ide.cli.SessionManager;
 import com.kalix.ide.flowviz.data.TimeSeriesData;
-import com.kalix.ide.io.compression.gorilla.GorillaCompressor;
+import com.kalix.ide.io.pixie.PixieCodec;
 import com.kalix.ide.preferences.PreferenceKeys;
 import com.fasterxml.jackson.core.StreamReadConstraints;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -364,7 +364,7 @@ public class TimeSeriesRequestManager {
         // Format defaults to "pixie" if the field is absent (older responses or defensive fallback).
         String format = result != null ? result.path("format").asText("pixie") : "pixie";
         try {
-            handleTimeSeriesResult(seriesName, dataString, kalixcliUid, format);
+            handleTimeSeriesResult(seriesName, dataString, kalixcliUid, format, result);
         } catch (Exception e) {
             logger.error("Failed to process get_result for '{}'", seriesName, e);
             failPendingFuture(cacheKey, e);
@@ -385,15 +385,22 @@ public class TimeSeriesRequestManager {
     /**
      * Handle the actual timeseries result data (common logic for both protocols)
      */
-    private void handleTimeSeriesResult(String seriesName, String dataString, String kalixcliUid, String format) throws java.io.IOException {
-        if (seriesName.isEmpty() || dataString.isEmpty()) {
+    private void handleTimeSeriesResult(String seriesName, String dataString, String kalixcliUid, String format,
+                                        JsonNode result) throws java.io.IOException {
+        // An empty series has an empty pixie payload, so only the CSV form needs its data.
+        if (seriesName.isEmpty() || (dataString.isEmpty() && !"pixie".equals(format))) {
             throw new IllegalArgumentException("Invalid timeseries response: missing series_name or data");
         }
 
         TimeSeriesData timeSeriesData;
         switch (format) {
             case "pixie":
-                timeSeriesData = decodePixiePayload(seriesName, dataString);
+                JsonNode metadata = result.path("metadata");
+                timeSeriesData = decodePixiePayload(seriesName, dataString,
+                    result.path("codec").asText(),
+                    metadata.path("start_timestamp").asText(),
+                    metadata.path("timestep_seconds").asLong(),
+                    metadata.path("total_points").asInt());
                 break;
             case "csv":
                 timeSeriesData = decodeCsvPayload(seriesName, dataString);
@@ -417,37 +424,37 @@ public class TimeSeriesRequestManager {
     }
 
     /**
-     * Decode a base64-encoded Gorilla-compressed timeseries (Pixie wire format) into TimeSeriesData.
-     * The compressed bitstream carries the timestep, count, and per-point timestamps, so no
-     * additional metadata is needed.
-     *
-     * <p>Timestamps are plain signed Unix seconds (two's complement, UTC) — the same
-     * convention as a {@code .pxb} file, and what {@link PixieReader} decodes. The engine's
-     * internal 2^63-biased form never crosses this boundary (kalixcli-stdio-spec.md,
-     * get_result). Negative values are simply dates before 1970.</p>
+     * Decodes a {@code get_result} pixie payload into TimeSeriesData. The payload is the
+     * series' values as one block of a Pixie codec ({@code docs/pixie-format.md}),
+     * base64-encoded. The block holds values only: the reply's {@code codec} field names the
+     * codec, and its metadata gives the start, the timestep and the number of values.
      *
      * <p>The {@code seriesName} argument is retained for diagnostic context only — it is
      * not stored on the returned {@link TimeSeriesData}. Identity in the ref-keyed pool
      * comes from the {@link com.kalix.ide.flowviz.data.SeriesRef} the caller writes under.</p>
      */
-    static TimeSeriesData decodePixiePayload(String seriesName, String base64Data) throws java.io.IOException {
-        // Constructor's timestep arg is only used by the encoder; decoder reads it from the bitstream.
-        GorillaCompressor codec = new GorillaCompressor(0);
-        // Primitive-array decode: no per-point TimeValue/boxing on this hot path
-        // (multi-million-point series arrive here over STDIO after every run).
-        GorillaCompressor.DoubleArraySeries series = codec.decompressDoubleArraysBase64(base64Data);
-
-        int n = series.size();
-        LocalDateTime[] dateTimes = new LocalDateTime[n];
-        double[] values = series.values;
-        for (int i = 0; i < n; i++) {
-            dateTimes[i] = LocalDateTime.ofEpochSecond(series.timestamps[i], 0, ZoneOffset.UTC);
+    static TimeSeriesData decodePixiePayload(String seriesName, String base64Data, String codecName,
+                                             String startTimestamp, long timestepSeconds, int totalPoints)
+            throws java.io.IOException {
+        PixieCodec codec = PixieCodec.byName(codecName).orElseThrow(() -> new java.io.IOException(
+            "Series '" + seriesName + "' arrived in codec '" + codecName
+                + "', which this version of the IDE does not know"));
+        if (totalPoints < 0) {
+            throw new java.io.IOException("Series '" + seriesName + "' arrived with " + totalPoints + " values");
         }
-        // If the stream omits missing timesteps, the decoded points have gaps. Materialise the
-        // full grid (NaN at missing slots) so run series share one representation and keep the
-        // O(1) index path. Cadence is inferred from the decoded points; no-op when the stream
-        // already carried every timestep (the common case) or the series is irregular.
-        return new TimeSeriesData(dateTimes, values).densified();
+        double[] values = new double[totalPoints];
+        long[] timestamps = new long[totalPoints];
+        if (totalPoints > 0) {
+            codec.decode(java.util.Base64.getDecoder().decode(base64Data), totalPoints, values, 0);
+            long startMillis = LocalDateTime.parse(startTimestamp.trim(), DateTimeFormatter.ISO_OFFSET_DATE_TIME)
+                .toInstant(ZoneOffset.UTC).toEpochMilli();
+            long stepMillis = timestepSeconds * 1000L;
+            for (int i = 0; i < totalPoints; i++) {
+                timestamps[i] = startMillis + i * stepMillis;
+            }
+        }
+        // Both arrays are ours alone, so hand them over rather than have them copied.
+        return TimeSeriesData.adopting(timestamps, values);
     }
 
     /**

@@ -28,7 +28,7 @@ import java.awt.event.KeyEvent;
  * The table side of a Pixie data document: a {@link JTable} over the decoded
  * union index, styled like the CSV data table (house grid lines), with a
  * status strip declaring what was decoded — series count, rows, and any
- * refusal (the pre-decode gate, a missing {@code .pxb}) in the same honest,
+ * refusal (the pre-decode gate, a damaged file) in the same honest,
  * no-dialog style as the CSV viewer.
  */
 public final class PixieDataPanel extends JPanel {
@@ -128,7 +128,7 @@ public final class PixieDataPanel extends JPanel {
             status.setToolTipText("<html><body style='width: 360px'>"
                 + HoverTipSupplier.escapeHtml(session.refusal()) + "</body></html>");
         } else {
-            status.setText(String.format("%,d series  ·  %,d rows  ·  pixie (Gorilla-compressed)",
+            status.setText(String.format("%,d series  ·  %,d rows  ·  pixie",
                 session.seriesCount(), session.rowCount()));
             status.setToolTipText(null);
         }

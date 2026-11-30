@@ -20,9 +20,9 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Pins the Pixie document contract: .pxt (and .pxb) open as the pixie bundle,
- * the manifest stays editable while a binary-backed tab is read-only, and the
- * decoded table is the contextual view.
+ * Pins the Pixie document contract: a .pxy opens as the pixie bundle, the document is
+ * read-only, and the decoded table is the contextual view. The old pair is not a data
+ * document.
  */
 class PixieDocumentTest {
 
@@ -32,20 +32,20 @@ class PixieDocumentTest {
     private File writePair(String name) throws IOException {
         String base = tempDir.resolve(name).toString();
         LocalDateTime[] times = {LocalDateTime.of(2020, 1, 1, 0, 0)};
-        new PixieWriter().writeToFile(base,
-            List.of(new NamedSeries("flow", new TimeSeriesData(times, new double[] {1.0}))), true);
-        return new File(base + ".pxt");
+        new PixieWriter().writeToFile(base + ".pxy",
+            List.of(new NamedSeries("flow", new TimeSeriesData(times, new double[] {1.0}))));
+        return new File(base + ".pxy");
     }
 
     @Test
-    void pxtOpensAsThePixieBundle() throws IOException {
-        File pxt = writePair("results");
-        assertEquals(DocumentKind.DATA, DocumentKind.forFile(pxt));
-        KalixDocument doc = KalixDocument.createFor(pxt);
+    void pxyOpensAsThePixieBundleAndIsReadOnly() throws IOException {
+        File pxy = writePair("results");
+        assertEquals(DocumentKind.DATA, DocumentKind.forFile(pxy));
+        KalixDocument doc = KalixDocument.createFor(pxy);
         try {
             assertInstanceOf(PixieDocument.class, doc);
             assertNotNull(doc.getContextView(), "the decoded table is the contextual view");
-            assertTrue(doc.isEditable(), "the manifest is the modeller's to edit");
+            assertFalse(doc.isEditable(), "an empty buffer over a real binary must never be saveable");
             assertFalse(doc.isModel());
         } finally {
             doc.dispose();
@@ -53,36 +53,9 @@ class PixieDocumentTest {
     }
 
     @Test
-    void aManifestAboveTheGateIsReadOnly() throws IOException {
-        // Above the editing gate the open path never reads the text, so the
-        // buffer is empty: saving it would truncate the real manifest.
-        File pxt = writePair("huge");
-        int gate = com.kalix.ide.preferences.PreferenceKeys.EDITOR_LARGE_FILE_GATE_MB.get();
-        try {
-            com.kalix.ide.preferences.PreferenceKeys.EDITOR_LARGE_FILE_GATE_MB.set(0);
-            KalixDocument doc = KalixDocument.createFor(pxt);
-            try {
-                assertFalse(doc.isEditable(),
-                    "an empty buffer over a real manifest must never be saveable");
-            } finally {
-                doc.dispose();
-            }
-        } finally {
-            com.kalix.ide.preferences.PreferenceKeys.EDITOR_LARGE_FILE_GATE_MB.set(gate);
-        }
-    }
-
-    @Test
-    void pxbBackedDocumentIsReadOnly() throws IOException {
-        File pxt = writePair("binaryside");
-        File pxb = new File(pxt.getAbsolutePath().replace(".pxt", ".pxb"));
-        KalixDocument doc = KalixDocument.createFor(pxb);
-        try {
-            assertInstanceOf(PixieDocument.class, doc);
-            assertFalse(doc.isEditable(),
-                "an empty buffer over a real binary must never be saveable");
-        } finally {
-            doc.dispose();
-        }
+    void theOldPairIsNotADataDocument() {
+        // The open path refuses both halves by name before a document is made.
+        assertEquals(DocumentKind.TEXT, DocumentKind.forFile(new File("results.pxt")));
+        assertEquals(DocumentKind.TEXT, DocumentKind.forFile(new File("results.pxb")));
     }
 }

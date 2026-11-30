@@ -250,7 +250,7 @@ End the session and exit.
 - Description: Retrieve timeseries result data
 - Parameters: `series_name` (string, required), `format` (string, default "pixie")
 - Supported formats:
-  - `"pixie"` (recommended): a compressed bitstream, base64-encoded into `r.data`. The bitstream carries timestep, count, and per-point timestamps, so no separate metadata is needed to decode. **All timestamps and the timestep in the bitstream are epoch SECONDS, and timestamps are plain signed 64-bit two's-complement Unix time (UTC)** — byte-for-byte the same convention as a `.pxb` file, and what POSIX `time_t`, `chrono::timestamp()` and Java's `Instant.getEpochSecond` mean. Dates before 1970 are negative. The engine's internal 2^63-biased ("offset-binary", `wrap_to_u64`) form never appears on the wire; it did before the engine and IDE were aligned, so a decoder that XORs the top bit is reading the old form. Consumers holding milliseconds must convert at this boundary. The codec is a custom delta/XOR scheme *inspired by* Facebook's Gorilla algorithm — it is not a literal Gorilla implementation. The wire `codec` identifier is `gorilla_double` for historical reasons.
+  - `"pixie"` (recommended): the series' values as one block of a Pixie codec, base64-encoded into `r.data`. `r.codec` names the codec (`lz4s`, `px1` or `raw`; see `docs/pixie-format.md`). The block holds values only. `r.metadata` gives what is needed to place them in time: `start_timestamp`, `timestep_seconds` and `total_points`, which is the count the decoder needs. An empty series has an empty `r.data`. A decoder that meets a codec name it does not know must fail and name it.
   - `"csv"`: Comma-separated `start_timestamp,timestep_seconds,value1,value2,…` ASCII string in `r.data`. Retained for human inspection / external consumers.
 
 **save_results**
@@ -259,7 +259,7 @@ End the session and exit.
 - Supported formats:
   - `"csv"` (default): single wide CSV with a `date` column (`datetime` when the timestamps carry a time of day) and one column per output series.
   - `"csv.zip"`, `"csv.gz"`: the same CSV, zip-compressed (a one-entry archive) or gzip-compressed. The `path`'s own extension decides the bytes; `format` only picks the default file name's extension.
-  - `"pixie"`: writes a `.pxt` (metadata) / `.pxb` (compressed binary) pair. The `path` is treated as a base path; a trailing `.pxt`/`.pxb` is stripped before writing, and `r.path` reports the `.pxt` file.
+  - `"pixie"`: writes a Pixie file (`.pxy`). A `path` that does not end in `.pxy` gains it, and `r.path` reports the file written.
 
 **get_version**
 - Description: Get kalixcli version information
@@ -363,7 +363,7 @@ End the session and exit.
 
 // 6. Frontend retrieves results
 {"m":"cmd","c":"get_result","p":{"series_name":"node.output1","format":"pixie"}}
-{"m":"res","uid":"sess_20250908_103000_a7b9","cmd":"get_result","exec_ms":23.1,"ok":true,"r":{"series_name":"node.output1","format":"pixie","codec":"gorilla_double","data":"<base64 of compressed bytes>"}}
+{"m":"res","uid":"sess_20250908_103000_a7b9","cmd":"get_result","exec_ms":23.1,"ok":true,"r":{"series_name":"node.output1","format":"pixie","codec":"lz4s","metadata":{"start_timestamp":"2020-01-01T00:00:00.000Z","timestep_seconds":86400,"total_points":3653,"units":"unknown"},"data":"<base64 of one codec block>"}}
 
 # CSV (alternative human-readable format)
 {"m":"cmd","c":"get_result","p":{"series_name":"node.output1","format":"csv"}}

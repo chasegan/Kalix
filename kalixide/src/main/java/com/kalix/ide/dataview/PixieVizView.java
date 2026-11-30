@@ -41,7 +41,7 @@ import java.util.Set;
  * session, so the plot pool is filled synchronously from the same arrays the
  * table reads. Column-header clicks toggle a series' plotted state (undoable,
  * accent-marked, full-name tooltips); the first series is plotted by default;
- * a reload replaces data under stable {@link DatasetSeries} refs (pxt path +
+ * a reload replaces data under stable {@link DatasetSeries} refs (file path +
  * series name), so plot state survives file rewrites.
  *
  * <p>Known limit: two manifest entries sharing a series name produce equal
@@ -124,7 +124,7 @@ public final class PixieVizView extends JPanel {
 
             @Override
             public File baseDirectory() {
-                return session.pxtFile().getAbsoluteFile().getParentFile();
+                return session.file().getAbsoluteFile().getParentFile();
             }
 
             @Override
@@ -138,7 +138,7 @@ public final class PixieVizView extends JPanel {
     }
 
     private String datasetId() {
-        return session.pxtFile().getAbsolutePath();
+        return session.file().getAbsolutePath();
     }
 
     private DatasetSeries ref(String seriesName) {

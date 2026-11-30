@@ -7,6 +7,7 @@ import com.kalix.ide.diff.DiffWindow;
 import com.kalix.ide.filedialog.FileDialogFilter;
 import com.kalix.ide.filedialog.KalixFileDialog;
 import com.kalix.ide.io.CompressedCsvFormat;
+import com.kalix.ide.io.pixie.PixieFormat;
 import com.kalix.ide.utils.DialogUtils;
 import com.kalix.ide.utils.StatusReporter;
 import com.kalix.ide.windows.MinimalEditorWindow;
@@ -723,13 +724,13 @@ public class RunContextMenuManager {
         String baseFilename = safeRunName + "_" + (kalixcliUid != null ? kalixcliUid : "unknown");
 
         // Show save dialog with all engine-supported formats. Matches the plot tab's
-        // "Save Data" dialog: CSV (the suggested default) and Pixie (.pxt + .pxb sibling).
+        // "Save Data" dialog: CSV (the suggested default) and Pixie (.pxy).
         java.util.Optional<File> chosen = KalixFileDialog.saveFile(parentFrame)
             .title("Save Results")
             .startIn(baseDirectorySupplier != null ? baseDirectorySupplier.get() : null)
             .suggestedName(baseFilename + ".csv")
             .filters(FileDialogFilter.csvThen(
-                FileDialogFilter.of("Pixie Files (*.pxt)", "pxt")))
+                FileDialogFilter.of("Pixie Files (*.pxy)", "pxy")))
             .show();
         if (chosen.isPresent()) {
             File selectedFile = chosen.get();
@@ -739,12 +740,18 @@ public class RunContextMenuManager {
                     CompressedCsvFormat.COMPRESSED_SOURCE_RESULT_NOT_SUPPORTED, "Save Results");
                 return;
             }
+            if (PixieFormat.isOldPixieName(lowerName)) {
+                DialogUtils.showError(parentFrame,
+                    "The old Pixie format (.pxt and .pxb) can't be written. Save as .pxy, .csv, .csv.zip or .csv.gz.",
+                    "Save Results");
+                return;
+            }
 
             // The format IS the extension the user settled on. The type combo only ever
             // sets that extension, so there is no second opinion to reconcile against.
-            boolean pixie = lowerName.endsWith(".pxt");
+            boolean pixie = PixieFormat.isPixieName(lowerName);
             CompressedCsvFormat.Compression csv = CompressedCsvFormat.compressionOf(lowerName);
-            String ext = pixie ? ".pxt" : csv.saveExtension();
+            String ext = pixie ? PixieFormat.EXTENSION : csv.saveExtension();
             String format = pixie ? "pixie" : csv.engineFormat();
 
             // Append the format's extension unless the user already typed it.
@@ -752,8 +759,7 @@ public class RunContextMenuManager {
                 selectedFile = new File(selectedFile.getParent(), selectedFile.getName() + ext);
             }
 
-            // Send save_results command to kalixcli with the chosen format. For pixie the
-            // engine strips the .pxt and writes the .pxt/.pxb pair from that base path.
+            // Send save_results command to kalixcli with the chosen format.
             String command = String.format(
                 "{\"m\":\"cmd\",\"c\":\"save_results\",\"p\":{\"path\":\"%s\",\"format\":\"%s\"}}",
                 selectedFile.getAbsolutePath().replace("\\", "\\\\").replace("\"", "\\\""),

@@ -23,9 +23,9 @@ import java.util.function.LongSupplier;
 /**
  * One open Pixie dataset: the decoded, in-memory model behind the pixie table
  * and plot. Pixie inverts the CSV physics — there is no row text to index
- * (values exist only after Gorilla decode of the {@code .pxb}), so this is a
- * <b>decode-once, serve-both-views-from-arrays</b> session: the metadata
- * ({@code .pxt}) is read first for an honest pre-decode gate, then every series
+ * (values exist only after the file's blocks are decoded), so this is a
+ * <b>decode-once, serve-both-views-from-arrays</b> session: the file's records
+ * are read first for an honest pre-decode gate, then every series
  * decodes on a worker, through the shared {@link PixieStore}, and both views
  * read the arrays.
  *
@@ -57,11 +57,8 @@ import java.util.function.LongSupplier;
  * The status strip always states the series count and row count so the scale
  * is visible rather than implied.
  *
- * <p>Two honest limits of the pre-decode gate, both bounded by the manifest
- * being the modeller's own inspectable file: it trusts the {@code .pxt}'s
- * declared point counts (a manifest that understates them is decoded before
- * the discrepancy could be known), and a rewrite landing between the gate and
- * the decode fails the decode as stale — self-healing on the next coalesced
+ * <p>One limit of the pre-decode gate: a rewrite landing between the gate and
+ * the decode fails the decode as stale. That heals on the next coalesced
  * reload, which the rewrite itself triggers.
  */
 public final class PixieDataSession implements FindableData {
@@ -97,7 +94,7 @@ public final class PixieDataSession implements FindableData {
         }
     }
 
-    private final File pxtFile;
+    private final File file;
     private final LongSupplier rowLimit;
     private final LongSupplier memoryBudget;
     private final List<Listener> listeners = new CopyOnWriteArrayList<>();
@@ -109,26 +106,26 @@ public final class PixieDataSession implements FindableData {
     private final AtomicBoolean loadRequested = new AtomicBoolean(false);
     private final AtomicBoolean loadInFlight = new AtomicBoolean(false);
 
-    public PixieDataSession(File pxtFile) {
-        this(pxtFile, () -> PreferenceKeys.DATAVIEW_PLOT_MAX_ROWS.get());
+    public PixieDataSession(File file) {
+        this(file, () -> PreferenceKeys.DATAVIEW_PLOT_MAX_ROWS.get());
     }
 
     /** Test seam: the row limit is injectable so tests need no preference writes. */
-    PixieDataSession(File pxtFile, LongSupplier rowLimit) {
-        this(pxtFile, rowLimit, PixieStore::defaultWholeLoadBudget);
+    PixieDataSession(File file, LongSupplier rowLimit) {
+        this(file, rowLimit, PixieStore::defaultWholeLoadBudget);
     }
 
     /** Test seam: the memory budget too, so tests need no heap of a particular size. */
-    PixieDataSession(File pxtFile, LongSupplier rowLimit, LongSupplier memoryBudget) {
-        this.pxtFile = pxtFile;
+    PixieDataSession(File file, LongSupplier rowLimit, LongSupplier memoryBudget) {
+        this.file = file;
         this.rowLimit = rowLimit;
         this.memoryBudget = memoryBudget;
         reloadFromDisk();
     }
 
     /** The manifest file this session was opened from (identity for series refs). */
-    public File pxtFile() {
-        return pxtFile;
+    public File file() {
+        return file;
     }
 
     /** Requests a (coalesced) re-decode — the file's bytes changed. Safe from any thread. */
@@ -163,7 +160,7 @@ public final class PixieDataSession implements FindableData {
         try {
             // Re-opening re-reads the index only if the pair changed on disk.
             PixieStore store = PixieStore.shared();
-            List<PixieSeriesKey> keys = store.open(pxtFile);
+            List<PixieSeriesKey> keys = store.open(file);
             List<PixieReader.SeriesInfo> infos = new ArrayList<>(keys.size());
             long longestSeries = 0;
             for (PixieSeriesKey key : keys) {
@@ -268,7 +265,7 @@ public final class PixieDataSession implements FindableData {
         return snapshot.series.size();
     }
 
-    /** The whole dotted series name, exactly as the {@code .pxt} spells it. */
+    /** The whole dotted series name, as the file spells it. */
     public String seriesName(int index) {
         return snapshot.series.get(index).name();
     }

@@ -40,11 +40,11 @@ class TimestepBugTest {
         // Write to file
         String basePath = tempDir.resolve("daily_test").toString();
         PixieWriter writer = new PixieWriter();
-        writer.writeToFile(basePath, List.of(new NamedSeries("daily_temperature", dailySeries)), false);
+        writer.writeToFile(basePath + ".pxy", List.of(new NamedSeries("daily_temperature", dailySeries)));
 
         // Read back the metadata to check timestep
         PixieReader reader = new PixieReader();
-        List<PixieReader.SeriesInfo> seriesInfo = reader.getSeriesInfo(basePath);
+        List<PixieReader.SeriesInfo> seriesInfo = reader.getSeriesInfo(basePath + ".pxy");
 
         assertEquals(1, seriesInfo.size());
         PixieReader.SeriesInfo info = seriesInfo.get(0);
@@ -77,11 +77,11 @@ class TimestepBugTest {
         // Write to file
         String basePath = tempDir.resolve("hourly_test").toString();
         PixieWriter writer = new PixieWriter();
-        writer.writeToFile(basePath, List.of(new NamedSeries("hourly_temperature", hourlySeries)), false);
+        writer.writeToFile(basePath + ".pxy", List.of(new NamedSeries("hourly_temperature", hourlySeries)));
 
         // Read back the metadata to check timestep
         PixieReader reader = new PixieReader();
-        List<PixieReader.SeriesInfo> seriesInfo = reader.getSeriesInfo(basePath);
+        List<PixieReader.SeriesInfo> seriesInfo = reader.getSeriesInfo(basePath + ".pxy");
 
         assertEquals(1, seriesInfo.size());
         PixieReader.SeriesInfo info = seriesInfo.get(0);

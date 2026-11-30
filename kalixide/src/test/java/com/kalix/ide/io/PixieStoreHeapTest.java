@@ -70,7 +70,7 @@ class PixieStoreHeapTest {
             series.add(new NamedSeries("node.n" + s + ".dsflow", data));
         }
         basePath = tempDir.resolve("big").toString();
-        new PixieWriter().writeToFile(basePath, series, true);
+        new PixieWriter().writeToFile(basePath + ".pxy", series);
 
         long[] oneTimestamps = new long[ONE_SERIES_POINTS];
         double[] oneValues = new double[ONE_SERIES_POINTS];
@@ -79,8 +79,8 @@ class PixieStoreHeapTest {
             oneValues[i] = 1.0;
         }
         oneSeriesBasePath = tempDir.resolve("oneBig").toString();
-        new PixieWriter().writeToFile(oneSeriesBasePath, List.of(
-            new NamedSeries("node.big.dsflow", TimeSeriesData.adopting(oneTimestamps, oneValues))), true);
+        new PixieWriter().writeToFile(oneSeriesBasePath + ".pxy", List.of(
+            new NamedSeries("node.big.dsflow", TimeSeriesData.adopting(oneTimestamps, oneValues))));
     }
 
     @Test
@@ -136,13 +136,13 @@ class PixieStoreHeapTest {
             int expectedPoints = Integer.parseInt(args[3]);
             try {
                 if (mode.equals("eager")) {
-                    List<NamedSeries> all = new PixieReader().readAllSeries(base);
+                    List<NamedSeries> all = new PixieReader().readAllSeries(base + ".pxy");
                     System.out.println("read " + all.size() + " series");
                 } else {
                     // What the Run Manager does: open the index, then decode series one
                     // at a time as they are plotted, holding none of them afterwards.
                     PixieStore store = new PixieStore();
-                    List<PixieSeriesKey> keys = store.open(new File(base + ".pxt"));
+                    List<PixieSeriesKey> keys = store.open(new File(base + ".pxy"));
                     if (keys.size() != expectedSeries) {
                         throw new AssertionError("expected " + expectedSeries + " series, got " + keys.size());
                     }

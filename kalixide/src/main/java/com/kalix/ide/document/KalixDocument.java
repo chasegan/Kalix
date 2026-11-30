@@ -107,9 +107,8 @@ public abstract class KalixDocument implements OpenModel {
             case MODEL -> new ModelDocument();
             case DATA -> {
                 // Format dispatch within the kind, like .res.csv's downstream
-                // header dispatch: the Pixie pair gets its decode-based bundle.
-                String name = file.getName().toLowerCase(java.util.Locale.ROOT);
-                yield name.endsWith(".pxt") || name.endsWith(".pxb")
+                // header dispatch: a Pixie file gets its decode-based bundle.
+                yield com.kalix.ide.io.pixie.PixieFormat.isPixieName(file.getName())
                     ? new PixieDocument(file) : new DataDocument(file);
             }
             case TEXT -> new TextDocument();

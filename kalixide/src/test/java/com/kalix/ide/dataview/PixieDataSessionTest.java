@@ -52,8 +52,8 @@ class PixieDataSessionTest {
 
     private File writePixie(String name, List<NamedSeries> series) throws IOException {
         String base = tempDir.resolve(name).toString();
-        new PixieWriter().writeToFile(base, series, true);
-        return new File(base + ".pxt");
+        new PixieWriter().writeToFile(base + ".pxy", series);
+        return new File(base + ".pxy");
     }
 
     private static PixieDataSession openLoaded(File pxt, long limit) {
@@ -141,8 +141,8 @@ class PixieDataSessionTest {
     @Test
     void memoryGateRefusesAFileTooBigToDecodeWhole() throws IOException {
         File pxt = writePixie("wideAndLong", twelveSeriesOfFiveRows());
-        // 60 points x 25 bytes + the longest series' 5 x 4 = 1,520 bytes estimated.
-        PixieDataSession session = openLoaded(pxt, 1000, 1519);
+        // 60 points x 25 bytes + the longest series' 5 x 8 = 1,540 bytes estimated.
+        PixieDataSession session = openLoaded(pxt, 1000, 1539);
         assertTrue(session.refusal().contains("12 series of up to 5 rows"), session.refusal());
         assertTrue(session.refusal().contains("Run Manager"), session.refusal());
         assertEquals(0, session.rowCount(), "nothing was decoded");
@@ -152,7 +152,7 @@ class PixieDataSessionTest {
     @Test
     void memoryGateAdmitsAFileWithinBudget() throws IOException {
         File pxt = writePixie("withinBudget", twelveSeriesOfFiveRows());
-        PixieDataSession session = openLoaded(pxt, 1000, 1520);
+        PixieDataSession session = openLoaded(pxt, 1000, 1540);
         assertNull(session.refusal());
         assertEquals(12, session.seriesCount());
         assertEquals(5, session.rowCount());
@@ -179,8 +179,8 @@ class PixieDataSessionTest {
         assertEquals(2, session.seriesCount());
 
         String base = pxt.getAbsolutePath().substring(0, pxt.getAbsolutePath().length() - 4);
-        new PixieWriter().writeToFile(base, List.of(
-            new NamedSeries("a", daily(LocalDateTime.of(2020, 1, 1, 0, 0), 9.0))), true);
+        new PixieWriter().writeToFile(base + ".pxy", List.of(
+            new NamedSeries("a", daily(LocalDateTime.of(2020, 1, 1, 0, 0), 9.0))));
         session.reloadFromDisk();
 
         // Off the EDT the visible width must not shrink; the swap is published
@@ -200,12 +200,13 @@ class PixieDataSessionTest {
     }
 
     @Test
-    void missingBinaryHalfRefusesHonestly() throws IOException {
-        File pxt = writePixie("orphan", List.of(
+    void aFileCutShortRefusesHonestly() throws IOException {
+        File pxt = writePixie("cut", List.of(
             new NamedSeries("flow", daily(LocalDateTime.of(2020, 1, 1, 0, 0), 1.0))));
-        assertTrue(new File(pxt.getAbsolutePath().replace(".pxt", ".pxb")).delete());
+        byte[] bytes = java.nio.file.Files.readAllBytes(pxt.toPath());
+        java.nio.file.Files.write(pxt.toPath(), java.util.Arrays.copyOf(bytes, bytes.length - 1));
         PixieDataSession session = openLoaded(pxt, 1000);
-        assertTrue(session.refusal().startsWith("Pixie read failed"));
+        assertTrue(session.refusal().startsWith("Pixie read failed"), session.refusal());
         session.dispose();
     }
 
@@ -217,8 +218,8 @@ class PixieDataSessionTest {
         assertEquals(1, session.rowCount());
 
         String base = pxt.getAbsolutePath().substring(0, pxt.getAbsolutePath().length() - 4);
-        new PixieWriter().writeToFile(base, List.of(
-            new NamedSeries("flow", daily(LocalDateTime.of(2020, 1, 1, 0, 0), 1.0, 2.0))), true);
+        new PixieWriter().writeToFile(base + ".pxy", List.of(
+            new NamedSeries("flow", daily(LocalDateTime.of(2020, 1, 1, 0, 0), 1.0, 2.0))));
         session.reloadFromDisk();
         await("re-decode", () -> session.rowCount() == 2);
         assertEquals("2", session.cellText(1, 0));

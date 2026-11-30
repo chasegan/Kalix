@@ -24,7 +24,6 @@ public class DataVisualizationPreferencePage extends AbstractPreferencePage {
 
     private final Runnable onFlowVizPreferencesChanged;
 
-    private JCheckBox precision64CheckBox;
     private JCheckBox showCoordinatesCheckBox;
     private JCheckBox autoYModeCheckBox;
     private JTextField logScaleMinField;
@@ -55,19 +54,6 @@ public class DataVisualizationPreferencePage extends AbstractPreferencePage {
         GridBagConstraints gbc = new GridBagConstraints();
         gbc.insets = new Insets(5, 5, 5, 5);
         gbc.anchor = GridBagConstraints.WEST;
-
-        // 64-bit precision setting
-        gbc.gridx = 0; gbc.gridy = 0; gbc.gridwidth = GridBagConstraints.REMAINDER; gbc.weightx = 1.0; gbc.fill = GridBagConstraints.HORIZONTAL;
-        precision64CheckBox = new JCheckBox("Use 64-bit precision for data export");
-        precision64CheckBox.setToolTipText("Higher accuracy but larger file sizes; 32-bit is sufficient for most applications");
-        precision64CheckBox.setSelected(PreferenceKeys.FLOWVIZ_PRECISION64.get());
-        precision64CheckBox.addActionListener(e -> {
-            PreferenceKeys.FLOWVIZ_PRECISION64.set(precision64CheckBox.isSelected());
-
-            // Notify callback to update FlowViz windows
-            onFlowVizPreferencesChanged.run();
-        });
-        formPanel.add(precision64CheckBox, gbc);
 
         // Show coordinates setting
         gbc.gridx = 0; gbc.gridy = 1; gbc.gridwidth = GridBagConstraints.REMAINDER; gbc.weightx = 1.0; gbc.fill = GridBagConstraints.HORIZONTAL;
@@ -126,7 +112,7 @@ public class DataVisualizationPreferencePage extends AbstractPreferencePage {
             }
         });
         stdioFormatComboBox.setToolTipText(
-            "Wire format for timeseries results from kalixcli. 'pixie' uses Gorilla compression "
+            "Wire format for timeseries results from kalixcli. 'pixie' sends compressed values "
             + "(smaller, faster); 'csv' is human-readable plain text (larger, slower).");
         stdioFormatComboBox.setSelectedItem(
             PreferenceKeys.STDIO_DATA_FORMAT.get());

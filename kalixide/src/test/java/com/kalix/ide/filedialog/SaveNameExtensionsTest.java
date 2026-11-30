@@ -19,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class SaveNameExtensionsTest {
 
     /** The plot's Save Data types, the richest set in the IDE. */
-    private static final List<String> PLOT_TYPES = List.of("csv", "res.csv", "pxt");
+    private static final List<String> PLOT_TYPES = List.of("csv", "res.csv", "pxy");
 
     @Nested
     @DisplayName("retarget: the type combo changed")
@@ -27,23 +27,23 @@ class SaveNameExtensionsTest {
 
         @Test
         void swapsASimpleExtension() {
-            assertEquals("data.pxt", SaveNameExtensions.retarget("data.csv", "pxt", PLOT_TYPES));
+            assertEquals("data.pxy", SaveNameExtensions.retarget("data.csv", "pxy", PLOT_TYPES));
         }
 
         @Test
         @DisplayName("prefers the longest matching suffix, so .res.csv is not read as .csv")
         void stripsTheLongestMatchingSuffix() {
-            assertEquals("data.pxt", SaveNameExtensions.retarget("data.res.csv", "pxt", PLOT_TYPES));
+            assertEquals("data.pxy", SaveNameExtensions.retarget("data.res.csv", "pxy", PLOT_TYPES));
         }
 
         @Test
-        @DisplayName("csv -> res.csv -> pxt -> csv round-trips without accumulating")
+        @DisplayName("csv -> res.csv -> pxy -> csv round-trips without accumulating")
         void roundTripsAcrossEveryType() {
             String name = "timeseries_data.csv";
             name = SaveNameExtensions.retarget(name, "res.csv", PLOT_TYPES);
             assertEquals("timeseries_data.res.csv", name);
-            name = SaveNameExtensions.retarget(name, "pxt", PLOT_TYPES);
-            assertEquals("timeseries_data.pxt", name);
+            name = SaveNameExtensions.retarget(name, "pxy", PLOT_TYPES);
+            assertEquals("timeseries_data.pxy", name);
             name = SaveNameExtensions.retarget(name, "csv", PLOT_TYPES);
             assertEquals("timeseries_data.csv", name);
         }
@@ -62,13 +62,13 @@ class SaveNameExtensionsTest {
 
         @Test
         void matchesExtensionsCaseInsensitively() {
-            assertEquals("DATA.pxt", SaveNameExtensions.retarget("DATA.CSV", "pxt", PLOT_TYPES));
+            assertEquals("DATA.pxy", SaveNameExtensions.retarget("DATA.CSV", "pxy", PLOT_TYPES));
         }
 
         @Test
         void leavesDottedStemsIntact() {
-            assertEquals("run.2024.03.pxt",
-                SaveNameExtensions.retarget("run.2024.03.csv", "pxt", PLOT_TYPES));
+            assertEquals("run.2024.03.pxy",
+                SaveNameExtensions.retarget("run.2024.03.csv", "pxy", PLOT_TYPES));
         }
 
         @Test
@@ -90,9 +90,9 @@ class SaveNameExtensionsTest {
         @Test
         @DisplayName("never touches a name that already carries any extension")
         void honoursAnyTypedExtension() {
-            assertEquals("data.pxt", SaveNameExtensions.complete("data.pxt", "csv"));
+            assertEquals("data.pxy", SaveNameExtensions.complete("data.pxy", "csv"));
             assertEquals("notes.txt", SaveNameExtensions.complete("notes.txt", "csv"));
-            assertEquals("data.res.csv", SaveNameExtensions.complete("data.res.csv", "pxt"));
+            assertEquals("data.res.csv", SaveNameExtensions.complete("data.res.csv", "pxy"));
         }
 
         @Test
@@ -105,8 +105,8 @@ class SaveNameExtensionsTest {
         void handlesPastedPaths() {
             assertEquals("/tmp/out/results.csv",
                 SaveNameExtensions.complete("/tmp/out/results", "csv"));
-            assertEquals("/tmp/out/results.pxt",
-                SaveNameExtensions.complete("/tmp/out/results.pxt", "csv"));
+            assertEquals("/tmp/out/results.pxy",
+                SaveNameExtensions.complete("/tmp/out/results.pxy", "csv"));
         }
     }
 

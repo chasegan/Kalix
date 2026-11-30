@@ -116,13 +116,13 @@ public final class FileVisuals {
         if (CompressedCsvFormat.isCompressedCsv(lower)) {
             // A dataset, not an archive: tested before the .zip test below
             // (the double-extension rule) and given the database glyph, like
-            // the Pixie pair — binary on disk, data in meaning.
+            // a Pixie file — binary on disk, data in meaning.
             return FontAwesomeSolid.DATABASE;
         }
         if (lower.endsWith(".csv")) {
             return FontAwesomeSolid.FILE_CSV;
         }
-        if (lower.endsWith(".pxt") || lower.endsWith(".pxb")) {
+        if (lower.endsWith(".pxy")) {
             return FontAwesomeSolid.DATABASE;
         }
         if (lower.endsWith(".md") || lower.endsWith(".txt") || lower.endsWith(".log")) {

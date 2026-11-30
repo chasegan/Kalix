@@ -743,7 +743,7 @@ class DerivedSeriesController {
             .startIn(window.baseDirectory())
             .suggestedName(suggestion.replaceAll("[^A-Za-z0-9._-]+", "_").replaceAll("^_+|_+$", "") + ".csv")
             .filters(FileDialogFilter.csvThen(
-                FileDialogFilter.of("Pixie Files (*.pxt)", "pxt")))
+                FileDialogFilter.of("Pixie Files (*.pxy)", "pxy")))
             .show();
         if (chosen.isEmpty()) {
             return;
@@ -753,8 +753,7 @@ class DerivedSeriesController {
             data.addSeries(info.ref(), info.values());
         }
         try {
-            File written = SeriesFileWriter.write(data, chosen.get(), null, labelResolver,
-                PreferenceKeys.FLOWVIZ_PRECISION64.get());
+            File written = SeriesFileWriter.write(data, chosen.get(), null, labelResolver);
             status("Saved " + toSave.size() + (toSave.size() == 1 ? " derived series" : " derived series")
                 + " to " + written.getName());
         } catch (IOException | IllegalArgumentException e) {
