@@ -13,7 +13,7 @@ in `src/io/pixie/` and the IDE implementation is in
 - Values are stored in blocks. A block holds a run of consecutive values of
   one series.
 - Blocks are grouped into chunks. A chunk holds one block for each of several
-  series over the same steps. A file can be extended by appending chunks.
+  series over the same steps. The layout lets a file grow by whole chunks.
 - Each block names its codec. A file may mix codecs.
 - Every record carries a CRC-32, and so does every block.
 
@@ -56,7 +56,9 @@ A define record introduces one series and gives its name.
 | n | The name, in UTF-8. |
 | 4 | CRC-32 of the record from the tag to the end of the name. |
 
-Names need not be unique. A series is identified by its number.
+Names need not be unique, and a name may be empty. A series is identified by
+its number. A define record may come after chunk records, so a series can be
+added to a file that already holds values.
 
 ### Chunk record (tag 2)
 
@@ -88,6 +90,8 @@ The following rules apply to chunks.
   at most once in a chunk.
 - The chunks that hold a given series are in time order and are contiguous.
   Each one starts one step after the previous one ends.
+- The end of a chunk is a timestamp. The end is the first timestamp plus the
+  step count times the step size, and it must fit a signed 64-bit integer.
 
 A series is the concatenation of its blocks. A series may start and end at
 different times from the other series in the file. A series with no blocks is
@@ -105,8 +109,11 @@ one.
 | 4 | CRC-32 of the tag and the series count. |
 
 A writer adds the end record when it has written everything. A file without
-one was not finished. A writer that extends a file removes the end record,
-appends its records, and writes a new end record.
+one was not finished.
+
+The layout allows a finished file to be extended. A writer would remove the
+end record, append its records, and write a new end record. No Kalix writer
+does this yet.
 
 ## Codecs
 
@@ -118,12 +125,22 @@ step count of values and no bytes are left over.
 
 | Id | Name | Summary |
 | --- | --- | --- |
-| 0 | `raw` | The values as they are. |
+| 0 | `raw` | The values are stored unchanged. |
 | 1 | `px1` | Each value is stored as its difference from the previous value. |
 | 2 | `lz4s` | The bytes of the values are regrouped and then compressed with LZ4. |
 
-A reader that meets an unknown codec id reports the series and the id. It can
-still read the other series.
+A reader that meets an unknown codec id reports the series and the id. The
+other series can still be read one at a time. Reading the whole file fails.
+
+No block is shorter than its codec can produce. For a block of `n` values the
+shortest lengths are as follows, and a reader may refuse a shorter block
+without reading it.
+
+| Codec | Shortest block in bytes |
+| --- | --- |
+| `raw` | `8n`, which is also its only length |
+| `px1` | `8 + (n - 1) / 8`, rounded up |
+| `lz4s` | `8n / 255`, rounded down |
 
 ### raw (id 0)
 
@@ -161,9 +178,14 @@ Its width is `w = 64 - lead - trail`.
 written with `lead` of 31.
 
 An encoder may choose either case whenever both are valid. The Kalix encoders
-use the current window when `x` fits within it and the window is at most 11
-bits wider than the narrowest window that holds `x`. Eleven bits is the cost
-of setting a new window.
+compare the current window's width `w` with `m`, the width of the window the
+third case would set for `x`. That window runs from `lead` leading bits, capped
+at 31, to the lowest set bit of `x`. The encoders use the current window when
+`x` fits within it and `w` is at most `m + 11`. Eleven bits is the cost of
+setting a new window.
+
+A decoder refuses a window with `lead + m` greater than 64, and a block whose
+padding bits are not zero.
 
 The scheme follows the value compression of
 [Gorilla](https://www.vldb.org/pvldb/vol8/p1816-teller.pdf). The rule for
@@ -195,7 +217,21 @@ byte offset.
 - A checksum does not match.
 - The file ends inside a record or a block.
 - The file has no end record, or has bytes after it.
+- The end record's series count is not the number of series defined.
+- A series name is not valid UTF-8.
 - A chunk breaks one of the rules above.
+- A block is shorter than its codec can produce, or does not decode to the
+  chunk's step count.
 
 A file that was not finished is not read up to its last complete chunk. A
 result that is cut short is refused, as a cut-short `.csv.gz` is.
+
+## Limits of the Kalix readers
+
+The engine's reader holds every limit stated above and no others. The IDE's
+reader also refuses the following, because of what its series can hold.
+
+- A step size of 2^63 seconds or more.
+- A series of more than about 2^31 values.
+- A timestamp more than about 292 million years from 1970, which is the range
+  of a signed 64-bit count of milliseconds.
