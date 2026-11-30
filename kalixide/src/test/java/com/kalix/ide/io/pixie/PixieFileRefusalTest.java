@@ -253,6 +253,26 @@ class PixieFileRefusalTest {
         assertTrue(e.getMessage().contains("'future'") && e.getMessage().contains("codec 9"), e.getMessage());
     }
 
+    /**
+     * Many chunks of an unknown codec with empty blocks claim values at 34 bytes per 16
+     * million. Reading must fail on the first block, not set aside space for the claim.
+     */
+    @Test
+    void aFileThatClaimsFarMoreValuesThanItHoldsIsRefusedCheaply() throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        bytes.writeBytes(header(1, 1));
+        bytes.writeBytes(define("bomb"));
+        int steps = 1 << 24;
+        for (long chunk = 0; chunk < 120; chunk++) {
+            bytes.writeBytes(chunk(chunk * steps, steps, new Block(0, 9, new byte[0])));
+        }
+        bytes.writeBytes(end(1));
+        PixieFile file = PixieFile.open(write("bomb.pxy", bytes.toByteArray()));
+        assertEquals(120L * steps, file.series().get(0).length());
+        PixieFormatException e = assertThrows(PixieFormatException.class, () -> file.readValues(0));
+        assertTrue(e.getMessage().contains("codec 9"), e.getMessage());
+    }
+
     // ----- Damage anywhere -----
 
     private static byte[] smallFile(PixieCodec codec) throws IOException {

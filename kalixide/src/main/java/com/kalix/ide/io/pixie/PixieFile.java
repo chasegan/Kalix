@@ -345,8 +345,10 @@ public final class PixieFile {
 
     private double[] readValues(RandomAccessFile values, int index) throws IOException {
         Series one = series.get(index);
-        double[] out = new double[one.length];
-        int written = 0;
+        // Each block is checked and decoded into its own array before the next, and the
+        // series is put together at the end. Space for the whole series is never set aside
+        // on the word of the block table alone, which a damaged file could inflate.
+        List<double[]> parts = new ArrayList<>(one.blocks.size());
         for (Block block : one.blocks) {
             String where = "'" + file + "' at byte " + block.offset + ": series '" + one.name + "': ";
             // The file may have been replaced since it was opened; a block past its end is then stale.
@@ -361,13 +363,23 @@ public final class PixieFile {
             }
             PixieCodec codec = PixieCodec.byId(block.codecId).orElseThrow(() -> new PixieFormatException(
                 where + "a block uses codec " + block.codecId + ", which is not known to this version of Kalix"));
+            double[] part = new double[block.steps];
             try {
-                codec.decode(bytes, block.steps, out, written);
+                codec.decode(bytes, block.steps, part, 0);
             } catch (IOException e) {
                 // The codec says what is wrong with the block; add which block it is.
                 throw new PixieFormatException(where + e.getMessage());
             }
-            written += block.steps;
+            parts.add(part);
+        }
+        if (parts.size() == 1) {
+            return parts.get(0);
+        }
+        double[] out = new double[one.length];
+        int written = 0;
+        for (double[] part : parts) {
+            System.arraycopy(part, 0, out, written, part.length);
+            written += part.length;
         }
         return out;
     }
