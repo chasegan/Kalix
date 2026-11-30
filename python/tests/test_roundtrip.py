@@ -488,7 +488,10 @@ def test_cli_pixie_output_is_readable(tmp_path):
     from pathlib import Path
 
     repo_root = Path(__file__).resolve().parents[2]
-    kalix_bin = shutil.which("kalix") or str(repo_root / "target/release/kalix")
+    # The repository's own build first, newest of the two: a released kalix on
+    # the PATH may be older than this package and not write .pxy.
+    built = [p for p in (repo_root / "target/debug/kalix", repo_root / "target/release/kalix") if p.exists()]
+    kalix_bin = str(max(built, key=lambda p: p.stat().st_mtime)) if built else (shutil.which("kalix") or "")
     model_ini = repo_root / "src/tests/example_models/4/linked_model.ini"
 
     if not model_ini.exists() or not Path(kalix_bin).exists():
