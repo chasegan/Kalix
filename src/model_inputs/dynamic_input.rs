@@ -179,7 +179,7 @@ fn parse_sim_field(name: &str) -> Option<SimField> {
 /// variant can change how `evaluate` dispatches while the size stays 32
 /// bytes and the size test stays green. That happened when the stateful
 /// variants were split out: the tag moved into a niche, and speed test 3
-/// measured 7% slower. With the tag pinned it measured level with main.
+/// measured 6% to 7% slower. With the tag pinned it measured level with main.
 /// The encoding alone was not the cost (main with the niche encoding was
 /// level too), so time this enum whenever its variants change (per
 /// ADR-0004 §3.4 and §4).
