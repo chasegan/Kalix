@@ -100,7 +100,7 @@ The models
                      node: 11 blocks, each one constant that nothing reads.
                      A model with an order-phase block takes the order
                      phase's second entry point, which walks the visited
-                     nodes and the blocks in one list. The only model that
+                     nodes and the blocks in one list. No other speed model
                      takes it. It computes the flows of test 5, its CONTROL,
                      so the 5-vs-13 gap is the cost of that walk and of
                      evaluating the blocks.
