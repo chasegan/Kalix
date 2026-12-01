@@ -174,6 +174,31 @@ fn test_moving_nan_transient() {
     assert_series(&got_min, &[5.0, 1.0, 1.0, 1.0, 2.0, 2.0, 2.0, 6.0], "moving_min NaN");
 }
 
+/// A5b. An infinity is in the sum for exactly n steps, as a NaN is. While
+/// it is in the window the sum is that infinity. On the step it leaves, the
+/// sum is the sum of the finite values that remain. `inf - inf` is NaN, so
+/// the sum cannot be kept by subtracting the infinity that leaves.
+#[test]
+fn test_moving_sum_infinity_transient() {
+    for inf in [f64::INFINITY, f64::NEG_INFINITY] {
+        let mut values = [1.0; 12];
+        values[1] = inf;
+        // The infinity enters at step 1 and is in the 5-window for steps 1-5.
+        // From step 6 the window holds five 1s.
+        let mut dc = cache_with_x(&values);
+        let sum = DynamicInput::from_string("moving_sum(data.x, 5, 0)", &mut dc, true, None).unwrap();
+        let got = run_steps(&sum, &mut dc, 12);
+        let expected = [1.0, inf, inf, inf, inf, inf, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0];
+        assert_eq!(got, expected, "moving_sum with {}", inf);
+
+        let mut dc = cache_with_x(&values);
+        let mean = DynamicInput::from_string("moving_mean(data.x, 5, 0)", &mut dc, true, None).unwrap();
+        let got = run_steps(&mean, &mut dc, 12);
+        let expected = [0.2, inf, inf, inf, inf, inf, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0];
+        assert_eq!(got, expected, "moving_mean with {}", inf);
+    }
+}
+
 /// A6. Element-default warm-up: moving_max(x, 5, 100) reads 100 while a
 /// pre-filled default is still in the window AND dominates the real values.
 /// With all real values below 100, the default stops winning the instant it
@@ -1054,6 +1079,26 @@ fn test_moving_sum_years_nan_transient() {
     assert!(got[400].is_nan(), "well within the 2-year window: still NaN");
     assert!(got[n_days - 1].is_finite(),
         "by the end of the run the poisoned 2020 bucket must have been evicted");
+}
+
+/// An infinity in one water year leaves with that year's bucket. Day 100
+/// (2020) is infinite and every other day is 1. With a 2-year window the
+/// 2020 bucket leaves on 2022-01-01 (day 731), where the sum is 2021's 365
+/// days plus that one day.
+#[test]
+fn test_moving_sum_years_infinity_transient() {
+    let n_days = 740;
+    let mut values: Vec<f64> = vec![1.0; n_days];
+    values[100] = f64::INFINITY;
+    let mut dc = cache_with_x(&values);
+    let input = DynamicInput::from_string("moving_sum_years(data.x, 2, 1)", &mut dc, true, None).unwrap();
+    let got = run_steps(&input, &mut dc, n_days);
+
+    assert_eq!(got[99], 100.0, "day 99: before the infinity");
+    assert_eq!(got[100], f64::INFINITY, "day 100: the infinity's own day");
+    assert_eq!(got[730], f64::INFINITY, "2021-12-31: the 2020 bucket is still in the window");
+    assert_eq!(got[731], 366.0, "2022-01-01: the 2020 bucket has left");
+    assert_eq!(got[739], 374.0, "and the sum goes on counting");
 }
 
 /// Independent oracle for moving_min_years/max: same water-year bucketing

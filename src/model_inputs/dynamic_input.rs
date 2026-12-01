@@ -1088,8 +1088,9 @@ fn advance_bucket_extreme(data_cache: &mut DataCache, n: usize, f_off: usize, u_
 /// cases, both O(n) but amortised away:
 /// - on every head wrap (once per n steps), bounding float drift so a long
 ///   run cannot accumulate error against the true window sum;
-/// - on evicting a NaN, so one bad value poisons the sum for exactly n steps
-///   and then leaves (an incremental `sum += x - NaN` would poison forever).
+/// - on evicting a NaN or an infinity, so one such value is in the sum for
+///   exactly n steps and then leaves. Neither can be subtracted back out:
+///   `sum += x - NaN` stays NaN, and `inf - inf` is NaN.
 fn advance_ring(data_cache: &mut DataCache, n: usize, f_off: usize, u_off: usize, x: f64) {
     let arena = &mut data_cache.expr_state;
     let head = arena.u[u_off];
@@ -1099,7 +1100,7 @@ fn advance_ring(data_cache: &mut DataCache, n: usize, f_off: usize, u_off: usize
     arena.u[u_off] = new_head;
 
     let sum_slot = f_off + n;
-    if evicted.is_nan() || new_head == 0 {
+    if !evicted.is_finite() || new_head == 0 {
         let mut s = 0.0;
         for i in 0..n {
             s += arena.f[f_off + i];
