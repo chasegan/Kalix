@@ -1223,8 +1223,8 @@ pub enum OptStmt {
         cond: OptimizedExpressionNode,
         /// Stateful calls in `cond`, advanced just before it evaluates.
         cond_stateful: Box<[StatefulNode]>,
-        then_stmts: Vec<OptStmt>,
-        else_stmts: Vec<OptStmt>,
+        then_stmts: Box<[OptStmt]>,
+        else_stmts: Box<[OptStmt]>,
         /// Does each side's lowered tree contain stateful nodes? Computed at
         /// lowering; decides whether the untaken side runs silently or is
         /// skipped.
@@ -2114,8 +2114,8 @@ impl DynamicInput {
                         out.push(OptStmt::Cond {
                             cond,
                             cond_stateful,
-                            then_stmts,
-                            else_stmts,
+                            then_stmts: then_stmts.into_boxed_slice(),
+                            else_stmts: else_stmts.into_boxed_slice(),
                             then_has_state,
                             else_has_state,
                         });
@@ -2901,6 +2901,19 @@ mod size_tests {
         assert!(std::mem::size_of::<super::OptimizedExpressionNode>() <= 32,
             "OptimizedExpressionNode grew past 32 bytes ({}). Box the new variant's payload.",
             std::mem::size_of::<super::OptimizedExpressionNode>());
+    }
+
+    /// A program's statements sit in one array, so OptStmt is its stride.
+    /// Cond, the largest variant, keeps its sides as boxed slices for this
+    /// reason. StatefulNode is the stride of every advance list.
+    #[test]
+    fn opt_stmt_and_stateful_node_keep_their_sizes() {
+        assert!(std::mem::size_of::<super::OptStmt>() <= 88,
+            "OptStmt grew past 88 bytes ({}). Box or slim the largest variant.",
+            std::mem::size_of::<super::OptStmt>());
+        assert!(std::mem::size_of::<super::StatefulNode>() <= 80,
+            "StatefulNode grew past 80 bytes ({}). Box or slim the largest variant.",
+            std::mem::size_of::<super::StatefulNode>());
     }
 
     /// Every node input holds a DynamicInput inline, so its size is pinned
