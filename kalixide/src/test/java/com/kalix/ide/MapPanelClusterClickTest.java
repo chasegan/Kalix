@@ -203,6 +203,18 @@ class MapPanelClusterClickTest {
         });
     }
 
+    @Test
+    void shiftClickOnAPartlySelectedClusterAddsTheRest() {
+        onEdt(() -> {
+            collapse(false);
+            model.selectNode("n1", false);
+
+            click(boxHandle(-1), true);
+
+            assertEquals(Set.of("n1", "n2"), model.getSelectedNodes());
+        });
+    }
+
     private void moveTo(Point point) {
         MouseEvent move = new MouseEvent(panel, MouseEvent.MOUSE_MOVED, 0, 0, point.x, point.y, 0, false);
         for (java.awt.event.MouseMotionListener l : panel.getMouseMotionListeners()) l.mouseMoved(move);

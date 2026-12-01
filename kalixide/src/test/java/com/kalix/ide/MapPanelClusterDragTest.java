@@ -33,7 +33,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * rules 11, 14, 17): a drag moves every selected node as one edit, shows ghosts of the
  * hidden members, and never sends the editor to the cluster; a collapsed cluster counts as
  * one thing towards rotation. Through the panel's own mouse listeners; at the starting zoom
- * and pan a screen point is a map point.
+ * and pan a screen point is a map point, and one test zooms and pans to check the drag.
  *
  * <p>The model: loose x at (0, 100), linked to n1; loose y at (120, 100); north's n1 and n2
  * at (100, 100) and (140, 100), so its icon is at (120, 100), over y.</p>
@@ -178,6 +178,38 @@ class MapPanelClusterDragTest {
             assertEquals(120, model.getNode("x").getY(), 1e-9);
             assertEquals(120, model.getNode("n1").getY(), 1e-9);
             assertEquals(120, model.getNode("n2").getY(), 1e-9);
+        });
+    }
+
+    @Test
+    void aPressOnAnUnselectedIconReplacesTheSelectionBeforeTheDrag() {
+        onEdt(() -> {
+            collapse(true);
+            model.selectNodes(List.of("x"));
+
+            drag(ICON, offset(ICON, 30, 0));
+
+            assertEquals(0, x("x"), 1e-9, "the loose node stays");
+            assertEquals(130, x("n1"), 1e-9);
+            assertEquals(170, x("n2"), 1e-9);
+        });
+    }
+
+    @Test
+    void aDragWhenZoomedAndPannedMovesByTheMapDistance() {
+        onEdt(() -> {
+            collapse(true);
+            panel.setSize(400, 300);
+            panel.zoomIn();
+            double zoom = panel.toScreenX(1) - panel.toScreenX(0);
+            Point icon = new Point((int) Math.round(panel.toScreenX(120)), (int) Math.round(panel.toScreenY(100)));
+            assertTrue(zoom != 1 && panel.toScreenX(0) != 0, "zoomed and panned");
+
+            drag(icon, offset(icon, 30, 0));
+
+            assertEquals(100 + 30 / zoom, x("n1"), 1e-6);
+            assertEquals(140 + 30 / zoom, x("n2"), 1e-6);
+            assertEquals(120, x("y"), 1e-9, "y under the icon stays put");
         });
     }
 
@@ -347,6 +379,22 @@ class MapPanelClusterDragTest {
             model.selectNodes(List.of("x", "n1", "n2"));
 
             assertTrue(rotation().canStartRotation(), "two things selected");
+        });
+    }
+
+    @Test
+    void aCollapsedClusterRotatesAboutEveryMemberNotItsIcon() {
+        onEdt(() -> {
+            collapse(true);
+            model.selectNodes(List.of("x", "n1", "n2"));
+
+            // x, n1 and n2 centre on (80, 100); x and the icon would centre on (60, 100).
+            rotate(new Point(180, 100), new Point(80, 200));
+
+            assertEquals(80, x("x"), 1e-6, "a quarter turn about (80, 100)");
+            assertEquals(20, model.getNode("x").getY(), 1e-6);
+            assertEquals(80, x("n2"), 1e-6);
+            assertEquals(160, model.getNode("n2").getY(), 1e-6);
         });
     }
 
