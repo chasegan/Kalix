@@ -480,6 +480,24 @@ fn test_untaken_branch_still_advances() {
         "state must reflect full history, not a window that started at step 3");
 }
 
+/// C12b. The same holds for the else branch, and for the right operand of
+/// `||` and `&&`, which evaluation skips when the left operand decides.
+/// moving_sum(x, 3, 0) over 1..6 is [1, 3, 6, 9, 12, 15]. It is first read at
+/// step 3, where it is 9 only if it advanced on steps 0 to 2.
+#[test]
+fn test_else_branch_and_short_circuit_operands_still_advance() {
+    for (expr, expected) in [
+        ("if(sim.step < 3, -1, moving_sum(data.x, 3, 0))", [-1.0, -1.0, -1.0, 9.0, 12.0, 15.0]),
+        ("if((sim.step < 3) || (moving_sum(data.x, 3, 0) == 9), 1, 0)", [1.0, 1.0, 1.0, 1.0, 0.0, 0.0]),
+        ("if((sim.step >= 3) && (moving_sum(data.x, 3, 0) == 9), 1, 0)", [0.0, 0.0, 0.0, 1.0, 0.0, 0.0]),
+    ] {
+        let mut dc = cache_with_x(&[1.0, 2.0, 3.0, 4.0, 5.0, 6.0]);
+        let input = DynamicInput::from_string(expr, &mut dc, true, None).unwrap();
+        let got = run_steps(&input, &mut dc, 6);
+        assert_series(&got, &expected, expr);
+    }
+}
+
 /// C13. Variant selection: a stateful call lowers to StatefulFunction; a plain
 /// function stays Function (no guard); a block is a Program whether or not it
 /// contains a stateful call.
@@ -628,6 +646,17 @@ fn test_stateful_buried_in_stateless_tree_advances() {
     let got = run_steps(&input, &mut dc, 6);
     // moving_sum(x,3,0) = [1,3,6,9,12,15]; sampled x2 at steps 1 and 4.
     assert_series(&got, &[1.0, 7.0, 7.0, 7.0, 25.0, 25.0], "buried latch");
+}
+
+/// C18b. A single-slot call under an operator is not a bare call: its value
+/// goes through the operator, not straight from the slot.
+/// steps_since(sim.step == 2) is [0, 1, 0, 1, 2, 3].
+#[test]
+fn test_single_slot_call_under_an_operator_is_evaluated() {
+    let mut dc = cache_with_x(&[0.0; 6]);
+    let input = DynamicInput::from_string("-steps_since(sim.step == 2)", &mut dc, true, None).unwrap();
+    let got = run_steps(&input, &mut dc, 6);
+    assert_series(&got, &[0.0, -1.0, 0.0, -1.0, -2.0, -3.0], "negated steps_since");
 }
 
 /// C19. Program interleave: a stateful call samples a local as assigned
@@ -825,6 +854,27 @@ fn test_calendar_window_in_program_sets_calendar_flags() {
         let mut dc = cache_with_x(&[1.0, 2.0]);
         dc.fns.parse_and_insert("tenfold(a)", "a * 10").unwrap();
         dc.fns.parse_and_insert("monthly(a)", "{ s = moving_sum_months(a, 1); s }").unwrap();
+        assert!(!dc.needs_calendar_flags, "{}: flags start off", expr);
+        DynamicInput::from_string(expr, &mut dc, true, None).unwrap();
+        assert!(dc.needs_calendar_flags, "{}: must turn the calendar flags on", expr);
+    }
+}
+
+/// C28. A calendar flag read by any input of a stateful call turns on the
+/// calendar flags: a latch's condition and value, a `*_since` reset and
+/// value, and a window's value. Without them `sim.new_month` is never true
+/// after step 0, so `latch(x, sim.new_month, 0)` would sample once and hold
+/// for the rest of the run.
+#[test]
+fn test_calendar_flag_in_a_stateful_input_sets_calendar_flags() {
+    for expr in ["latch(data.x, sim.new_month, 0)",
+                 "latch(sim.new_month, data.x, 0)",
+                 "sum_since(data.x, sim.new_month)",
+                 "sum_since(sim.new_month, data.x)",
+                 "steps_since(sim.new_month)",
+                 "moving_sum(sim.new_month, 3, 0)",
+                 "moving_max(sim.new_month, 3, 0)"] {
+        let mut dc = cache_with_x(&[1.0, 2.0]);
         assert!(!dc.needs_calendar_flags, "{}: flags start off", expr);
         DynamicInput::from_string(expr, &mut dc, true, None).unwrap();
         assert!(dc.needs_calendar_flags, "{}: must turn the calendar flags on", expr);
