@@ -1169,6 +1169,8 @@ fn order_blocks_survive_a_second_run() {
     model.run().unwrap_or_else(|e| panic!("second run should succeed: {e}"));
     assert_series(&series(&model, "var.m.x"), &[8.0; 5], "m after a second run");
     assert_series(&series(&model, "node.ctrl.set_order"), &[8.0; 5], "ctrl after a second run");
+    assert_series(&series(&model, "var.l.y"), &[3.0; 5], "l after a second run");
+    assert_series(&series(&model, "node.user.order"), &[5.0; 5], "user after a second run");
 }
 
 /// A node below an order block runs before it in the order phase, so reading
