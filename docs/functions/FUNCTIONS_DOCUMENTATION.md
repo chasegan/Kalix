@@ -352,17 +352,19 @@ regardless, per the unconditional-advance rule above, where the spelled-out
 
 A held latch does not evaluate `x`, so `latch(fn.expensive(), is_startwy, 0)`
 costs one evaluation a year rather than 365 when `fn.expensive` has no
-parameters and an expression body. That is an evaluation optimisation only.
+parameters and an expression body, and calls no function that has either.
+That is an evaluation optimisation only.
 Stateful functions nested inside `x` still advance on every step, so what the
 latch holds does not depend on when it happened to fire.
 
 The saving covers only what stays inside `x` after `[fn]` calls are inlined.
 A call's arguments are bound in statements placed before the latch, and so
 are the statements of a `{ ... }` body, asserts included. Those run every
-step, whether or not the latch holds. Only the function's result expression is skipped while
-the latch holds. Where the call sits inside an `if` branch or an `&&`/`||`
-operand within `x`, the whole conditional is placed before the latch, result
-included, so none of the function is skipped.
+step, whether or not the latch holds. Only the function's result expression
+is skipped while the latch holds. Where a call that places such statements
+sits inside an `if` branch or an `&&`/`||` operand within `x`, the whole
+conditional is placed before the latch, result included, so none of the
+function is skipped.
 
 ### Calendar boundary flags
 

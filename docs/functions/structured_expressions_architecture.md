@@ -319,9 +319,9 @@ Var series are registered at load as non-critical (like `node.*` series).
 
 Computed in `DataCache::update_calendar_flags`, once per step, from the date
 the cache holds: compare new y/m/d against the previous step's,
-store three `bool`s, all true at step 0. Expression side is a `SimFlag`
-lowered variant reading the bool — same cost class as `SimContext`. Do not
-compute flags per-expression; they are per-step facts.
+store three `bool`s, all true at step 0. On the expression side each flag is
+a `SimContext` field (`SimField::NewDay`, `NewMonth`, `NewYear`) that reads
+its bool. Do not compute flags per-expression; they are per-step facts.
 
 ## 9. What must not regress
 

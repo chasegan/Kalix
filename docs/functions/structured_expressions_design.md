@@ -249,6 +249,10 @@ Rules:
   which is the point of `latch(<expensive>, is_startwy, ...)`. This is sound
   because expressions are pure and nested stateful children advance before the
   parent samples, so it changes cost and never results.
+- The subtree is the value as lowered, after `[fn]` calls are inlined. The
+  inliner places a call's argument bindings, and the statements of a `{ ... }`
+  body, before the latch. Those are not in the subtree. They run on every
+  step, asserts included. FUNCTIONS_DOCUMENTATION.md describes the cases.
 - Cost is O(1) per step and one f64 of state.
 
 ## 7. Calendar boundaries — and the water-year idiom
