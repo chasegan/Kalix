@@ -11,22 +11,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 /**
- * A node's label is drawn over the shape of another node in the same layer, never under
- * it (#495). This reads what is actually drawn, a pixel's colour, because the rule is
- * about what ends up on top: a test of the order of drawing calls would still pass if
- * a later change drew something else over the label.
- *
- * <p>Each check sets up a collision for certain: the upper node's label runs across the
- * lower node's shape. One pixel lies inside both. Drawn alone, the lower node gives that
- * pixel its own colour; drawn with the upper node, the label's translucent background
- * (or its text) must change it, which happens only if the label is on top. A guard draws
- * both nodes with labels hidden and expects the lower node's colour: it proves the label
- * is the only thing that can change the pixel, so the test can't pass on the upper
- * node's shape if node sizes or label offsets change. Only "changed or not" is asserted,
- * never a colour, so fonts and anti-aliasing on each platform don't matter.</p>
- *
- * <p>Both orders of the two names are drawn: the model's node order is a hash order, and
- * before the fix the outcome depended on which node came first.</p>
+ * A node's label is drawn over the shape of another node in its layer, never under it
+ * (#495). Each check reads one pixel inside both the lower node's shape and the upper
+ * node's label: the label changes it only if it is on top. A guard with labels hidden
+ * proves the label is the only thing that can. Only "changed or not" is asserted, so fonts
+ * and anti-aliasing don't matter. Both name orders are drawn, since node order is a hash
+ * order.
  */
 class MapRendererLabelOrderTest {
 

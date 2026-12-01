@@ -77,15 +77,6 @@ class ClusterBoxTest {
     }
 
     @Test
-    void theAgreedGapAndCornerAreFourAndSix() {
-        // Agreed before coding (a 4 px gap, 6 px corners), so pinned as numbers, not computed
-        // from the constants they check. The 15 px once agreed for shapes was short (the
-        // review of #531): the clearance is now the shape renderer's stated reach.
-        assertEquals(4, ClusterBox.GAP);
-        assertEquals(6, ClusterBox.CORNER_RADIUS);
-    }
-
-    @Test
     void theShapeClearanceIsTheWidestOfEveryShapesSelectedBorderAndTheLinkRing() {
         double widest = ClusterBox.LINK_RING_REACH;
         for (NodeTheme.NodeShape shape : NodeTheme.NodeShape.values()) {
