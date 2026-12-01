@@ -1173,6 +1173,18 @@ fn order_blocks_survive_a_second_run() {
     assert_series(&series(&model, "node.user.order"), &[5.0; 5], "user after a second run");
 }
 
+/// Initialising the ordering system again replaces its visit list: given no
+/// order blocks, it keeps none from the time before.
+#[test]
+fn initialize_replaces_the_order_visit_list() {
+    let mut model = run_model(&order_rig("set_order = var.o.x", "[var.o]\nphase = order\nx = 1", ""));
+    assert!(model.simple_ordering_system.has_order_var_blocks(), "blocks placed by the run");
+    model.simple_ordering_system
+        .initialize(&mut model.nodes, &model.links, &model.incoming_links, &mut model.account_manager, &[])
+        .unwrap_or_else(|e| panic!("re-initialise should succeed: {e}"));
+    assert!(!model.simple_ordering_system.has_order_var_blocks(), "no blocks given, none kept");
+}
+
 /// A node below an order block runs before it in the order phase, so reading
 /// it bare is the usual loud error, naming the node.
 #[test]
