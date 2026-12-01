@@ -4,13 +4,14 @@ use crate::hydrology::allocation_systems::ras::RasSystem;
 use crate::io::csv_io::write_ts;
 use crate::io::custom_ini_parser::IniDocument;
 use crate::io::error::KalixIoError;
-use crate::io::pixie_io;
+use crate::io::{oldpixie, pixie};
 use crate::misc::configuration::Configuration;
 use crate::misc::simulation_context::{
     clear_context, clear_context_item, format_simulation_error, set_context_node,
     set_context_phase, set_context_ras_section, set_context_var_block, ContextItem, SimPhase,
 };
 use crate::model_inputs::DynamicInput;
+use crate::nodes::node_enum::MAX_OUTLETS;
 use crate::nodes::{Link, Node, NodeEnum};
 use crate::ordering::simple_nodewise_ordering::SimpleNodewiseOrderingSystem;
 use crate::tid::utils::{time_of_day_string, u64_to_date_string_for_step_size, u64_to_iso_datetime_string};
@@ -26,6 +27,42 @@ use std::path::PathBuf;
 #[derive(Debug, Clone, Copy)]
 pub enum ExecItem {
     Node(usize),
+    VarBlock(usize),
+}
+
+/// One node's turn in the flow phase: the node to run, and where its
+/// transfers end in `Model::transfers`. They begin where the previous node's
+/// ended, so the flow phase walks both lists forward once per step.
+#[derive(Debug, Clone, Copy)]
+pub struct FlowStep {
+    pub node: u32,
+    pub transfers_end: u32,
+}
+
+/// One link, as the flow phase needs it: move the water at `from_outlet` of
+/// the node that has just run to `to_node`. Laid out in execution order.
+#[derive(Debug, Clone, Copy)]
+pub struct Transfer {
+    pub to_node: u32,
+    pub from_outlet: u8,
+    pub to_inlet: u8,
+}
+
+/// An outlet that can hold water and has no link. Water a node puts there
+/// leaves the model, and `volume` is how much has done so this run [ML]. The
+/// mass balance report takes it off the node's own figure.
+#[derive(Debug, Clone, Copy)]
+pub struct Outfall {
+    pub volume: f64,
+    pub node: u32,
+    pub outlet: u8,
+}
+
+/// One entry in the flow phase of a model with flow-phase var blocks: the
+/// nodes of `execution_order` with the var blocks at their file positions.
+#[derive(Debug, Clone, Copy)]
+pub enum FlowExecItem {
+    Node(FlowStep),
     VarBlock(usize),
 }
 
@@ -136,12 +173,13 @@ pub struct Model {
     /// Populated: during parsing or programmatic construction, via `add_var_block()`.
     pub var_blocks: Vec<VarBlock>,
 
-    /// Hot path: flow phase, read in run_timestep().
+    /// Read at setup by initialize_network(), and by the INI writer.
     /// Interleaved execution layout: nodes and var blocks in definition order.
     /// Built as sections are added (add_node / add_var_block), so file order
     /// IS execution order for var blocks exactly as it is for nodes
-    /// (ADR-0005 §1 extended to calculations). Only consulted
-    /// when var_blocks is non-empty; the plain node loop uses execution_order.
+    /// (ADR-0005 §1 extended to calculations). The flow phase walks
+    /// `flow_exec_items`, which is derived from this, or `execution_order`
+    /// when no flow-phase var block is interleaved.
     ///
     /// Populated: alongside `nodes`/`var_blocks`, via `add_node()`/`add_var_block()`.
     pub exec_items: Vec<ExecItem>,
@@ -161,8 +199,9 @@ pub struct Model {
     /// actually interleaves. The plain node loop is used instead when this
     /// contains no var blocks (see `flow_has_var_blocks`).
     ///
-    /// Populated: derived from `exec_items` in `initialize_network()`.
-    pub flow_exec_items: Vec<ExecItem>,
+    /// Populated: derived from `exec_items` and `execution_order` in
+    /// `initialize_network()`.
+    pub flow_exec_items: Vec<FlowExecItem>,
 
     /// Hot path: flow phase, read in run_timestep(). True when
     /// `flow_exec_items` interleaves at least one var block — the once-per-step
@@ -171,12 +210,37 @@ pub struct Model {
     /// Populated: derived in `initialize_network()`.
     pub flow_has_var_blocks: bool,
 
-    /// Hot path: flow phase, read in run_timestep().
+    /// Read at setup, and by the ordering system. The flow phase walks
+    /// `transfers`, which is built from these.
     ///
     /// Populated: during parsing or programmatic construction, via `add_link()`.
     pub links: Vec<Link>,
 
     /// Hot path: flow phase, read in run_timestep().
+    /// Every link as a `Transfer`, in execution order: all of the first
+    /// node's, then all of the second's. `FlowStep::transfers_end` marks
+    /// where each node's stop.
+    ///
+    /// Populated: computed by `check_execution_order()` with `execution_order`.
+    pub transfers: Vec<Transfer>,
+
+    /// Hot path: flow phase, swept once per step in run_timestep().
+    /// The outlets that can hold water and have no link. Every such outlet
+    /// is in `transfers` or here, unless its node is in `linkless_nodes`.
+    /// Usually a handful, often none.
+    ///
+    /// Populated: computed by `check_execution_order()` with `transfers`,
+    /// which also zeroes the volumes at the start of every run.
+    pub outfalls: Vec<Outfall>,
+
+    /// Read by the mass balance report. The nodes with no link in or out.
+    /// Everything such a node puts at its outlets leaves the model there, so
+    /// what it left is its own figure and its outlets are not swept.
+    ///
+    /// Populated: computed by `check_execution_order()` with `outfalls`.
+    pub linkless_nodes: Vec<u32>,
+
+    /// Read at setup: the flow phase's transfers are built from it.
     /// Adjacency list for O(1) link lookup.
     /// `outgoing_links[node_idx]` = vec of link indices
     ///
@@ -195,10 +259,11 @@ pub struct Model {
     /// Hot path: flow phase, read in run_timestep().
     /// Pre-computed execution order, rebuilt by check_execution_order() at
     /// initialize_network() time; walked every step when there are no var blocks.
+    /// Each step names its node and where that node's `transfers` end.
     ///
     /// Populated: computed by `check_execution_order()`, called from both
     /// `configure()` and `initialize_network()` (start of every `run()`).
-    pub execution_order: Vec<usize>,
+    pub execution_order: Vec<FlowStep>,
     /// Set by [`configure`](Self::configure) once the inputs are loaded and the
     /// period is fixed. The structural step alone (load, patch) does not set it:
     /// it fills the execution order, which is not the same thing.
@@ -328,6 +393,9 @@ impl Model {
             flow_exec_items: self.flow_exec_items.clone(),
             flow_has_var_blocks: self.flow_has_var_blocks,
             links: self.links.clone(),
+            transfers: self.transfers.clone(),
+            outfalls: self.outfalls.clone(),
+            linkless_nodes: self.linkless_nodes.clone(),
             outgoing_links: self.outgoing_links.clone(),
             incoming_links: self.incoming_links.clone(),
             execution_order: self.execution_order.clone(),
@@ -355,9 +423,18 @@ impl Model {
             var_blocks: self.var_blocks.clone(),
             exec_items: self.exec_items.clone(),
             ras_slot: self.ras_slot.clone(),
-            flow_exec_items: self.flow_exec_items.clone(),
+            flow_exec_items: vec![],
             flow_has_var_blocks: self.flow_has_var_blocks,
             links: self.links.clone(),
+            // The lists built at setup (flow_exec_items above, transfers, and
+            // execution_order below) are left empty: initialize_network()
+            // rebuilds them before any run.
+            // The outfalls are the exception. They are kept, because the
+            // nodes above are copied with their own mass balance figures,
+            // and a report needs both.
+            transfers: vec![],
+            outfalls: self.outfalls.clone(),
+            linkless_nodes: self.linkless_nodes.clone(),
             outgoing_links: self.outgoing_links.clone(),
             incoming_links: self.incoming_links.clone(),
             execution_order: vec![],
@@ -1095,15 +1172,18 @@ impl Model {
         // blocks, per ADR-0005 §1 extended to calculations).
         set_context_phase(SimPhase::Flow);
         // Two loop shapes, chosen once per timestep: models without var
-        // blocks — the overwhelmingly common case — run the original plain
-        // node loop, byte-identical to before var blocks existed (adding a
-        // per-item match to that loop was a measured regression). Only
+        // blocks — the overwhelmingly common case — run the plain node loop,
+        // which has no per-item match (adding one to that loop was a measured
+        // regression). Only
         // models that actually interleave var blocks pay for the dispatch.
         // The node body is duplicated in both branches deliberately: a shared
         // &mut self helper can't be called while iterating a borrowed field,
         // and the disjoint field borrows only work with the body inline.
         if !self.flow_has_var_blocks {
-            for &node_idx in &self.execution_order {
+            let mut next_transfer = 0;
+            for &step in &self.execution_order {
+                let node_idx = step.node as usize;
+
                 // Set node context for error reporting (just stores the index)
                 set_context_node(node_idx);
 
@@ -1111,32 +1191,45 @@ impl Model {
                 self.nodes[node_idx]
                     .run_flow_phase(&mut self.data_cache, &mut self.account_manager);
 
-                // Immediately propagate outflows to downstream nodes
-                for &link_idx in &self.outgoing_links[node_idx] {
-                    let link = &self.links[link_idx];
-                    let outflow = self.nodes[node_idx].remove_dsflow(link.from_outlet);
+                // Immediately propagate outflows to downstream nodes. The
+                // node's transfers follow the previous node's in `transfers`.
+                while next_transfer < step.transfers_end as usize {
+                    let transfer = self.transfers[next_transfer];
+                    let outflow = if transfer.from_outlet == 0 {
+                        self.nodes[node_idx].remove_dsflow_primary()
+                    } else {
+                        self.nodes[node_idx].remove_dsflow(transfer.from_outlet)
+                    };
 
                     if outflow > 0.0 {
-                        self.nodes[link.to_node].add_usflow(outflow, link.to_inlet);
+                        self.nodes[transfer.to_node as usize].add_usflow(outflow, transfer.to_inlet);
                     }
+                    next_transfer += 1;
                 }
             }
         } else {
+            let mut next_transfer = 0;
             for &exec_item in &self.flow_exec_items {
                 match exec_item {
-                    ExecItem::Node(node_idx) => {
+                    FlowExecItem::Node(step) => {
+                        let node_idx = step.node as usize;
                         set_context_node(node_idx);
                         self.nodes[node_idx]
                             .run_flow_phase(&mut self.data_cache, &mut self.account_manager);
-                        for &link_idx in &self.outgoing_links[node_idx] {
-                            let link = &self.links[link_idx];
-                            let outflow = self.nodes[node_idx].remove_dsflow(link.from_outlet);
+                        while next_transfer < step.transfers_end as usize {
+                            let transfer = self.transfers[next_transfer];
+                            let outflow = if transfer.from_outlet == 0 {
+                                self.nodes[node_idx].remove_dsflow_primary()
+                            } else {
+                                self.nodes[node_idx].remove_dsflow(transfer.from_outlet)
+                            };
                             if outflow > 0.0 {
-                                self.nodes[link.to_node].add_usflow(outflow, link.to_inlet);
+                                self.nodes[transfer.to_node as usize].add_usflow(outflow, transfer.to_inlet);
                             }
+                            next_transfer += 1;
                         }
                     }
-                    ExecItem::VarBlock(vb_idx) => {
+                    FlowExecItem::VarBlock(vb_idx) => {
                         // Evaluate the block's definitions top to bottom,
                         // each written to its series — computed exactly once
                         // per step, so every reader observes one value.
@@ -1153,6 +1246,13 @@ impl Model {
             }
         }
 
+        // Water at an outlet with no link leaves the model. Take it and keep
+        // the total, for the mass balance report. Whatever is there is
+        // counted, with no test: the node counted it the same way.
+        for outfall in &mut self.outfalls {
+            outfall.volume += self.nodes[outfall.node as usize].remove_dsflow(outfall.outlet);
+        }
+
         // Accounting recorders
         self.account_manager.record_results(&mut self.data_cache);
     }
@@ -1164,7 +1264,7 @@ impl Model {
         // falling back to the plain node loop when none remain.
         // Order-phase blocks are kept with their file position (the count of
         // nodes above them) until the ordering visit list exists.
-        self.flow_exec_items.clear();
+        let mut flow_layout: Vec<ExecItem> = Vec::new();
         let mut ras_phase_blocks: Vec<usize> = Vec::new();
         let mut order_phase_blocks: Vec<(usize, usize)> = Vec::new();
         let mut nodes_above = 0;
@@ -1174,15 +1274,15 @@ impl Model {
                 ExecItem::VarBlock(vb_idx) => match self.var_blocks[vb_idx].phase {
                     VarPhase::Ras => ras_phase_blocks.push(vb_idx),
                     VarPhase::Order => order_phase_blocks.push((nodes_above, vb_idx)),
-                    VarPhase::Flow => self.flow_exec_items.push(item),
+                    VarPhase::Flow => flow_layout.push(item),
                 },
                 ExecItem::Node(node_idx) => {
                     nodes_above = node_idx + 1;
-                    self.flow_exec_items.push(item);
+                    flow_layout.push(item);
                 }
             }
         }
-        self.flow_has_var_blocks = self.flow_exec_items.iter()
+        self.flow_has_var_blocks = flow_layout.iter()
             .any(|i| matches!(i, ExecItem::VarBlock(_)));
 
         // The ras slot interleaves assessments and [ras.*] sections in file
@@ -1200,12 +1300,37 @@ impl Model {
         self.check_execution_order()?;
         // TODO: why am I doing the execution order here in "initialize_network"? Cant we just do this once during configure?
 
+        // The flow pass of a model with flow-phase var blocks: each node's
+        // step from the execution order (which is in node order), with the
+        // var blocks at their file positions.
+        // Both flow loops walk `transfers` with one cursor, which is only
+        // right if the nodes come in the order the transfers were laid out
+        // in: node order. add_node() builds the layout that way. Refuse to
+        // run otherwise, since the cursor would take water from the wrong
+        // nodes, or move none, and say nothing.
+        self.flow_exec_items.clear();
+        let mut next_node = 0;
+        for &item in &flow_layout {
+            self.flow_exec_items.push(match item {
+                ExecItem::Node(node_idx) => {
+                    if node_idx != next_node {
+                        return Err(format!(
+                            "Internal error: node {} is out of order in the execution layout (expected node {}).",
+                            node_idx, next_node
+                        ));
+                    }
+                    next_node += 1;
+                    FlowExecItem::Node(self.execution_order[node_idx])
+                }
+                ExecItem::VarBlock(vb_idx) => FlowExecItem::VarBlock(vb_idx),
+            });
+        }
+
         // Initialise the ordering system
         // TODO: I am doing this in "initialize_network" because it relies on execution order being resolved (which we do above).
         self.simple_ordering_system
-            .initialize(&mut self.nodes, &self.links, &self.incoming_links, &mut self.account_manager)?;
-
-        self.simple_ordering_system.set_order_var_blocks(&order_phase_blocks);
+            .initialize(&mut self.nodes, &self.links, &self.incoming_links, &mut self.account_manager,
+                        &order_phase_blocks)?;
 
         // Return
         Ok(())
@@ -1282,11 +1407,13 @@ impl Model {
     /// otherwise. It deliberately does NOT topologically sort - the model
     /// file must remain a faithful, readable account of what runs.
     fn check_execution_order(&mut self) -> Result<(), String> {
-        // Execution order according to node index
+        // Cleared before the check, so a model that fails it holds no lists
+        // from an earlier run. initialize_nodes() has already zeroed the
+        // nodes' own figures by then, and the outfalls must go with them.
         self.execution_order.clear();
-        for node_idx in 0..self.nodes.len() {
-            self.execution_order.push(node_idx);
-        }
+        self.transfers.clear();
+        self.outfalls.clear();
+        self.linkless_nodes.clear();
 
         // Check execution order is consistent with flow phase using link info:
         // The node below each link must have a higher index than the node above the link
@@ -1302,12 +1429,56 @@ impl Model {
             }
         }
 
+        // Execution order according to node index. Each node's links are laid
+        // out behind the previous node's, in the order they were added, so the
+        // flow phase reads them in one pass. An outlet that can hold water and
+        // has no link is an outfall, so every such outlet is in one list or
+        // the other, unless its node has no links at all. This runs at the start of every run, which is also what
+        // zeroes the outfalls' volumes.
+        for node_idx in 0..self.nodes.len() {
+            let mut linked = [false; MAX_OUTLETS as usize];
+            for &link_idx in &self.outgoing_links[node_idx] {
+                let link = &self.links[link_idx];
+                self.transfers.push(Transfer {
+                    to_node: link.to_node as u32,
+                    from_outlet: link.from_outlet,
+                    to_inlet: link.to_inlet,
+                });
+                if let Some(is_linked) = linked.get_mut(link.from_outlet as usize) {
+                    *is_linked = true;
+                }
+            }
+            // A node with no link in or out needs no outfalls. Everything it
+            // puts at its outlets leaves the model there, so what it left is
+            // its own figure, and the report uses that. A lone catchment, the
+            // commonest calibration model, then has nothing to sweep each step.
+            if self.outgoing_links[node_idx].is_empty() && self.incoming_links[node_idx].is_empty() {
+                self.linkless_nodes.push(node_idx as u32);
+            } else {
+                for outlet in 0..MAX_OUTLETS {
+                    if !linked[outlet as usize] && self.nodes[node_idx].can_strand_water(outlet) {
+                        self.outfalls.push(Outfall { volume: 0.0, node: node_idx as u32, outlet });
+                    }
+                }
+            }
+            self.execution_order.push(FlowStep {
+                node: node_idx as u32,
+                transfers_end: self.transfers.len() as u32,
+            });
+        }
+
         // Done
         Ok(())
     }
 
     /// Initialize all the nodes
     fn initialize_nodes(&mut self) -> Result<(), String> {
+        // The nodes' own mass balance figures are zeroed below, one node at a
+        // time. What the last run left at outfalls goes first, so that a node
+        // that fails to initialise leaves no totals against zeroed figures.
+        // check_execution_order() rebuilds both lists.
+        self.outfalls.clear();
+        self.linkless_nodes.clear();
         for i in 0..self.nodes.len() {
             self.nodes[i].initialise(&mut self.data_cache, &mut self.account_manager)?
         }
@@ -1325,7 +1496,11 @@ impl Model {
     }
 
     /// Each node's mass balance per timestep (ML/timestep), as
-    /// `(node_name, type_name, value)`, ordered by node type (preferred
+    /// `(node_name, type_name, value)`. A node's mass balance is the water its
+    /// outgoing links carried away less the water its incoming links brought.
+    /// It is worked out as what the node says it emitted less what it
+    /// received, less the water left at its outlets that have no link.
+    /// Ordered by node type (preferred
     /// types first, then any others alphabetically) and by node name within
     /// a type. `generate_mass_balance_report` and the Python `_get_mass_balance`
     /// binding are both projections of this same ordered list, so the text
@@ -1338,12 +1513,26 @@ impl Model {
             .collect();
         remaining_nodes.sort();
 
+        // Water left at each node's outlets that have no link
+        let mut left_at_outfalls = vec![0.0; self.nodes.len()];
+        for outfall in &self.outfalls {
+            left_at_outfalls[outfall.node as usize] += outfall.volume;
+        }
+        // A node with no links left everything it emitted, and its outlets
+        // were not swept: what it left is its own figure. It then reads zero,
+        // or NaN if its figure is not finite.
+        for &node_idx in &self.linkless_nodes {
+            left_at_outfalls[node_idx as usize] = self.nodes[node_idx as usize].get_internal_mbal();
+        }
+
         let mut by_type: HashMap<String, Vec<(String, f64)>> = HashMap::new();
         for node_name in &remaining_nodes {
-            let node = self.get_node(node_name).unwrap();
+            let node_idx = self.node_lookup[&node_name.to_lowercase()];
+            let node = &self.nodes[node_idx];
             let type_name = node.get_type_as_string();
-            let mbal_per_timestep =
-                node.get_mass_balance() / (self.configuration.sim_nsteps as f64);
+            // Subtract, then divide once
+            let mbal_per_timestep = (node.get_internal_mbal() - left_at_outfalls[node_idx])
+                / (self.configuration.sim_nsteps as f64);
             by_type
                 .entry(type_name)
                 .or_default()
@@ -1612,17 +1801,26 @@ impl Model {
         Ok(vec_ts)
     }
 
+    /// Whether `filename` names a format that outputs can be written in. The
+    /// name alone decides this, so a caller checks it before a run and does
+    /// not lose the run to a name that was never writable (ADR-0021 §6).
+    pub fn check_output_name(filename: &str) -> Result<(), String> {
+        if oldpixie::is_old_pixie_path(filename) {
+            return Err(oldpixie::write_refusal(filename));
+        }
+        Ok(())
+    }
+
     pub fn write_outputs(&self, filename: &str) -> Result<(), String> {
+        Self::check_output_name(filename)?;
         let vec_ts = self.collect_output_series();
 
-        // Dispatch by extension: .pxb or .pxt → paired Pixie format,
-        // anything else → CSV (compressed when named .csv.zip or .csv.gz —
-        // write_ts keys off the same extension test as the reader).
-        let lower = filename.to_ascii_lowercase();
-        if lower.ends_with(".pxb") || lower.ends_with(".pxt") {
-            let base_path = &filename[..filename.len() - 4];
-            pixie_io::write_series(base_path, &vec_ts)
-                .map_err(|e| format!("Could not write file {}: {:?}", filename, e))
+        // The name decides the format: .pxy is Pixie, anything else is CSV
+        // (compressed when named .csv.zip or .csv.gz; write_ts keys off the
+        // same extension test as the reader).
+        if pixie::is_pixie_path(filename) {
+            pixie::write_file(filename, &vec_ts, pixie::Codec::DEFAULT)
+                .map_err(|e| format!("Could not write file {}: {}", filename, e))
         } else {
             write_ts(filename, vec_ts)
                 .map_err(|e| format!("Could not write file {}: {}", filename, String::from(e)))

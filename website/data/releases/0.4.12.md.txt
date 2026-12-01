@@ -9,6 +9,8 @@ assets:
 pip: "pip install kalix==0.4.12"
 ---
 
+- New! Pixie is redesigned as a single `.pxy` file with new codecs. **Breaking:** an old `.pxt`/`.pxb` pair must be converted with `kalix convert old.pxt new.pxy`. See [Pixie files](https://kalix.org/docs/input-data/#pixie-binary-files-pxy).
+- Performance! `latch` and the `*_since` functions are about twice as fast.
 - New! Node clusters (#476). A `#@cluster` annotation groups nodes, and the schematic collapses a cluster into one icon. See [clusters](https://kalix.org/docs/ide/#clusters).
     - Create, add to, rename, disband, collapse and expand clusters from the map's context menu.
     - Click or drag a cluster to select or move all its nodes.

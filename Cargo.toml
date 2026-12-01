@@ -1,6 +1,6 @@
 [package]
 name = "kalix"
-version = "0.4.10"
+version = "0.4.11"
 edition = "2021"
 
 # Keep the published crate / sdist lean. Without this, `cargo package` (and the
@@ -37,11 +37,10 @@ members = ["python"]
 
 [dependencies]
 libm = "0.2.2"
-serde = "1.0.143"
+serde = { version = "1.0.143", features = ["derive"] }
 csv = "1"
 rand = "0.8.5"
 rayon = "1.10"
-tsz = "0.1.4"
 chrono = { version = "0.4.38", features = ["serde"] }
 clap = { version = "4", features = ["derive"] }
 serde_json = "1.0.143"
@@ -52,6 +51,8 @@ indexmap = "2.0"
 zip = { version = "9.0.3", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 # Support for .csv.gz. Included via zip above, this just declares a direct dependency.
 flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
+# CRC-32 for Pixie records. Included via flate2 above, this just declares a direct dependency.
+crc32fast = "1.5"
 
 [dependencies.uuid]
 version = "1.1.2"

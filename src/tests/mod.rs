@@ -45,7 +45,6 @@ mod test_model;
 mod test_misc;
 
 #[cfg(test)]
-mod test_gorilla;
 
 #[cfg(test)]
 mod test_csv_io;
@@ -73,7 +72,6 @@ mod test_sacramento_node;
 #[cfg(test)]
 mod test_model_io_ini;
 mod test_timeseries_input;
-mod test_pixie;
 mod test_model_with_function;
 
 #[cfg(test)]
@@ -150,6 +148,9 @@ mod test_ras;
 // sim.days_in_* / sim.is_leap fields
 mod test_calendar_builtins;
 
+// The date stepped forward one step at a time, against the timestamp
+mod test_calendar_stepping;
+
 #[cfg(test)]
 mod test_opportunistic_demand;
 
@@ -161,6 +162,12 @@ mod test_ordering_visit_order;
 
 // Nodes with several incoming regulated links
 mod test_ordering_inlets;
+
+// Mass balance at outlets with no link
+mod test_mass_balance_outfalls;
+
+// Inputs that ask a node for negative water
+mod test_negative_flow;
 
 // Unregulated user: supply outlets (ds_2 to ds_4)
 mod test_unregulated_user_supply_outlets;

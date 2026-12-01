@@ -7,7 +7,7 @@ import java.util.List;
 
 /**
  * A time series paired with the raw name read from its source file — a CSV column
- * header, a {@code .pxt} series-name metadata entry, or a {@code .res.csv} {@code Name}
+ * header, a Pixie file's series name, or a {@code .res.csv} {@code Name}
  * attribute — plus the series' natural hierarchy {@code path} within that file.
  *
  * <p>The {@code name} here is file <em>content</em>, not a series identity. Importers

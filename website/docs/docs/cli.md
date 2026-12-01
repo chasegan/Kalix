@@ -27,6 +27,9 @@ title: Commandline
 `convert`
 :   Convert a timeseries data file between formats — see [`kalix convert`](#kalix-convert).
 
+`list`
+:   List the series in a Pixie file — see [`kalix list`](#kalix-list).
+
 `new-session`
 :   Open an interactive session; the engine communicates two-way over STDIO using a bespoke protocol (used internally by KalixIDE).
 
@@ -63,16 +66,16 @@ Run a simulation. Alias: `sim`.
 **Options**
 
 `-o`, `--output-file <OUTPUT_FILE>`
-:   File to save the model results to. A `.csv` extension writes CSV; `.csv.zip` writes the same CSV zip-compressed, and `.csv.gz` writes it gzip-compressed; `.pxt` or `.pxb` writes the Pixie pair. Any other extension writes CSV. CSV values are written at full double precision in the shortest form that reads back to the same number, so very small or very large values appear in exponent notation (`1.5e-7`, `1e20`) rather than as long runs of zeros.
+:   File to save the model results to. A `.csv` extension writes CSV; `.csv.zip` writes the same CSV zip-compressed, and `.csv.gz` writes it gzip-compressed; `.pxy` writes a [Pixie file](input-data.md#pixie-binary-files-pxy). Any other extension writes CSV, with one exception. `.pxt` and `.pxb` name the old Pixie pair, which is no longer written. They are refused before the run starts. CSV values are written at full double precision in the shortest form that reads back to the same number, so very small or very large values appear in exponent notation (`1.5e-7`, `1e20`) rather than as long runs of zeros.
 
 `-p`, `--profile`
 :   Report performance-profiling figures to the console.
 
 `-m`, `--mass-balance <MASS_BALANCE>`
-:   File to save the mass-balance report to.
+:   File to save the mass-balance report to. The report gives one value per node, in ML per timestep. A node's value is the water its downstream links carried away, less the water its upstream links brought, as a mean over the run. A positive value means the node added water to the network, and a negative value means it removed water. Water at an outlet with no link has left the network at that node, and no link carried it. A gauge with no downstream link therefore reads minus its inflow. A catchment with no downstream link reads zero, because the runoff it made never entered the network.
 
 `-v`, `--verify-mass-balance <VERIFY_MASS_BALANCE>`
-:   Existing mass-balance report to verify against — checks that nothing has changed.
+:   Existing mass-balance report to verify against — checks that nothing has changed. The report sees a node only through its links. A catchment with no downstream link reads zero whatever its runoff, so link it to a gauge if the check is to cover it.
 
 `-h`, `--help`
 :   Print help.
@@ -145,19 +148,57 @@ $ kalix resave my_model.ini --in-place --save-method canonical
 
 ## kalix convert
 
-Convert a timeseries data file between formats. Formats are chosen by file extension: `.csv` for date-indexed CSV, `.csv.zip` for the same CSV zip-compressed (one file per archive, as pandas reads and writes), `.csv.gz` for the same CSV gzip-compressed, and `.pxt` or `.pxb` for the [Pixie pair](input-data.md#pixie-binary-files-pxt-pxb) — either half names the dataset, and both halves are always written.
+Convert a timeseries data file between formats. Formats are chosen by file extension: `.csv` for date-indexed CSV, `.csv.zip` for the same CSV zip-compressed (one file per archive, as pandas reads and writes), `.csv.gz` for the same CSV gzip-compressed, and `.pxy` for a [Pixie file](input-data.md#pixie-binary-files-pxy).
 
-Pixie output is written lossless (64-bit values). The input is read completely before the output is written, so converting a file onto itself (to re-encode it) is safe. Source result files (`.res.csv`) are not supported, and a Pixie dataset whose series have different starts or timesteps is refused for CSV output — CSV shares one time column, so it cannot represent that honestly.
+The input is read completely before the output is written, so converting a file onto itself (to re-encode it) is safe. Source result files (`.res.csv`) are not supported. A Pixie file whose series differ in start or in length is refused for CSV output, because a CSV has one time column.
 
-**Usage** — `kalix convert <INPUT_FILE> <OUTPUT_FILE>`
+The input may also be an old Pixie pair, named by its `.pxt` or its `.pxb`. The old pair cannot be written.
+
+**Usage** — `kalix convert [OPTIONS] <INPUT_FILE> <OUTPUT_FILE>`
 
 **Arguments**
 
 `<INPUT_FILE>`
-:   Path to the file to convert (`.csv`, `.csv.zip`, `.csv.gz`, `.pxt` or `.pxb`).
+:   Path to the file to convert (`.csv`, `.csv.zip`, `.csv.gz`, `.pxy`, or an old `.pxt` or `.pxb`).
 
 `<OUTPUT_FILE>`
-:   Path to write. A Pixie output writes both halves, whichever one is named.
+:   Path to write (`.csv`, `.csv.zip`, `.csv.gz` or `.pxy`).
+
+**Options**
+
+`--codec <CODEC>`
+:   The codec of a `.pxy` output: `lz4s` (the default), `px1` or `raw`. Every codec stores the values unchanged. It is an error with any other output format.
+
+`-h`, `--help`
+:   Print help.
+
+**Examples**
+
+```console
+$ kalix convert flows.csv flows.pxy
+Converted 3 series (32874 points): flows.csv -> flows.pxy
+```
+
+The same command converts a Pixie file to CSV, brings an old pair into the new format, and re-encodes a file in place with another codec. Each prints a line like the one above.
+
+```console
+$ kalix convert flows.pxy flows_out.csv
+$ kalix convert old_flows.pxt flows.pxy
+$ kalix convert flows.pxy flows.pxy --codec px1
+```
+
+The same conversion is available in Python as [`kalix.convert()`](python.md#converting-data-files).
+
+## kalix list
+
+List the series in a [Pixie file](input-data.md#pixie-binary-files-pxy). One line is printed per series, with its number, the number of values, the first and last timestamps, the codec, the bytes stored and the name.
+
+**Usage** — `kalix list <FILE>`
+
+**Arguments**
+
+`<FILE>`
+:   Path to the Pixie file (`.pxy`).
 
 **Options**
 
@@ -167,9 +208,9 @@ Pixie output is written lossless (64-bit values). The input is read completely b
 **Examples**
 
 ```console
-$ kalix convert flows.csv flows.pxt
-Converted 3 series (32874 points): flows.csv -> flows.pxt + flows.pxb
-$ kalix convert flows.pxt flows_out.csv
+$ kalix list flows.pxy
+flows.pxy: 2 series, step 86400 s
+series  values  start       end         codec  bytes  name
+0       36525   1925-01-01  2024-12-31  lz4s   75415  dam_volume
+1       36525   1925-01-01  2024-12-31  lz4s   81022  gauge_flow
 ```
-
-The same conversion is available in Python as [`kalix.convert()`](python.md#converting-data-files).

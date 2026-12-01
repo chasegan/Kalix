@@ -33,7 +33,7 @@ pub enum OrderSplit {
 pub struct ConfluenceNode {
     pub name: String,
     pub location: Location,
-    pub mbal: f64,
+    pub internal_mbal: f64,
 
     // Harmony fraction
     pub harmony_fraction: DynamicInput,
@@ -108,7 +108,7 @@ impl ConfluenceNode {
 impl Node for ConfluenceNode {
     fn initialise(&mut self, data_cache: &mut DataCache, _account_manager: &mut AccountManager) -> Result<(), String> {
         // Initialize only internal state
-        self.mbal = 0.0;
+        self.internal_mbal = 0.0;
         self.usflow = 0.0;
         self.dsflow_primary = 0.0;
 
@@ -155,9 +155,12 @@ impl Node for ConfluenceNode {
         // harmony_fraction is recorded by record_harmony_fraction, once the ordering
         // system has evaluated it for this step.
 
+        // A negative expected inflow is none, as on an inflow node: no water
+        // is ordered upstream for it (ADR-0023).
+        let expected = if expected_inflow_value_on_delivery_timestep < 0.0 { 0.0 } else { expected_inflow_value_on_delivery_timestep };
         self.total_outgoing_order = (
             self.dsorders.iter().sum::<f64>()
-            - expected_inflow_value_on_delivery_timestep
+            - expected
         ).max(0f64);
 
         // Refer to simple_nodewise_ordering.rs for order propagation logic.
@@ -174,7 +177,7 @@ impl Node for ConfluenceNode {
         self.dsflow_primary = self.usflow;
 
         // Update mass balance
-        // self.mbal = 0.0; // This is always zero for Confluence nodes
+        // self.internal_mbal = 0.0; // This is always zero for Confluence nodes
 
         // Record results
         if let Some(idx) = self.recorder_idx_dsflow {
@@ -203,8 +206,13 @@ impl Node for ConfluenceNode {
         }
     }
 
-    fn get_mass_balance(&self) -> f64 {
-        self.mbal
+    #[inline(always)]
+    fn remove_dsflow_primary(&mut self) -> f64 {
+        std::mem::take(&mut self.dsflow_primary)
+    }
+
+    fn get_internal_mbal(&self) -> f64 {
+        self.internal_mbal
     }
 
     fn dsorders_mut(&mut self) -> &mut [f64] {

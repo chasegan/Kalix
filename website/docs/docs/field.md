@@ -272,8 +272,13 @@ The node runs these steps in this order.
 1. **Planting, harvest and abandonment.** These run first, so that the day's orders and
    fluxes use the day's areas. The rules they read, `crop_N_plant` and `crop_N_viable_area`,
    are read in the order phase, like `crop_N_order`, before any node's flow phase has run, so
-   they see the previous step's values (`[-1, 0]`). A field outside every regulated zone has
-   no order phase and reads them at the start of its flow phase instead.
+   they read flow results at the previous step (`[-1, 0]`). They read bare the ras-phase
+   values, and the order-phase values of the var blocks below the field in the file and of
+   the nodes below it that the order phase visits (see [Phase](vars.md#phase)). A regulated
+   zone ends at a field. A node whose only path from a storage runs through the field is not
+   visited in the order phase, so a crop rule cannot read its order bare. A field outside
+   every regulated zone has no order phase and reads
+   them at the start of its flow phase instead.
 
    A crop whose days since planting reach its `season_len` is harvested and its land goes
    back to the fallow. A crop's area then becomes `min(area, crop_N_viable_area)`. Under the
@@ -602,11 +607,12 @@ that drains to a tailwater dam or a channel is `ds_2` to that node.
 
 #### Mass balance
 
-Only what the field keeps and loses leaves the model at the field: the water the soil holds, in
-every bucket and layer, evapotranspiration, intercepted rain, and escape. To see the balance
+When `ds_1` and `ds_2` both have links, only what the field keeps and loses leaves the model at
+the field: the water the soil holds, in every bucket and layer, evapotranspiration, intercepted
+rain, and escape. To see the balance
 close, record `volume` with `rain_vol`, `intercepted`, `supply`, `escape`, `et_vol`
 and `excess`: the day-to-day change in the first is the sum of the rest, every day. `bypass`, `excess` and `return_flow` are still
-in the model, on `ds_1` and `ds_2`.
+in the model, on `ds_1` and `ds_2`. Water at an outlet with no link leaves the model at the field too.
 
 ## Provenance
 

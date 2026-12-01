@@ -13,8 +13,13 @@ def _write_pixie_raw(
     series_names: list[str],
     timestamps_unix_seconds: NDArray[np.int64],
     values_per_series: list[NDArray[np.float64]],
-    use_64bit_precision: bool,
+    codec: str | None = None,
 ) -> None: ...
+def _convert_file_raw(
+    input_path: str,
+    output_path: str,
+    codec: str | None = None,
+) -> tuple[int, int, list[str]]: ...
 def _simulate_from_file(
     model_path: str,
     output_path: str | None = None,
