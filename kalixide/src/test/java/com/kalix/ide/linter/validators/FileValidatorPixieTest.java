@@ -15,11 +15,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * A Pixie dataset is two files but {@code [data]} names one of them, so the
- * linter carries the two mistakes that arrangement invites: naming the
- * {@code .pxb} half, and naming a {@code .pxt} whose {@code .pxb} is absent.
- * Both mirror errors the engine raises at load time — catching them here means
- * the modeller sees them in the editor rather than as a failed run.
+ * A Pixie file ({@code .pxy}) is checked like any other input. The old Pixie pair
+ * ({@code .pxt} and {@code .pxb}) gets its own message, because the engine refuses it at
+ * load time and the modeller should see that in the editor, not as a failed run.
  */
 class FileValidatorPixieTest {
 
@@ -55,64 +53,33 @@ class FileValidatorPixieTest {
         return result.getIssues();
     }
 
-    private static void writePixiePair(Path dir, String base) throws Exception {
-        Files.writeString(dir.resolve(base + ".pxt"), "metadata");
-        Files.writeString(dir.resolve(base + ".pxb"), "binary");
+    @Test
+    void aPixieFileThatExistsIsAccepted(@TempDir Path dir) throws Exception {
+        Files.writeString(dir.resolve("climate.pxy"), "any bytes; the linter checks existence only");
+        assertEquals(List.of(), validate(dir, "climate.pxy"));
     }
 
     @Test
-    void completePixiePairIsAccepted(@TempDir Path dir) throws Exception {
-        writePixiePair(dir, "climate");
-        assertEquals(List.of(), validate(dir, "climate.pxt"));
-    }
-
-    @Test
-    void namingThePxbHalfIsReported(@TempDir Path dir) throws Exception {
-        writePixiePair(dir, "climate");
-
-        List<ValidationIssue> issues = validate(dir, "climate.pxb");
-
-        assertEquals(1, issues.size());
-        ValidationIssue issue = issues.get(0);
-        assertEquals("pixie_binary_named", issue.getRuleName());
-        assertTrue(issue.getMessage().contains("climate.pxt"),
-                "message should name the .pxt to use instead: " + issue.getMessage());
-    }
-
-    /**
-     * The .pxb being present is precisely why "does not exist" would be the
-     * wrong complaint — the file is right there, it is just the wrong half.
-     */
-    @Test
-    void namingThePxbHalfIsNotReportedAsMissing(@TempDir Path dir) throws Exception {
-        writePixiePair(dir, "climate");
-
-        List<ValidationIssue> issues = validate(dir, "climate.pxb");
-
-        assertTrue(issues.stream().noneMatch(i -> "file_not_found".equals(i.getRuleName())),
-                "a present .pxb should not also be reported as missing");
-    }
-
-    @Test
-    void missingCompanionIsReported(@TempDir Path dir) throws Exception {
-        Files.writeString(dir.resolve("climate.pxt"), "metadata"); // no .pxb sibling
-
-        List<ValidationIssue> issues = validate(dir, "climate.pxt");
-
-        assertEquals(1, issues.size());
-        ValidationIssue issue = issues.get(0);
-        assertEquals("pixie_companion_missing", issue.getRuleName());
-        assertTrue(issue.getMessage().contains("climate.pxb"),
-                "message should name the missing companion: " + issue.getMessage());
-    }
-
-    /** A missing .pxt is an ordinary missing file, not a companion problem. */
-    @Test
-    void missingPxtIsReportedAsMissingFile(@TempDir Path dir) throws Exception {
-        List<ValidationIssue> issues = validate(dir, "climate.pxt");
+    void aMissingPixieFileIsReportedAsMissing(@TempDir Path dir) throws Exception {
+        List<ValidationIssue> issues = validate(dir, "climate.pxy");
 
         assertEquals(1, issues.size());
         assertEquals("file_not_found", issues.get(0).getRuleName());
+    }
+
+    /** Either half of the old pair is reported by its format, whether or not it is there. */
+    @Test
+    void theOldPairIsReportedWithTheConversion(@TempDir Path dir) throws Exception {
+        Files.writeString(dir.resolve("climate.pxt"), "index");
+        Files.writeString(dir.resolve("climate.pxb"), "values");
+
+        for (String entry : List.of("climate.pxt", "climate.pxb", "absent.pxt")) {
+            List<ValidationIssue> issues = validate(dir, entry);
+
+            assertEquals(1, issues.size(), entry);
+            assertEquals("old_pixie_format", issues.get(0).getRuleName());
+            assertTrue(issues.get(0).getMessage().contains("kalix convert"), issues.get(0).getMessage());
+        }
     }
 
     @Test

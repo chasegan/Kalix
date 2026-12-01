@@ -24,7 +24,6 @@ import com.kalix.ide.managers.DatasetLoaderManager;
 import com.kalix.ide.managers.DatasetSeriesSource;
 import com.kalix.ide.managers.OutputsTreeBuilder;
 import com.kalix.ide.managers.TimeSeriesRequestManager;
-import com.kalix.ide.preferences.PreferenceKeys;
 import com.kalix.ide.utils.DialogUtils;
 import com.kalix.ide.utils.StatusReporter;
 
@@ -365,7 +364,7 @@ class DerivedSeriesController {
                 case DatasetSeriesSource.Pixie pixie -> {
                     PixieStore store = PixieStore.shared();
                     try {
-                        int points = store.info(pixie.key()).pointCount;
+                        int points = store.info(pixie.key()).pointCount();
                         return new Read(name, () -> store.get(pixie.key()), points, points);
                     } catch (IllegalArgumentException stale) {
                         throw new CannotRead(originLabel(origin)
@@ -743,7 +742,7 @@ class DerivedSeriesController {
             .startIn(window.baseDirectory())
             .suggestedName(suggestion.replaceAll("[^A-Za-z0-9._-]+", "_").replaceAll("^_+|_+$", "") + ".csv")
             .filters(FileDialogFilter.csvThen(
-                FileDialogFilter.of("Pixie Files (*.pxt)", "pxt")))
+                FileDialogFilter.of("Pixie Files (*.pxy)", "pxy")))
             .show();
         if (chosen.isEmpty()) {
             return;
@@ -753,8 +752,7 @@ class DerivedSeriesController {
             data.addSeries(info.ref(), info.values());
         }
         try {
-            File written = SeriesFileWriter.write(data, chosen.get(), null, labelResolver,
-                PreferenceKeys.FLOWVIZ_PRECISION64.get());
+            File written = SeriesFileWriter.write(data, chosen.get(), null, labelResolver);
             status("Saved " + toSave.size() + (toSave.size() == 1 ? " derived series" : " derived series")
                 + " to " + written.getName());
         } catch (IOException | IllegalArgumentException e) {

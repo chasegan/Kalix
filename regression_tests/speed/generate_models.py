@@ -22,6 +22,11 @@ The models each emphasise a different part of the engine's hot path:
                         pump capacity a lookup table call: a 1D rating, an
                         exact-match monthly rule, a bilinear surface, and the
                         three combined. Emphasises the table lookups.
+  12_unregulated_users_with_stateful_functions - the network of models 2
+                        and 3 with every pump rule built on a stateful
+                        function: `latch`, the `*_since` family and the
+                        `moving_*` windows. Emphasises the once-per-step
+                        advance of their state.
   8_routing           - twelve short chains of routing nodes and nothing else:
                         NLM and PWL, each at x = 1 and x < 1, on ephemeral
                         inflows. The CONTROL for model 9.
@@ -375,6 +380,61 @@ def build_model_6():
         "Speed test 6: unregulated users with pump capacities from lookup tables",
         pumps=lambda rng, i, gauge: table_pump_props(i, gauge),
         tables=LOOKUP_TABLES,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Model 12: unregulated users with stateful functions
+# ---------------------------------------------------------------------------
+
+WATER_YEAR_START = "sim.new_month && sim.month == 7"
+
+
+def stateful_pump_props(rng, style, head_gauge):
+    """Pump rules that carry state from step to step, patterned on licence
+    conditions: a capacity announced once a water year, an annual volume
+    limit, a start threshold on a mean flow, a wait after the river drops,
+    and a threshold that follows the recent low flow."""
+    head = f"node.{head_gauge}.dsflow"
+    if style == 0:
+        # A bare latch: the capacity is set from the flow on 1 July and held.
+        low, high = rng.uniform(3, 12), rng.uniform(15, 40)
+        thresh = rng.uniform(20, 120)
+        return [f"pump = latch(if({head} > {thresh:.0f}, {high:.1f}, {low:.1f}), "
+                f"{WATER_YEAR_START}, {low:.1f})"]
+    if style == 1:
+        # An annual limit on the volume taken since the water year began.
+        cap = rng.uniform(5, 40)
+        limit = cap * rng.uniform(60, 200)
+        return [f"pump = if(sum_since(this.diversion[-1, 0], {WATER_YEAR_START}) "
+                f"< {limit:.0f}, {cap:.1f}, 0)"]
+    if style == 2:
+        # Pumping starts when the mean flow of the last week passes a threshold.
+        cap = rng.uniform(5, 60)
+        thresh = rng.uniform(20, 150)
+        return [f"pump = if(moving_mean({head}, 7, 0) > {thresh:.0f}, "
+                f"max(0, min({cap:.1f}, this.usflow - {thresh:.0f})), 0)"]
+    if style == 3:
+        # Pumping waits until the river has been above a threshold for five
+        # days, and the capacity steps up with the peak of the event so far.
+        thresh = rng.uniform(30, 120)
+        cap = rng.uniform(10, 50)
+        return [f"pump = if(steps_since({head} < {thresh:.0f}) >= 5, "
+                f"min({cap:.1f}, 0.1 * max_since(this.usflow, {head} < {thresh:.0f})), 0)"]
+    # style 4: a constant pump behind a threshold that follows the lowest flow
+    # of the last month, and never falls below a floor.
+    floor = rng.uniform(30, 100)
+    return [
+        f"pump = {rng.uniform(3, 20):.1f}",
+        f"flow_threshold = max(1.5 * moving_min(this.usflow, 30, 0), {floor:.0f})",
+    ]
+
+
+def build_model_12():
+    build_unregulated(
+        "12_unregulated_users_with_stateful_functions",
+        "Speed test 12: unregulated users with stateful pump rules",
+        pumps=lambda rng, i, gauge: stateful_pump_props(rng, i % 5, gauge),
     )
 
 
@@ -878,4 +938,5 @@ if __name__ == "__main__":
     build_model_9()
     build_model_10()
     build_model_11()
-    print("Generated speed test models 1-11.")
+    build_model_12()
+    print("Generated speed test models 1-12.")

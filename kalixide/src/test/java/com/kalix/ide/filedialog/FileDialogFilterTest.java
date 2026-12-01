@@ -12,19 +12,19 @@ class FileDialogFilterTest {
 
     @Test
     void csvThenListsPlainThenEachCompressedFormatThenTheRest() {
-        FileDialogFilter pixie = FileDialogFilter.of("Pixie Files (*.pxt)", "pxt");
+        FileDialogFilter pixie = FileDialogFilter.of("Pixie Files (*.pxy)", "pxy");
         List<String> labels = Arrays.stream(FileDialogFilter.csvThen(pixie)).map(FileDialogFilter::label).toList();
         assertEquals(List.of("CSV Files (*.csv)", "Zipped CSV (*.csv.zip)", "Gzipped CSV (*.csv.gz)",
-            "Pixie Files (*.pxt)"), labels);
+            "Pixie Files (*.pxy)"), labels);
     }
 
     @Test
     void allSupportedLeavesOutExtensionsAlreadyCovered() {
         FileDialogFilter[] filters = FileDialogFilter.withAllSupported(FileDialogFilter.csvThen(
             FileDialogFilter.of("Source Result CSV (*.res.csv)", "res.csv"),
-            FileDialogFilter.of("Pixie Files (*.pxt)", "pxt")));
-        assertEquals("All Supported (*.csv, *.csv.zip, *.csv.gz, *.pxt)", filters[0].label());
-        assertEquals(List.of("csv", "csv.zip", "csv.gz", "pxt"), filters[0].extensions());
+            FileDialogFilter.of("Pixie Files (*.pxy)", "pxy")));
+        assertEquals("All Supported (*.csv, *.csv.zip, *.csv.gz, *.pxy)", filters[0].label());
+        assertEquals(List.of("csv", "csv.zip", "csv.gz", "pxy"), filters[0].extensions());
         assertEquals(6, filters.length);
     }
 }

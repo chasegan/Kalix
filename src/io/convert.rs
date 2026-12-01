@@ -1,18 +1,20 @@
 //! One conversion path shared by the CLI (`kalix convert`) and the Python
 //! API (`kalix.convert`), so the two can never drift (issue #11).
 //!
-//! CSV (plain, zip-compressed `.csv.zip` or gzip-compressed `.csv.gz`) and
-//! Pixie for now — the formats the engine can both read and write.
-//! (`.res.csv` is read on the IDE side only; the engine has no writer, so it
-//! is refused by name rather than silently mistaken for plain CSV.) A future
-//! format joins by extending [`TsFileFormat`] and the two match arms in
-//! [`convert_ts_file`]; a new CSV compression joins in
-//! [`csv_io::csv_compression`] alone.
+//! It converts between CSV (plain, zip-compressed `.csv.zip` or
+//! gzip-compressed `.csv.gz`) and Pixie (`.pxy`). It also reads the old Pixie
+//! pair (`.pxt` and `.pxb`), which nothing else in Kalix reads, so that old
+//! files can be brought into `.pxy`. (`.res.csv` is read on the IDE side only;
+//! the engine has no writer, so it is refused by name rather than silently
+//! mistaken for plain CSV.) A future format joins by extending
+//! [`TsFileFormat`] and the two match arms in [`convert_ts_file`]; a new CSV
+//! compression joins in [`csv_io::csv_compression`] alone.
 
 use std::fs;
 
 use crate::io::csv_io;
-use crate::io::pixie_io;
+use crate::io::oldpixie;
+use crate::io::pixie::{self, Codec};
 use crate::timeseries::Timeseries;
 
 /// The timeseries file formats the converter speaks, named by extension.
@@ -23,9 +25,11 @@ pub enum TsFileFormat {
     /// (a gzip stream, which has no entries). The compression is read off
     /// the name by [`csv_io::csv_compression`].
     Csv,
-    /// The Pixie pair (`.pxt` metadata + `.pxb` Gorilla-compressed values);
-    /// either half names the dataset, and both halves are always written.
+    /// A Pixie file (`.pxy`).
     Pixie,
+    /// The old Pixie pair (`.pxt` index and `.pxb` values). Either half names
+    /// the pair. It can be converted from, but not to.
+    OldPixie,
 }
 
 /// What a conversion did: the CLI's summary line and the Python return value.
@@ -33,7 +37,7 @@ pub enum TsFileFormat {
 pub struct ConvertSummary {
     pub n_series: usize,
     pub n_points: usize,
-    /// Every file actually written (a Pixie output is two files).
+    /// Every file actually written.
     pub outputs: Vec<String>,
 }
 
@@ -49,38 +53,53 @@ pub fn detect_ts_format(path: &str) -> Result<TsFileFormat, String> {
         ))
     } else if lower.ends_with(".csv") || csv_io::csv_compression(path) != csv_io::CsvCompression::None {
         Ok(TsFileFormat::Csv)
-    } else if lower.ends_with(".pxt") || lower.ends_with(".pxb") {
+    } else if pixie::is_pixie_path(path) {
         Ok(TsFileFormat::Pixie)
+    } else if oldpixie::is_old_pixie_path(path) {
+        Ok(TsFileFormat::OldPixie)
     } else {
         Err(format!(
-            "'{path}': unrecognised timeseries format (expected .csv, .csv.zip, .csv.gz, .pxt or .pxb)"
+            "'{path}': unrecognised timeseries format (expected .csv, .csv.zip, .csv.gz or .pxy)"
         ))
     }
 }
 
-/// Suffix for the sibling files a conversion writes before renaming into
+/// Suffix for the sibling file a conversion writes before renaming into
 /// place. Keeps a failed write from ever destroying an existing output — the
 /// original (which may be the input) is only touched by the final rename.
 const TMP_SUFFIX: &str = ".kalix_tmp";
 
 /// Converts one timeseries file to another format (or re-encodes within a
-/// format). Pixie output is written lossless (64-bit values). The input is
-/// read completely first, and the output is written to a temporary sibling
-/// and renamed into place, so converting a file onto itself is safe and a
-/// failed write never destroys an existing file.
-pub fn convert_ts_file(input: &str, output: &str) -> Result<ConvertSummary, String> {
+/// format). The input is read completely first, and the output is written to
+/// a temporary sibling and renamed into place, so converting a file onto
+/// itself is safe and a failed write never destroys an existing file.
+///
+/// `codec` chooses the codec of a Pixie output. `None` takes
+/// [`Codec::DEFAULT`]. It is an error with any other output format.
+pub fn convert_ts_file(
+    input: &str,
+    output: &str,
+    codec: Option<Codec>,
+) -> Result<ConvertSummary, String> {
     let input_format = detect_ts_format(input)?;
     let output_format = detect_ts_format(output)?;
+    if output_format == TsFileFormat::OldPixie {
+        return Err(oldpixie::write_refusal(output));
+    }
+    if let (Some(codec), true) = (codec, output_format != TsFileFormat::Pixie) {
+        return Err(format!(
+            "cannot write '{output}' with codec '{}': a codec applies only to a .pxy output",
+            codec.name()
+        ));
+    }
 
     let series: Vec<Timeseries> = match input_format {
-        TsFileFormat::Csv => {
-            // read_ts reads the compression off the input name.
-            csv_io::read_ts(input).map_err(|e| format!("reading '{input}': {e}"))?
-        }
-        TsFileFormat::Pixie => {
-            let base = pixie_io::strip_pixie_extension(input).unwrap_or(input);
-            pixie_io::read_all_series(base)
-                .map_err(|e| format!("reading '{base}.pxt/.pxb': {e}"))?
+        // read_ts reads the compression off the input name.
+        TsFileFormat::Csv => csv_io::read_ts(input).map_err(|e| format!("reading '{input}': {e}"))?,
+        // The Pixie reader's messages name the file and the byte.
+        TsFileFormat::Pixie => pixie::read_all_series(input).map_err(String::from)?,
+        TsFileFormat::OldPixie => {
+            oldpixie::read_all_series(input).map_err(|e| format!("reading '{input}': {e}"))?
         }
     };
     if series.is_empty() {
@@ -90,57 +109,38 @@ pub fn convert_ts_file(input: &str, output: &str) -> Result<ConvertSummary, Stri
     let n_points = series.iter().map(|s| s.values.len()).sum();
     let refs: Vec<&Timeseries> = series.iter().collect();
 
-    let outputs = match output_format {
+    // The temp name's extension says nothing true about the format, so the
+    // format, the compression and the zip entry name all come from `output`.
+    let tmp = format!("{output}{TMP_SUFFIX}");
+    let written = match output_format {
         TsFileFormat::Csv => {
-            // CSV shares one time column across every series; Pixie stores a
-            // clock per series. Refuse a misaligned set rather than silently
-            // stamping every series with the first one's clock.
-            let (t0, dt) = (series[0].start_timestamp, series[0].step_size);
+            // CSV shares one time column across every series; a Pixie file can
+            // hold series that start and end at different times. Refuse a
+            // misaligned set rather than silently stamping every series with
+            // the first one's clock.
+            let (t0, dt, len) = (series[0].start_timestamp, series[0].step_size, series[0].values.len());
             if let Some(s) = series
                 .iter()
-                .find(|s| s.start_timestamp != t0 || s.step_size != dt)
+                .find(|s| s.start_timestamp != t0 || s.step_size != dt || s.values.len() != len)
             {
                 return Err(format!(
                     "cannot write '{output}': CSV shares one time column, but series '{}' \
-                     has a different start or timestep to '{}'",
+                     has a different start, timestep or length to '{}'",
                     s.name, series[0].name
                 ));
             }
-            // The temp name's extension lies about both the compression and
-            // the zip entry name, so both derive from the real output name.
-            let tmp = format!("{output}{TMP_SUFFIX}");
-            csv_io::write_ts_opts(&tmp, refs, output).map_err(|e| {
-                let _ = fs::remove_file(&tmp);
-                format!("writing '{output}': {}", String::from(e))
-            })?;
-            fs::rename(&tmp, output).map_err(|e| {
-                let _ = fs::remove_file(&tmp);
-                format!("writing '{output}': {e}")
-            })?;
-            vec![output.to_string()]
+            csv_io::write_ts_opts(&tmp, refs, output).map_err(String::from)
         }
-        TsFileFormat::Pixie => {
-            let base = pixie_io::strip_pixie_extension(output).unwrap_or(output);
-            let tmp_base = format!("{base}{TMP_SUFFIX}");
-            let cleanup = || {
-                let _ = fs::remove_file(format!("{tmp_base}.pxt"));
-                let _ = fs::remove_file(format!("{tmp_base}.pxb"));
-            };
-            pixie_io::write_series_with_precision(&tmp_base, &refs, true).map_err(|e| {
-                cleanup();
-                format!("writing '{base}.pxt/.pxb': {e}")
-            })?;
-            for ext in [".pxb", ".pxt"] {
-                fs::rename(format!("{tmp_base}{ext}"), format!("{base}{ext}")).map_err(|e| {
-                    cleanup();
-                    format!("writing '{base}{ext}': {e}")
-                })?;
-            }
-            vec![format!("{base}.pxt"), format!("{base}.pxb")]
-        }
+        TsFileFormat::Pixie => pixie::write_file(&tmp, &refs, codec.unwrap_or(Codec::DEFAULT))
+            .map_err(String::from),
+        TsFileFormat::OldPixie => unreachable!("refused above"),
     };
+    written.and_then(|()| fs::rename(&tmp, output).map_err(|e| e.to_string())).map_err(|e| {
+        let _ = fs::remove_file(&tmp);
+        format!("writing '{output}': {e}")
+    })?;
 
-    Ok(ConvertSummary { n_series, n_points, outputs })
+    Ok(ConvertSummary { n_series, n_points, outputs: vec![output.to_string()] })
 }
 
 #[cfg(test)]
@@ -180,16 +180,15 @@ mod tests {
         )
         .unwrap();
 
-        let pxt = Scratch::new("mid.pxt");
-        let pxb = Scratch::new("mid.pxb");
-        let summary = convert_ts_file(&src.0, &pxt.0).expect("csv -> pixie");
+        let pxy = Scratch::new("mid.pxy");
+        let summary = convert_ts_file(&src.0, &pxy.0, None).expect("csv -> pixie");
         assert_eq!(summary.n_series, 2);
         assert_eq!(summary.n_points, 4);
-        assert_eq!(summary.outputs, vec![pxt.0.clone(), pxb.0.clone()],
-            "a pixie output is both halves");
+        assert_eq!(summary.outputs, vec![pxy.0.clone()]);
+        assert!(fs::metadata(format!("{}{TMP_SUFFIX}", pxy.0)).is_err(), "the temporary file is gone");
 
         let back = Scratch::new("back.csv");
-        convert_ts_file(&pxt.0, &back.0).expect("pixie -> csv");
+        convert_ts_file(&pxy.0, &back.0, None).expect("pixie -> csv");
         let reread = csv_io::read_ts(&back.0).expect("re-read the round trip");
         assert_eq!(reread.len(), 2);
         assert_eq!(reread[0].name, "flow", "names survive the round trip");
@@ -200,21 +199,18 @@ mod tests {
 
     #[test]
     fn one_row_csv_keeps_its_unknown_timestep_through_pixie() {
-        // One row gives no timestep. The Pixie index records 0, not an assumed
+        // One row gives no timestep. The Pixie file records 0, not an assumed
         // day, so running the Pixie is refused exactly as running the CSV is.
         let src = Scratch::new("one.csv");
         fs::write(&src.0, "Date,flow\n2020-01-01,1.5\n").unwrap();
 
-        let pxt = Scratch::new("one.pxt");
-        let _pxb = Scratch::new("one.pxb");
-        let summary = convert_ts_file(&src.0, &pxt.0).expect("csv -> pixie");
+        let pxy = Scratch::new("one.pxy");
+        let summary = convert_ts_file(&src.0, &pxy.0, None).expect("csv -> pixie");
         assert_eq!(summary.n_points, 1);
-        let index = fs::read_to_string(&pxt.0).unwrap();
-        let fields: Vec<&str> = index.lines().nth(1).unwrap().split(',').collect();
-        assert_eq!(fields[4], "0", "timestep field: {index}");
+        assert_eq!(pixie::PixieFile::open(&pxy.0).unwrap().step_size(), 0);
 
         let back = Scratch::new("one_back.csv");
-        convert_ts_file(&pxt.0, &back.0).expect("pixie -> csv");
+        convert_ts_file(&pxy.0, &back.0, None).expect("pixie -> csv");
         let reread = csv_io::read_ts(&back.0).expect("re-read the round trip");
         assert_eq!(reread.len(), 1);
         assert_eq!(reread[0].values, vec![1.5], "the single row survives the round trip");
@@ -226,29 +222,22 @@ mod tests {
         // An empty series has no start, so the heading cannot be decided from it.
         let src = Scratch::new("empty.csv");
         fs::write(&src.0, "Date,flow\n").unwrap();
-        let pxt = Scratch::new("empty.pxt");
-        let _pxb = Scratch::new("empty.pxb");
-        convert_ts_file(&src.0, &pxt.0).expect("csv -> pixie");
+        let pxy = Scratch::new("empty.pxy");
+        convert_ts_file(&src.0, &pxy.0, None).expect("csv -> pixie");
         let back = Scratch::new("empty_back.csv");
-        convert_ts_file(&pxt.0, &back.0).expect("pixie -> csv");
+        convert_ts_file(&pxy.0, &back.0, None).expect("pixie -> csv");
         assert_eq!(fs::read_to_string(&back.0).unwrap().trim_end(), "date,flow");
     }
 
     #[test]
     fn pixie_values_survive_at_full_double_precision() {
-        // 0.1 is not f32-exact: this fails if the pixie write path ever drops
-        // back to the 32-bit codec.
+        // 0.1 is not f32-exact.
         let src = Scratch::new("precise.csv");
         fs::write(&src.0, "Date,x\n2020-01-01,0.1\n2020-01-02,0.2\n").unwrap();
-
-        let pxt = Scratch::new("precise.pxt");
-        let _pxb = Scratch::new("precise.pxb");
-        convert_ts_file(&src.0, &pxt.0).expect("csv -> pixie");
-        let reread = pixie_io::read_all_series(
-            pixie_io::strip_pixie_extension(&pxt.0).unwrap(),
-        )
-        .expect("re-read the pixie pair");
-        assert_eq!(reread[0].values, vec![0.1, 0.2], "lossless, not f32");
+        let pxy = Scratch::new("precise.pxy");
+        convert_ts_file(&src.0, &pxy.0, None).expect("csv -> pixie");
+        let reread = pixie::read_all_series(&pxy.0).expect("re-read the pixie file");
+        assert_eq!(reread[0].values, vec![0.1, 0.2]);
     }
 
     #[test]
@@ -263,16 +252,97 @@ mod tests {
         b.name = "b".to_string();
         b.start_timestamp = a.start_timestamp + 86400;
 
-        let pxt = Scratch::new("misaligned.pxt");
-        let pxb = Scratch::new("misaligned.pxb");
-        let base = pixie_io::strip_pixie_extension(&pxt.0).unwrap();
-        pixie_io::write_series_with_precision(base, &[&a, &b], true).unwrap();
-        assert!(fs::metadata(&pxb.0).is_ok(), "fixture wrote both halves");
+        let pxy = Scratch::new("misaligned.pxy");
+        pixie::write_file(&pxy.0, &[&a, &b], Codec::DEFAULT).unwrap();
 
         let out = Scratch::new("misaligned_out.csv");
-        let err = convert_ts_file(&pxt.0, &out.0).unwrap_err();
+        let err = convert_ts_file(&pxy.0, &out.0, None).unwrap_err();
         assert!(err.contains("time column"), "{err}");
         assert!(fs::metadata(&out.0).is_err(), "nothing was written");
+    }
+
+    #[test]
+    fn pixie_series_of_different_lengths_are_refused_for_csv_by_name() {
+        let mut a = Timeseries::new_daily();
+        a.name = "long".to_string();
+        a.start_timestamp = crate::tid::utils::wrap_to_u64(1577836800);
+        a.values = vec![1.0, 2.0, 3.0, 4.0, 5.0];
+        let mut b = a.clone();
+        b.name = "short".to_string();
+        b.values.truncate(3);
+
+        let pxy = Scratch::new("lengths.pxy");
+        pixie::write_file(&pxy.0, &[&a, &b], Codec::DEFAULT).unwrap();
+        let out = Scratch::new("lengths_out.csv");
+        let err = convert_ts_file(&pxy.0, &out.0, None).unwrap_err();
+        assert!(err.contains("time column") && err.contains("'short'") && err.contains("'long'"), "{err}");
+        assert!(fs::metadata(&out.0).is_err(), "nothing was written");
+    }
+
+    #[test]
+    fn a_codec_is_taken_for_a_pixie_output_and_refused_for_any_other() {
+        let src = Scratch::new("codec.csv");
+        fs::write(&src.0, "Date,q\n2020-01-01,3.5\n2020-01-02,4.5\n2020-01-03,4.5\n").unwrap();
+        let pxy = Scratch::new("codec.pxy");
+
+        let codec_of = |path: &str| pixie::PixieFile::open(path).unwrap().series()[0].codec_ids();
+        convert_ts_file(&src.0, &pxy.0, None).unwrap();
+        assert_eq!(codec_of(&pxy.0), vec![Codec::DEFAULT.id()], "no codec asked for");
+        for codec in Codec::ALL {
+            // Onto itself: a file is re-encoded in place.
+            convert_ts_file(&pxy.0, &pxy.0, Some(codec)).unwrap();
+            assert_eq!(codec_of(&pxy.0), vec![codec.id()]);
+            assert_eq!(pixie::read_all_series(&pxy.0).unwrap()[0].values, vec![3.5, 4.5, 4.5]);
+        }
+
+        let out = Scratch::new("codec_out.csv");
+        let err = convert_ts_file(&pxy.0, &out.0, Some(Codec::Px1)).unwrap_err();
+        assert!(err.contains("codec 'px1'") && err.contains("only to a .pxy output"), "{err}");
+        assert!(fs::metadata(&out.0).is_err(), "nothing was written");
+    }
+
+    const OLD: &str = "./src/tests/example_data/oldpixie";
+
+    #[test]
+    fn an_old_pixie_pair_converts_to_pixie_and_to_csv() {
+        let expected = oldpixie::read_all_series(&format!("{OLD}/doubles.pxt")).unwrap();
+        // Either half names the pair.
+        for half in ["doubles.pxt", "doubles.pxb"] {
+            let pxy = Scratch::new("from_old.pxy");
+            let summary = convert_ts_file(&format!("{OLD}/{half}"), &pxy.0, None).expect("old -> pixie");
+            assert_eq!((summary.n_series, summary.n_points), (3, 600));
+            let read = pixie::read_all_series(&pxy.0).unwrap();
+            for (new, old) in read.iter().zip(&expected) {
+                assert_eq!((&new.name, new.step_size, new.start_timestamp), (&old.name, old.step_size, old.start_timestamp));
+                assert!(new.values.iter().zip(&old.values).all(|(a, b)| a.to_bits() == b.to_bits()));
+                assert_eq!(new.values.len(), old.values.len());
+            }
+        }
+        let csv = Scratch::new("from_old.csv");
+        convert_ts_file(&format!("{OLD}/floats.pxt"), &csv.0, None).expect("old -> csv");
+        assert_eq!(csv_io::read_ts(&csv.0).unwrap()[0].values.len(), 100);
+    }
+
+    #[test]
+    fn an_old_pair_on_two_steps_is_refused_for_pixie_by_series_name() {
+        let pxy = Scratch::new("mixed.pxy");
+        let err = convert_ts_file(&format!("{OLD}/mixed_steps.pxt"), &pxy.0, None).unwrap_err();
+        assert!(err.contains("one step size") && err.contains("'hourly'") && err.contains("'daily'"), "{err}");
+        assert!(err.contains(&format!("writing '{}'", pxy.0)) && !err.contains(TMP_SUFFIX), "{err}");
+        assert!(fs::metadata(&pxy.0).is_err(), "nothing was written");
+        assert!(fs::metadata(format!("{}{TMP_SUFFIX}", pxy.0)).is_err(), "nor left behind");
+    }
+
+    #[test]
+    fn the_old_pixie_pair_is_never_written() {
+        let src = Scratch::new("to_old.csv");
+        fs::write(&src.0, "Date,q\n2020-01-01,3.5\n2020-01-02,4.5\n").unwrap();
+        for name in ["out.pxt", "out.pxb"] {
+            let out = Scratch::new(name);
+            let err = convert_ts_file(&src.0, &out.0, None).unwrap_err();
+            assert!(err.contains("no longer writes") && err.contains(".pxy"), "{err}");
+            assert!(fs::metadata(&out.0).is_err(), "nothing was written");
+        }
     }
 
     #[test]
@@ -280,7 +350,7 @@ mod tests {
         let src = Scratch::new("inplace.csv");
         fs::write(&src.0, "Date,q\n2020-01-01,3.5\n2020-01-02,4.5\n").unwrap();
 
-        convert_ts_file(&src.0, &src.0).expect("csv -> same csv");
+        convert_ts_file(&src.0, &src.0, None).expect("csv -> same csv");
         let reread = csv_io::read_ts(&src.0).expect("re-read after in-place re-encode");
         assert_eq!(reread[0].values, vec![3.5, 4.5]);
     }
@@ -296,8 +366,8 @@ mod tests {
         // under the entry name pandas expects (archive name minus .zip).
         let plain = Scratch::new("zip_plain.csv");
         let zipped = Scratch::new("zip_out.csv.zip");
-        convert_ts_file(&src.0, &plain.0).expect("csv -> csv");
-        convert_ts_file(&src.0, &zipped.0).expect("csv -> csv.zip");
+        convert_ts_file(&src.0, &plain.0, None).expect("csv -> csv");
+        convert_ts_file(&src.0, &zipped.0, None).expect("csv -> csv.zip");
 
         let mut archive = zip::ZipArchive::new(fs::File::open(&zipped.0).unwrap())
             .expect("output is a valid zip archive");
@@ -315,7 +385,7 @@ mod tests {
 
         // And the data survives the full round trip.
         let back = Scratch::new("zip_back.csv");
-        convert_ts_file(&zipped.0, &back.0).expect("csv.zip -> csv");
+        convert_ts_file(&zipped.0, &back.0, None).expect("csv.zip -> csv");
         let reread = csv_io::read_ts(&back.0).unwrap();
         assert_eq!(reread[0].name, "flow");
         assert_eq!(reread[0].values, vec![1.5, 2.75]);
@@ -334,9 +404,9 @@ mod tests {
         let src = Scratch::new("repro.csv");
         fs::write(&src.0, "Date,q\n2020-01-01,1.0\n2020-01-02,2.0\n").unwrap();
         let out = Scratch::new("repro.csv.zip");
-        convert_ts_file(&src.0, &out.0).unwrap();
+        convert_ts_file(&src.0, &out.0, None).unwrap();
         let first = fs::read(&out.0).unwrap();
-        convert_ts_file(&src.0, &out.0).unwrap();
+        convert_ts_file(&src.0, &out.0, None).unwrap();
         assert_eq!(first, fs::read(&out.0).unwrap());
     }
 
@@ -360,7 +430,7 @@ mod tests {
 
     #[test]
     fn res_csv_zip_is_refused_like_res_csv() {
-        let err = convert_ts_file("results.res.csv.zip", "out.csv").unwrap_err();
+        let err = convert_ts_file("results.res.csv.zip", "out.csv", None).unwrap_err();
         assert!(err.contains(".res.csv is not supported"), "{err}");
     }
 
@@ -373,8 +443,8 @@ mod tests {
         fs::write(&src.0, content).unwrap();
         let plain = Scratch::new("gz_plain.csv");
         let gzipped = Scratch::new("gz_out.csv.gz");
-        convert_ts_file(&src.0, &plain.0).expect("csv -> csv");
-        convert_ts_file(&src.0, &gzipped.0).expect("csv -> csv.gz");
+        convert_ts_file(&src.0, &plain.0, None).expect("csv -> csv");
+        convert_ts_file(&src.0, &gzipped.0, None).expect("csv -> csv.gz");
 
         let mut decompressed = Vec::new();
         GzDecoder::new(fs::File::open(&gzipped.0).unwrap())
@@ -384,7 +454,7 @@ mod tests {
             "decompressed bytes must equal the plain CSV writer's output");
 
         let back = Scratch::new("gz_back.csv");
-        convert_ts_file(&gzipped.0, &back.0).expect("csv.gz -> csv");
+        convert_ts_file(&gzipped.0, &back.0, None).expect("csv.gz -> csv");
         let reread = csv_io::read_ts(&back.0).unwrap();
         assert_eq!(reread[0].name, "flow");
         assert_eq!(reread[0].values, vec![1.5, 2.75]);
@@ -398,35 +468,35 @@ mod tests {
         let src = Scratch::new("gz_repro.csv");
         fs::write(&src.0, "Date,q\n2020-01-01,1.0\n2020-01-02,2.0\n").unwrap();
         let out = Scratch::new("gz_repro.csv.gz");
-        convert_ts_file(&src.0, &out.0).unwrap();
+        convert_ts_file(&src.0, &out.0, None).unwrap();
         let first = fs::read(&out.0).unwrap();
-        convert_ts_file(&src.0, &out.0).unwrap();
+        convert_ts_file(&src.0, &out.0, None).unwrap();
         assert_eq!(first, fs::read(&out.0).unwrap());
     }
 
     #[test]
     fn res_csv_gz_is_refused_like_res_csv() {
-        let err = convert_ts_file("results.res.csv.gz", "out.csv").unwrap_err();
+        let err = convert_ts_file("results.res.csv.gz", "out.csv", None).unwrap_err();
         assert!(err.contains(".res.csv is not supported"), "{err}");
     }
 
     #[test]
     fn a_plain_gz_is_not_taken_for_csv() {
-        let err = convert_ts_file("data.gz", "out.csv").unwrap_err();
+        let err = convert_ts_file("data.gz", "out.csv", None).unwrap_err();
         assert!(err.contains("unrecognised"), "{err}");
     }
 
     #[test]
     fn unknown_extensions_are_refused_by_name() {
-        let err = convert_ts_file("data.parquet", "out.csv").unwrap_err();
+        let err = convert_ts_file("data.parquet", "out.csv", None).unwrap_err();
         assert!(err.contains("unrecognised"), "{err}");
-        let err = convert_ts_file("in.csv", "out.xlsx").unwrap_err();
+        let err = convert_ts_file("in.csv", "out.xlsx", None).unwrap_err();
         assert!(err.contains("unrecognised"), "{err}");
     }
 
     #[test]
     fn res_csv_is_refused_honestly_not_mistaken_for_plain_csv() {
-        let err = convert_ts_file("results.res.csv", "out.pxt").unwrap_err();
+        let err = convert_ts_file("results.res.csv", "out.pxy", None).unwrap_err();
         assert!(err.contains(".res.csv"), "{err}");
     }
 }

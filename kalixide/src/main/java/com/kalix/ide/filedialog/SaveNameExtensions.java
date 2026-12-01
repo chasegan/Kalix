@@ -9,7 +9,7 @@ import java.util.List;
  *
  * <p>Kept separate from {@link KalixFileDialog} because they are the fiddly part: multi-part
  * suffixes like {@code .res.csv} make "swap the extension" more than "cut at the last dot",
- * and getting it wrong produces the {@code foo.csv.pxt} names this dialog exists to avoid.
+ * and getting it wrong produces the {@code foo.csv.pxy} names this dialog exists to avoid.
  * Pure string in, pure string out — no dialog state, so the edge cases are testable.
  *
  * <p>One rule governs both operations: <b>an extension the modeller typed deliberately
@@ -25,7 +25,7 @@ final class SaveNameExtensions {
      * Re-points {@code name} at {@code newExtension} when the type combo changes.
      *
      * <p>The longest suffix matching any {@code declared} extension is stripped before the
-     * new one is appended, so {@code .csv} → {@code .res.csv} → {@code .pxt} round-trips
+     * new one is appended, so {@code .csv} → {@code .res.csv} → {@code .pxy} round-trips
      * cleanly rather than accumulating. A name carrying an extension we don't recognise is
      * returned untouched.
      *

@@ -2,6 +2,7 @@ package com.kalix.ide.linter.validators;
 
 import com.kalix.ide.io.KalixPath;
 import com.kalix.ide.io.KalixPathResolutionException;
+import com.kalix.ide.io.pixie.PixieFormat;
 import com.kalix.ide.linter.parsing.INIModelParser;
 import com.kalix.ide.linter.LinterSchema;
 import com.kalix.ide.linter.model.ValidationResult;
@@ -16,11 +17,9 @@ import java.util.Map;
 /**
  * Validates file existence for input files referenced in the model.
  *
- * <p>Pixie sources get two extra checks, mirroring what the engine enforces at
- * load time (see {@code TimeseriesInput::read_source}): {@code [data]} names the
- * {@code .pxt} half only, and the {@code .pxb} sibling it implies must be
- * present. Catching both here means the modeller sees them in the editor rather
- * than as a failed run.</p>
+ * <p>The old Pixie pair ({@code .pxt} and {@code .pxb}) gets its own message. The engine
+ * refuses it at load time (see {@code TimeseriesInput::read_source}), so the modeller sees
+ * it in the editor and not as a failed run.</p>
  */
 public class FileValidator implements ValidationStrategy {
 
@@ -37,14 +36,11 @@ public class FileValidator implements ValidationStrategy {
         for (INIModelParser.ListEntry entry : model.getInputFileEntries()) {
             String filePath = entry.text();
             int lineNumber = entry.lineNumber();
-            if (isPixieBinary(filePath)) {
-                // Reported instead of "does not exist": the .pxb is usually
-                // sitting right there, and pointing at the wrong half of the
-                // pair is the mistake worth naming.
-                result.addIssue(lineNumber,
-                              "Name the .pxt half of a Pixie pair here, not the .pxb: "
-                                      + pixieSibling(filePath, ".pxt"),
-                              rule.getSeverity(), "pixie_binary_named");
+            if (PixieFormat.isOldPixieName(filePath)) {
+                // Reported instead of "does not exist": the file is usually there,
+                // and its format is what the engine will refuse.
+                result.addIssue(lineNumber, PixieFormat.oldPixieNotSupported(filePath),
+                              rule.getSeverity(), "old_pixie_format");
                 continue;
             }
 
@@ -52,31 +48,8 @@ public class FileValidator implements ValidationStrategy {
                 result.addIssue(lineNumber,
                               "Input file does not exist: " + filePath,
                               rule.getSeverity(), "file_not_found");
-                continue;
-            }
-
-            if (isPixieMetadata(filePath)) {
-                String companion = pixieSibling(filePath, ".pxb");
-                if (!fileExists(companion, baseDirectory)) {
-                    result.addIssue(lineNumber,
-                                  "Pixie source is missing its companion file: " + companion,
-                                  rule.getSeverity(), "pixie_companion_missing");
-                }
             }
         }
-    }
-
-    private static boolean isPixieMetadata(String filePath) {
-        return filePath.toLowerCase().endsWith(".pxt");
-    }
-
-    private static boolean isPixieBinary(String filePath) {
-        return filePath.toLowerCase().endsWith(".pxb");
-    }
-
-    /** Swaps a Pixie path's extension for the other half of the pair. */
-    private static String pixieSibling(String filePath, String extension) {
-        return filePath.substring(0, filePath.length() - 4) + extension;
     }
 
     @Override

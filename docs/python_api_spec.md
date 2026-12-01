@@ -56,8 +56,8 @@ import kalix
 # Existing stateless conveniences — unchanged, remain useful indefinitely
 kalix.simulate(model_file, *, output_file=None, mass_balance=None)
 kalix.read_pixie(path)          # -> pd.DataFrame
-kalix.write_pixie(path, df, use_64bit_precision=True)
-kalix.convert(input_path, output_path)   # added later (issue #11): CSV <-> Pixie
+kalix.write_pixie(path, df, codec=None)
+kalix.convert(input_path, output_path, codec=None)   # added later (issue #11): CSV <-> Pixie
 kalix.__version__
 
 # New
@@ -252,11 +252,8 @@ being read from disk. An in-memory input stands in for a *file*: one alias
 names one potentially-multi-column dataset, exactly as a `[data]` entry does
 in the old world.
 
-(A file-backed `[data]` entry may name a CSV or the `.pxt` half of a Pixie
-pair; `set_input()` substitutes for either kind. `read_pixie()` is deliberately
-more permissive than `[data]` — it takes either half or a bare base path,
-because it is a file-reading helper, whereas `[data]` is a manifest in which
-one dataset must have exactly one name.)
+(A file-backed `[data]` entry may name a CSV or a Pixie file (`.pxy`);
+`set_input()` substitutes for either kind.)
 
 ```python
 m.set_input("climate_data", df)     # pd.DataFrame; returns self

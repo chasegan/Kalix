@@ -30,7 +30,6 @@ public class FlowVizActionManager {
 
     // State management
     private boolean dataVisible = false;  // Hidden by default
-    private boolean precision64 = true;
 
     // Callbacks for parent communication
     private final Runnable titleUpdater;
@@ -154,17 +153,6 @@ public class FlowVizActionManager {
 
     }
 
-    /**
-     * Toggles 64-bit precision mode for data export.
-     */
-    public void togglePrecision64() {
-        precision64 = !precision64;
-
-        // Save preference
-        PreferenceKeys.FLOWVIZ_PRECISION64.set(precision64);
-
-        menuManager.updateMenuStates();
-    }
 
     /**
      * Resets the view to default zoom and pan settings.
@@ -238,9 +226,6 @@ public class FlowVizActionManager {
      * Loads preferences and initializes action manager state.
      */
     private void loadPreferences() {
-        // Load precision preference (default: true for 64-bit)
-        precision64 = PreferenceKeys.FLOWVIZ_PRECISION64.get();
-
         // Auto-range as the preference has it (default: on)
         boolean autoRange = PreferenceKeys.FLOWVIZ_AUTO_Y_MODE.get();
         vizPanel.model().update(st -> st.withAutoRangeAll(autoRange));
@@ -268,13 +253,5 @@ public class FlowVizActionManager {
     /** True while every Y axis is auto-ranged: what the toggle and menu item show. */
     public boolean isAutoRangeAll() {
         return vizPanel.model().current().isAutoRangeAll();
-    }
-
-    /**
-     * Gets the current 64-bit precision state.
-     * @return true if 64-bit precision is enabled
-     */
-    public boolean isPrecision64() {
-        return precision64;
     }
 }
