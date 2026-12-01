@@ -352,7 +352,8 @@ regardless, per the unconditional-advance rule above, where the spelled-out
 
 A held latch does not evaluate `x`, so `latch(fn.expensive(), is_startwy, 0)`
 costs one evaluation a year rather than 365 when `fn.expensive` has no
-parameters and an expression body, and calls no function that has either.
+parameters and an expression body, and calls no function with parameters or
+a `{ ... }` body.
 That is an evaluation optimisation only.
 Stateful functions nested inside `x` still advance on every step, so what the
 latch holds does not depend on when it happened to fire.
