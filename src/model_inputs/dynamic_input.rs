@@ -173,7 +173,18 @@ fn parse_sim_field(name: &str) -> Option<SimField> {
 }
 
 /// Optimized AST that uses direct data cache indices instead of variable names
+///
+/// `repr(u8)` fixes the tag as one byte. Left to itself rustc chooses the
+/// tag's encoding from the variants' payloads, so removing or adding a
+/// variant can change how `evaluate` dispatches while the size stays 32
+/// bytes and the size test stays green. That happened when the stateful
+/// variants were split out: the tag moved into a niche, and speed test 3
+/// measured 7% slower. With the tag pinned it measured level with main.
+/// The encoding alone was not the cost (main with the niche encoding was
+/// level too), so time this enum whenever its variants change (per
+/// ADR-0004 §3.4 and §4).
 #[derive(Debug, Clone)]
+#[repr(u8)]
 pub enum OptimizedExpressionNode {
     /// A constant value
     Constant {
