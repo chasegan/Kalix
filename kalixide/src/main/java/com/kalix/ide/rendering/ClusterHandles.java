@@ -54,10 +54,7 @@ public final class ClusterHandles {
         }
         ClusterBox.TextMetrics metrics = MapRenderer.textMetrics(fm, textStyle);
         List<Handle> handles = new ArrayList<>();
-        for (MapLayers.Layer layer : MapLayers.of(model, collapse)) {
-            if (layer.clusterName() == null) {
-                continue;
-            }
+        for (MapLayers.Layer layer : MapLayers.clusterLayers(model, collapse)) {
             Rectangle2D box = MapRenderer.clusterBox(layer, fm, metrics, labelMode, zoomLevel, panX, panY);
             List<Rectangle2D> shapes = new ArrayList<>();
             if (ClusterBox.showsProxy()) {

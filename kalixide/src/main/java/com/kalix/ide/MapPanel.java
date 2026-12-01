@@ -974,28 +974,12 @@ public class MapPanel extends JPanel {
             return null;
         }
 
-        List<ModelNode> drawn = new ArrayList<>();
-        for (MapLayers.Layer layer : MapLayers.of(model, clusterCollapse)) {
-            drawn.addAll(layer.nodes());
-        }
-        // Check each node, topmost first, to see if the screen point is within its bounds
-        for (ModelNode node : drawn.reversed()) {
-            // Transform node world coordinates to screen coordinates
-            double screenX = toScreenX(node.getX());
-            double screenY = toScreenY(node.getY());
-
-            // Calculate distance from screen point to node center
-            double dx = screenPoint.x - screenX;
-            double dy = screenPoint.y - screenY;
-            double distance = Math.sqrt(dx * dx + dy * dy);
-            
-            // Check if within node radius (NODE_SIZE / 2)
-            if (distance <= NODE_SIZE / 2.0) {
-                return node.getName();
-            }
-        }
-        
-        return null;
+        ModelNode top = MapLayers.topmost(model, clusterCollapse, node -> {
+            double dx = screenPoint.x - toScreenX(node.getX());
+            double dy = screenPoint.y - toScreenY(node.getY());
+            return Math.sqrt(dx * dx + dy * dy) <= NODE_SIZE / 2.0;
+        });
+        return top == null ? null : top.getName();
     }
 
     /** The collapsed cluster whose icon is drawn on top at the screen point, or null. */

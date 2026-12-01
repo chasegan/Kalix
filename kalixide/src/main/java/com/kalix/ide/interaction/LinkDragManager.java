@@ -71,11 +71,9 @@ public class LinkDragManager {
         String nearest = null;
         double nearestDistance = reach;
         for (ModelNode node : model.getAllNodes()) {
-            if (mapPanel.isHidden(node.getName())) {
-                continue;
-            }
             double distance = screenPoint.distance(mapPanel.toScreenX(node.getX()), mapPanel.toScreenY(node.getY()));
-            if (distance <= nearestDistance) {
+            // Distance first: a hidden node is looked up only when it is near enough to matter.
+            if (distance <= nearestDistance && !mapPanel.isHidden(node.getName())) {
                 nearest = node.getName();
                 nearestDistance = distance;
             }
