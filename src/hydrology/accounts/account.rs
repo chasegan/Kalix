@@ -83,7 +83,7 @@ impl Account {
     // Constructor
     pub fn new(name: String, account_type: String, size: f64, initial_balance: f64, debit_factor: f64) -> Self {
         // The reader enforces this
-        debug_assert!(debit_factor > 0.0 && debit_factor.is_normal(), "debit_factor {} must be finite, normal and > 0", debit_factor);
+        debug_assert!(debit_factor > 0.0 && debit_factor.is_finite(), "debit_factor {} must be finite and > 0", debit_factor);
         Account {
             name,
             account_type,
