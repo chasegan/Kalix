@@ -273,8 +273,10 @@ The node runs these steps in this order.
    fluxes use the day's areas. The rules they read, `crop_N_plant` and `crop_N_viable_area`,
    are read in the order phase, like `crop_N_order`, before any node's flow phase has run, so
    they read flow results at the previous step (`[-1, 0]`). They read bare the ras-phase
-   values and the order-phase values of nodes and var blocks below the field (see
-   [Phase](vars.md#phase)). A field outside every regulated zone has no order phase and reads
+   values, and the order-phase values of the var blocks below the field in the file and of
+   the nodes below it that the order phase visits (see [Phase](vars.md#phase)). A field ends
+   its regulated zone, so the order phase does not visit a node for being downstream of the
+   field. A field outside every regulated zone has no order phase and reads
    them at the start of its flow phase instead.
 
    A crop whose days since planting reach its `season_len` is harvested and its land goes
