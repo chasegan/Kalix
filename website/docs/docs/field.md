@@ -274,9 +274,10 @@ The node runs these steps in this order.
    are read in the order phase, like `crop_N_order`, before any node's flow phase has run, so
    they read flow results at the previous step (`[-1, 0]`). They read bare the ras-phase
    values, and the order-phase values of the var blocks below the field in the file and of
-   the nodes below it that the order phase visits (see [Phase](vars.md#phase)). A field ends
-   its regulated zone, so the order phase does not visit a node for being downstream of the
-   field. A field outside every regulated zone has no order phase and reads
+   the nodes below it that the order phase visits (see [Phase](vars.md#phase)). A regulated
+   zone ends at a field. A node whose only path from a storage runs through the field is not
+   visited in the order phase, so a crop rule cannot read its order bare. A field outside
+   every regulated zone has no order phase and reads
    them at the start of its flow phase instead.
 
    A crop whose days since planting reach its `season_len` is harvested and its land goes
