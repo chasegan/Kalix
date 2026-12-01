@@ -2,6 +2,7 @@ package com.kalix.ide.editor.autocomplete;
 
 import com.kalix.ide.constants.UIConstants;
 import com.kalix.ide.io.CompressedCsvFormat;
+import com.kalix.ide.io.pixie.PixieFormat;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -17,9 +18,9 @@ import java.util.function.Supplier;
  * Maintains a cached listing of the data files under the model's base directory,
  * for the {@code [data]} autocomplete popup.
  *
- * <p>Lists what {@code [data]} actually accepts: CSVs and the {@code .pxt} half
- * of Pixie pairs. The {@code .pxb} half is deliberately left out — the engine
- * reads it alongside its {@code .pxt} and rejects it if named directly, so
+ * <p>Lists what {@code [data]} actually accepts: CSVs and Pixie files
+ * ({@code .pxy}). The old Pixie pair ({@code .pxt} and {@code .pxb}) is left
+ * out — the engine refuses it, so
  * offering it would only be offering a mistake.</p>
  *
  * <p>The recursive directory walk used to run synchronously on the EDT every time
@@ -114,8 +115,6 @@ public class InputFileScanner {
             if (results.size() >= UIConstants.AutoComplete.MAX_INPUT_FILE_COUNT) {
                 return;
             }
-            // A .pxb is intentionally not offerable: [data] takes the .pxt half
-            // of the pair, and the .pxb rides along with it.
             if (file.isFile() && isOfferable(file.getName())) {
                 results.add(file);
             } else if (file.isDirectory() && !file.getName().startsWith(".")) {
@@ -127,6 +126,6 @@ public class InputFileScanner {
     /** Whether a file name is one {@code [data]} will accept. */
     private static boolean isOfferable(String fileName) {
         String lower = fileName.toLowerCase();
-        return CompressedCsvFormat.isCsvOrCompressedCsv(lower) || lower.endsWith(".pxt");
+        return CompressedCsvFormat.isCsvOrCompressedCsv(lower) || PixieFormat.isPixieName(lower);
     }
 }

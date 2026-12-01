@@ -1,5 +1,5 @@
 use crate::io::error::KalixIoError;
-use crate::io::pixie_io;
+use crate::io::{oldpixie, pixie};
 use crate::timeseries::Timeseries;
 use crate::misc::misc_functions::sanitize_name;
 use std::path::Path;
@@ -143,38 +143,22 @@ impl TimeseriesInput {
     }
 
     /// Reads the raw series out of an input file, dispatching on extension:
-    /// `.pxt` is a Pixie source, anything else is CSV (a `.csv.zip` or
+    /// `.pxy` is a Pixie file, anything else is CSV (a `.csv.zip` or
     /// `.csv.gz` is decompressed transparently inside `read_ts`).
     ///
     /// The dispatch lives here rather than at the `[data]` reader because every
     /// input path in the engine — `[data]`, and the optimiser's `observed_file`
     /// — funnels through `load`, so one dispatch covers them all.
     ///
-    /// A Pixie source is named by its `.pxt` half only, even though the data
-    /// lives in the `.pxb` sibling read alongside it. One accepted spelling
-    /// means one source name: were both halves accepted, the same dataset would
-    /// reference as `data.rain_pxt.*` or `data.rain_pxb.*` depending on which
-    /// file `[data]` happened to name. The `.pxt` is also the readable half, so
-    /// the model file names something a modeller can open.
+    /// The old Pixie pair (`.pxt` and `.pxb`) is refused by name, with the
+    /// conversion to run. Read as CSV it would fail on its first row instead.
     fn read_source(file_path: &str) -> Result<Vec<Timeseries>, KalixIoError> {
-        let lower = file_path.to_ascii_lowercase();
-        // Both extensions are 4 bytes, and lowercasing preserves byte length,
-        // so the base path is the input minus its last 4 bytes either way.
-        let base_path = || &file_path[..file_path.len() - 4];
-
-        if lower.ends_with(".pxt") {
-            return pixie_io::read_all_series(base_path()).map_err(KalixIoError::from);
+        if pixie::is_pixie_path(file_path) {
+            return pixie::read_all_series(file_path).map_err(KalixIoError::from);
         }
-
-        if lower.ends_with(".pxb") {
-            let pxt = format!("{}.pxt", base_path());
-            return Err(KalixIoError::Parse(format!(
-                "'{}' is the binary half of a Pixie pair; name '{}' instead \
-                 (its .pxb sibling is read alongside it automatically)",
-                file_path, pxt
-            )));
+        if oldpixie::is_old_pixie_path(file_path) {
+            return Err(KalixIoError::Parse(oldpixie::read_refusal(file_path)));
         }
-
         crate::io::csv_io::read_ts(file_path)
     }
 
@@ -182,15 +166,13 @@ impl TimeseriesInput {
     /// of TimeseriesInput structs (not just Timeseries).
     ///
     /// # Arguments
-    /// * `file_path` - Path to the data file to load — a CSV, or the `.pxt` half
-    ///   of a Pixie pair
+    /// * `file_path` - Path to the data file to load: a CSV or a Pixie file
     /// * `alias` - Optional user-provided alias for this file (e.g., "climate" instead of "climate_data_2020_csv")
     pub fn load(file_path: &str, alias: Option<&str>) -> Result<Vec<TimeseriesInput>, KalixIoError> {
         let vts = Self::read_source(file_path)
             .map_err(|e| e.with_context(&format!("Error reading {}: ", file_path)))?;
 
-        // The source name is the sanitized file name, Pixie included: naming
-        // only the .pxt half means there is nothing to canonicalise.
+        // The source name is the sanitized file name, Pixie included.
         let source_name = sanitize_name(
             Path::new(file_path)
                 .file_name()

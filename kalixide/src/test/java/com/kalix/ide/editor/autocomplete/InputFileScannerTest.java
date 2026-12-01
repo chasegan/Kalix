@@ -11,11 +11,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
 /**
- * The {@code [data]} path popup must offer exactly what {@code [data]} accepts.
- * Pixie is the interesting case: the {@code .pxt} half is offerable and the
- * {@code .pxb} half is not, because the engine reads the {@code .pxb} alongside
- * its {@code .pxt} and rejects it when named directly — offering it would be
- * offering a mistake.
+ * The {@code [data]} path popup must offer what {@code [data]} accepts: CSVs and Pixie
+ * files. The old Pixie pair is not offered, because the engine refuses it — offering it
+ * would be offering a mistake.
  */
 class InputFileScannerTest {
 
@@ -42,35 +40,36 @@ class InputFileScannerTest {
     }
 
     @Test
-    void offersPxtAndCsvButNeverPxb(@TempDir Path dir) throws Exception {
+    void offersPixieAndCsvButNeverTheOldPair(@TempDir Path dir) throws Exception {
         Files.writeString(dir.resolve("climate.csv"), "date,value\n");
-        Files.writeString(dir.resolve("gaugings.pxt"), "metadata");
-        Files.writeString(dir.resolve("gaugings.pxb"), "binary");
+        Files.writeString(dir.resolve("gaugings.pxy"), "pixie");
+        Files.writeString(dir.resolve("old.pxt"), "index");
+        Files.writeString(dir.resolve("old.pxb"), "values");
 
         List<String> paths = scannedPaths(dir);
 
         assertTrue(paths.contains("climate.csv"), "CSV should be offered: " + paths);
-        assertTrue(paths.contains("gaugings.pxt"), ".pxt should be offered: " + paths);
-        assertTrue(paths.stream().noneMatch(p -> p.endsWith(".pxb")),
-                ".pxb must never be offered: " + paths);
+        assertTrue(paths.contains("gaugings.pxy"), ".pxy should be offered: " + paths);
+        assertTrue(paths.stream().noneMatch(p -> p.endsWith(".pxt") || p.endsWith(".pxb")),
+                "the old pair must never be offered: " + paths);
     }
 
     @Test
-    void findsPxtInSubdirectories(@TempDir Path dir) throws Exception {
+    void findsPixieInSubdirectories(@TempDir Path dir) throws Exception {
         Path sub = dir.resolve("data");
         Files.createDirectory(sub);
-        Files.writeString(sub.resolve("climate.pxt"), "metadata");
+        Files.writeString(sub.resolve("climate.pxy"), "pixie");
 
         List<String> paths = scannedPaths(dir);
 
         // Forward slashes regardless of platform.
-        assertTrue(paths.contains("data/climate.pxt"), "expected nested .pxt: " + paths);
+        assertTrue(paths.contains("data/climate.pxy"), "expected nested .pxy: " + paths);
     }
 
     @Test
     void ignoresUnrelatedExtensions(@TempDir Path dir) throws Exception {
         Files.writeString(dir.resolve("model.ini"), "[data]\n");
-        Files.writeString(dir.resolve("climate.pxt"), "metadata");
+        Files.writeString(dir.resolve("climate.pxy"), "pixie");
 
         List<String> paths = scannedPaths(dir);
 

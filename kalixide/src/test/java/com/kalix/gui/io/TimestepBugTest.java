@@ -40,21 +40,20 @@ class TimestepBugTest {
         // Write to file
         String basePath = tempDir.resolve("daily_test").toString();
         PixieWriter writer = new PixieWriter();
-        writer.writeToFile(basePath, List.of(new NamedSeries("daily_temperature", dailySeries)), false);
+        writer.writeToFile(basePath + ".pxy", List.of(new NamedSeries("daily_temperature", dailySeries)));
 
         // Read back the metadata to check timestep
-        PixieReader reader = new PixieReader();
-        List<PixieReader.SeriesInfo> seriesInfo = reader.getSeriesInfo(basePath);
+        List<PixieReader.SeriesInfo> seriesInfo = PixieReader.getSeriesInfo(basePath + ".pxy");
 
         assertEquals(1, seriesInfo.size());
         PixieReader.SeriesInfo info = seriesInfo.get(0);
-        assertEquals("daily_temperature", info.name);
-        assertEquals(86400, info.timestepSeconds, "Timestep should be 86400 seconds for daily data, not 86");
+        assertEquals("daily_temperature", info.name());
+        assertEquals(86400, info.timestepSeconds(), "Timestep should be 86400 seconds for daily data, not 86");
 
         System.out.println("Daily data timestep test:");
-        System.out.println("  Series: " + info.name);
-        System.out.println("  Points: " + info.pointCount);
-        System.out.println("  Timestep: " + info.timestepSeconds + " seconds");
+        System.out.println("  Series: " + info.name());
+        System.out.println("  Points: " + info.pointCount());
+        System.out.println("  Timestep: " + info.timestepSeconds() + " seconds");
         System.out.println("  Expected: 86400 seconds (24 hours)");
     }
 
@@ -77,21 +76,20 @@ class TimestepBugTest {
         // Write to file
         String basePath = tempDir.resolve("hourly_test").toString();
         PixieWriter writer = new PixieWriter();
-        writer.writeToFile(basePath, List.of(new NamedSeries("hourly_temperature", hourlySeries)), false);
+        writer.writeToFile(basePath + ".pxy", List.of(new NamedSeries("hourly_temperature", hourlySeries)));
 
         // Read back the metadata to check timestep
-        PixieReader reader = new PixieReader();
-        List<PixieReader.SeriesInfo> seriesInfo = reader.getSeriesInfo(basePath);
+        List<PixieReader.SeriesInfo> seriesInfo = PixieReader.getSeriesInfo(basePath + ".pxy");
 
         assertEquals(1, seriesInfo.size());
         PixieReader.SeriesInfo info = seriesInfo.get(0);
-        assertEquals("hourly_temperature", info.name);
-        assertEquals(3600, info.timestepSeconds, "Timestep should be 3600 seconds for hourly data");
+        assertEquals("hourly_temperature", info.name());
+        assertEquals(3600, info.timestepSeconds(), "Timestep should be 3600 seconds for hourly data");
 
         System.out.println("Hourly data timestep test:");
-        System.out.println("  Series: " + info.name);
-        System.out.println("  Points: " + info.pointCount);
-        System.out.println("  Timestep: " + info.timestepSeconds + " seconds");
+        System.out.println("  Series: " + info.name());
+        System.out.println("  Points: " + info.pointCount());
+        System.out.println("  Timestep: " + info.timestepSeconds() + " seconds");
         System.out.println("  Expected: 3600 seconds (1 hour)");
     }
 }

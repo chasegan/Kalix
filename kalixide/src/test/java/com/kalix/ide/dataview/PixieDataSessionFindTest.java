@@ -54,8 +54,8 @@ class PixieDataSessionFindTest {
 
     private PixieDataSession open(String name, List<NamedSeries> series) throws IOException {
         String base = tempDir.resolve(name).toString();
-        new PixieWriter().writeToFile(base, series, true);
-        PixieDataSession session = new PixieDataSession(new File(base + ".pxt"), () -> 100_000);
+        new PixieWriter().writeToFile(base + ".pxy", series);
+        PixieDataSession session = new PixieDataSession(new File(base + ".pxy"), () -> 100_000);
         await("decode", session::isLoaded);
         return session;
     }

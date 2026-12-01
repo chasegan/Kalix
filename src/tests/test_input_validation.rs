@@ -317,47 +317,42 @@ fn test_non_critical_input_with_different_timestep_fails_at_configure() {
                      All inputs must share the same timestep.");
 }
 
-/// Writes a Pixie pair holding series `a` (three daily values) and `b` (`b_values`), then
-/// rewrites `b`'s index row with `edit_b`, standing in for a .pxt from another tool.
-fn write_temp_pixie(b_values: Vec<f64>, edit_b: impl Fn(&mut Vec<String>)) -> String {
+/// Writes a Pixie file holding series `a` and `b` on a step of `step` seconds.
+fn write_temp_pixie(step: u64, a_values: Vec<f64>, b_values: Vec<f64>) -> String {
+    use crate::io::pixie;
     let dir = std::env::temp_dir().join("kalix_tests").join(uuid::Uuid::new_v4().to_string());
     std::fs::create_dir_all(&dir).unwrap();
-    let base = dir.join("p").display().to_string();
+    let path = dir.join("p.pxy").display().to_string();
     let series = |name: &str, values: Vec<f64>| {
-        let mut ts = crate::timeseries::Timeseries::new(86400);
+        let mut ts = crate::timeseries::Timeseries::new(step);
         ts.name = name.into();
         ts.start_timestamp = crate::tid::utils::wrap_to_u64(946_684_800);
         ts.values = values;
         ts
     };
-    crate::io::pixie_io::write_series(&base, &[&series("a", vec![1.0, 2.0, 3.0]), &series("b", b_values)]).unwrap();
-    let pxt = format!("{base}.pxt");
-    let text = std::fs::read_to_string(&pxt).unwrap();
-    let mut lines: Vec<String> = text.lines().map(String::from).collect();
-    let mut fields: Vec<String> = lines[2].split(',').map(String::from).collect();
-    edit_b(&mut fields);
-    lines[2] = fields.join(",");
-    std::fs::write(&pxt, lines.join("\n") + "\n").unwrap();
-    pxt
+    pixie::write_file(&path, &[&series("a", a_values), &series("b", b_values)], pixie::Codec::DEFAULT).unwrap();
+    path
 }
 
 /// Pixie series are independent, so a later empty series must be caught too.
 #[test]
 fn test_pixie_source_with_empty_later_series_fails_at_configure() {
-    let pxt = write_temp_pixie(vec![], |_| {});
-    let mut model = model_with_inputs("", &format!("p = {pxt}"), "data.p.by_name.b");
+    let pxy = write_temp_pixie(86400, vec![1.0, 2.0, 3.0], vec![]);
+    let mut model = model_with_inputs("", &format!("p = {pxy}"), "data.p.by_name.b");
     let err = model.configure().expect_err("configure() must reject an empty series");
-    assert_eq!(err, format!("Series 'b' of input 'p' ({pxt}) has no data"));
+    assert_eq!(err, format!("Series 'b' of input 'p' ({pxy}) has no data"));
 }
 
-/// A later Pixie series with timestep 0 used to divide by zero once a start was given.
+/// A Pixie file with an unknown step holds one value per series at most. It is
+/// refused as a one-row CSV is, including when a start is given.
 #[test]
-fn test_pixie_source_with_zero_timestep_series_fails_at_configure() {
-    let pxt = write_temp_pixie(vec![1.0, 2.0, 3.0], |f| f[4] = "0".into());
+fn test_pixie_source_with_unknown_step_is_refused_like_a_one_row_csv() {
+    let pxy = write_temp_pixie(0, vec![1.0], vec![2.0]);
     let mut model = model_with_inputs(
-        "[kalix]\nstart = 2000-01-01\n", &format!("p = {pxt}"), "data.p.by_name.b");
-    let err = model.configure().expect_err("configure() must reject a zero timestep");
-    assert_eq!(err, format!("Series 'b' of input 'p' ({pxt}) has a timestep of 0"));
+        "[kalix]\nstart = 2000-01-01\n", &format!("p = {pxy}"), "data.p.by_name.b");
+    let err = model.configure().expect_err("configure() must reject an unknown timestep");
+    assert_eq!(err, format!(
+        "Input 'p' ({pxy}) has only one row; at least two are needed to infer the timestep"));
 }
 
 
@@ -380,11 +375,11 @@ fn test_two_row_input_with_one_blank_runs_one_step() {
     assert_eq!(model.configuration.sim_nsteps, 1);
 }
 
-/// A one-row Pixie series carries its timestep in the index, so unlike a one-row CSV it runs.
+/// A one-row Pixie series has the file's timestep, so unlike a one-row CSV it runs.
 #[test]
 fn test_one_row_pixie_series_configures() {
-    let pxt = write_temp_pixie(vec![1.0], |_| {});
-    let mut model = model_with_inputs("", &format!("p = {pxt}"), "data.p.by_name.b");
+    let pxy = write_temp_pixie(86400, vec![1.0], vec![1.0]);
+    let mut model = model_with_inputs("", &format!("p = {pxy}"), "data.p.by_name.b");
     model.configure().expect("a one-row Pixie series with a timestep must configure");
     assert_eq!(model.configuration.sim_stepsize, 86400);
     assert_eq!(model.configuration.sim_nsteps, 1);

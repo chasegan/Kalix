@@ -139,7 +139,7 @@ To democratize high-performance hydrological modeling by providing an open, fast
 - **Data Format Support**: Flexible CSV reader/writer with configurable date formats:
   - Basic format: "yyyy-MM-dd" 
   - Detailed format: "yyyy-MM-dd'T'HH:mm:ss.SSS"
-  - Custom compressed multi-timeseries format using Facebook's Gorilla algorithm
+  - Custom compressed multi-timeseries format (Pixie, `.pxy`; see `docs/pixie-format.md`)
 - **Validation**: Schema validation for model integrity
 
 #### Technical Requirements
@@ -240,7 +240,7 @@ The platform supports 199+ Rust compilation targets, with primary focus on:
   - Model files: *.kx (kalix format) using TOML
   - Index files: *.kin (kalix index files)  
   - Binary files: *.kbn (kalix binary files)
-  - Compressed time-series: Facebook's Gorilla algorithm implementation
+  - Compressed time-series: the Pixie format, with a codec per block
 - **Build System**: Cargo (Rust), Maven/Gradle (Java), setuptools (Python)
 - **Testing**: Built-in Rust testing, pytest (Python), JUnit (Java)
 

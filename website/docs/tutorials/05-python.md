@@ -126,26 +126,26 @@ ax.legend();
 
 ## Step 5 (bonus) — Pixie format
 
-Kalix's native output format is **Pixie** — Gorilla-compressed timeseries written as a `.pxt` / `.pxb` pair. It's much smaller and faster to read than CSV for big runs (think: many nodes over multi-decade simulations). For this little 30-year, 6-output example the win isn't visible, but the syntax is identical and worth knowing.
+Kalix's native output format is **Pixie**. It stores compressed timeseries in a single `.pxy` file. It's much smaller and faster to read than CSV for big runs (think: many nodes over multi-decade simulations). For this little 30-year, 6-output example the win isn't visible, but the syntax is identical and worth knowing.
 
-Switch the output by giving the simulator a `.pxb` extension:
+Switch the output by giving the simulator a `.pxy` extension:
 
 ```python
-kalix.simulate("stringybark.ini", output_file="results.pxb")
+kalix.simulate("stringybark.ini", output_file="results.pxy")
 ```
 
 Read it back with `kalix.read_pixie()`:
 
 ```python
-sim_pxb = kalix.read_pixie("results.pxb")
-sim_pxb.head()
+sim_pxy = kalix.read_pixie("results.pxy")
+sim_pxy.head()
 ```
 
 The DataFrame has the same shape as the CSV version, but the index is now a **tz-aware UTC** `DatetimeIndex`, named `"date"` or `"datetime"` as the CSV column is. From there all the standard pandas + matplotlib tools work the same way.
 
 <figure markdown>
 ![](../assets/tutorials-05-python/image_2.png)
-<figcaption>Results read from results.pxb, indexed by UTC timestamps.</figcaption>
+<figcaption>Results read from results.pxy, indexed by UTC timestamps.</figcaption>
 </figure>
 
 ## What to try next

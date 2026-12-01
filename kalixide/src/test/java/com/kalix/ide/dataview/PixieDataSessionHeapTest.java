@@ -53,12 +53,12 @@ class PixieDataSessionHeapTest {
             series.add(new NamedSeries("node.n" + s + ".dsflow", data));
         }
         String base = tempDir.resolve("big").toString();
-        new PixieWriter().writeToFile(base, series, true);
+        new PixieWriter().writeToFile(base + ".pxy", series);
 
         String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
         Process process = new ProcessBuilder(java, "-Xmx48m", "-XX:+UseSerialGC", "-Djava.awt.headless=true",
                 "-cp", System.getProperty("java.class.path"),
-                Child.class.getName(), base + ".pxt")
+                Child.class.getName(), base + ".pxy")
             .redirectErrorStream(true)
             .start();
         String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
