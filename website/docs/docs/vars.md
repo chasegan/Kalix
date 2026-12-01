@@ -87,7 +87,7 @@ assessment = latch(fn.assess(), sim.new_month, 0)         # the same monthly hol
 ```
 
 The two differ in one case. Where `x` calls a function that has parameters
-or a `{ ... }` body, `latch` runs the argument expressions and the body's
+or a `{ ... }` body, directly or through another function, `latch` runs the argument expressions and the body's
 statements on every step, asserts included. Only the function's result is
 skipped while the latch keeps its sample. The `if` form runs none of the
 function on a step where `condition` is false. So an assert in the function
