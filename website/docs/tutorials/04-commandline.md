@@ -95,12 +95,12 @@ Kalix infers the output format from the file extension:
 
 - `.csv` — a regular comma-separated file with a `date` column (`datetime` for sub-daily or off-midnight data) and one column per output
 
-- `.pxb` — Pixie, Kalix's native Gorilla-compressed format (a `.pxt` header file is written alongside the `.pxb` data file)
+- `.pxy` — Pixie, Kalix's native compressed binary format
 
 Swap the extension to switch formats:
 
 ```bash
-kalix sim stringybark.ini -o results.pxb
+kalix sim stringybark.ini -o results.pxy
 ```
 
 For a tiny 30-year run like this one, the size difference is negligible, but for big simulations Pixie can be several times smaller and significantly faster to read back. See [Tutorial 5 — Running Kalix from Python](05-python.md) for an example of reading a Pixie file into pandas with `kalix.read_pixie()`.

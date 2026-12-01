@@ -29,37 +29,95 @@ def _make_df(n: int = 100,
     )
 
 
+def _build_pxy(path, step, names, chunks):
+    """Write a Pixie file by hand from docs/pixie-format.md, with raw blocks.
+
+    `chunks` is a list of (start_unix_seconds, {series_number: values}). This is
+    for files `write_pixie` cannot produce, such as one with an empty series.
+    """
+    import struct
+    import zlib
+
+    def with_crc(record: bytes) -> bytes:
+        return record + struct.pack("<I", zlib.crc32(record))
+
+    out = with_crc(b"PIXIE\x00" + struct.pack("<HQ", 1, step))
+    for name in names:
+        encoded = name.encode("utf-8")
+        out += with_crc(b"\x01" + struct.pack("<I", len(encoded)) + encoded)
+    for start, blocks in chunks:
+        steps = len(next(iter(blocks.values())))
+        table, data = b"", b""
+        for number in sorted(blocks):
+            block = struct.pack(f"<{steps}d", *blocks[number])
+            table += struct.pack("<IBII", number, 0, len(block), zlib.crc32(block))
+            data += block
+        out += with_crc(b"\x02" + struct.pack("<qII", start, steps, len(blocks)) + table) + data
+    out += with_crc(b"\x03" + struct.pack("<I", len(names)))
+    path.write_bytes(out)
+
+
 def test_roundtrip_basic(tmp_path):
     df = _make_df(1000)
-    path = tmp_path / "test.pxb"
+    path = tmp_path / "test.pxy"
 
     kalix.write_pixie(path, df)
-    assert (tmp_path / "test.pxb").exists()
-    assert (tmp_path / "test.pxt").exists()
+    assert path.exists()
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["test.pxy"]
 
     df2 = kalix.read_pixie(path)
     pd.testing.assert_frame_equal(df, df2,
                                   check_freq=False)
 
 
-def test_read_accepts_pxt_extension(tmp_path):
-    df = _make_df(50)
-    base = tmp_path / "x"
-    kalix.write_pixie(str(base) + ".pxb", df)
-
-    df2 = kalix.read_pixie(str(base) + ".pxt")
-    pd.testing.assert_frame_equal(df, df2,
-                                  check_freq=False)
+@pytest.mark.parametrize("codec", ["raw", "px1", "lz4s"])
+def test_roundtrip_under_each_codec(tmp_path, codec):
+    df = _make_df(500)
+    path = tmp_path / "test.pxy"
+    kalix.write_pixie(path, df, codec=codec)
+    pd.testing.assert_frame_equal(df, kalix.read_pixie(path), check_freq=False)
 
 
-def test_read_accepts_base_path(tmp_path):
-    df = _make_df(50)
-    base = tmp_path / "x"
-    kalix.write_pixie(str(base) + ".pxb", df)
+def test_write_rejects_an_unknown_codec(tmp_path):
+    with pytest.raises(ValueError, match="unknown codec 'gorilla'"):
+        kalix.write_pixie(tmp_path / "test.pxy", _make_df(5), codec="gorilla")
+    assert not (tmp_path / "test.pxy").exists()
 
-    df2 = kalix.read_pixie(str(base))
-    pd.testing.assert_frame_equal(df, df2,
-                                  check_freq=False)
+
+def test_write_requires_the_pxy_extension(tmp_path):
+    df = _make_df(5)
+    with pytest.raises(ValueError, match="named .pxy"):
+        kalix.write_pixie(tmp_path / "x.dat", df)
+    for old in ["x.pxt", "x.pxb"]:
+        with pytest.raises(ValueError, match="no longer writes"):
+            kalix.write_pixie(tmp_path / old, df)
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_read_refuses_the_old_pair_with_the_conversion(tmp_path):
+    for old in ["x.pxt", "x.pxb"]:
+        with pytest.raises(ValueError, match=r"kalix\.convert\('.*x\.pxt', '.*x\.pxy'\)"):
+            kalix.read_pixie(tmp_path / old)
+
+
+def test_read_of_a_missing_file_is_an_oserror(tmp_path):
+    with pytest.raises(OSError, match="missing.pxy") as refused:
+        kalix.read_pixie(tmp_path / "missing.pxy")
+    assert str(refused.value).count("missing.pxy") == 1, "the file is named once"
+
+
+def test_simulate_refuses_an_old_pixie_output_name_before_the_run(tmp_path):
+    """The name is refused before the model is looked for, so no run is lost to it."""
+    with pytest.raises(RuntimeError, match="no longer writes"):
+        kalix.simulate(tmp_path / "no_such_model.ini", output_file=tmp_path / "out.pxb")
+
+
+def test_read_of_a_damaged_file_is_a_valueerror(tmp_path):
+    path = tmp_path / "cut.pxy"
+    kalix.write_pixie(path, _make_df(50))
+    path.write_bytes(path.read_bytes()[:-1])
+    with pytest.raises(ValueError, match="cut.pxy"):
+        kalix.read_pixie(path)
 
 
 def test_pre1970_timestamps(tmp_path):
@@ -71,7 +129,7 @@ def test_pre1970_timestamps(tmp_path):
                         unit="s")
     idx.name = "datetime"
     df = pd.DataFrame({"v": np.arange(24, dtype=float)}, index=idx)
-    path = tmp_path / "old.pxb"
+    path = tmp_path / "old.pxy"
 
     kalix.write_pixie(path, df)
     df2 = kalix.read_pixie(path)
@@ -80,16 +138,18 @@ def test_pre1970_timestamps(tmp_path):
 
 
 def test_one_row_writes_no_timestep(tmp_path):
-    """One row gives no timestep. The index records 0, not an assumed day, so the
-    Pixie is refused at run exactly as a one-row CSV is; the row still round-trips."""
+    """One row gives no timestep. The file records 0, not an assumed day, so the
+    Pixie is refused at run as a one-row CSV is; the row still round-trips."""
+    import struct
+
     idx = pd.DatetimeIndex(["2020-01-01"], tz="UTC")
     idx.name = "datetime"
     df = pd.DataFrame({"v": [1.5]}, index=idx)
-    path = tmp_path / "one.pxb"
+    path = tmp_path / "one.pxy"
 
     kalix.write_pixie(path, df)
-    fields = (tmp_path / "one.pxt").read_text().splitlines()[1].split(",")
-    assert fields[4].strip() == "0", fields
+    (step,) = struct.unpack_from("<Q", path.read_bytes(), 8)
+    assert step == 0
     df2 = kalix.read_pixie(path)
     assert list(df2["v"]) == [1.5]
     assert list(df2.index) == list(idx)
@@ -98,40 +158,26 @@ def test_one_row_writes_no_timestep(tmp_path):
 def test_empty_series_is_a_nan_column(tmp_path):
     """A file mixing a full series with an empty one reads: the empty series has no
     timestamps of its own and comes back as NaN on the full series' timestamps."""
-    idx = pd.date_range("2020-01-01", periods=3, freq="D", tz="UTC")
-    idx.name = "date"
-    kalix.write_pixie(tmp_path / "mixed.pxb", pd.DataFrame({"v": [1.0, 2.0, 3.0]}, index=idx))
+    path = tmp_path / "mixed.pxy"
+    _build_pxy(path, 86400, ["v", "empty"], [(1577836800, {0: [1.0, 2.0, 3.0]})])
 
-    # Append an empty series with no timestep, as the IDE writes one: a block of
-    # codec + zero length in the .pxb, and an index row with blank start and end.
-    import struct
-    pxb = tmp_path / "mixed.pxb"
-    offset = pxb.stat().st_size
-    with pxb.open("ab") as f:
-        f.write(struct.pack(">HI", 0, 0))
-    with (tmp_path / "mixed.pxt").open("a") as f:
-        f.write(f"2,{offset},,,0,0,empty\n")
-
-    df = kalix.read_pixie(pxb)
+    df = kalix.read_pixie(path)
     assert list(df.columns) == ["v", "empty"]
     assert list(df["v"]) == [1.0, 2.0, 3.0]
     assert df["empty"].isna().all() and len(df["empty"]) == 3
+    assert df.index[0] == pd.Timestamp("2020-01-01", tz="UTC")
 
 
 def test_series_with_values_on_different_timestamps_are_refused(tmp_path):
-    """Two full series on different timesteps cannot share one index; refused, not misaligned."""
-    idx = pd.date_range("2020-01-01", periods=3, freq="D", tz="UTC")
-    idx.name = "date"
-    kalix.write_pixie(tmp_path / "steps.pxb", pd.DataFrame({"a": [1.0, 2.0, 3.0], "b": [4.0, 5.0, 6.0]}, index=idx))
-    pxt = tmp_path / "steps.pxt"
-    lines = pxt.read_text().splitlines()
-    fields = lines[2].split(",")
-    fields[4] = "3600"  # the index gives each series its timestep
-    lines[2] = ",".join(fields)
-    pxt.write_text("\n".join(lines) + "\n")
+    """Two full series that start on different days cannot share one index; refused, not misaligned."""
+    path = tmp_path / "starts.pxy"
+    _build_pxy(path, 86400, ["a", "b"], [
+        (1577836800, {0: [1.0, 2.0, 3.0]}),
+        (1577836800 + 86400, {1: [4.0, 5.0, 6.0]}),
+    ])
 
     with pytest.raises(ValueError, match="do not have the same timestamps"):
-        kalix.read_pixie(pxt)
+        kalix.read_pixie(path)
 
 
 def test_nan_preserved(tmp_path):
@@ -142,7 +188,7 @@ def test_nan_preserved(tmp_path):
     vals[3] = np.nan
     vals[7] = np.nan
     df = pd.DataFrame({"v": vals}, index=idx)
-    path = tmp_path / "nan.pxb"
+    path = tmp_path / "nan.pxy"
 
     kalix.write_pixie(path, df)
     df2 = kalix.read_pixie(path)
@@ -158,7 +204,7 @@ def test_write_rejects_irregular_timestep(tmp_path):
     )
     df = pd.DataFrame({"v": [1.0, 2.0, 3.0]}, index=idx)
     with pytest.raises(ValueError, match="Irregular timestep"):
-        kalix.write_pixie(tmp_path / "bad.pxb", df)
+        kalix.write_pixie(tmp_path / "bad.pxy", df)
 
 
 def test_write_naive_datetime_index_treated_as_utc(tmp_path):
@@ -166,8 +212,8 @@ def test_write_naive_datetime_index_treated_as_utc(tmp_path):
     idx = pd.date_range("2020-01-01", periods=n, freq="h")  # naive
     df = pd.DataFrame({"v": np.arange(n, dtype=float)}, index=idx)
 
-    kalix.write_pixie(tmp_path / "out.pxb", df)
-    df2 = kalix.read_pixie(tmp_path / "out.pxb")
+    kalix.write_pixie(tmp_path / "out.pxy", df)
+    df2 = kalix.read_pixie(tmp_path / "out.pxy")
 
     np.testing.assert_array_equal(df2["v"].to_numpy(), df["v"].to_numpy())
     assert df2.index[0] == pd.Timestamp("2020-01-01", tz="UTC")
@@ -180,9 +226,9 @@ def test_write_promotes_zeroth_string_column_with_warning(tmp_path):
         "flow": [1.0, 2.0, 3.0],
     })
     with pytest.warns(UserWarning, match="auto-converted"):
-        kalix.write_pixie(tmp_path / "out.pxb", df)
+        kalix.write_pixie(tmp_path / "out.pxy", df)
 
-    df2 = kalix.read_pixie(tmp_path / "out.pxb")
+    df2 = kalix.read_pixie(tmp_path / "out.pxy")
     assert list(df2.columns) == ["flow"]
     assert df2.index[0] == pd.Timestamp("2020-01-01", tz="UTC")
     np.testing.assert_array_equal(df2["flow"].to_numpy(), [1.0, 2.0, 3.0])
@@ -194,9 +240,9 @@ def test_write_converts_string_index_with_warning(tmp_path):
         index=pd.Index(["2020-01-01", "2020-01-02", "2020-01-03"]),
     )
     with pytest.warns(UserWarning, match="auto-converted"):
-        kalix.write_pixie(tmp_path / "out.pxb", df)
+        kalix.write_pixie(tmp_path / "out.pxy", df)
 
-    df2 = kalix.read_pixie(tmp_path / "out.pxb")
+    df2 = kalix.read_pixie(tmp_path / "out.pxy")
     assert df2.index[0] == pd.Timestamp("2020-01-01", tz="UTC")
     np.testing.assert_array_equal(df2["v"].to_numpy(), [1.0, 2.0, 3.0])
 
@@ -207,7 +253,7 @@ def test_write_rejects_integer_zeroth_column(tmp_path):
         "flow": [1.0, 2.0, 3.0],
     })
     with pytest.raises(TypeError, match="Integer/float"):
-        kalix.write_pixie(tmp_path / "bad.pxb", df)
+        kalix.write_pixie(tmp_path / "bad.pxy", df)
 
 
 def test_write_rejects_float_zeroth_column(tmp_path):
@@ -215,7 +261,7 @@ def test_write_rejects_float_zeroth_column(tmp_path):
     # zeroth column should error (was the old "requires DatetimeIndex" path).
     df = pd.DataFrame({"v": [1.0, 2.0, 3.0]})
     with pytest.raises(TypeError, match="Integer/float"):
-        kalix.write_pixie(tmp_path / "bad.pxb", df)
+        kalix.write_pixie(tmp_path / "bad.pxy", df)
 
 
 def test_write_rejects_integer_index(tmp_path):
@@ -224,7 +270,7 @@ def test_write_rejects_integer_index(tmp_path):
         index=pd.Index([100, 200, 300]),
     )
     with pytest.raises(TypeError, match="Integer/float"):
-        kalix.write_pixie(tmp_path / "bad.pxb", df)
+        kalix.write_pixie(tmp_path / "bad.pxy", df)
 
 
 def test_write_does_not_mutate_input(tmp_path):
@@ -235,7 +281,7 @@ def test_write_does_not_mutate_input(tmp_path):
     original = df.copy(deep=True)
 
     with pytest.warns(UserWarning):
-        kalix.write_pixie(tmp_path / "out.pxb", df)
+        kalix.write_pixie(tmp_path / "out.pxy", df)
 
     pd.testing.assert_frame_equal(df, original)
 
@@ -251,23 +297,22 @@ def test_simulate_roundtrip(tmp_path):
         pytest.skip(f"example model not found at {model_ini}")
 
     out_base = tmp_path / "sim"
-    kalix.simulate(model_ini, output_file=str(out_base) + ".pxb")
+    kalix.simulate(model_ini, output_file=str(out_base) + ".pxy")
 
-    assert (tmp_path / "sim.pxb").exists()
-    assert (tmp_path / "sim.pxt").exists()
+    assert (tmp_path / "sim.pxy").exists()
 
-    df = kalix.read_pixie(str(out_base) + ".pxb")
+    df = kalix.read_pixie(str(out_base) + ".pxy")
     assert len(df) > 0
     assert len(df.columns) > 0
 
 
 def test_model_input_from_pixie(tmp_path):
-    """Pixie as a model *input*, closing the loop: write a pair from pandas,
-    name its `.pxt` in `[data]`, run, and read the results back."""
+    """Pixie as a model *input*, closing the loop: write a file from pandas,
+    name it in `[data]`, run, and read the results back."""
     idx = pd.date_range("2020-01-01", periods=5, freq="D", tz="UTC", unit="s")
     idx.name = "date"
     df = pd.DataFrame({"flow": [1.0, 2.0, 3.0, 4.0, 5.0]}, index=idx)
-    kalix.write_pixie(tmp_path / "climate.pxb", df)
+    kalix.write_pixie(tmp_path / "climate.pxy", df)
 
     model_ini = tmp_path / "model.ini"
     model_ini.write_text(
@@ -276,12 +321,12 @@ def test_model_input_from_pixie(tmp_path):
         "end = 2020-01-05\n"
         "\n"
         "[data]\n"
-        "climate.pxt\n"
+        "climate.pxy\n"
         "\n"
         "[node.a]\n"
         "loc = 0, 0\n"
         "type = inflow\n"
-        "inflow = data.climate_pxt.by_name.flow\n"
+        "inflow = data.climate_pxy.by_name.flow\n"
         "ds_1 = sink\n"
         "\n"
         "[node.sink]\n"
@@ -293,24 +338,37 @@ def test_model_input_from_pixie(tmp_path):
     )
 
     out_base = tmp_path / "out"
-    kalix.simulate(model_ini, output_file=str(out_base) + ".pxb")
+    kalix.simulate(model_ini, output_file=str(out_base) + ".pxy")
 
-    results = kalix.read_pixie(str(out_base) + ".pxb")
+    results = kalix.read_pixie(str(out_base) + ".pxy")
     assert results["node.a.dsflow"].sum() == pytest.approx(15.0)
 
 
-def test_model_input_pixie_pxb_raises(tmp_path):
-    """`[data]` takes the .pxt half only. Naming the .pxb -- the file that
-    actually holds the values -- is refused with the .pxt to use instead.
+def test_model_input_old_pixie_pair_raises(tmp_path):
+    """`[data]` does not read the old Pixie pair. Either half is refused by name,
+    with the conversion to run."""
+    for half in ["climate.pxt", "climate.pxb"]:
+        model_ini = tmp_path / "model.ini"
+        model_ini.write_text(
+            "[kalix]\n"
+            "start = 2020-01-01\n"
+            "end = 2020-01-05\n"
+            "\n"
+            "[data]\n"
+            f"{half}\n"
+            "\n"
+            "[node.bh]\n"
+            "loc = 1, 2\n"
+            "type = blackhole\n"
+        )
 
-    Note the asymmetry with `read_pixie()` above, which accepts either half or
-    a bare base path: that is a file-reading helper, whereas `[data]` is a
-    manifest where one dataset must have one name.
-    """
-    idx = pd.date_range("2020-01-01", periods=5, freq="D", tz="UTC", unit="s")
-    idx.name = "date"
-    kalix.write_pixie(tmp_path / "climate.pxb", pd.DataFrame({"flow": [1.0] * 5}, index=idx))
+        with pytest.raises(kalix.ModelParseError, match=r"kalix convert .*climate\.pxy"):
+            kalix.Model.from_file(str(model_ini))
 
+
+def test_model_input_missing_pixie_file_raises(tmp_path):
+    """A named .pxy that is absent is a filesystem problem, so it is an OSError
+    that names the file."""
     model_ini = tmp_path / "model.ini"
     model_ini.write_text(
         "[kalix]\n"
@@ -318,55 +376,66 @@ def test_model_input_pixie_pxb_raises(tmp_path):
         "end = 2020-01-05\n"
         "\n"
         "[data]\n"
-        "climate.pxb\n"
+        "climate.pxy\n"
         "\n"
         "[node.bh]\n"
         "loc = 1, 2\n"
         "type = blackhole\n"
     )
 
-    with pytest.raises(kalix.ModelParseError, match=r"climate\.pxt"):
+    with pytest.raises(OSError, match=r"climate\.pxy"):
         kalix.Model.from_file(str(model_ini))
 
 
-def test_model_input_pixie_missing_companion_raises(tmp_path):
-    """A named .pxt whose .pxb sibling is absent is a filesystem problem, so it
-    stays an OSError and names the file that is actually missing."""
-    idx = pd.date_range("2020-01-01", periods=5, freq="D", tz="UTC", unit="s")
-    idx.name = "date"
-    kalix.write_pixie(tmp_path / "climate.pxb", pd.DataFrame({"flow": [1.0] * 5}, index=idx))
-    (tmp_path / "climate.pxb").unlink()
+def test_convert_takes_a_codec_for_a_pixie_output(tmp_path):
+    csv = tmp_path / "flows.csv"
+    csv.write_text("date,q\n2020-01-01,1.5\n2020-01-02,2.5\n2020-01-03,2.5\n")
+    pxy = tmp_path / "flows.pxy"
 
-    model_ini = tmp_path / "model.ini"
-    model_ini.write_text(
-        "[kalix]\n"
-        "start = 2020-01-01\n"
-        "end = 2020-01-05\n"
-        "\n"
-        "[data]\n"
-        "climate.pxt\n"
-        "\n"
-        "[node.bh]\n"
-        "loc = 1, 2\n"
-        "type = blackhole\n"
-    )
+    assert kalix.convert(csv, pxy) == [str(pxy)]
+    default_bytes = pxy.read_bytes()
+    assert kalix.convert(csv, pxy, codec="lz4s") == [str(pxy)]
+    assert pxy.read_bytes() == default_bytes, "lz4s is the default"
+    kalix.convert(csv, pxy, codec="raw")
+    assert pxy.read_bytes() != default_bytes
+    assert list(kalix.read_pixie(pxy)["q"]) == [1.5, 2.5, 2.5]
 
-    with pytest.raises(OSError, match="companion"):
-        kalix.Model.from_file(str(model_ini))
+    with pytest.raises(ValueError, match="only to a .pxy output"):
+        kalix.convert(pxy, tmp_path / "back.csv", codec="raw")
+    with pytest.raises(ValueError, match="unknown codec"):
+        kalix.convert(csv, pxy, codec="zstd")
+    with pytest.raises(ValueError, match="no longer writes"):
+        kalix.convert(csv, tmp_path / "flows.pxt")
+
+
+def test_convert_reads_an_old_pixie_pair():
+    from pathlib import Path
+    import tempfile
+
+    old = Path(__file__).resolve().parents[2] / "src/tests/example_data/oldpixie/doubles.pxt"
+    if not old.exists():
+        pytest.skip(f"old Pixie fixture not found at {old}")
+    with tempfile.TemporaryDirectory() as folder:
+        pxy = Path(folder) / "doubles.pxy"
+        kalix.convert(old, pxy)
+        df = kalix.read_pixie(pxy)
+    assert list(df.columns) == ["flow", "storage", "gaps"]
+    assert len(df) == 200
+    assert df.index[0] == pd.Timestamp("1890-01-01", tz="UTC")
 
 
 def test_simulate_requires_keyword_output_file(tmp_path):
     """output_file must be passed by name, not position."""
     with pytest.raises(TypeError):
         # pylint: disable=E1121
-        kalix.simulate("m.ini", str(tmp_path / "out.pxb"))  # type: ignore
+        kalix.simulate("m.ini", str(tmp_path / "out.pxy"))  # type: ignore
 
 
 def test_simulate_raises_on_missing_model(tmp_path):
     with pytest.raises(RuntimeError):
         kalix.simulate(
             str(tmp_path / "does_not_exist.ini"),
-            output_file=str(tmp_path / "out.pxb"),
+            output_file=str(tmp_path / "out.pxy"),
         )
 
 
@@ -383,7 +452,7 @@ def test_simulate_with_mass_balance(tmp_path):
     if not model_ini.exists():
         pytest.skip(f"example model not found at {model_ini}")
 
-    out = tmp_path / "sim.pxb"
+    out = tmp_path / "sim.pxy"
     mb = tmp_path / "mass_balance.txt"
     kalix.simulate(model_ini, output_file=out, mass_balance=mb)
 
@@ -405,11 +474,11 @@ def test_simulate_mass_balance_only(tmp_path):
     kalix.simulate(model_ini, mass_balance=mb)
 
     assert mb.exists()
-    assert not (tmp_path / "sim.pxb").exists()
+    assert not (tmp_path / "sim.pxy").exists()
 
 
 def test_cli_pixie_output_is_readable(tmp_path):
-    """If the kalix CLI produces .pxt/.pxb files, we can read them.
+    """If the kalix CLI produces a .pxy file, we can read it.
 
     Skipped if the kalix binary or example model isn't available; this is a
     smoke check, not a strict requirement.
@@ -419,25 +488,27 @@ def test_cli_pixie_output_is_readable(tmp_path):
     from pathlib import Path
 
     repo_root = Path(__file__).resolve().parents[2]
-    kalix_bin = shutil.which("kalix") or str(repo_root / "target/release/kalix")
+    # The repository's own build first, newest of the two: a released kalix on
+    # the PATH may be older than this package and not write .pxy.
+    built = [p for p in (repo_root / "target/debug/kalix", repo_root / "target/release/kalix") if p.exists()]
+    kalix_bin = str(max(built, key=lambda p: p.stat().st_mtime)) if built else shutil.which("kalix")
     model_ini = repo_root / "src/tests/example_models/4/linked_model.ini"
 
-    if not model_ini.exists() or not Path(kalix_bin).exists():
+    if not model_ini.exists() or not kalix_bin or not Path(kalix_bin).exists():
         pytest.skip("kalix binary or example model unavailable")
 
     out_base = tmp_path / "sim"
     result = subprocess.run(
-        [kalix_bin, "simulate", str(model_ini), "-o", str(out_base) + ".pxb"],
+        [kalix_bin, "simulate", str(model_ini), "-o", str(out_base) + ".pxy"],
         capture_output=True,
         text=True,
         timeout=60,
         check=True,
     )
     assert result.returncode == 0, result.stderr
-    assert (tmp_path / "sim.pxb").exists()
-    assert (tmp_path / "sim.pxt").exists()
+    assert (tmp_path / "sim.pxy").exists()
 
-    df = kalix.read_pixie(str(out_base) + ".pxb")
+    df = kalix.read_pixie(str(out_base) + ".pxy")
     assert len(df) > 0
     assert len(df.columns) > 0
 
@@ -446,13 +517,13 @@ def test_read_names_the_index_date_or_datetime(tmp_path):
     """The index name follows the engine's CSV heading rule: bare dates are a
     "date", anything carrying a time of day a "datetime"."""
     daily = pd.date_range("2020-01-01", periods=3, freq="D", tz="UTC", unit="s")
-    kalix.write_pixie(tmp_path / "daily.pxb", pd.DataFrame({"v": [1.0, 2.0, 3.0]}, index=daily))
-    assert kalix.read_pixie(tmp_path / "daily.pxb").index.name == "date"
+    kalix.write_pixie(tmp_path / "daily.pxy", pd.DataFrame({"v": [1.0, 2.0, 3.0]}, index=daily))
+    assert kalix.read_pixie(tmp_path / "daily.pxy").index.name == "date"
 
     nine_am = pd.date_range("2020-01-01 09:00", periods=3, freq="D", tz="UTC", unit="s")
-    kalix.write_pixie(tmp_path / "nine.pxb", pd.DataFrame({"v": [1.0, 2.0, 3.0]}, index=nine_am))
-    assert kalix.read_pixie(tmp_path / "nine.pxb").index.name == "datetime"
+    kalix.write_pixie(tmp_path / "nine.pxy", pd.DataFrame({"v": [1.0, 2.0, 3.0]}, index=nine_am))
+    assert kalix.read_pixie(tmp_path / "nine.pxy").index.name == "datetime"
 
     hourly = pd.date_range("2020-01-01", periods=3, freq="h", tz="UTC", unit="s")
-    kalix.write_pixie(tmp_path / "hourly.pxb", pd.DataFrame({"v": [1.0, 2.0, 3.0]}, index=hourly))
-    assert kalix.read_pixie(tmp_path / "hourly.pxb").index.name == "datetime"
+    kalix.write_pixie(tmp_path / "hourly.pxy", pd.DataFrame({"v": [1.0, 2.0, 3.0]}, index=hourly))
+    assert kalix.read_pixie(tmp_path / "hourly.pxy").index.name == "datetime"

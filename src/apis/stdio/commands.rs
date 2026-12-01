@@ -4,7 +4,7 @@ use crate::apis::stdio::messages::{CommandSpec, ParameterSpec, ProgressInfo};
 use crate::apis::stdio::session::Session;
 use crate::io::ini_model_io::IniModelIO;
 use crate::io::csv_io;
-use crate::io::pixie_io;
+use crate::io::pixie;
 use chrono;
 use crate::tid;
 use crate::numerical::opt::Optimisable;
@@ -492,14 +492,13 @@ impl Command for GetResultCommand {
                 }))
             }
             "pixie" => {
-                let encoded = pixie_payload(timeseries)?;
-
+                let codec = pixie::Codec::DEFAULT;
                 Ok(serde_json::json!({
                     "series_name": series_name,
                     "format": "pixie",
-                    "codec": "gorilla_double",
+                    "codec": codec.name(),
                     "metadata": metadata,
-                    "data": encoded
+                    "data": pixie_payload(timeseries, codec)
                 }))
             }
             other => Err(CommandError::InvalidParameters(
@@ -1012,13 +1011,22 @@ impl Command for SaveResultsCommand {
             // Generate default filename based on current timestamp
             let timestamp = chrono::Utc::now().format("%Y%m%d_%H%M%S");
             let ext = match format {
-                "pixie" => "pxt",
+                "pixie" => "pxy",
                 "csv.zip" => "csv.zip",
                 "csv.gz" => "csv.gz",
                 _ => "csv",
             };
             format!("simulation_results_{}.{}", timestamp, ext)
         };
+
+        // A name that cannot be written is refused whatever the format asked for
+        // (ADR-0021 §6), as `kalix simulate -o` refuses it.
+        crate::model::Model::check_output_name(&file_path).map_err(CommandError::InvalidParameters)?;
+
+        // The name decides the format (ADR-0021 §1). A path named .pxy is
+        // written as Pixie whatever format was asked for, so a file's bytes
+        // never disagree with its name.
+        let format = if pixie::is_pixie_path(&file_path) { "pixie" } else { format };
 
         // Collect the output series that are valid to export. Outputs that no component
         // populated (e.g. an invalid recorder) have a mismatched length and are omitted
@@ -1032,9 +1040,8 @@ impl Command for SaveResultsCommand {
         let series_count = timeseries_refs.len();
         let total_timesteps = timeseries_refs.first().map_or(0, |ts| ts.values.len());
 
-        // Write the file in the requested format. The path reported back is the file
-        // actually written — for pixie that is the .pxt metadata file (a .pxb sibling is
-        // written alongside it).
+        // Write the file in the requested format. The path reported back is the
+        // file actually written.
         let written_path = match format {
             "csv" | "csv.zip" | "csv.gz" => {
                 // The extension is the single source of truth for the format:
@@ -1048,16 +1055,15 @@ impl Command for SaveResultsCommand {
                 file_path.clone()
             }
             "pixie" => {
-                // pixie_io::write_series appends .pxt/.pxb, so strip a provided extension
-                // to recover the base path and avoid writing e.g. "foo.pxt.pxt".
-                let base_path = file_path
-                    .strip_suffix(".pxt")
-                    .or_else(|| file_path.strip_suffix(".pxb"))
-                    .unwrap_or(&file_path)
-                    .to_string();
-                pixie_io::write_series(&base_path, &timeseries_refs)
-                    .map_err(|e| CommandError::IoError(format!("Failed to write Pixie file: {}", String::from(e))))?;
-                format!("{}.pxt", base_path)
+                // A Pixie file is named .pxy, so a path without it gains it.
+                let path = if pixie::is_pixie_path(&file_path) {
+                    file_path.clone()
+                } else {
+                    format!("{}{}", file_path, pixie::EXTENSION)
+                };
+                pixie::write_file(&path, &timeseries_refs, pixie::Codec::DEFAULT)
+                    .map_err(|e| CommandError::IoError(format!("Failed to write Pixie file '{}': {}", path, e)))?;
+                path
             }
             _ => unreachable!("format already validated to be csv, csv.zip, csv.gz or pixie"),
         };
@@ -1078,65 +1084,137 @@ impl Command for SaveResultsCommand {
     }
 }
 
-/// Encodes a result series as the `get_result` pixie payload: a Gorilla-compressed
-/// bitstream, base64-encoded.
+/// Encodes a result series as the `get_result` pixie payload: its values as one
+/// block of the given Pixie codec (`docs/pixie-format.md`), base64-encoded.
 ///
-/// The bitstream carries plain signed Unix seconds (two's complement, UTC) — byte for
-/// byte the convention of a `.pxb` file, so a consumer decodes both the same way.
-/// `wrap_to_u64`'s 2^63 bias is engine-internal and must not cross this boundary;
-/// this mirrors `pixie_io`'s write path.
-fn pixie_payload(timeseries: &crate::timeseries::Timeseries) -> Result<String, CommandError> {
-    use crate::io::compression::gorilla::{GorillaCompressor, TimeValueDouble};
-    use crate::tid::utils::wrap_to_i64;
+/// The block holds values only. The reply's metadata carries the start, the
+/// timestep and the number of values, which is the count the decoder needs. An
+/// empty series has no block, and its payload is the empty string.
+fn pixie_payload(timeseries: &crate::timeseries::Timeseries, codec: pixie::Codec) -> String {
     use base64::{Engine, engine::general_purpose::STANDARD};
 
-    let series: Vec<TimeValueDouble> = timeseries.values.iter().enumerate()
-        .map(|(i, &v)| TimeValueDouble {
-            timestamp: wrap_to_i64(timeseries.start_timestamp + (i as u64 * timeseries.step_size)) as u64,
-            value: v,
-        })
-        .collect();
-
-    let compressor = GorillaCompressor::new(timeseries.step_size);
-    let compressed = compressor.compress_double(&series)
-        .map_err(|e| CommandError::ExecutionError(format!("Gorilla compression failed: {}", e)))?;
-    Ok(STANDARD.encode(&compressed))
+    let mut block = Vec::new();
+    if !timeseries.values.is_empty() {
+        codec.encode(&timeseries.values, &mut block);
+    }
+    STANDARD.encode(&block)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// The wire carries signed Unix seconds, like a .pxb file — not the engine's
-    /// 2^63-biased internal form. Pinned on a pre-1970 series, where the two forms
-    /// differ in sign and not just in the top bit's meaning.
+    /// The payload is one block of the named codec, decoded with the count
+    /// that the reply's metadata carries.
     #[test]
-    fn get_result_pixie_payload_carries_signed_unix_seconds() {
-        use crate::io::compression::gorilla::GorillaCompressor;
-        use crate::tid::utils::wrap_to_u64;
+    fn get_result_pixie_payload_is_one_block_of_values() {
         use crate::timeseries::Timeseries;
         use base64::{Engine, engine::general_purpose::STANDARD};
 
-        // 1889-01-01T00:00:00Z: negative Unix seconds.
-        let start_unix: i64 = chrono::NaiveDate::from_ymd_opt(1889, 1, 1).unwrap()
-            .and_hms_opt(0, 0, 0).unwrap().and_utc().timestamp();
-        assert!(start_unix < 0, "fixture sanity: pre-1970");
-
         let mut ts = Timeseries::new_daily();
-        for i in 0..3 {
-            ts.push(wrap_to_u64(start_unix + i * 86_400), i as f64);
+        ts.values = vec![0.0, 1.5, 1.5, f64::NAN, -2.25];
+        for codec in pixie::Codec::ALL {
+            let block = STANDARD.decode(pixie_payload(&ts, codec)).unwrap();
+            let mut values = Vec::new();
+            codec.decode(&block, ts.values.len(), &mut values).unwrap();
+            let same = values.iter().zip(&ts.values).all(|(a, b)| a.to_bits() == b.to_bits());
+            assert!(same && values.len() == 5, "{}", codec.name());
         }
+        assert_eq!(pixie_payload(&Timeseries::new_daily(), pixie::Codec::DEFAULT), "");
+    }
 
-        let encoded = pixie_payload(&ts).unwrap();
-        let bytes = STANDARD.decode(encoded).unwrap();
-        let points = GorillaCompressor::new(86_400).decompress_double(&bytes).unwrap();
+    /// A session holding the hourly example model, run.
+    fn session_with_a_run() -> Session {
+        let mut model = IniModelIO::read_model_file("./src/tests/example_models/hourly_test/hourly.ini")
+            .expect("load the example model");
+        model.configure().expect("configure");
+        model.run().expect("run");
+        let mut session = Session::new();
+        session.set_model(model);
+        session
+    }
 
-        assert_eq!(points.len(), 3);
-        for (i, p) in points.iter().enumerate() {
-            assert_eq!(p.timestamp as i64, start_unix + i as i64 * 86_400,
-                "point {} must decode to the signed Unix seconds a .pxb reader would see", i);
-            assert_eq!(p.value, i as f64);
+    /// The reply carries everything a client needs to rebuild the series: the
+    /// codec's name, and the start, timestep and count that place the values
+    /// in time. The IDE decodes from these fields alone.
+    #[test]
+    fn get_result_names_its_codec_and_carries_the_time_axis() {
+        use base64::{Engine, engine::general_purpose::STANDARD};
+
+        let mut session = session_with_a_run();
+        let (name, expected) = {
+            let model = session.get_model().unwrap();
+            let name = model.outputs[0].clone();
+            let index = model.data_cache.get_existing_series_idx(&name).unwrap();
+            (name, model.data_cache.series[index].clone())
+        };
+        assert!(expected.values.len() > 1, "the example run has values");
+
+        let reply = GetResultCommand
+            .execute(&mut session, serde_json::json!({"series_name": name, "format": "pixie"}), Box::new(|_| {}))
+            .expect("get_result");
+
+        assert_eq!(reply["format"], "pixie");
+        let codec = pixie::Codec::from_name(reply["codec"].as_str().unwrap()).expect("a known codec name");
+        assert_eq!(codec, pixie::Codec::DEFAULT);
+        let metadata = &reply["metadata"];
+        assert_eq!(metadata["total_points"], expected.values.len());
+        assert_eq!(metadata["timestep_seconds"], 3600);
+        assert_eq!(metadata["start_timestamp"], "2020-01-01T00:00:00.000Z");
+
+        let block = STANDARD.decode(reply["data"].as_str().unwrap()).unwrap();
+        let mut values = Vec::new();
+        codec.decode(&block, expected.values.len(), &mut values).unwrap();
+        assert_eq!(values, expected.values);
+    }
+
+    /// The form of `start_timestamp` that clients parse, for a date before 1970.
+    #[test]
+    fn get_result_start_timestamp_is_utc_with_milliseconds_and_a_z() {
+        let start = crate::tid::utils::wrap_to_u64(-2_556_057_600); // 1889-01-01
+        assert_eq!(tid::utils::u64_to_iso_datetime_string(start), "1889-01-01T00:00:00.000Z");
+    }
+
+    #[test]
+    fn save_results_writes_pixie_as_pxy_and_refuses_the_old_pair() {
+        let mut session = session_with_a_run();
+        let dir = std::env::temp_dir().join(format!("kalix_save_results_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let save = |session: &mut Session, name: &str, format: &str| {
+            SaveResultsCommand.execute(
+                session,
+                serde_json::json!({"path": dir.join(name).display().to_string(), "format": format}),
+                Box::new(|_| {}),
+            )
+        };
+
+        // A path without the extension gains it, and the reply reports the file written.
+        let reply = save(&mut session, "bare", "pixie").expect("save as pixie");
+        assert!(reply["path"].as_str().unwrap().ends_with("bare.pxy"), "{reply}");
+        let series = pixie::read_all_series(&dir.join("bare.pxy").display().to_string()).unwrap();
+        assert_eq!(series.len(), reply["n_series"].as_u64().unwrap() as usize);
+
+        let reply = save(&mut session, "named.pxy", "pixie").expect("save as pixie");
+        assert!(reply["path"].as_str().unwrap().ends_with("named.pxy"), "{reply}");
+        assert!(!dir.join("named.pxy.pxy").exists());
+
+        // The name decides: a .pxy path is Pixie even when CSV was asked for.
+        let reply = save(&mut session, "by_name.pxy", "csv").expect("save to a .pxy name");
+        assert_eq!(reply["format"], "pixie");
+        assert!(pixie::PixieFile::open(&dir.join("by_name.pxy").display().to_string()).is_ok());
+
+        // The old pair's names are refused under either format, and nothing is written.
+        for (name, format) in [("old.pxt", "pixie"), ("old.pxb", "pixie"), ("old.pxt", "csv")] {
+            let error = match save(&mut session, name, format) {
+                Err(CommandError::InvalidParameters(message)) => message,
+                other => panic!("expected a refusal for {name} as {format}, got {:?}", other.map(|_| ())),
+            };
+            assert!(error.contains("no longer writes"), "{error}");
         }
+        let written: Vec<String> = std::fs::read_dir(&dir).unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().to_string()).collect();
+        assert_eq!(written.len(), 3, "{written:?}");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

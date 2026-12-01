@@ -31,8 +31,11 @@ class FileCategoryTest {
         // A compressed Source result is neither data nor a Source result: the IDE does not read one.
         assertEquals(FileCategory.OTHER, FileCategory.ofName("results.res.csv.zip"));
         assertEquals(FileCategory.OTHER, FileCategory.ofName("results.res.csv.gz"));
-        assertEquals(FileCategory.DATA, FileCategory.ofName("series.pxt"));
-        assertEquals(FileCategory.DATA, FileCategory.ofName("series.PXB"));
+        assertEquals(FileCategory.DATA, FileCategory.ofName("series.pxy"));
+        assertEquals(FileCategory.DATA, FileCategory.ofName("series.PXY"));
+        // The old Pixie pair is not data the IDE reads.
+        assertEquals(FileCategory.OTHER, FileCategory.ofName("series.pxt"));
+        assertEquals(FileCategory.OTHER, FileCategory.ofName("series.pxb"));
         assertEquals(FileCategory.OTHER, FileCategory.ofName("notes.md"));
         assertEquals(FileCategory.OTHER, FileCategory.ofName("model.toml"));
         assertEquals(FileCategory.OTHER, FileCategory.ofName("ini")); // no extension

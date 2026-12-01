@@ -1,7 +1,7 @@
 """Pandas-friendly I/O for Kalix data formats.
 
-Currently: read/write of Pixie (`.pxt`/`.pxb`) Gorilla-compressed timeseries
-files, and engine-backed file conversion between CSV and Pixie (`convert`).
+Currently: read/write of Pixie (`.pxy`) timeseries files, and engine-backed
+file conversion between CSV and Pixie (`convert`).
 Future readers/writers will live alongside.
 """
 from __future__ import annotations
@@ -12,19 +12,21 @@ import numpy as np
 import pandas as pd
 
 from kalix._native import _convert_file_raw, _read_pixie_raw, _write_pixie_raw
+from typing import Optional
+
 from kalix._util import PathLike, build_time_indexed_df, index_name
 
 __all__ = ["convert", "read_pixie", "write_pixie"]
 
 
 def read_pixie(path: PathLike) -> pd.DataFrame:
-    """Read a Pixie .pxt/.pxb paired file into a pandas DataFrame.
+    """Read a Pixie file (``.pxy``) into a pandas DataFrame.
 
     Parameters
     ----------
     path
-        Path to either the .pxt or .pxb file (or the base path without
-        extension). Both files must exist alongside each other.
+        Path to the ``.pxy`` file. An old Pixie pair (``.pxt`` and ``.pxb``)
+        is refused; ``convert`` brings one into ``.pxy``.
 
     Returns
     -------
@@ -114,15 +116,16 @@ def _coerce_to_datetime_index(df: pd.DataFrame) -> pd.DataFrame:
 def write_pixie(
     path: PathLike,
     df: pd.DataFrame,
-    use_64bit_precision: bool = True,
+    codec: Optional[str] = None,
 ) -> None:
-    """Write a pandas DataFrame to a Pixie .pxt/.pxb paired file.
+    """Write a pandas DataFrame to a Pixie file (``.pxy``).
+
+    Values are stored bit for bit, whichever codec is used.
 
     Parameters
     ----------
     path
-        Output path. Any ``.pxt`` or ``.pxb`` extension is stripped; both
-        files are always written using the resulting base path.
+        Output path. It must end in ``.pxy``.
     df
         Data to write. Preferred form: a ``DatetimeIndex`` (tz-aware UTC) with
         a regular timestep, one series per column.
@@ -139,9 +142,9 @@ def write_pixie(
         epoch nanoseconds.
 
         A naive ``DatetimeIndex`` is localised to UTC silently.
-    use_64bit_precision
-        ``True`` (default) writes Gorilla-double (lossless). ``False`` writes
-        Gorilla-float (about half the size, single-precision).
+    codec
+        How the values are compressed: ``"lz4s"`` (the default), ``"px1"`` or
+        ``"raw"``. The codecs differ in file size and speed only.
     """
     df = _coerce_to_datetime_index(df)
     if df.empty:
@@ -164,15 +167,19 @@ def write_pixie(
         series_names,
         timestamps_sec,
         values_per_series,
-        bool(use_64bit_precision),
+        codec,
     )
 
 
-def convert(input_path: PathLike, output_path: PathLike) -> list[str]:
+def convert(
+    input_path: PathLike,
+    output_path: PathLike,
+    codec: Optional[str] = None,
+) -> list[str]:
     """Convert a timeseries file between formats (CSV, compressed CSV, Pixie).
 
-    Mirrors the CLI's ``kalix convert INPUT OUTPUT`` exactly — both call the
-    same engine conversion, so they can never disagree.
+    Mirrors the CLI's ``kalix convert INPUT OUTPUT`` — both call the same
+    engine conversion, so they can never disagree.
 
     Parameters
     ----------
@@ -180,24 +187,28 @@ def convert(input_path: PathLike, output_path: PathLike) -> list[str]:
         Path to the input file: ``.csv`` (date-indexed CSV), ``.csv.zip``
         (the same CSV zip-compressed, one file per archive — the convention
         pandas reads and writes), ``.csv.gz`` (the same CSV
-        gzip-compressed), or a Pixie ``.pxt``/``.pxb`` (either half names
-        the dataset).
+        gzip-compressed) or ``.pxy`` (Pixie). An old Pixie pair is also
+        read, named by its ``.pxt`` or its ``.pxb``.
     output_path
-        Path to the output file. A Pixie output always writes both halves
-        (lossless, 64-bit), whichever one is named. Converting within a
-        format re-encodes.
+        Path to the output file: ``.csv``, ``.csv.zip``, ``.csv.gz`` or
+        ``.pxy``. Converting within a format re-encodes. The old Pixie pair
+        cannot be written.
+    codec
+        The codec of a ``.pxy`` output: ``"lz4s"`` (the default), ``"px1"``
+        or ``"raw"``. It is an error with any other output format.
 
     Returns
     -------
     list of str
-        The files actually written (two entries for a Pixie output).
+        The files written.
 
     Raises
     ------
     ValueError
-        Unrecognised extension, an unreadable input, or a failed write.
-        ``.res.csv`` is refused by name (the engine has no reader or writer
-        for it — Source result files are handled on the IDE side only).
+        Unrecognised extension, an unknown codec, an unreadable input, or a
+        failed write. ``.res.csv`` is refused by name (the engine has no
+        reader or writer for it — Source result files are handled on the IDE
+        side only).
     """
-    _n_series, _n_points, outputs = _convert_file_raw(str(input_path), str(output_path))
+    _n_series, _n_points, outputs = _convert_file_raw(str(input_path), str(output_path), codec)
     return list(outputs)

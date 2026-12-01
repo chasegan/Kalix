@@ -10,6 +10,7 @@ import com.kalix.ide.flowviz.transform.YAxisScale;
 import com.kalix.ide.io.SeriesFileWriter;
 import com.kalix.ide.io.SourceResCsvExporter;
 import com.kalix.ide.io.SourceResCsvFormat;
+import com.kalix.ide.io.pixie.PixieFormat;
 import com.kalix.ide.filedialog.FileDialogFilter;
 import com.kalix.ide.filedialog.KalixFileDialog;
 import com.kalix.ide.interaction.WheelNavigation;
@@ -119,7 +120,6 @@ public class PlotInteractionManager {
     private Consumer<ViewPort> viewportUpdater;
     private Supplier<List<com.kalix.ide.flowviz.data.SeriesRef>> visibleSeriesSupplier;
     private Supplier<Rectangle> plotAreaSupplier;
-    private Supplier<Boolean> precision64Supplier;
     private Supplier<java.io.File> baseDirectorySupplier;
     private Supplier<com.kalix.ide.flowviz.data.LabelResolver> labelResolverSupplier;
     // Which series are drawn against the right axis; consulted only when the view has one
@@ -174,14 +174,6 @@ public class PlotInteractionManager {
         this.viewportUpdater = viewportUpdater;
         this.visibleSeriesSupplier = visibleSeriesSupplier;
         this.plotAreaSupplier = plotAreaSupplier;
-    }
-
-    /**
-     * Sets the precision preference supplier for export operations.
-     * This only affects data export format, not plotting functionality.
-     */
-    public void setPrecision64Supplier(Supplier<Boolean> precision64Supplier) {
-        this.precision64Supplier = precision64Supplier;
     }
 
     /**
@@ -1366,7 +1358,7 @@ public class PlotInteractionManager {
             .suggestedName("timeseries_data.csv")
             .filters(FileDialogFilter.csvThen(
                 FileDialogFilter.of("Source Result CSV (*.res.csv)", "res.csv"),
-                FileDialogFilter.of("Pixie Files (*.pxt)", "pxt")))
+                FileDialogFilter.of("Pixie Files (*.pxy)", "pxy")))
             .show();
         if (chosen.isPresent()) {
             File file = chosen.get();
@@ -1376,7 +1368,7 @@ public class PlotInteractionManager {
             // sets that extension, so there is no second opinion to reconcile against.
             // ".res.csv" is tested before ".csv", which would otherwise swallow it.
             boolean resCsv = SourceResCsvFormat.isResCsv(fileName);
-            boolean pixie = !resCsv && fileName.endsWith(".pxt");
+            boolean pixie = !resCsv && PixieFormat.isPixieName(fileName);
 
             if (resCsv) {
                 saveAsResCsvFormat(file);
@@ -1398,7 +1390,7 @@ public class PlotInteractionManager {
             com.kalix.ide.flowviz.data.LabelResolver labelResolver =
                 (labelResolverSupplier != null) ? labelResolverSupplier.get() : null;
             // Compressed CSV counts as CSV (the exporter compresses by name); anything else gains .csv.
-            file = SeriesFileWriter.write(dataSet, file, plotType, labelResolver, false);
+            file = SeriesFileWriter.write(dataSet, file, plotType, labelResolver);
             JOptionPane.showMessageDialog(panel,
                 "Data saved successfully to " + file.getName(),
                 "Save Data",
@@ -1451,14 +1443,11 @@ public class PlotInteractionManager {
             DataSet dataSet = dataSetSupplier.get();
             com.kalix.ide.flowviz.data.LabelResolver labelResolver =
                 (labelResolverSupplier != null) ? labelResolverSupplier.get() : null;
-            boolean use64BitPrecision = precision64Supplier != null ? precision64Supplier.get() : true;
-            // Series are named by their projected labels in the .pxt metadata.
-            File pxtFile = SeriesFileWriter.write(dataSet, file, null, labelResolver, use64BitPrecision);
-            String pxtName = pxtFile.getName();
+            // Series are named by their projected labels.
+            File written = SeriesFileWriter.write(dataSet, file, null, labelResolver);
 
             JOptionPane.showMessageDialog(panel,
-                "Data saved successfully to " + pxtName + " and "
-                    + pxtName.substring(0, pxtName.length() - ".pxt".length()) + ".pxb",
+                "Data saved successfully to " + written.getName(),
                 "Save Data",
                 JOptionPane.INFORMATION_MESSAGE);
         } catch (Exception e) {

@@ -249,6 +249,10 @@ Rules:
   which is the point of `latch(<expensive>, is_startwy, ...)`. This is sound
   because expressions are pure and nested stateful children advance before the
   parent samples, so it changes cost and never results.
+- The subtree is the value as lowered, after `[fn]` calls are inlined. The
+  inliner places a call's argument bindings, and the statements of a `{ ... }`
+  body, before the latch. Those are not in the subtree. They run on every
+  step, asserts included. FUNCTIONS_DOCUMENTATION.md describes the cases.
 - Cost is O(1) per step and one f64 of state.
 
 ## 7. Calendar boundaries — and the water-year idiom
@@ -355,7 +359,7 @@ new_wy() = sim.new_month && sim.month == 7
 
 ```ini
 [var.accounting]
-phase = flow                 # 'order' | 'flow' (default)
+phase = flow                 # 'ras' | 'order' | 'flow' (default)
 used_wy = sum_since(node.township.diversion, fn.new_wy())
 headroom = {
     cap = const.annual_cap;
@@ -384,8 +388,9 @@ timestep, so its position relative to the nodes is part of its meaning.
 
 Therefore `[var.*]` blocks interleave with `[node.*]` sections and execute
 in **file position within their phase** (`ADR-0005 §1` extended
-to calculations). `phase` selects which of the engine's two per-timestep
-passes evaluates the block: `order` or `flow` (default `flow`).
+to calculations). `phase` selects which part of the timestep evaluates the
+block: `ras` (the ras slot at the top of the step), `order` or `flow`
+(default `flow`).
 
 Reading a value that does not exist yet (e.g. a downstream node's
 this-timestep output) is caught by the existing step-0 validation walk —
@@ -399,7 +404,7 @@ first step, every run, deterministically. No additional phase rules needed.
 - `steps_since`, not `days_since` — timestep-agnostic, matches `sim.step`.
 - `latch`, not `sample_hold` or `hold` — one short verb for the electronics
   idiom the behaviour is named after; `hold` alone loses the sampling half.
-- `phase` with noun values `order` / `flow`.
+- `phase` with noun values `ras` / `order` / `flow`.
 - `clamp(x, lo, hi)` joins the pure builtins (the clearer spelling of
   `min(max(x, lo), hi)`).
 - One spelling each, no aliases, lowercase; rejected spellings get
@@ -418,9 +423,9 @@ first step, every run, deterministically. No additional phase rules needed.
   per stateful call instance (post-inlining), allocated at load and reset at
   run start. The hot-path signature grows a `&mut` state argument (or the
   arena rides in the DataCache alongside `current_step`).
-- **Unconditional state advance** (§5, §6, §6.5): a per-step update walk over all
-  stateful instances, independent of which branches evaluation takes —
-  structurally similar to the existing `validate_reads` full-tree walk.
+- **Unconditional state advance** (§5, §6, §6.5): a per-step update of every
+  stateful instance, independent of which branches evaluation takes, run
+  from a flat list built at lowering.
 - **`[fn]`**: parse signatures (same tokenizer), build call-graph, DAG
   check, inline at lowering with args bound to hidden slots; `this.`
   expansion happens per call site, before lowering.
@@ -540,7 +545,7 @@ var.accounting.headroom
 1. **Grammar core** — `;`, blocks, locals, `assert`, `clamp`; parser + AST +
    lowering + locals frame. No new state. (Everything after this phase is
    usable modeller-facing.)
-2. **Stateful builtins** — state arena, unconditional-advance walk,
+2. **Stateful builtins** — state arena, unconditional advance,
    `moving_*` then `*_since`; `sim.new_month`/`new_year`/`new_day`.
 3. **`[fn]`** — signature parsing, DAG check, inline lowering, `this.`
    rebinding.

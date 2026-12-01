@@ -32,29 +32,21 @@ Pixie files are accepted anywhere a CSV is, including as the target of an alias:
 
 ```ini
 [data]
-./data/climate.pxt
-observed = ./data/gaugings.pxt
+./data/climate.pxy
+observed = ./data/gaugings.pxy
 ```
 
-A Pixie dataset is a pair of files — `<name>.pxt` (readable metadata) and
-`<name>.pxb` (Gorilla-compressed values) — that together make one source.
+A Pixie file is a single binary file named `.pxy`. Its format is described in
+`docs/pixie-format.md`. The source name is the sanitised file name, as for a
+CSV, so `climate.pxy` is referenced as `data.climate_pxy.*`.
 
-**Name the `.pxt`.** Its `.pxb` sibling is read alongside it automatically and
-never appears in the model file. Naming the `.pxb` instead is an error that
-tells you the `.pxt` to use; if the `.pxb` is missing, Kalix says so by name.
-One accepted spelling means one source name — otherwise the same dataset would
-reference as `data.climate_pxt.*` or `data.climate_pxb.*` depending on which
-file you happened to write.
+Values are stored at full 64-bit precision and are read back bit for bit.
 
-A note when choosing between the formats: **Pixie is written at 32-bit
-precision by default**, so a CSV round-tripped through Pixie comes back very
-slightly changed unless it was written with 64-bit precision. CSV remains the
-exact-fidelity format.
+Every series in a Pixie file has the same timestep. Every column of every
+source is checked against the simulation timestep at configure time.
 
-Unlike a CSV, a single Pixie file can hold series on different timesteps. Every
-column of every source is checked against the simulation timestep at configure
-time, so a Pixie file containing an off-timestep series is rejected even if no
-node references that series.
+The old Pixie pair (`.pxt` and `.pxb`) is refused in `[data]`, with the
+`kalix convert` command that brings it into `.pxy`.
 
 ## Referencing Data in Expressions
 
@@ -93,7 +85,7 @@ Kalix sanitises filenames and column names to ensure valid references:
 | `Climate-Data.csv` | `climate_data_csv` |
 | `Flow (ML/d)` | `flow__ml_d_` |
 | `Station_001` | `station_001` |
-| `Climate.pxt` | `climate_pxt` |
+| `Climate.pxy` | `climate_pxy` |
 | `Flows.csv.zip` | `flows_csv_zip` |
 | `Flows.csv.gz` | `flows_csv_gz` |
 

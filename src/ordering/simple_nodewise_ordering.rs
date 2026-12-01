@@ -21,7 +21,7 @@
 // patterns left pick out confluences, to resolve their own `regulated =` property.)
 //
 // The order phase runs every step: run_ordering_phase(), or run_ordering_phase_with_var_blocks()
-// when set_order_var_blocks() has merged order-phase var blocks into the visit list. Both
+// when initialize() has merged order-phase var blocks into the visit list. Both
 // visit nodes through visit_node(), in reverse definition order (highest index to lowest).
 // Since check_execution_order() enforces from_node < to_node for all links, that visits
 // downstream nodes before upstream ones.
@@ -43,7 +43,7 @@ struct IncomingRegulatedLink {
 }
 
 /// Entry in the regulated node list, pointing into the flat incoming-links vec.
-#[derive(Clone, Debug)]
+#[derive(Clone, Copy, Debug)]
 struct RegulatedNodeEntry {
     node_idx: usize,
     links_start: usize,  // start index into flat_incoming_links
@@ -54,8 +54,8 @@ struct RegulatedNodeEntry {
 /// `ExecItem` in model.rs, walked bottom-up instead of top-down.
 #[derive(Clone, Copy, Debug)]
 enum OrderVisit {
-    /// Index into regulated_nodes
-    Node(usize),
+    /// A regulated node, carried so the walk does not index regulated_nodes
+    Node(RegulatedNodeEntry),
     /// Index into the model's var_blocks
     VarBlock(usize),
 }
@@ -75,10 +75,6 @@ pub struct SimpleNodewiseOrderingSystem {
     /// regulated_nodes with the order-phase var blocks merged in at their file positions, in
     /// run order (bottom-up). Empty for almost every model: only walked when it is not.
     visit_items: Vec<OrderVisit>,
-
-    /// The order-phase var blocks as (nodes defined above the block, block index), in file
-    /// order: kept so the merge is redone whenever the visit list is rebuilt.
-    order_var_positions: Vec<(usize, usize)>,
 }
 
 impl SimpleNodewiseOrderingSystem {
@@ -89,7 +85,6 @@ impl SimpleNodewiseOrderingSystem {
             regulated_nodes: Vec::new(),
             model_has_ordering: false,
             visit_items: Vec::new(),
-            order_var_positions: Vec::new(),
         }
     }
 
@@ -97,13 +92,16 @@ impl SimpleNodewiseOrderingSystem {
                       nodes: &mut Vec<NodeEnum>,
                       links: &Vec<Link>,
                       incoming_links: &Vec<Vec<usize>>,
-                      account_manager: &mut AccountManager) -> Result<(), String> {
+                      account_manager: &mut AccountManager,
+                      order_var_positions: &[(usize, usize)]) -> Result<(), String> {
         // 'nodes' is a borrowed vector of all nodes (as NodeEnums) in definition order
         // 'links' is a borrowed vector of all links, where a link has from_node, from_outlet,
         //         to_node, to_inlet.
         // 'incoming_links' is a derived adjacency list where
         //         incoming_links[node_idx] = vec of indices for link coming into node idx. This
         //         is handy for navigating up the network.
+        // 'order_var_positions' is the order-phase var blocks as (nodes defined above the block,
+        //         block index), in file order.
 
         // Step 1: resolve confluence `regulated =` declarations. Each named
         // node must be an upstream neighbour; the first name becomes us_1
@@ -121,6 +119,9 @@ impl SimpleNodewiseOrderingSystem {
 
         // Step 4: the list of nodes the order phase visits, with their incoming regulated links.
         self.build_visit_list(nodes);
+
+        // Step 5: the same list with the order-phase var blocks at their file positions.
+        self.visit_items = merge_order_var_blocks(&self.regulated_nodes, order_var_positions);
 
         // Do we ever need to run the ordering phase?
         self.model_has_ordering = self.links_simple_ordering.iter().any(|li| li.regulated);
@@ -282,7 +283,6 @@ impl SimpleNodewiseOrderingSystem {
                 links_end: end,
             });
         }
-        self.merge_visit_items();
     }
 
     /// Step 1 of initialize: resolve each confluence's `regulated =` names
@@ -379,49 +379,16 @@ impl SimpleNodewiseOrderingSystem {
         }
     }
 
-    /// Place the order-phase var blocks, given as (nodes defined above the block, block
-    /// index) in file order. Before or after `initialize`: the blocks are merged into the
-    /// visit list here and again whenever it is rebuilt, so the step loop makes no position
-    /// comparisons.
-    pub fn set_order_var_blocks(&mut self, positions: &[(usize, usize)]) {
-        self.order_var_positions = positions.to_vec();
-        self.merge_visit_items();
-    }
-
-    /// Merge the order-phase var blocks into the visit list, or leave it empty if there are none.
-    fn merge_visit_items(&mut self) {
-        self.visit_items.clear();
-        let positions = &self.order_var_positions;
-        if positions.is_empty() {
-            return;
-        }
-        // The order phase walks the file bottom-up, so the last block in the file runs first.
-        // A block sits below a visited node when more nodes are defined above it than the
-        // node's index; it runs before that node, after every visited node below it.
-        let mut remaining = positions.len();
-        for (entry_idx, entry) in self.regulated_nodes.iter().enumerate() {
-            while remaining > 0 && positions[remaining - 1].0 > entry.node_idx {
-                remaining -= 1;
-                self.visit_items.push(OrderVisit::VarBlock(positions[remaining].1));
-            }
-            self.visit_items.push(OrderVisit::Node(entry_idx));
-        }
-        // The rest sit above every visited node
-        while remaining > 0 {
-            remaining -= 1;
-            self.visit_items.push(OrderVisit::VarBlock(positions[remaining].1));
-        }
-    }
-
     /// Does the model have order-phase var blocks?
     pub fn has_order_var_blocks(&self) -> bool {
         !self.visit_items.is_empty()
     }
 
     /// The order phase with order-phase var blocks: the visit list with each block in its
-    /// place, at its file position bottom-up (ADR-0005 §1), keys top to bottom. Blocks run
-    /// even when the model has no ordering; the list then holds only blocks. The ordering
-    /// system knows only where a block runs: `run_var_block` (the model's) evaluates it.
+    /// place, at its file position bottom-up (ADR-0005 §1 extended to the order phase), keys
+    /// top to bottom. Blocks run even when the model has no ordering; the list then holds only
+    /// blocks. The ordering system knows only where a block runs: `run_var_block` (the model's)
+    /// evaluates it.
     // Out of line: inlined into run_timestep, regulated models that never call it timed 4-6%
     // slower than with it out of line (ADR-0004 §4)
     #[inline(never)]
@@ -435,15 +402,15 @@ impl SimpleNodewiseOrderingSystem {
         }
         for &item in &self.visit_items {
             match item {
-                OrderVisit::Node(entry_idx) => {
-                    self.visit_node(&self.regulated_nodes[entry_idx], nodes, data_cache, account_manager);
-                }
+                OrderVisit::Node(entry) => self.visit_node(&entry, nodes, data_cache, account_manager),
                 OrderVisit::VarBlock(vb_idx) => run_var_block(vb_idx, data_cache),
             }
         }
     }
 
     /// One node's order phase and the order it sends upstream; both entry points visit through it.
+    // Inlined into both loops: left to the compiler, regulated models timed 1-10% slower
+    // across two machines, an Intel i7 (1-5%) and an Apple M5 (5-10%) (ADR-0004 §4)
     #[inline(always)]
     fn visit_node(&self, entry: &RegulatedNodeEntry, nodes: &mut Vec<NodeEnum>, data_cache: &mut DataCache,
                   account_manager: &mut AccountManager) {
@@ -570,6 +537,33 @@ impl SimpleNodewiseOrderingSystem {
             upstream[il.from_node].dsorders_mut()[il.from_outlet as usize] = order;
         }
     }
+}
+
+/// Step 5 of initialize: the visited nodes with the order-phase var blocks, given as (nodes
+/// defined above the block, block index) in file order, merged in at their file positions.
+/// Empty if there are no blocks. The step loop then makes no position comparisons.
+fn merge_order_var_blocks(regulated_nodes: &[RegulatedNodeEntry], positions: &[(usize, usize)]) -> Vec<OrderVisit> {
+    let mut visit_items = Vec::new();
+    if positions.is_empty() {
+        return visit_items;
+    }
+    // The order phase walks the file bottom-up, so the last block in the file runs first.
+    // A block sits below a visited node when more nodes are defined above it than the
+    // node's index; it runs before that node, after every visited node below it.
+    let mut remaining = positions.len();
+    for entry in regulated_nodes {
+        while remaining > 0 && positions[remaining - 1].0 > entry.node_idx {
+            remaining -= 1;
+            visit_items.push(OrderVisit::VarBlock(positions[remaining].1));
+        }
+        visit_items.push(OrderVisit::Node(*entry));
+    }
+    // The rest sit above every visited node
+    while remaining > 0 {
+        remaining -= 1;
+        visit_items.push(OrderVisit::VarBlock(positions[remaining].1));
+    }
+    visit_items
 }
 
 /// What the ordering system knows about one link.

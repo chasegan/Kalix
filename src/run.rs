@@ -44,6 +44,10 @@ pub fn simulate_from_file(
     // This boundary keeps a `Result<_, String>` signature, so the typed
     // KalixIoError is flattened explicitly here -- there is deliberately no
     // `From<KalixIoError> for String` to do it implicitly.
+    // An output name that cannot be written is refused before the run, not after it.
+    if let Some(p) = output_path {
+        crate::model::Model::check_output_name(p)?;
+    }
     let mut m = IniModelIO::read_model_file(model_path).map_err(|e| e.to_string())?;
     m.configure()?;
     m.run()?;
@@ -194,4 +198,47 @@ pub fn optimise_from_file(
         parameters_from_ratios,
         optimised_model_ini,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The hourly example model run to a Pixie file reads back with the values
+    /// the same run writes as CSV.
+    #[test]
+    fn a_run_written_as_pixie_reads_back_as_its_csv_does() {
+        let model = "./src/tests/example_models/hourly_test/hourly.ini";
+        let dir = std::env::temp_dir().join(format!("kalix_run_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let pxy = dir.join("out.pxy").display().to_string();
+        let csv = dir.join("out.csv").display().to_string();
+
+        simulate_from_file(model, Some(&pxy), None).expect("run to .pxy");
+        simulate_from_file(model, Some(&csv), None).expect("run to .csv");
+
+        let from_pxy = crate::io::pixie::read_all_series(&pxy).unwrap();
+        let from_csv = crate::io::csv_io::read_ts(&csv).unwrap();
+        assert!(!from_pxy.is_empty());
+        assert_eq!(from_pxy.len(), from_csv.len());
+        for (a, b) in from_pxy.iter().zip(&from_csv) {
+            assert_eq!((&a.name, a.step_size, a.start_timestamp), (&b.name, b.step_size, b.start_timestamp));
+            assert_eq!(a.values, b.values);
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// An old Pixie name is refused before the model is loaded, so a run is
+    /// never lost to it. The model here does not exist, and the name is still
+    /// what the error is about.
+    #[test]
+    fn an_output_name_that_cannot_be_written_is_refused_before_the_run() {
+        for name in ["results.pxt", "results.pxb", "RESULTS.PXB"] {
+            let error = simulate_from_file("./no/such/model.ini", Some(name), None).unwrap_err();
+            assert!(error.contains("no longer writes") && error.contains(".pxy"), "{error}");
+            assert!(std::fs::metadata(name).is_err(), "nothing was written");
+        }
+        assert!(crate::model::Model::check_output_name("results.pxy").is_ok());
+        assert!(crate::model::Model::check_output_name("results.anything").is_ok());
+    }
 }

@@ -1,5 +1,6 @@
 package com.kalix.ide.io;
 
+import com.kalix.ide.io.pixie.PixieFormat;
 import java.io.File;
 
 /**
@@ -15,7 +16,7 @@ public enum FileCategory {
     /** A Kalix model file ({@code *.ini}). */
     MODEL,
 
-    /** A data/input file ({@code *.csv}, {@code *.pxt}, {@code *.pxb}). */
+    /** A data/input file ({@code *.csv}, {@code *.pxy}). */
     DATA,
 
     /** An eWater Source result export ({@code *.res.csv}) — Source's format, not Kalix's. */
@@ -38,8 +39,7 @@ public enum FileCategory {
         if (lower.endsWith(".res.csv")) {
             return SOURCE_RESULT;
         }
-        if (CompressedCsvFormat.isCsvOrCompressedCsv(lower)
-                || lower.endsWith(".pxt") || lower.endsWith(".pxb")) {
+        if (CompressedCsvFormat.isCsvOrCompressedCsv(lower) || PixieFormat.isPixieName(lower)) {
             return DATA;
         }
         return OTHER;

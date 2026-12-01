@@ -9,5 +9,5 @@ assets:
 pip: "pip install kalix==0.4.12"
 ---
 
-- An account table refuses `nan` as an initial balance; it used to load and give the account a NaN balance for the whole run. A `nan` size is now reported as not a number rather than as a negative size. See [accounts](https://kalix.org/docs/accounts/).
-- A `debit_factor` must now be at least about 2.2e-308. Smaller (subnormal) factors used to load.
+- New! Pixie is redesigned as a single `.pxy` file with new codecs. **Breaking:** an old `.pxt`/`.pxb` pair must be converted with `kalix convert old.pxt new.pxy`. See [Pixie files](https://kalix.org/docs/input-data/#pixie-binary-files-pxy).
+- Performance! `latch` and the `*_since` functions are about twice as fast.

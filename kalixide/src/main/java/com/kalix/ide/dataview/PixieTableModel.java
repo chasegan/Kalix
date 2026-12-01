@@ -5,8 +5,7 @@ import javax.swing.table.AbstractTableModel;
 /**
  * The table projection of a {@link PixieDataSession}: date column first, then
  * one column per decoded series, rows over the union time index. Read-only —
- * the editable artifact is the {@code .pxt} manifest in the text editor; this
- * is the honest rendering of the binary half.
+ * a Pixie file is binary and has no editable text; this is its rendering.
  *
  * <p>Construct on the EDT (it registers a session listener).
  */
