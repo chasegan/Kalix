@@ -307,7 +307,7 @@ upstream). `phase = flow` vars therefore slot into the existing flow loop
 at their `ExecItem` position. `phase = order` vars (#493) are items in
 the ordering system's own bottom-up visit list: at initialisation, the
 ordering system merges each block into that list by its file position
-(`set_order_var_blocks`; it alone knows which nodes it visits), the order
+(step 5 of `initialize`; it alone knows which nodes it visits), the order
 phase's counterpart of `flow_exec_items`, and each step it walks the merged
 list. `has_order_var_blocks` picks the entry point once per step, as
 `flow_has_var_blocks` does, so a model without order vars runs the plain
