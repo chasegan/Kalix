@@ -195,31 +195,21 @@ Key files: `NodeTheme.java`, `TextCoordinateUpdater.java`
 A `#@key = value` line at column zero is an annotation: a comment the IDE reads and
 the engine never does. `IniSyntax.annotation()` is the only lexer for it, and to every
 other `IniSyntax` rule the line is still a comment, so parsers that strip comments are
-untouched. `ModelParser` attaches an `aka` above a `[node.*]` header to that node
+untouched. `AnnotationKey` owns which values a key accepts.
+`ModelParser` attaches an `aka` above a `[node.*]` header to that node
 (`ModelNode.getAka()`); a code line in between orphans it. A `cluster` attaches the same
-way (`ModelNode.getCluster()`), the last line counting and an invalid name leaving the
-node loose, and `HydrologicalModel.getClusters()` holds a `ClusterIndex` rebuilt at each
-parse, which chooses the spelling shown (the first mention's); `ClusterKey` (in `utils`)
-owns how names compare (ignoring case) and is what every map of clusters is keyed by
-(ADR-0003 §2); the design is `docs/clusters.md`. `AnnotationKey` owns which values a
-key accepts and the message refusing one, so the parser, linter and edits can't disagree.
-`ClusterEdits` computes cluster edits as pure functions, and `CommandExecutor` applies
-them as one atomic edit. `ClusterLabels` makes
-every menu label that names a cluster, with its `(cluster)` suffix rule, and
-`ClusterMenuRules` decides, as a pure function, which cluster items a selection is
-offered; `MapContextMenuManager` asks it with the selected nodes only, and its
-`buildMenu()` lets a test read the real menu without a display. `NodeLabelMode` owns what
-the map draws per node (names / akas only / hidden, with the hover rule) and the one
+way (`ModelNode.getCluster()`). `HydrologicalModel.getClusters()` holds the `ClusterIndex`
+rebuilt at each parse; `ClusterKey` (in `utils`) is what every map of clusters is keyed by
+(ADR-0003 §2). `ClusterLabels` and
+`ClusterMenuRules` make the cluster menu items as pure functions, and
+`MapContextMenuManager.buildMenu()` lets a test read the real menu without a display. The
+rest of the cluster design, and which class owns each rule, is in `docs/clusters.md`,
+Architecture. `NodeLabelMode` owns what
+the map draws per node (names / aka only / hidden, with the hover rule) and the one
 toolbar button cycles it; `MapRenderer` draws the lines it is given. The editor
 tokenises annotation lines as `Token.ANNOTATION`.
 
-The map draws clusters from pure functions, tested without a display: `MapLayers` (the
-order of node layers), `ClusterBox`, `ClusterIcon` and `MapLinks`. Which clusters are
-collapsed is session view state in `ClusterCollapse`, one per `MapPanel`, written only
-through `ClusterCollapseManager`, which holds the selection to rule 10 and repaints the
-map; the design is `docs/clusters.md`, Architecture.
-
-Key files: `IniSyntax.java`, `AnnotationKey.java`, `ModelParser.java`, `ClusterIndex.java`, `ClusterKey.java`, `NodeLabelMode.java`, `ToolBarBuilder.java`, `MapLayers.java`, `ClusterBox.java`, `ClusterIcon.java`, `MapLinks.java`, `ClusterCollapse.java`, `ClusterCollapseManager.java`
+Key files: `IniSyntax.java`, `AnnotationKey.java`, `ModelParser.java`, `NodeLabelMode.java`, `ToolBarBuilder.java`, `ClusterIndex.java`, `ClusterCollapseManager.java`, `MapLayers.java`
 
 ### Folding (#494)
 `KalixIniFoldParser` is the one fold grammar, registered for the Kalix INI style beside
