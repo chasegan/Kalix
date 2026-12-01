@@ -862,9 +862,9 @@ fn test_calendar_window_in_program_sets_calendar_flags() {
 
 /// C28. A calendar flag read by any input of a stateful call turns on the
 /// calendar flags: a latch's condition and value, a `*_since` reset and
-/// value, and a window's value. Without them `sim.new_month` is never true
-/// after step 0, so `latch(x, sim.new_month, 0)` would sample once and hold
-/// for the rest of the run.
+/// value, and a window's value. Without them `sim.new_month` is never true,
+/// so `latch(x, sim.new_month, 0)` would never sample and would read its
+/// init for the whole run.
 #[test]
 fn test_calendar_flag_in_a_stateful_input_sets_calendar_flags() {
     for expr in ["latch(data.x, sim.new_month, 0)",
@@ -1131,7 +1131,7 @@ fn test_moving_sum_years_nan_transient() {
         "by the end of the run the poisoned 2020 bucket must have been evicted");
 }
 
-/// An infinity in one water year leaves with that year's bucket. Day 100
+/// E20b. An infinity in one water year leaves with that year's bucket. Day 100
 /// (2020) is infinite and every other day is 1. With a 2-year window the
 /// 2020 bucket leaves on 2022-01-01 (day 731), where the sum is 2021's 365
 /// days plus that one day.
