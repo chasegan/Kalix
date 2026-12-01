@@ -11,7 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Which clusters are collapsed (clusters.md, Architecture, "Collapse state"): everything
+ * Which clusters are collapsed (clusters.md, "Collapse state"): everything
  * starts collapsed, entries are kept by key whatever the spelling and are never removed,
  * a new name from Create starts collapsed, a rename to a new name carries the old state,
  * and joining or merging into an existing cluster leaves its state alone.

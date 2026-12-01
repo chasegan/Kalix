@@ -13,7 +13,7 @@ import java.util.Map;
 import java.util.function.Predicate;
 
 /**
- * The links as the map draws them (clusters.md, Architecture, "Links"). An end on a member
+ * The links as the map draws them (clusters.md, "Links"). An end on a member
  * of a collapsed cluster is drawn to that cluster's icon instead; a link within one
  * collapsed cluster isn't drawn; and links with the same drawn ends in the same direction
  * are drawn once, solid if any of them is primary and selected if any of them is.

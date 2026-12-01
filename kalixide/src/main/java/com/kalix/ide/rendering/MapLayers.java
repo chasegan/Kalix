@@ -11,7 +11,7 @@ import java.util.List;
 
 /**
  * The one place that decides the order the map draws its nodes in, as layers (clusters.md,
- * Architecture, "Drawing order", says why): the loose nodes, then each expanded cluster in
+ * "Drawing order", says why): the loose nodes, then each expanded cluster in
  * order of first mention, its members in file order. A collapsed cluster has no layer; it
  * is drawn as an {@link Icon}, after every layer.
  *

@@ -15,7 +15,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * Collapses and expands the map's clusters, and holds the selection to clusters.md rule 10.
- * It is the one writer of the {@link ClusterCollapse} (clusters.md, Architecture, "Collapse
+ * It is the one writer of the {@link ClusterCollapse} (clusters.md, "Collapse
  * state"): each command writes it, keeps the selection to the rule and tells the listeners
  * once.
  *

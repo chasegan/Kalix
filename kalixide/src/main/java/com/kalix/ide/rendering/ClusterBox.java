@@ -10,7 +10,7 @@ import java.util.OptionalInt;
 
 /**
  * The geometry and colours of the box under an expanded cluster, in screen pixels
- * (clusters.md, Architecture, "Box bounds"), as pure functions of positions and measured
+ * (clusters.md, "Box bounds"), as pure functions of positions and measured
  * text widths, so the renderer draws what it is given and the rules can be tested without
  * a display.
  *

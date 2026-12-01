@@ -35,7 +35,7 @@ public final class ClusterIcon {
     static final double PROXY_STACK_OFFSET = 2;
     static final float PROXY_COUNT_SIZE = 9f;
 
-    /** The cards' colours, the same on every theme, as the box's are (clusters.md rule 7). */
+    /** The cards' colours, the same on every theme, as the box's are. */
     static final Color BACK = new Color(0xbd, 0xbd, 0xbd);
     static final Color FACE = new Color(0xd9, 0xd9, 0xd9);
     static final Color BORDER = new Color(0x55, 0x55, 0x55);

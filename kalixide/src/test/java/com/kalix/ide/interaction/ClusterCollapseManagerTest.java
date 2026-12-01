@@ -14,7 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The one owner of collapse state (clusters.md, Architecture, "Collapse state"): each
+ * The one writer of collapse state (clusters.md, "Collapse state"): each
  * command writes the state, keeps the selection to clusters.md rule 10 and tells its
  * listeners once; the rule itself runs after every selection change and reparse.
  *

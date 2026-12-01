@@ -22,7 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The box under an expanded cluster (clusters.md, Architecture, "Box bounds"): it keeps
+ * The box under an expanded cluster (clusters.md, "Box bounds"): it keeps
  * selection halos and its rounded corners clear of its contents, covers each member's drawn
  * label with a small gap, is symmetric about its members, holds its name in a band along
  * the top, and isn't widened by labels shown only on hover.

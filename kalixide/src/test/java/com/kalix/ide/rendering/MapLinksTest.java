@@ -12,7 +12,7 @@ import java.util.Set;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
- * Links as the map draws them (clusters.md, Architecture, "Links"): an end on a member of a
+ * Links as the map draws them (clusters.md, "Links"): an end on a member of a
  * collapsed cluster goes to its icon, a link within one collapsed cluster isn't drawn, and
  * links with the same drawn ends in the same direction are drawn once.
  *
