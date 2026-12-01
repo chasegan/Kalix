@@ -74,16 +74,24 @@ peak_flow = max(this[-1, 0], node.headwater.ds_1)         # a ratchet
 assessment = if(sim.new_month, fn.assess(), this[-1, 0])  # a monthly hold
 ```
 
-A held value is idiomatically the stateful function
-[`latch(x, condition, init)`](dynamic-expressions.md#common-functions),
-which samples `x` when `condition` holds and keeps the last sample
-otherwise; `init` must be a literal. Where the hold is the var's whole
-definition, `latch(x, condition, init)` and
-`if(condition, x, this[-1, init])` give identical results:
+The stateful function
+[`latch(x, condition, init)`](dynamic-expressions.md#common-functions)
+is the usual way to write a held value. It samples `x` on each step where
+`condition` is true, and keeps the last sample on the others. `init` is the
+value it gives until `condition` is first true, and must be a literal.
+Where the hold is the var's whole definition, `latch(x, condition, init)`
+and `if(condition, x, this[-1, init])` give the same values:
 
 ```ini
 assessment = latch(fn.assess(), sim.new_month, 0)         # the same monthly hold
 ```
+
+The two differ in one case. Where `x` calls a function that has parameters
+or a `{ ... }` body, `latch` runs the argument expressions and the body's
+statements on every step, asserts included. Only the function's result is
+skipped while the latch keeps its sample. The `if` form runs none of the
+function on a step where `condition` is false. So an assert in the function
+can stop a run under `latch` on a step where the `if` form would go on.
 
 `this` always needs an offset (`this[-1, default]`) — a var can never read
 its own not-yet-written value — and takes no field (`this.x` is an error).
