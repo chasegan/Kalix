@@ -12,6 +12,8 @@ import com.kalix.ide.linter.schema.ParameterDefinition;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Validates individual nodes including their type, required parameters, and parameter formats.
@@ -148,6 +150,25 @@ public class NodeValidator implements ValidationStrategy {
     }
 
 
+    private static final Pattern DS_KEY = Pattern.compile("ds_([+-]?)(\\d+)(_.*)?");
+
+    /**
+     * The key a {@code ds_N...} key should be written as when its number has a sign or
+     * leading zeros ({@code ds_01_outlet} gives {@code ds_1_outlet}), else null.
+     */
+    static String canonicalDsKey(String key) {
+        Matcher m = DS_KEY.matcher(key);
+        if (!m.matches()) {
+            return null;
+        }
+        String digits = m.group(2);
+        if (m.group(1).isEmpty() && (digits.length() == 1 || digits.charAt(0) != '0')) {
+            return null;
+        }
+        String number = digits.replaceFirst("^0+(?=.)", "");
+        return "ds_" + number + (m.group(3) != null ? m.group(3) : "");
+    }
+
     /** Whether a boolean value is true. The engine reads the first comma-separated part. */
     private static boolean isTrue(String value) {
         return "true".equalsIgnoreCase(value.split(",", 2)[0].trim());
@@ -158,6 +179,17 @@ public class NodeValidator implements ValidationStrategy {
                                     LinterSchema schema, ValidationResult result) {
 
         String paramName = prop.getKey();
+
+        String dsKey = canonicalDsKey(paramName);
+        if (dsKey != null) {
+            ValidationRule rule = schema.getValidationRule("ds_index_format");
+            if (rule == null || rule.isEnabled()) {
+                result.addIssue(prop.getLineNumber(),
+                              "Write '" + prop.getWrittenKey() + "' as '" + dsKey + "': a link number has no sign or leading zeros",
+                              rule != null ? rule.getSeverity() : ValidationRule.Severity.ERROR, "ds_index_format");
+            }
+            return;
+        }
 
         // Check if parameter is allowed for this node type
         if (!typeDef.getAllowedParams().contains(paramName)) {

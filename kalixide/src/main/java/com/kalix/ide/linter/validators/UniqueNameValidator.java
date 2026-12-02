@@ -1,6 +1,7 @@
 package com.kalix.ide.linter.validators;
 
 import com.kalix.ide.linter.parsing.INIModelParser;
+import com.kalix.ide.linter.parsing.IniSyntax;
 import com.kalix.ide.linter.LinterSchema;
 import com.kalix.ide.linter.model.ValidationResult;
 import com.kalix.ide.linter.model.ValidationRule;
@@ -24,6 +25,7 @@ public class UniqueNameValidator implements ValidationStrategy {
     public void validate(INIModelParser.ParsedModel model, LinterSchema schema, ValidationResult result, java.io.File baseDirectory) {
         checkSectionHeaders(model, schema, result);
         checkKeys(model, schema, result);
+        checkOutputSpellings(model, schema, result);
         ValidationRule formatRule = schema.getValidationRule("node_name_format");
         if (formatRule != null && formatRule.isEnabled()) {
             for (INIModelParser.NodeSection node : model.getAllNodeSections()) {
@@ -111,6 +113,27 @@ public class UniqueNameValidator implements ValidationStrategy {
         List<INIModelParser.ListEntry> barePaths = model.getInputFileEntries().stream()
             .filter(entry -> !aliasLines.contains(entry.lineNumber())).toList();
         checkEntries(barePaths, "data", rule, result);
+    }
+
+    /**
+     * An {@code [outputs]} entry that repeats an earlier one in another case is recorded
+     * once by the engine, under the first spelling; an exact repeat is harmless.
+     */
+    private static void checkOutputSpellings(INIModelParser.ParsedModel model, LinterSchema schema, ValidationResult result) {
+        ValidationRule rule = schema.getValidationRule("output_case_duplicate");
+        if (rule != null && !rule.isEnabled()) return;
+        ValidationRule.Severity severity = rule != null ? rule.getSeverity() : ValidationRule.Severity.WARNING;
+
+        Map<String, INIModelParser.ListEntry> first = new HashMap<>();
+        for (INIModelParser.ListEntry entry : model.getOutputReferenceEntries()) {
+            INIModelParser.ListEntry earlier = first.putIfAbsent(IniSyntax.fold(entry.text()), entry);
+            if (earlier != null && !earlier.text().equals(entry.text())) {
+                result.addIssue(entry.lineNumber(),
+                              "'" + entry.text() + "' repeats '" + earlier.text() + "' (line " + earlier.lineNumber()
+                                  + ") in another case; it is recorded once, as '" + earlier.text() + "'",
+                              severity, "output_case_duplicate");
+            }
+        }
     }
 
     private static void checkEntries(List<INIModelParser.ListEntry> entries, String section,

@@ -162,11 +162,11 @@ public final class IniSyntax {
      * empty for {@code []}.
      */
     public static String sectionName(String line) {
-        String code = stripComment(line).strip();
+        String code = trim(stripComment(line));
         if (code.length() < 2 || code.charAt(0) != '[' || code.charAt(code.length() - 1) != ']') {
             return null;
         }
-        return code.substring(1, code.length() - 1).strip();
+        return trim(code.substring(1, code.length() - 1));
     }
 
     /**
@@ -177,6 +177,30 @@ public final class IniSyntax {
     public static String sectionKey(String line) {
         String name = sectionName(line);
         return name == null ? null : fold(name);
+    }
+
+    /**
+     * The text with leading and trailing whitespace removed, as Rust's {@code str::trim}
+     * removes it: the Unicode White_Space set, which unlike {@link String#strip} includes
+     * the no-break spaces U+00A0, U+2007 and U+202F.
+     */
+    public static String trim(String text) {
+        int start = 0;
+        int end = text.length();
+        while (start < end && isWhiteSpace(text.charAt(start))) {
+            start++;
+        }
+        while (end > start && isWhiteSpace(text.charAt(end - 1))) {
+            end--;
+        }
+        return text.substring(start, end);
+    }
+
+    /** Whether the character is in Unicode's White_Space set, as Rust's {@code char::is_whitespace}. */
+    static boolean isWhiteSpace(char c) {
+        return (c >= '\t' && c <= '\r') || c == ' ' || c == '\u0085' || c == '\u00A0' || c == '\u1680'
+            || (c >= '\u2000' && c <= '\u200A') || c == '\u2028' || c == '\u2029' || c == '\u202F'
+            || c == '\u205F' || c == '\u3000';
     }
 
     /**

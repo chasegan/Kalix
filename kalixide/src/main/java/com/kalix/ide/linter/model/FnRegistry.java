@@ -72,8 +72,8 @@ public final class FnRegistry {
             if (sig.error() != null) {
                 continue; // malformed keys are reported by FnSectionValidator
             }
-            // Bare-name rule guarantees the name is already lowercase; keep the
-            // FIRST definition (duplicates are reported by FnSectionValidator).
+            // Keys are folded, so the name is lowercase; keep the FIRST
+            // definition (duplicates are reported by FnSectionValidator).
             byName.putIfAbsent(sig.name(),
                     new Entry(sig.name(), sig.params(), prop.getLineNumber(), prop.getValue()));
         }
@@ -128,8 +128,7 @@ public final class FnRegistry {
             return err("Invalid function name '" + name + "' (use a bare name; no dots)");
         }
         if (!ExpressionLanguage.isBareName(name)) {
-            return err("Invalid function name '" + name
-                    + "' (start with a lowercase letter; use lowercase letters, digits and underscores)");
+            return err("Invalid function name '" + name + "' (" + ExpressionLanguage.BARE_NAME_RULE + ")");
         }
         if (ExpressionLanguage.reservedTier(name) != null) {
             return err("Function name '" + name + "' collides with a builtin function or reserved word");
@@ -150,7 +149,7 @@ public final class FnRegistry {
                 }
                 if (!ExpressionLanguage.isBareName(p)) {
                     return err("Invalid parameter '" + p + "' in signature '" + key
-                            + "' (start with a lowercase letter; use lowercase letters, digits and underscores)");
+                            + "' (" + ExpressionLanguage.BARE_NAME_RULE + ")");
                 }
                 if (ExpressionLanguage.reservedTier(p) != null) {
                     return err("Parameter '" + p + "' in signature '" + key

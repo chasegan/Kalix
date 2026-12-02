@@ -307,18 +307,18 @@
           "description": "Flow threshold (data reference, constant, or expression)"
         },
         "annual_cap": {
-          "type": "number_sequence",
-          "count": 2,
-          "description": "Annual capacity limits (two comma-separated numbers)"
+          "type": "string",
+          "pattern": "^[+-]?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][+-]?\\d+)?\\s*,\\s*\\+?0*([1-9]|1[0-2])(\\.0*)?(\\s*,)?$",
+          "description": "Annual cap and the month it resets: a number, then a whole month 1-12"
         },
         "demand_carryover": {
           "type": "string",
-          "pattern": "^(?i)(true|false)(\\s*,\\s*([1-9]|1[0-2]))?$",
+          "pattern": "^(?i)(true|false)(\\s*,\\s*\\+?0*([1-9]|1[0-2]))?$",
           "description": "Demand carryover: 'true'/'false', or 'true/false, N' where N is month 1-12 (case-insensitive)"
         },
         "accounts": {
           "type": "string",
-          "pattern": "^[a-z][a-z0-9_]*(\\s*,\\s*[a-z][a-z0-9_]*)*$|^[a-z0-9_\\s]*[()|&][a-z0-9_()|&\\s]*$",
+          "pattern": "^[A-Za-z][A-Za-z0-9_]*(\\s*,\\s*[A-Za-z][A-Za-z0-9_]*)*$|^[A-Za-z0-9_\\s]*[()|&][A-Za-z0-9_()|&\\s]*$",
           "description": "Account names declared in [acc.*] sections: a comma-separated list in order of use, or a combination with | (first, then: sum), & (both, in full: minimum) and parentheses, which are required to mix the two"
         }
       }
@@ -391,12 +391,12 @@
         },
         "accounts": {
           "type": "string",
-          "pattern": "^[a-z][a-z0-9_]*(\\s*,\\s*[a-z][a-z0-9_]*)*$|^[a-z0-9_\\s]*[()|&][a-z0-9_()|&\\s]*$",
+          "pattern": "^[A-Za-z][A-Za-z0-9_]*(\\s*,\\s*[A-Za-z][A-Za-z0-9_]*)*$|^[A-Za-z0-9_\\s]*[()|&][A-Za-z0-9_()|&\\s]*$",
           "description": "Account names declared in [acc.*] sections: a comma-separated list in order of use, or a combination with | (first, then: sum), & (both, in full: minimum) and parentheses, which are required to mix the two"
         },
         "order_accounts": {
           "type": "string",
-          "pattern": "^[a-z][a-z0-9_]*(\\s*,\\s*[a-z][a-z0-9_]*)*$",
+          "pattern": "^[A-Za-z][A-Za-z0-9_]*(\\s*,\\s*[A-Za-z][A-Za-z0-9_]*)*$",
           "description": "Order-authorisation accounts (debit-on-order): extend the order cap; the excess of each approved order over the regular accounts balance is debited from them at order time; invisible to the flow phase"
         },
         "order_factor": {
@@ -1287,15 +1287,47 @@
     "annotation_no_effect": {
       "severity": "warning",
       "description": "This annotation means nothing on this kind of section"
+    },
+    "unknown_section": {
+      "severity": "error",
+      "description": "The engine reads only the sections it knows ([kalix], [data], [const], [fn], [outputs], [node.*], [var.*], [table.*], [crop.*], [acc.*], [ras.*])"
+    },
+    "unknown_kalix_key": {
+      "severity": "error",
+      "description": "[kalix] takes only start, end and version"
+    },
+    "empty_section_name": {
+      "severity": "error",
+      "description": "A [node.*], [acc.*] or [ras.*] header needs a name after the dot"
+    },
+    "invalid_constant_name": {
+      "severity": "error",
+      "description": "A constant's name, after an optional const. prefix, starts with a letter, then letters, digits, underscores and dots, not ending in a dot"
+    },
+    "bare_line": {
+      "severity": "error",
+      "description": "A line with no '=', or no key before it, in a section of key = value lines"
+    },
+    "ds_index_format": {
+      "severity": "error",
+      "description": "A ds_N key writes N without a sign or leading zeros (ds_1, not ds_01)"
+    },
+    "output_case_duplicate": {
+      "severity": "warning",
+      "description": "An [outputs] entry repeats an earlier one in another case; the engine records it once, under the first spelling"
+    },
+    "column_name_collision": {
+      "severity": "warning",
+      "description": "Two columns of an input file have the same name once sanitised, so a reference to it is ambiguous"
     }
   },
   "data_types": {
     "number": {
-      "pattern": "^-?\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+      "pattern": "^[+-]?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][+-]?\\d+)?$",
       "parse": "parse_float"
     },
     "integer": {
-      "pattern": "^-?\\d+$",
+      "pattern": "^[+-]?\\d+$",
       "parse": "parse_int"
     },
     "boolean": {
@@ -1303,11 +1335,11 @@
       "description": "Boolean value (true or false, case-insensitive)"
     },
     "coordinates": {
-      "pattern": "^-?\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?\\s*,\\s*-?\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+      "pattern": "^[+-]?\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?\\s*,\\s*[+-]?\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
       "parse": "split_floats"
     },
     "number_sequence": {
-      "pattern": "^-?\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?(?:\\s*,\\s*-?\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?)*(?:\\s*,)?$",
+      "pattern": "^[+-]?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][+-]?\\d+)?(?:\\s*,\\s*[+-]?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][+-]?\\d+)?)*(?:\\s*,)?$",
       "parse": "split_floats"
     },
     "data_reference": {

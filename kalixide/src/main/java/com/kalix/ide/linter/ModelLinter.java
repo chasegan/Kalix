@@ -79,7 +79,8 @@ public class ModelLinter {
 
             // Skip validation for empty models (no sections or content)
             if (isModelEmpty(model)) {
-                return result; // Return empty result - no errors for empty models
+                SectionValidator.validateNames(model, schema, result);
+                return result;
             }
 
             validateModel(model, schema, result, baseDirectory);
@@ -125,7 +126,8 @@ public class ModelLinter {
 
             // Skip validation for empty models (no sections or content)
             if (isModelEmpty(model)) {
-                return result; // Return empty result - no errors for empty models
+                SectionValidator.validateNames(model, schema, result);
+                return result;
             }
 
             validateModel(model, schema, result, baseDirectory);

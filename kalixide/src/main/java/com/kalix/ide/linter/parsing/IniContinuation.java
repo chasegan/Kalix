@@ -23,11 +23,11 @@ public final class IniContinuation {
 
     /**
      * Returns {@code true} if the given line is a continuation line: non-empty
-     * and starting with a whitespace character. This is the exact rule used by
-     * the parser when joining multi-line values.
+     * and starting with a space or a tab, as in the engine. This is the exact
+     * rule used by the parser when joining multi-line values.
      */
     public static boolean isContinuationLine(String line) {
-        return line != null && !line.isEmpty() && Character.isWhitespace(line.charAt(0));
+        return line != null && !line.isEmpty() && (line.charAt(0) == ' ' || line.charAt(0) == '\t');
     }
 
     /**
@@ -86,7 +86,7 @@ public final class IniContinuation {
      * header, and contain {@code =} in its un-commented portion.
      */
     private static boolean isPropertyHeader(String line) {
-        if (line == null || line.isEmpty() || Character.isWhitespace(line.charAt(0))) {
+        if (line == null || line.isEmpty() || isContinuationLine(line)) {
             return false;
         }
         char first = line.charAt(0);

@@ -195,7 +195,7 @@ public class INIModelParser {
             }
 
             // Code only: the inline '#' comment (if any) is gone from here on.
-            String line = IniSyntax.stripComment(lines[i]).trim();
+            String line = IniSyntax.trim(IniSyntax.stripComment(lines[i]));
 
             // Skip empty lines and comment-only lines
             if (line.isEmpty()) {
@@ -247,7 +247,7 @@ public class INIModelParser {
             // trimmed, so any '=' past position 0 leaves a non-empty key.)
             int equals = line.indexOf('=');
             if (equals > 0) {
-                String key = line.substring(0, equals).trim();
+                String key = IniSyntax.trim(line.substring(0, equals));
                 LineContinuationResult continuation = collectContinuationLines(lines, i, line.substring(equals + 1));
                 String value = continuation.combinedValue;
                 i = continuation.lastLineIndex; // Skip processed continuation lines
@@ -296,8 +296,8 @@ public class INIModelParser {
 
         int equals = fullLine.indexOf('=');
         if (equals > 0) {
-            String alias = fullLine.substring(0, equals).trim();
-            String filePath = fullLine.substring(equals + 1).trim();
+            String alias = IniSyntax.trim(fullLine.substring(0, equals));
+            String filePath = IniSyntax.trim(fullLine.substring(equals + 1));
 
             section.addProperty(alias, filePath, lineNumber);
             String source = EngineNames.sanitize(alias);
@@ -337,17 +337,16 @@ public class INIModelParser {
      * line, including the initial value, per {@link IniSyntax}.
      */
     private static LineContinuationResult collectContinuationLines(String[] lines, int startIndex, String initialValue) {
-        StringBuilder combinedValue = new StringBuilder(IniSyntax.stripComment(initialValue).trim());
+        StringBuilder combinedValue = new StringBuilder(IniSyntax.trim(IniSyntax.stripComment(initialValue)));
         int currentIndex = startIndex;
 
         // Look ahead for continuation lines
         for (int i = startIndex + 1; i < lines.length; i++) {
             String nextLine = lines[i];
 
-            // Check if this is a continuation line: non-empty and starts with whitespace
-            if (!nextLine.isEmpty() && Character.isWhitespace(nextLine.charAt(0))) {
+            if (IniContinuation.isContinuationLine(nextLine)) {
                 // This is a continuation line - remove comments and append it (trimmed)
-                String continuationContent = IniSyntax.stripComment(nextLine).trim();
+                String continuationContent = IniSyntax.trim(IniSyntax.stripComment(nextLine));
                 if (!continuationContent.isEmpty()) {
                     // Add a space before appending to maintain separation
                     int length = combinedValue.length();

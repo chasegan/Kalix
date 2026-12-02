@@ -1,5 +1,6 @@
 package com.kalix.ide.linter.validators;
 
+import com.kalix.ide.language.ExpressionLanguage;
 import com.kalix.ide.linter.LinterSchema;
 import com.kalix.ide.linter.parsing.INIModelParser;
 import com.kalix.ide.linter.model.ValidationResult;
@@ -8,7 +9,6 @@ import com.kalix.ide.linter.model.ValidationRule;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.regex.Pattern;
 
 /**
  * Validates [table.*] lookup table sections.
@@ -16,7 +16,7 @@ import java.util.regex.Pattern;
  * <p>Mirrors the engine's load-time rules (src/numerical/lookup_table.rs) so a
  * modeller sees the problem in the editor rather than at model load:</p>
  * <ul>
- *   <li>Table names: lowercase letters, digits, underscores; no dots</li>
+ *   <li>Table names: a letter, then letters, digits, underscores, in either case; no dots</li>
  *   <li>Allowed properties: {@code values} (required), {@code n_cols} (integer &ge; 2, default 2)
  *       and {@code bilinear} (true or false, default false; true only on a 2D table)</li>
  *   <li>1D (n_cols = 2): rows of (x, y) with an optional two-label text header;
@@ -29,14 +29,13 @@ import java.util.regex.Pattern;
  */
 public class TableSectionValidator implements ValidationStrategy {
 
-    private static final Pattern VALID_TABLE_NAME = Pattern.compile("^[a-z][a-z0-9_]*$");
 
     @Override
     public void validate(INIModelParser.ParsedModel model, LinterSchema schema, ValidationResult result, java.io.File baseDirectory) {
         for (Map.Entry<String, INIModelParser.Section> entry : model.getSections().entrySet()) {
             String sectionName = entry.getKey();
             if (sectionName.startsWith("table.")) {
-                validateTableSection(sectionName, entry.getValue(), result);
+                validateTableSection(entry.getValue().getWrittenName(), entry.getValue(), result);
             }
         }
     }
@@ -49,9 +48,9 @@ public class TableSectionValidator implements ValidationStrategy {
     private void validateTableSection(String sectionName, INIModelParser.Section section, ValidationResult result) {
         String tableName = sectionName.substring("table.".length());
 
-        if (!VALID_TABLE_NAME.matcher(tableName).matches()) {
+        if (!ExpressionLanguage.isBareName(tableName)) {
             result.addIssue(section.getStartLine(),
-                    "Invalid table name: '" + tableName + "' (use lowercase letters, digits and underscores; no dots)",
+                    "Invalid table name: '" + tableName + "' (" + ExpressionLanguage.BARE_NAME_RULE + "; no dots)",
                     ValidationRule.Severity.ERROR, "invalid_table_name");
         }
 
@@ -93,7 +92,7 @@ public class TableSectionValidator implements ValidationStrategy {
                     break;
                 default:
                     result.addIssue(prop.getLineNumber(),
-                            "Unexpected property '" + prop.getWrittenKey() + "' in [" + section.getWrittenName()
+                            "Unexpected property '" + prop.getWrittenKey() + "' in [" + sectionName
                                     + "] (allowed: values, n_cols, bilinear)",
                             ValidationRule.Severity.ERROR, "unexpected_table_property");
                     break;

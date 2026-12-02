@@ -84,6 +84,13 @@ class FnSectionValidatorTest {
     }
 
     @Test
+    @DisplayName("A reserved name is flagged in any case")
+    void testReservedNameInUpperCase() {
+        assertHasIssue("[fn]\nMAX(x) = x\n", "reserved");
+        assertHasIssue("[fn]\nfoo(THIS) = 1\n", "reserved");
+    }
+
+    @Test
     @DisplayName("A reserved word used as a parameter should be flagged")
     void testReservedParam() {
         assertHasIssue("[fn]\nfoo(this) = 1\n", "reserved");

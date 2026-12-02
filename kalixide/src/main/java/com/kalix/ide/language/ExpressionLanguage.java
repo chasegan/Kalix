@@ -200,12 +200,17 @@ public final class ExpressionLanguage {
     public static final Set<String> RESERVED_WORDS = Set.of("assert", "this", "self");
 
     /**
-     * The strict rule for bare definition names — {@code [fn]} function names
-     * and parameters, {@code [var.*]} block and key names: a lowercase letter,
-     * then lowercase letters, digits, or underscores. Mirrors the engine's
-     * {@code is_valid_bare_name} ({@code src/misc/misc_functions.rs}).
+     * The rule for bare definition names — {@code [fn]} names and parameters,
+     * {@code [var.*]} blocks and keys, tables, crops, account groups, accounts and
+     * RAS names: an ASCII letter, then letters, digits or underscores, in either
+     * case (ADR-0006 §2.6; ADR-0030 §1). Names differing only in case are
+     * the same name. Mirrors the engine's {@code is_valid_bare_name}
+     * ({@code src/misc/misc_functions.rs}).
      */
-    public static final Pattern BARE_NAME = Pattern.compile("^[a-z][a-z0-9_]*$");
+    public static final Pattern BARE_NAME = Pattern.compile("^[A-Za-z][A-Za-z0-9_]*$");
+
+    /** How a name that breaks {@link #BARE_NAME} should be written. */
+    public static final String BARE_NAME_RULE = "start with a letter; use letters, digits and underscores";
 
     // --- Derived lookups (built once) ---
 
