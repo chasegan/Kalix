@@ -185,3 +185,11 @@ fn failure_before_any_item_names_none() {
     let err = interrupt_err(&mut model);
     assert!(err.contains("unknown_node"), "a rerun of a failed model should name no item: {err}");
 }
+
+/// A run that completes leaves no phase set, so a later panic on the thread is not silenced
+#[test]
+fn a_completed_run_clears_the_phase() {
+    let mut model = load(&flow_rig("5", ""));
+    model.run().unwrap_or_else(|e| panic!("the run should succeed: {e}"));
+    assert!(!is_in_simulation(), "a completed run should clear the phase");
+}
