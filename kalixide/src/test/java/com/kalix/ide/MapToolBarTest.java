@@ -3,8 +3,11 @@ package com.kalix.ide;
 import com.formdev.flatlaf.ui.FlatToolBarUI;
 import com.kalix.ide.document.ModelDocument;
 import com.kalix.ide.icons.HollowIcon;
+import com.kalix.ide.preferences.PreferencesForTests;
 import com.kalix.ide.rendering.NodeLabelMode;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.kordamp.ikonli.swing.FontIcon;
 
 import javax.swing.Icon;
@@ -16,6 +19,8 @@ import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseWheelEvent;
+import java.io.File;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -28,6 +33,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Pins the map toolbar: its buttons change and follow their own map, and no other. */
 class MapToolBarTest {
+
+    private File prefsFile;
+
+    /** A click must save nothing; were it ever to, it writes here and not to the real file. */
+    @BeforeEach
+    void redirectPreferences(@TempDir Path tempDir) {
+        prefsFile = tempDir.resolve("prefs.json").toFile();
+        PreferencesForTests.redirect(prefsFile);
+    }
 
     private static MapView view(ModelDocument doc) {
         return assertInstanceOf(MapView.class, doc.getContextView());
@@ -215,6 +229,16 @@ class MapToolBarTest {
         assertTrue(gridlinesButton(other).isSelected());
         assertEquals(NodeLabelMode.NAMES, other.getMapPanel().getLabelMode());
         assertEquals("Node labels: names - click to show akas only", labelsButton(other).getToolTipText());
+    }
+
+    @Test
+    void clicksSaveNothing() {
+        ModelDocument doc = new ModelDocument();
+
+        gridlinesButton(doc).doClick();
+        labelsButton(doc).doClick();
+
+        assertFalse(prefsFile.exists(), "no preference was written");
     }
 
     @Test
