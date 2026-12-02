@@ -1,168 +1,106 @@
 package com.kalix.ide.managers;
 
 import com.kalix.ide.flowviz.data.TimeSeriesData;
-import com.kalix.ide.io.compression.gorilla.GorillaCompressor;
-import com.kalix.ide.io.compression.gorilla.GorillaCompressor.TimeValueDouble;
+import com.kalix.ide.io.pixie.PixieCodec;
 import org.junit.jupiter.api.Test;
 
+import java.io.IOException;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
-import java.util.ArrayList;
 import java.util.Base64;
-import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Round-trip tests for the Pixie wire format used by get_result responses.
- * Encodes a known series via GorillaCompressor → base64 (mimicking the CLI),
- * then decodes it via the IDE-side decoder and verifies values and timestamps.
+ * The pixie payload of a get_result reply: the series' values as one block of a Pixie
+ * codec, base64-encoded, with the codec named in the reply and the start, timestep and
+ * count in its metadata. Each test encodes a known series as the engine does and decodes it
+ * with the IDE's decoder.
  */
 class TimeSeriesRequestManagerPixieTest {
 
-    private static final long TIMESTEP_SECONDS = 3600L; // hourly
-    private static final long START_EPOCH_SEC = 1577836800L; // 2020-01-01T00:00:00Z
+    private static final long HOUR = 3600L;
+    /** The form the engine writes in a reply's metadata (u64_to_iso_datetime_string). */
+    private static final String START_2020 = "2020-01-01T00:00:00.000Z";
 
-    @Test
-    void roundTrip_preservesPlainValues() throws Exception {
-        double[] expected = {1.0, 2.5, 3.14159, -7.0, 0.0, 1e-9, 1e9};
-        String b64 = encode(expected);
+    private static String payload(PixieCodec codec, double[] values) {
+        return Base64.getEncoder().encodeToString(codec.encode(values, 0, values.length));
+    }
 
-        TimeSeriesData decoded = TimeSeriesRequestManager.decodePixiePayload("test.series", b64);
-
-        assertEquals(expected.length, decoded.getValues().length);
-        for (int i = 0; i < expected.length; i++) {
-            assertEquals(expected[i], decoded.getValues()[i], 0.0,
-                "value mismatch at index " + i);
-        }
+    private static TimeSeriesData decode(PixieCodec codec, double[] values, String start, long step)
+            throws IOException {
+        return TimeSeriesRequestManager.decodePixiePayload("test.series", payload(codec, values),
+            codec.codecName(), start, step, values.length);
     }
 
     @Test
-    void roundTrip_preservesNaNAndInfinity() throws Exception {
-        double[] expected = {
-            1.0,
-            Double.NaN,
-            2.0,
-            Double.POSITIVE_INFINITY,
-            Double.NEGATIVE_INFINITY,
-            -0.0,
-            0.0,
-            Double.NaN
-        };
-        String b64 = encode(expected);
-
-        TimeSeriesData decoded = TimeSeriesRequestManager.decodePixiePayload("nan.series", b64);
-
-        double[] actual = decoded.getValues();
-        assertEquals(expected.length, actual.length);
-        for (int i = 0; i < expected.length; i++) {
-            // Use raw bit comparison so NaN and ±0.0 distinctions are preserved.
-            assertEquals(Double.doubleToRawLongBits(expected[i]),
-                         Double.doubleToRawLongBits(actual[i]),
-                         "bit mismatch at index " + i);
+    void everyCodecReturnsEachValueBitForBit() throws Exception {
+        double[] expected = {1.0, 2.5, 3.14159, -7.0, 0.0, -0.0, 1e-9, 1e9, Double.NaN,
+            Double.longBitsToDouble(0x7ff80000deadbeefL), Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY, 4.0, 4.0};
+        for (PixieCodec codec : PixieCodec.values()) {
+            double[] decoded = decode(codec, expected, START_2020, HOUR).getValues();
+            assertEquals(expected.length, decoded.length);
+            for (int i = 0; i < expected.length; i++) {
+                assertEquals(Double.doubleToRawLongBits(expected[i]), Double.doubleToRawLongBits(decoded[i]),
+                    codec.codecName() + " value " + i);
+            }
         }
     }
 
     @Test
-    void roundTrip_reconstructsCorrectTimestamps() throws Exception {
-        double[] vals = {10.0, 20.0, 30.0, 40.0};
-        String b64 = encode(vals);
-
-        TimeSeriesData decoded = TimeSeriesRequestManager.decodePixiePayload("ts.series", b64);
-
-        long[] timestamps = decoded.getTimestamps();
-        assertEquals(vals.length, timestamps.length);
-        for (int i = 0; i < vals.length; i++) {
-            long expectedMs = (START_EPOCH_SEC + i * TIMESTEP_SECONDS) * 1000L;
-            assertEquals(expectedMs, timestamps[i], "timestamp mismatch at index " + i);
-        }
-    }
-
-    @Test
-    void roundTrip_pre1970Timestamps() throws Exception {
-        // 1889-01-01T00:00:00Z — negative Unix seconds. Signed seconds on the wire mean a
-        // pre-1970 date is just a negative number, decoded with no special handling.
-        long startEpochSec = LocalDateTime.of(1889, 1, 1, 0, 0)
-            .toEpochSecond(ZoneOffset.UTC);
-        double[] vals = {1.0, 2.0, 3.0};
-        String b64 = encode(vals, startEpochSec);
-
-        TimeSeriesData decoded = TimeSeriesRequestManager.decodePixiePayload("old.series", b64);
-        long[] timestamps = decoded.getTimestamps();
-        assertEquals(vals.length, timestamps.length);
-        for (int i = 0; i < vals.length; i++) {
-            long expectedMs = (startEpochSec + i * TIMESTEP_SECONDS) * 1000L;
-            assertEquals(expectedMs, timestamps[i],
-                "timestamp mismatch at index " + i + " (year ~1889)");
-        }
-    }
-
-    @Test
-    void roundTrip_largeSeriesIsLossless() throws Exception {
-        int n = 100_000;
-        double[] vals = new double[n];
-        for (int i = 0; i < n; i++) {
-            vals[i] = Math.sin(i * 0.001) * 100.0;
-        }
-
-        String b64 = encode(vals);
-        TimeSeriesData decoded = TimeSeriesRequestManager.decodePixiePayload("big.series", b64);
-
-        assertEquals(n, decoded.getValues().length);
-        for (int i = 0; i < n; i++) {
-            assertEquals(vals[i], decoded.getValues()[i], 0.0,
-                "value mismatch at index " + i);
-        }
-    }
-
-    @Test
-    void decode_densifiesAStreamThatOmitsMissingTimesteps() throws Exception {
-        // A stream that skips two hourly steps: present at step indices 0,1,2 then 5,6.
-        int[] presentSteps = {0, 1, 2, 5, 6};
-        double[] presentVals = {10, 11, 12, 15, 16};
-        String b64 = encodeAtSteps(presentSteps, presentVals);
-
-        TimeSeriesData decoded = TimeSeriesRequestManager.decodePixiePayload("gappy.series", b64);
-
-        // The gap (steps 3,4) is materialised as NaN, restoring a contiguous hourly grid.
-        assertTrue(decoded.isContiguous(), "decoded gappy stream should be densified to a full grid");
-        assertEquals(7, decoded.getPointCount(), "full hourly grid spanning steps 0..6");
-        assertEquals(5, decoded.getValidPointCount().intValue(), "only the 5 transmitted points are valid");
-
-        double[] v = decoded.getValues();
-        assertEquals(12, v[2], 0.0);
-        assertFalse(decoded.getValidPoints()[3], "omitted step 3 is a NaN slot");
-        assertFalse(decoded.getValidPoints()[4], "omitted step 4 is a NaN slot");
-        assertEquals(15, v[5], 0.0, "post-gap value lands on its correct grid slot");
-    }
-
-    /** Encode values at explicit (non-contiguous) step indices, mimicking a CLI stream that omits
-     *  missing timesteps. */
-    private static String encodeAtSteps(int[] stepIndices, double[] values) throws Exception {
-        List<TimeValueDouble> series = new ArrayList<>(stepIndices.length);
-        for (int i = 0; i < stepIndices.length; i++) {
-            series.add(new TimeValueDouble(START_EPOCH_SEC + stepIndices[i] * TIMESTEP_SECONDS, values[i]));
-        }
-        GorillaCompressor codec = new GorillaCompressor(TIMESTEP_SECONDS);
-        return Base64.getEncoder().encodeToString(codec.compressDouble(series));
-    }
-
-    /** Encode the given values via Gorilla + base64, mimicking what the CLI sends.
-     *  Timestamps are plain signed Unix seconds, the same convention as a .pxb file; the
-     *  engine's 2^63-biased internal form is un-wrapped before it reaches the wire. */
-    private static String encode(double[] values) throws Exception {
-        return encode(values, START_EPOCH_SEC);
-    }
-
-    private static String encode(double[] values, long startEpochSec) throws Exception {
-        List<TimeValueDouble> series = new ArrayList<>(values.length);
+    void timestampsComeFromTheStartAndTheTimestep() throws Exception {
+        double[] values = {10.0, 11.0, 12.0, 13.0, 14.0};
+        TimeSeriesData decoded = decode(PixieCodec.DEFAULT, values, START_2020, HOUR);
+        long start = LocalDateTime.of(2020, 1, 1, 0, 0).toInstant(ZoneOffset.UTC).toEpochMilli();
         for (int i = 0; i < values.length; i++) {
-            series.add(new TimeValueDouble(startEpochSec + i * TIMESTEP_SECONDS, values[i]));
+            assertEquals(start + i * HOUR * 1000, decoded.getTimestamps()[i], "timestamp " + i);
         }
-        GorillaCompressor codec = new GorillaCompressor(TIMESTEP_SECONDS);
-        byte[] compressed = codec.compressDouble(series);
-        return Base64.getEncoder().encodeToString(compressed);
+        assertTrue(decoded.isContiguous());
+    }
+
+    @Test
+    void aStartBefore1970IsKept() throws Exception {
+        TimeSeriesData decoded = decode(PixieCodec.PX1, new double[] {1.0, 2.0, 3.0},
+            "1889-01-01T00:00:00.000Z", 86_400L);
+        long start = LocalDateTime.of(1889, 1, 1, 0, 0).toInstant(ZoneOffset.UTC).toEpochMilli();
+        assertTrue(start < 0);
+        assertEquals(start, decoded.getTimestamps()[0]);
+        assertEquals(start + 2 * 86_400_000L, decoded.getTimestamps()[2]);
+    }
+
+    @Test
+    void aLargeSeriesIsLossless() throws Exception {
+        double[] values = new double[200_000];
+        for (int i = 0; i < values.length; i++) {
+            values[i] = i % 7 == 0 ? 0.0 : 100.0 + Math.sin(i * 0.01) * 50.0;
+        }
+        for (PixieCodec codec : PixieCodec.values()) {
+            double[] decoded = decode(codec, values, START_2020, HOUR).getValues();
+            assertTrue(java.util.Arrays.equals(values, decoded), codec.codecName());
+        }
+    }
+
+    @Test
+    void anEmptySeriesHasAnEmptyPayload() throws Exception {
+        TimeSeriesData decoded = TimeSeriesRequestManager.decodePixiePayload(
+            "empty.series", "", PixieCodec.DEFAULT.codecName(), START_2020, HOUR, 0);
+        assertEquals(0, decoded.getPointCount());
+    }
+
+    @Test
+    void anUnknownCodecIsRefusedByName() {
+        IOException e = assertThrows(IOException.class, () -> TimeSeriesRequestManager.decodePixiePayload(
+            "node.a.dsflow", "AAAA", "gorilla_double", START_2020, HOUR, 3));
+        assertTrue(e.getMessage().contains("gorilla_double") && e.getMessage().contains("node.a.dsflow"),
+            e.getMessage());
+    }
+
+    @Test
+    void aCountThatDoesNotMatchThePayloadIsRefused() {
+        String three = payload(PixieCodec.RAW, new double[] {1.0, 2.0, 3.0});
+        assertThrows(IOException.class, () -> TimeSeriesRequestManager.decodePixiePayload(
+            "s", three, "raw", START_2020, HOUR, 4));
     }
 }

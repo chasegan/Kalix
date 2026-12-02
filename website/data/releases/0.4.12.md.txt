@@ -9,7 +9,8 @@ assets:
 pip: "pip install kalix==0.4.12"
 ---
 
+- New! Pixie is redesigned as a single `.pxy` file with new codecs. **Breaking:** an old `.pxt`/`.pxb` pair must be converted with `kalix convert old.pxt new.pxy`. See [Pixie files](https://kalix.org/docs/input-data/#pixie-binary-files-pxy).
+- New! Each map has its own toolbar for gridlines and node labels, so two open models can be drawn differently. See [Annotations](https://kalix.org/docs/conventions/#annotations).
+- Performance! `latch` and the `*_since` functions are about twice as fast.
 - IDE:
-    - The gridlines and node-label buttons move from the main toolbar to a small toolbar over the top-right corner of each map. Each changes only its own map, and `View → Show Gridlines` and `View → Node Labels` do the same for the active map. Before, a click changed every open map and was saved. See [Annotations](https://kalix.org/docs/conventions/#annotations) for the label modes.
-    - `File → Preferences → Node Diagram` sets what new maps start with, in `Show gridlines on new maps` and `Node labels on new maps`.
-    - The linting button leaves the main toolbar. Linting is still switched in `File → Preferences`.
+    - The linting button has left the main toolbar. Switch linting in `File → Preferences`.

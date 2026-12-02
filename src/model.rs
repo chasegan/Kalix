@@ -4,7 +4,7 @@ use crate::hydrology::allocation_systems::ras::RasSystem;
 use crate::io::csv_io::write_ts;
 use crate::io::custom_ini_parser::IniDocument;
 use crate::io::error::KalixIoError;
-use crate::io::pixie_io;
+use crate::io::{oldpixie, pixie};
 use crate::misc::configuration::Configuration;
 use crate::misc::simulation_context::{
     clear_context, clear_context_item, format_simulation_error, set_context_node,
@@ -884,15 +884,20 @@ impl Model {
                 clear_context();
                 Ok(completed)
             }
-            Err(panic_info) => Err(format_simulation_error(
-                panic_info,
-                self.data_cache.current_timestamp,
-                |item| match item {
-                    ContextItem::Node(idx) => self.nodes.get(idx).map(|n| n.get_name().to_string()),
-                    ContextItem::VarBlock(idx) => self.var_blocks.get(idx).map(|vb| vb.name.clone()),
-                    ContextItem::RasSection(idx) => self.ras_systems.get(idx).map(|r| r.name.clone()),
-                },
-            )),
+            Err(panic_info) => {
+                let message = format_simulation_error(
+                    panic_info,
+                    self.data_cache.current_timestamp,
+                    |item| match item {
+                        ContextItem::Node(idx) => self.nodes.get(idx).map(|n| n.get_name().to_string()),
+                        ContextItem::VarBlock(idx) => self.var_blocks.get(idx).map(|vb| vb.name.clone()),
+                        ContextItem::RasSection(idx) => self.ras_systems.get(idx).map(|r| r.name.clone()),
+                    },
+                );
+                // Clear the phase, or the CLI's panic hook would stay silent for any later panic on this thread
+                clear_context();
+                Err(message)
+            }
         }
     }
 
@@ -1329,9 +1334,8 @@ impl Model {
         // Initialise the ordering system
         // TODO: I am doing this in "initialize_network" because it relies on execution order being resolved (which we do above).
         self.simple_ordering_system
-            .initialize(&mut self.nodes, &self.links, &self.incoming_links, &mut self.account_manager)?;
-
-        self.simple_ordering_system.set_order_var_blocks(&order_phase_blocks);
+            .initialize(&mut self.nodes, &self.links, &self.incoming_links, &mut self.account_manager,
+                        &order_phase_blocks)?;
 
         // Return
         Ok(())
@@ -1802,17 +1806,26 @@ impl Model {
         Ok(vec_ts)
     }
 
+    /// Whether `filename` names a format that outputs can be written in. The
+    /// name alone decides this, so a caller checks it before a run and does
+    /// not lose the run to a name that was never writable (ADR-0021 §6).
+    pub fn check_output_name(filename: &str) -> Result<(), String> {
+        if oldpixie::is_old_pixie_path(filename) {
+            return Err(oldpixie::write_refusal(filename));
+        }
+        Ok(())
+    }
+
     pub fn write_outputs(&self, filename: &str) -> Result<(), String> {
+        Self::check_output_name(filename)?;
         let vec_ts = self.collect_output_series();
 
-        // Dispatch by extension: .pxb or .pxt → paired Pixie format,
-        // anything else → CSV (compressed when named .csv.zip or .csv.gz —
-        // write_ts keys off the same extension test as the reader).
-        let lower = filename.to_ascii_lowercase();
-        if lower.ends_with(".pxb") || lower.ends_with(".pxt") {
-            let base_path = &filename[..filename.len() - 4];
-            pixie_io::write_series(base_path, &vec_ts)
-                .map_err(|e| format!("Could not write file {}: {:?}", filename, e))
+        // The name decides the format: .pxy is Pixie, anything else is CSV
+        // (compressed when named .csv.zip or .csv.gz; write_ts keys off the
+        // same extension test as the reader).
+        if pixie::is_pixie_path(filename) {
+            pixie::write_file(filename, &vec_ts, pixie::Codec::DEFAULT)
+                .map_err(|e| format!("Could not write file {}: {}", filename, e))
         } else {
             write_ts(filename, vec_ts)
                 .map_err(|e| format!("Could not write file {}: {}", filename, String::from(e)))

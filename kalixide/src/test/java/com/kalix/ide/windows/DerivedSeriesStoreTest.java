@@ -110,11 +110,11 @@ class DerivedSeriesStoreTest {
 
     @Test
     void pixieBackedPointsCountOnlySeriesWithValues() {
-        DerivedSeriesInfo pixie = new DerivedSeriesInfo(store.nextId(), new DatasetSource("/d/a.pxt"), "p",
+        DerivedSeriesInfo pixie = new DerivedSeriesInfo(store.nextId(), new DatasetSource("/d/a.pxy"), "p",
             List.of(series("x")), true, new TimeSeriesData(new long[]{0, 1, 2}, new double[]{1, 2, 3}));
         DerivedSeriesInfo plain = new DerivedSeriesInfo(store.nextId(), RUN_1, "q",
             List.of(series("x")), false, new TimeSeriesData(new long[]{0, 1, 2}, new double[]{1, 2, 3}));
-        DerivedSeriesInfo cleared = new DerivedSeriesInfo(store.nextId(), new DatasetSource("/d/a.pxt"), "r",
+        DerivedSeriesInfo cleared = new DerivedSeriesInfo(store.nextId(), new DatasetSource("/d/a.pxy"), "r",
             List.of(series("x")), true, null);
         store.add(pixie);
         store.add(plain);

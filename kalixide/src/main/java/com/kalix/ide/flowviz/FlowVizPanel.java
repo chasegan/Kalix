@@ -746,15 +746,6 @@ public class FlowVizPanel extends JPanel {
         }
     }
 
-    /**
-     * Sets the precision preference supplier for export operations.
-     * This only affects data export format, not plotting functionality.
-     */
-    public void setPrecision64Supplier(Supplier<Boolean> precision64Supplier) {
-        if (plotInteractionManager != null) {
-            plotInteractionManager.setPrecision64Supplier(precision64Supplier);
-        }
-    }
 
     /**
      * Sets the base directory supplier used to seed the "Save Data" file dialog's

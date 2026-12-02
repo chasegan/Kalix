@@ -25,10 +25,6 @@ public final class PreferenceKeys {
     public static final Pref<Boolean> FLOWVIZ_SHOW_COORDINATES =
         Pref.fileBoolean("flowviz.showCoordinates", false);
 
-    /** FlowViz 64-bit precision toggle for data export. */
-    public static final Pref<Boolean> FLOWVIZ_PRECISION64 =
-        Pref.fileBoolean("flowviz.precision64", true);
-
     /** Whether a new plot's Y axes start auto-ranged; the plot toolbar's toggle records it. */
     public static final Pref<Boolean> FLOWVIZ_AUTO_Y_MODE =
         Pref.fileBoolean("flowviz.autoYMode", true);

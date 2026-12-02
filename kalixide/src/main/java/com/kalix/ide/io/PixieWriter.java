@@ -1,245 +1,137 @@
 package com.kalix.ide.io;
 
 import com.kalix.ide.flowviz.data.TimeSeriesData;
-import com.kalix.ide.io.compression.gorilla.GorillaCompressor;
+import com.kalix.ide.io.pixie.PixieCodec;
+import com.kalix.ide.io.pixie.PixieFileWriter;
 import com.kalix.ide.utils.TimeFormatUtil;
 
+import java.io.BufferedOutputStream;
 import java.io.FileOutputStream;
-import java.io.FileWriter;
 import java.io.IOException;
 import java.io.OutputStream;
-import java.io.PrintWriter;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 /**
- * Writer for Pixie format (compressed timeseries).
+ * Writes the IDE's series to a Pixie file ({@code .pxy}). The format itself is written by
+ * {@link PixieFileWriter}; this class puts {@link TimeSeriesData} into the shape the format
+ * holds.
  *
- * Creates a pair of files:
- * - Binary file (.pxb) containing Gorilla-compressed timeseries data
- * - Metadata file (.pxt) containing series metadata in CSV format
- *
- * File Format:
- * Binary file: Sequential blocks of [codec_id(2), length(4), compressed_data]
- * Metadata CSV: index,offset,start_time,end_time,timestep,length,series_name
- *
- * Example usage:
- * <pre>
- * PixieWriter writer = new PixieWriter();
- * List&lt;TimeSeriesData&gt; series = Arrays.asList(flowData, tempData);
- * writer.writeToFile("/path/to/data", series); // creates data.pxb and data.pxt
- * </pre>
+ * <p>A Pixie file holds values on one regular step, in whole seconds, from a start for each
+ * series. {@code TimeSeriesData} holds a timestamp per point and may have dropped its
+ * missing points. The file's step is the smallest step that any of the series shows, and
+ * every series is put on that grid from its own first point. A point a series does not have
+ * is written as NaN. No value is moved in time or changed: a series with a point that is not
+ * on the grid is refused.
  */
 public class PixieWriter {
 
-    private static final int CODEC_GORILLA_DOUBLE = 0;
-    private static final int CODEC_GORILLA_FLOAT = 1;
+    /**
+     * A series with gaps may grow to this many values when its gaps are filled, or to
+     * {@link #MAX_GROWTH} times its points if that is more. Two points a long way apart would
+     * otherwise ask for a grid of any length.
+     */
+    private static final long MAX_FILLED_VALUES = TimeSeriesData.MAX_DENSIFY_GRID_POINTS;
+    private static final long MAX_GROWTH = 8;
 
     /**
-     * Write timeseries data to files with the given base path and specified precision.
-     * Creates basePath.pxb (binary) and basePath.pxt (metadata)
+     * Writes {@code seriesList} to a new file at {@code path}, replacing any file there.
      *
-     * @param basePath Base file path (without extension)
-     * @param seriesList List of (name, data) pairs to write — the name becomes the
-     *                   {@code seriesName} metadata entry
-     * @param use64BitPrecision true for 64-bit double precision, false for 32-bit float precision
+     * @throws IOException if a series cannot be held by the format, or the file cannot be written
      */
-    public void writeToFile(String basePath, List<NamedSeries> seriesList, boolean use64BitPrecision) throws IOException {
+    public void writeToFile(String path, List<NamedSeries> seriesList) throws IOException {
         if (seriesList == null || seriesList.isEmpty()) {
             throw new IllegalArgumentException("No series data to write");
         }
-
-        String binaryPath = basePath + ".pxb";
-        String metadataPath = basePath + ".pxt";
-
-        List<SeriesMetadata> metadataList = new ArrayList<>();
-
-        // Write binary file and collect metadata
-        try (FileOutputStream fos = new FileOutputStream(binaryPath)) {
-            long currentOffset = 0;
-
-            for (int i = 0; i < seriesList.size(); i++) {
-                NamedSeries named = seriesList.get(i);
-                TimeSeriesData series = named.data();
-                long offset = currentOffset; // Current byte position
-
-                // Determine codec based on precision preference
-                int codec = use64BitPrecision ? CODEC_GORILLA_DOUBLE : CODEC_GORILLA_FLOAT;
-
-                // Detect timestep
-                long timestepSeconds = detectTimestepSeconds(series);
-                GorillaCompressor compressor = new GorillaCompressor(timestepSeconds);
-
-                // Compress data based on codec choice
-                byte[] compressed;
-                if (codec == CODEC_GORILLA_DOUBLE) {
-                    // Convert to Gorilla double format
-                    List<GorillaCompressor.TimeValueDouble> gorillaData = convertToGorillaDouble(series);
-                    compressed = compressor.compressDouble(gorillaData);
-                } else {
-                    // Convert to Gorilla float format
-                    List<GorillaCompressor.TimeValueFloat> gorillaData = convertToGorillaFloat(series);
-                    compressed = compressor.compressFloat(gorillaData);
-                }
-
-                // Write block: codec(2) + length(4) + data
-                writeUInt16(fos, codec);
-                writeUInt32(fos, compressed.length);
-                fos.write(compressed);
-
-                // Update current offset
-                currentOffset += 2 + 4 + compressed.length;
-
-                // Store metadata (epoch seconds, matching the binary stream and the
-                // reader's Instant.ofEpochSecond)
-                SeriesMetadata metadata = new SeriesMetadata();
-                metadata.index = i + 1; // Base-1 indexing
-                metadata.offset = offset;
-                metadata.startTimeSeconds = Math.floorDiv(series.getFirstTimestamp(), 1000L);
-                metadata.endTimeSeconds = Math.floorDiv(series.getLastTimestamp(), 1000L);
-                metadata.timestepSeconds = timestepSeconds;
-                metadata.length = series.getPointCount();
-                metadata.seriesName = named.name();
-                metadataList.add(metadata);
+        // One step for the file: the smallest that any series shows. A series of one point
+        // or none shows no step and takes the others'.
+        long stepMillis = 0;
+        for (NamedSeries named : seriesList) {
+            long own = ownStepMillis(named.data());
+            if (own > 0 && (stepMillis == 0 || own < stepMillis)) {
+                stepMillis = own;
             }
         }
-
-        // Write metadata file
-        writeMetadataFile(metadataPath, metadataList);
-    }
-
-    // The Pixie/Gorilla convention is epoch SECONDS (established by the Rust engine,
-    // pixie_io.rs), while TimeSeriesData holds epoch MILLISECONDS. Everything in this
-    // writer past the conversion methods below is in seconds; the floorDiv by 1000 here
-    // is the single ms->s boundary. floorDiv, not /: timestamps are signed (negative
-    // before 1970) and plain division truncates toward zero, which would round a
-    // pre-1970 sub-second instant towards 1970 and could collapse two points onto one
-    // second. Same idiom as the aggregator's epoch-day arithmetic.
-
-    private List<GorillaCompressor.TimeValueDouble> convertToGorillaDouble(TimeSeriesData series) {
-        List<GorillaCompressor.TimeValueDouble> result = new ArrayList<>();
-        long[] timestampsMs = series.getTimestamps();
-        double[] values = series.getValues();
-
-        for (int i = 0; i < series.getPointCount(); i++) {
-            result.add(new GorillaCompressor.TimeValueDouble(Math.floorDiv(timestampsMs[i], 1000L), values[i]));
+        if (stepMillis % 1000L != 0) {
+            throw new IOException("The series have a step of " + stepMillis
+                + " ms, which is not whole seconds, so they cannot be written as Pixie");
         }
-
-        return result;
-    }
-
-    private List<GorillaCompressor.TimeValueFloat> convertToGorillaFloat(TimeSeriesData series) {
-        List<GorillaCompressor.TimeValueFloat> result = new ArrayList<>();
-        long[] timestampsMs = series.getTimestamps();
-        double[] values = series.getValues();
-
-        for (int i = 0; i < series.getPointCount(); i++) {
-            result.add(new GorillaCompressor.TimeValueFloat(Math.floorDiv(timestampsMs[i], 1000L), (float) values[i]));
+        List<PixieFileWriter.Series> series = new ArrayList<>();
+        for (NamedSeries named : seriesList) {
+            series.add(onGrid(named, stepMillis));
         }
-
-        return result;
+        try (OutputStream out = new BufferedOutputStream(new FileOutputStream(path), 1 << 16)) {
+            PixieFileWriter.writeAll(out, stepMillis / 1000L, series, PixieCodec.DEFAULT);
+        }
     }
 
-    /** The series' timestep in epoch seconds. Fewer than two points give none, so 0, as the
-     *  engine's writer gives it; otherwise never zero (clamped for sub-second data). */
-    private long detectTimestepSeconds(TimeSeriesData series) {
-        if (series.getPointCount() < 2) {
+    /**
+     * The step a series shows, in milliseconds, or 0 if it shows none. Evenly spaced points
+     * show their spacing. Otherwise the step is the series' cadence, if it has one.
+     */
+    private static long ownStepMillis(TimeSeriesData series) {
+        long[] timestamps = series.getTimestamps();
+        int length = series.getPointCount();
+        if (length < 2) {
             return 0;
         }
-        if (series.hasRegularInterval()) {
-            return Math.max(1, series.getIntervalMillis() / 1000);
-        }
-
-        // For irregular intervals, calculate average interval
-        long totalIntervalMs = series.getLastTimestamp() - series.getFirstTimestamp();
-        return Math.max(1, totalIntervalMs / (series.getPointCount() - 1) / 1000);
-    }
-
-    private void writeMetadataFile(String metadataPath, List<SeriesMetadata> metadataList) throws IOException {
-        try (FileWriter writer = new FileWriter(metadataPath, StandardCharsets.UTF_8);
-             PrintWriter pw = new PrintWriter(writer)) {
-
-            // Write header
-            pw.println("index,offset,start_time,end_time,timestep,length,series_name");
-
-            // Calculate column widths for alignment
-            ColumnWidths widths = calculateColumnWidths(metadataList);
-
-            // Write data rows
-            for (SeriesMetadata meta : metadataList) {
-                // An empty series has no start or end; the fields are left blank, as the engine does.
-                String startTime = meta.length == 0 ? "" : formatTimestamp(meta.startTimeSeconds, meta.timestepSeconds);
-                String endTime = meta.length == 0 ? "" : formatTimestamp(meta.endTimeSeconds, meta.timestepSeconds);
-
-                pw.printf("%-" + widths.index + "s,%-" + widths.offset + "s,%-" + widths.startTime + "s,%-" + widths.endTime + "s,%-" + widths.timestep + "s,%-" + widths.length + "s,%s%n",
-                    meta.index,
-                    meta.offset,
-                    startTime,
-                    endTime,
-                    meta.timestepSeconds,
-                    meta.length,
-                    meta.seriesName);
+        long spacing = timestamps[1] - timestamps[0];
+        for (int i = 2; i < length; i++) {
+            if (timestamps[i] - timestamps[i - 1] != spacing) {
+                return Math.max(0, series.getNominalIntervalMillis());
             }
         }
+        return Math.max(0, spacing);
     }
 
-    /** Formats an epoch-seconds timestamp (TimeFormatUtil takes milliseconds). */
-    private String formatTimestamp(long timestampSeconds, long stepSeconds) {
-        return TimeFormatUtil.formatForStepSize(timestampSeconds * 1000L, stepSeconds);
-    }
-
-    private ColumnWidths calculateColumnWidths(List<SeriesMetadata> metadataList) {
-        ColumnWidths widths = new ColumnWidths();
-
-        for (SeriesMetadata meta : metadataList) {
-            widths.index = Math.max(widths.index, String.valueOf(meta.index).length());
-            widths.offset = Math.max(widths.offset, String.valueOf(meta.offset).length());
-            widths.startTime = Math.max(widths.startTime, formatTimestamp(meta.startTimeSeconds, meta.timestepSeconds).length());
-            widths.endTime = Math.max(widths.endTime, formatTimestamp(meta.endTimeSeconds, meta.timestepSeconds).length());
-            widths.timestep = Math.max(widths.timestep, String.valueOf(meta.timestepSeconds).length());
-            widths.length = Math.max(widths.length, String.valueOf(meta.length).length());
+    // The Pixie convention is epoch SECONDS (set by the Rust engine), while TimeSeriesData
+    // holds epoch MILLISECONDS. This method is the single ms->s boundary for writing.
+    private static PixieFileWriter.Series onGrid(NamedSeries named, long stepMillis) throws IOException {
+        TimeSeriesData series = named.data();
+        long[] timestamps = series.getTimestamps();
+        double[] values = series.getValues();
+        int length = series.getPointCount();
+        if (length == 0) {
+            return new PixieFileWriter.Series(named.name(), 0, new double[0], 0);
+        }
+        long first = timestamps[0];
+        if (Math.floorMod(first, 1000L) != 0) {
+            throw new IOException("Series '" + named.name()
+                + "' does not start on a whole second, so it cannot be written as Pixie");
+        }
+        long startSeconds = Math.floorDiv(first, 1000L);
+        if (length == 1) {
+            return new PixieFileWriter.Series(named.name(), startSeconds, values, 1);
         }
 
-        // Ensure minimum column widths for header
-        widths.index = Math.max(widths.index, "index".length());
-        widths.offset = Math.max(widths.offset, "offset".length());
-        widths.startTime = Math.max(widths.startTime, "start_time".length());
-        widths.endTime = Math.max(widths.endTime, "end_time".length());
-        widths.timestep = Math.max(widths.timestep, "timestep".length());
-        widths.length = Math.max(widths.length, "length".length());
-
-        return widths;
-    }
-
-    private void writeUInt16(OutputStream out, int value) throws IOException {
-        out.write((value >>> 8) & 0xFF);
-        out.write(value & 0xFF);
-    }
-
-    private void writeUInt32(OutputStream out, long value) throws IOException {
-        out.write((int)((value >>> 24) & 0xFF));
-        out.write((int)((value >>> 16) & 0xFF));
-        out.write((int)((value >>> 8) & 0xFF));
-        out.write((int)(value & 0xFF));
-    }
-
-    private static class SeriesMetadata {
-        int index;
-        long offset;
-        long startTimeSeconds;
-        long endTimeSeconds;
-        long timestepSeconds;
-        int length;
-        String seriesName;
-    }
-
-    private static class ColumnWidths {
-        int index = 5;
-        int offset = 6;
-        int startTime = 10;
-        int endTime = 8;
-        int timestep = 8;
-        int length = 6;
+        if (stepMillis <= 0) {
+            throw new IOException("Series '" + named.name()
+                + "' has no regular step, so it cannot be written as Pixie");
+        }
+        // Every point must be a whole number of steps after the first, and later than the
+        // point before it. Writing any other point would move a value in time or lose one.
+        for (int i = 1; i < length; i++) {
+            if ((timestamps[i] - first) % stepMillis != 0 || timestamps[i] == timestamps[i - 1]) {
+                throw new IOException("Series '" + named.name() + "' has a value at "
+                    + TimeFormatUtil.formatForStepSize(timestamps[i], stepMillis / 1000L)
+                    + " that is not on the file's step of " + stepMillis / 1000L
+                    + "s, so it cannot be written as Pixie");
+            }
+        }
+        long slots = (timestamps[length - 1] - first) / stepMillis + 1;
+        if (slots == length) {
+            return new PixieFileWriter.Series(named.name(), startSeconds, values, length);
+        }
+        if (slots > Math.max(MAX_FILLED_VALUES, MAX_GROWTH * length)) {
+            throw new IOException("Series '" + named.name() + "' would hold " + slots
+                + " values once its gaps are filled, which is too many to write as Pixie");
+        }
+        double[] grid = new double[(int) slots];
+        Arrays.fill(grid, Double.NaN);
+        for (int i = 0; i < length; i++) {
+            grid[(int) ((timestamps[i] - first) / stepMillis)] = values[i];
+        }
+        return new PixieFileWriter.Series(named.name(), startSeconds, grid, grid.length);
     }
 }
