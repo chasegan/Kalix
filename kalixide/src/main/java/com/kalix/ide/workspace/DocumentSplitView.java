@@ -25,8 +25,8 @@ import java.awt.event.ComponentEvent;
  * contextual view's first non-zero bounds are already at the shared width.
  * {@code MapPanel} completes a deferred zoom-to-fit synchronously in
  * {@code setBounds}, which {@code MapView} calls in the same layout pass; applying
- * the divider only after a default first layout would complete that fit at a wrong, transient width — and flash the region open when it
- * is restored collapsed.
+ * the divider only after a default first layout would complete that fit at a wrong,
+ * transient width — and flash the region open when it is restored collapsed.
  */
 public class DocumentSplitView extends JPanel {
 

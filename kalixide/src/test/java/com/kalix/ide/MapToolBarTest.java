@@ -60,7 +60,7 @@ class MapToolBarTest {
     }
 
     @Test
-    void modelContextViewIsTheMapUnderItsToolBar() {
+    void modelContextViewIsTheMapWithItsToolBarOverIt() {
         ModelDocument doc = new ModelDocument();
         assertSame(doc.getMapPanel(), view(doc).getComponent(1));
     }

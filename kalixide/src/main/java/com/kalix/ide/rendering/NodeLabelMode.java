@@ -49,7 +49,7 @@ public enum NodeLabelMode {
     }
 
     /**
-     * The saved mode. A preference file from before the three-way key has only the
+     * The saved mode, which a new map starts in. A preference file from before the three-way key has only the
      * on/off toggle; it is read once here and rewritten as the new key, the way
      * {@code ThemePreferences} migrates theme names.
      */
@@ -62,7 +62,7 @@ public enum NodeLabelMode {
         return mode;
     }
 
-    /** Persists this mode as the saved one. */
+    /** Persists this mode as the one new maps start in. */
     public void save() {
         PreferenceKeys.MAP_LABEL_MODE.set(key);
     }

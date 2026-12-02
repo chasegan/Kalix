@@ -95,7 +95,7 @@ public class MenuBarBuilder {
         // Preferences dialog
         void showPreferences();
 
-        // Appearance menu
+        // Auto-reload
         void toggleAutoReload(boolean enabled);
         boolean isAutoReloadEnabled();
 

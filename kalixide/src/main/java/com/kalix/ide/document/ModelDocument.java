@@ -60,7 +60,7 @@ public class ModelDocument extends KalixDocument {
         return mapPanel;
     }
 
-    /** A model's contextual view is its map, under the map's toolbar. */
+    /** A model's contextual view is its map, with the map's toolbar floating over it. */
     @Override
     public Component getContextView() {
         return mapView;
