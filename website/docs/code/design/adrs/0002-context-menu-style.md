@@ -371,3 +371,13 @@ this document.
 - *2026-11-08* — §1: a long view block may be split by a divider between the
   things its items act on, as the plot's menu divides the axes from the
   lines. The blocks stay in order; the divider only groups within one.
+- *2026-12-02* — §4 gained the selection rule. A right-click on an item
+  outside the selection selects that item alone; inside the selection it
+  keeps it; the menu then acts on the selection and on nothing else. This
+  holds for tree rows, list rows and table cells, and a tree row is hit
+  across its full width. On empty space a view of a container clears the
+  selection and acts on the container, as §4 says; any other view changes
+  nothing. Shift+F10 and the Menu key open the same menu for the current
+  selection. Harvested from the shared tree and table helpers
+  ([#533](https://github.com/chasegan/Kalix/pull/533)). Existing menus are
+  not re-cut by this entry; each is brought to it when next touched.
