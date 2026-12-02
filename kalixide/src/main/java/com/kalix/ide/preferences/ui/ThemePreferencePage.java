@@ -34,9 +34,9 @@ public class ThemePreferencePage extends AbstractPreferencePage {
     private JComboBox<Object> syntaxThemeComboBox;
 
     /**
-     * @param themeManager            applies application and syntax theme switches
+     * @param themeManager       applies application and syntax theme switches
      * @param onNodeThemeChanged notified after the node theme preference changes
-     *                                (the listener re-resolves the preference)
+     *                           (the listener re-resolves the preference)
      */
     public ThemePreferencePage(ThemeManager themeManager, Runnable onNodeThemeChanged) {
         super("Themes");
