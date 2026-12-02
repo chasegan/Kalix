@@ -10,8 +10,6 @@ import javax.swing.JCheckBoxMenuItem;
 import javax.swing.JMenu;
 import javax.swing.JMenuItem;
 import javax.swing.JPopupMenu;
-import javax.swing.event.PopupMenuEvent;
-import javax.swing.event.PopupMenuListener;
 import java.awt.Component;
 import java.util.ArrayList;
 import java.util.List;
@@ -45,13 +43,9 @@ class PlotContextMenuTest {
         panel.zoomToFit();
     }
 
-    /** The menu as it is about to show: its listener has synced it with the plot. */
+    /** The menu as a right-click away from the Key would build it now. */
     private JPopupMenu menu() {
-        JPopupMenu menu = panel.interactionsForTests().contextMenuForTests();
-        for (PopupMenuListener l : menu.getPopupMenuListeners()) {
-            l.popupMenuWillBecomeVisible(new PopupMenuEvent(menu));
-        }
-        return menu;
+        return panel.interactionsForTests().contextMenuForTests();
     }
 
     private static List<String> visibleLabels(Component[] components) {

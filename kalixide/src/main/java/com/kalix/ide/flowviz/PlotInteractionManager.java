@@ -4,7 +4,6 @@ import com.kalix.ide.flowviz.transform.XAxisType;
 import com.kalix.ide.flowviz.data.DataSet;
 import com.kalix.ide.flowviz.data.SeriesRef;
 import com.kalix.ide.flowviz.rendering.AxisLimitCodec;
-import com.kalix.ide.flowviz.rendering.LineShape;
 import com.kalix.ide.flowviz.rendering.ViewPort;
 import com.kalix.ide.flowviz.transform.YAxisScale;
 import com.kalix.ide.io.SeriesFileWriter;
@@ -31,8 +30,6 @@ import javax.swing.JRadioButtonMenuItem;
 import javax.swing.JTextField;
 import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
-import javax.swing.event.PopupMenuEvent;
-import javax.swing.event.PopupMenuListener;
 import java.awt.BasicStroke;
 import java.awt.BorderLayout;
 import java.awt.Cursor;
@@ -55,10 +52,8 @@ import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.io.File;
 import java.io.IOException;
-import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -95,13 +90,6 @@ public class PlotInteractionManager {
     // State management
     private Point lastMousePos;
     private boolean isDragging = false;
-    private JPopupMenu contextMenu;
-    // One submenu per axis, holding that axis' commands; the right axis' only while it exists
-    private final Map<Axis, AxisMenu> axisMenus = new EnumMap<>(Axis.class);
-    private JCheckBoxMenuItem connectGapsMenuItem;
-    private JCheckBoxMenuItem orphanMarkersMenuItem;
-    private final Map<LineShape, JRadioButtonMenuItem> lineShapeMenuItems = new EnumMap<>(LineShape.class);
-    private JMenu yAxisScaleMenu;
 
     // Zoom rectangle selection state
     private boolean isZoomSelecting = false;
@@ -125,10 +113,8 @@ public class PlotInteractionManager {
     // Which series are drawn against the right axis; consulted only when the view has one
     private Predicate<SeriesRef> onRightAxis = ref -> false;
 
-    // The Key entry under a point (null if none), and the one the open context menu is for
+    // The Key entry under a point (null if none)
     private Function<Point, SeriesRef> keyEntryLookup = point -> null;
-    private SeriesRef menuSeries;
-    private JMenuItem moveAxisItem;
 
 
     /**
@@ -150,8 +136,6 @@ public class PlotInteractionManager {
     public PlotInteractionManager(FlowVizPanel panel, CoordinateDisplayManager coordinateDisplayManager) {
         this.panel = panel;
         this.coordinateDisplayManager = coordinateDisplayManager;
-
-        setupContextMenu();
     }
 
     /**
@@ -821,19 +805,12 @@ public class PlotInteractionManager {
         if (!hasPlot()) {
             return;
         }
-        // Over a Key entry the menu can move that series between axes; elsewhere the
-        // item is hidden (ADR-0002 §4).
-        menuSeries = keyEntryLookup.apply(e.getPoint());
-        moveAxisItem.setVisible(menuSeries != null);
-        if (menuSeries != null) {
-            moveAxisItem.setText(onRightAxis.test(menuSeries) ? "Move to left Y axis" : "Move to right Y axis");
-        }
-        contextMenu.show(panel, e.getX(), e.getY());
+        buildContextMenu(keyEntryLookup.apply(e.getPoint())).show(panel, e.getX(), e.getY());
     }
 
-    /** The plot's context menu, for tests that check what it offers. */
+    /** The plot's context menu away from the Key, for tests that check what it offers. */
     JPopupMenu contextMenuForTests() {
-        return contextMenu;
+        return buildContextMenu(null);
     }
 
     /**
@@ -875,10 +852,14 @@ public class PlotInteractionManager {
     }
 
     /**
-     * Sets up the right-click context menu.
+     * A new context menu showing the plot's current state. It is built for each click, so
+     * it is always in the current theme, and each item is added, ticked or greyed as the
+     * plot stands now.
+     *
+     * @param keySeries the series whose Key entry was clicked, or null away from the Key
      */
-    private void setupContextMenu() {
-        contextMenu = new JPopupMenu();
+    private JPopupMenu buildContextMenu(SeriesRef keySeries) {
+        JPopupMenu contextMenu = new JPopupMenu();
 
         // Primary block (ADR-0002 §1, block 1): the default action, which on a plot
         // is what double-click does (see the mouse listener). The skeleton's table lists
@@ -900,21 +881,24 @@ public class PlotInteractionManager {
         // View/state block (block 8): everything that changes how the data is shown, never
         // the data. First the axes, each a submenu named for the thing its children act on,
         // read aloud as "Y axis (left): copy range"; the remaining submenus are category
-        // nouns with value children (6).
+        // nouns with value children (6). The right axis has a submenu only while it exists.
+        ViewPort currentViewport = viewportSupplier.get();
+        boolean hasY2 = currentViewport != null && currentViewport.hasY2();
+        boolean clipboardHasText = hasClipboardText();
         for (Axis axis : Axis.values()) {
-            AxisMenu axisMenu = buildAxisMenu(axis);
-            axisMenus.put(axis, axisMenu);
-            contextMenu.add(axisMenu.menu());
+            if (axis != Axis.Y2 || hasY2) {
+                contextMenu.add(buildAxisMenu(axis, hasY2, clipboardHasText));
+            }
         }
 
         // Y axis scale submenu: one scale for both Y axes
-        yAxisScaleMenu = new JMenu("Y axis scale");
+        JMenu yAxisScaleMenu = new JMenu("Y axis scale");
         ButtonGroup yAxisScaleGroup = new ButtonGroup();
+        YAxisScale currentScale = panel.getYAxisScale();
         for (YAxisScale scale : YAxisScale.values()) {
             JRadioButtonMenuItem scaleItem = new JRadioButtonMenuItem(scale.getDisplayName());
-            scaleItem.addActionListener(e -> {
-                panel.model().update(st -> st.withYAxisScale(scale));
-            });
+            scaleItem.setSelected(scale == currentScale);
+            scaleItem.addActionListener(e -> panel.model().update(st -> st.withYAxisScale(scale)));
             yAxisScaleGroup.add(scaleItem);
             yAxisScaleMenu.add(scaleItem);
         }
@@ -925,12 +909,11 @@ public class PlotInteractionManager {
         contextMenu.addSeparator();
 
         // Line shape submenu: a category noun with value children (6). The items are shared
-        // with the toolbar's line shape button (LineShapeMenu) and keyed by enum, so sync
-        // never reads identity back out of label text (ADR-0003 §2.2).
+        // with the toolbar's line shape button (LineShapeMenu) and keyed by enum, so the
+        // current shape is ticked without reading identity out of label text (ADR-0003 §2.2).
         JMenu lineShapeMenu = new JMenu("Line shape");
-        lineShapeMenuItems.putAll(LineShapeMenu.addItems(lineShapeMenu, shape -> {
-            panel.model().update(st -> st.withLineShape(shape));
-        }));
+        LineShapeMenu.addItems(lineShapeMenu, shape -> panel.model().update(st -> st.withLineShape(shape)))
+            .get(panel.getLineShape()).setSelected(true);
         contextMenu.add(lineShapeMenu);
 
         // Missing Data submenu. "Draw across gaps" and "Mark orphan points" are mutually
@@ -939,80 +922,38 @@ public class PlotInteractionManager {
         // rather than a radio group, which could not express the "neither selected" state.
         JMenu missingDataMenu = new JMenu("Missing data");
 
-        connectGapsMenuItem = new JCheckBoxMenuItem("Draw across gaps");
-        connectGapsMenuItem.addActionListener(e -> {
-            panel.setConnectAcrossGaps(connectGapsMenuItem.isSelected());
-        });
-        missingDataMenu.add(connectGapsMenuItem);
+        JCheckBoxMenuItem connectGapsItem = new JCheckBoxMenuItem("Draw across gaps");
+        connectGapsItem.setSelected(panel.isConnectAcrossGaps());
+        connectGapsItem.addActionListener(e -> panel.setConnectAcrossGaps(connectGapsItem.isSelected()));
+        missingDataMenu.add(connectGapsItem);
 
-        orphanMarkersMenuItem = new JCheckBoxMenuItem("Mark orphan points");
-        orphanMarkersMenuItem.addActionListener(e -> {
-            panel.setShowOrphanMarkers(orphanMarkersMenuItem.isSelected());
-        });
-        missingDataMenu.add(orphanMarkersMenuItem);
+        JCheckBoxMenuItem orphanMarkersItem = new JCheckBoxMenuItem("Mark orphan points");
+        orphanMarkersItem.setSelected(panel.isShowOrphanMarkers());
+        orphanMarkersItem.addActionListener(e -> panel.setShowOrphanMarkers(orphanMarkersItem.isSelected()));
+        missingDataMenu.add(orphanMarkersItem);
 
         contextMenu.add(missingDataMenu);
 
         contextMenu.addSeparator();
 
         // Still block 8, but commands rather than settings (6), so they sit apart from the
-        // settings above. The axis move is shown only over a Key entry (4).
-        moveAxisItem = new JMenuItem("Move to right Y axis");
-        moveAxisItem.setVisible(false); // shown over a Key entry (showContextMenuIfPlotted)
-        moveAxisItem.addActionListener(e -> {
-            if (menuSeries != null) {
-                panel.model().update(st -> st.withSeriesOnRightAxis(menuSeries, !st.isOnRightAxis(menuSeries)));
-            }
-        });
-        contextMenu.add(moveAxisItem);
+        // settings above. Over a Key entry the menu can move that series between axes;
+        // elsewhere the item is left out (4).
+        if (keySeries != null) {
+            JMenuItem moveAxisItem = new JMenuItem(
+                onRightAxis.test(keySeries) ? "Move to left Y axis" : "Move to right Y axis");
+            moveAxisItem.addActionListener(e -> panel.model().update(
+                st -> st.withSeriesOnRightAxis(keySeries, !st.isOnRightAxis(keySeries))));
+            contextMenu.add(moveAxisItem);
+        }
         // "Key" is what the legend calls itself on screen and on the toolbar, so the item
         // says "Key" too (2.2: one name per concept).
         JMenuItem resetKeyItem = new JMenuItem("Reset key");
-        resetKeyItem.addActionListener(e -> {
-            panel.resetLegend();
-        });
+        resetKeyItem.addActionListener(e -> panel.resetLegend());
         contextMenu.add(resetKeyItem);
 
-        // Add popup menu listener to update checkbox/radio button states when menu is shown
-        contextMenu.addPopupMenuListener(new PopupMenuListener() {
-            @Override
-            public void popupMenuWillBecomeVisible(PopupMenuEvent e) {
-                boolean clipboardHasText = hasClipboardText();
-                ViewPort currentViewport = viewportSupplier.get();
-                boolean hasY2 = currentViewport != null && currentViewport.hasY2();
-                for (Axis axis : Axis.values()) {
-                    AxisMenu axisMenu = axisMenus.get(axis);
-                    axisMenu.menu().setText(axis.label(hasY2));
-                    axisMenu.menu().setVisible(axis != Axis.Y2 || hasY2);
-                    axisMenu.paste().setEnabled(clipboardHasText);
-                    if (axisMenu.autoRange() != null) {
-                        axisMenu.autoRange().setSelected(isAutoRange(axis));
-                    }
-                }
-
-                // Sync the menu with the plot's current state
-                lineShapeMenuItems.get(panel.getLineShape()).setSelected(true);
-                connectGapsMenuItem.setSelected(panel.isConnectAcrossGaps());
-                orphanMarkersMenuItem.setSelected(panel.isShowOrphanMarkers());
-                YAxisScale currentScale = panel.getYAxisScale();
-                for (int i = 0; i < yAxisScaleMenu.getItemCount(); i++) {
-                    JMenuItem item = yAxisScaleMenu.getItem(i);
-                    if (item instanceof JRadioButtonMenuItem radioItem) {
-                        radioItem.setSelected(radioItem.getText().equals(currentScale.getDisplayName()));
-                    }
-                }
-            }
-
-            @Override
-            public void popupMenuWillBecomeInvisible(PopupMenuEvent e) {}
-
-            @Override
-            public void popupMenuCanceled(PopupMenuEvent e) {}
-        });
+        return contextMenu;
     }
-
-    /** An axis' submenu and the items on it that change with the plot's state. */
-    private record AxisMenu(JMenu menu, JCheckBoxMenuItem autoRange, JMenuItem paste) {}
 
     /**
      * One axis' commands as a submenu named for it. "Fit to data" leads, being what
@@ -1020,9 +961,12 @@ public class PlotInteractionManager {
      * ranges dialog on this axis' row, so it carries the ellipsis (2.4); copy and paste act
      * at once; the value axes close with their auto-range setting, the checkbox after the
      * commands (6).
+     *
+     * @param hasY2            whether the plot has a right axis, which decides the Y axes' names
+     * @param clipboardHasText whether there is anything for "Paste range" to read
      */
-    private AxisMenu buildAxisMenu(Axis axis) {
-        JMenu menu = new JMenu(axis.label(true));
+    private JMenu buildAxisMenu(Axis axis, boolean hasY2, boolean clipboardHasText) {
+        JMenu menu = new JMenu(axis.label(hasY2));
         JMenuItem fit = new JMenuItem("Fit to data");
         fit.addActionListener(e -> fitAxis(axis));
         menu.add(fit);
@@ -1038,16 +982,17 @@ public class PlotInteractionManager {
         menu.add(copy);
         JMenuItem paste = new JMenuItem("Paste range");
         paste.addActionListener(e -> pasteAxisRange(axis));
+        paste.setEnabled(clipboardHasText);
         menu.add(paste);
 
-        JCheckBoxMenuItem autoRange = null;
         if (axis.isValueAxis()) {
-            JCheckBoxMenuItem item = new JCheckBoxMenuItem("Auto-range");
-            item.addActionListener(e -> panel.model().update(st -> st.withAutoRange(axis, item.isSelected())));
-            menu.add(item);
-            autoRange = item;
+            JCheckBoxMenuItem autoRange = new JCheckBoxMenuItem("Auto-range");
+            autoRange.setSelected(isAutoRange(axis));
+            autoRange.addActionListener(
+                e -> panel.model().update(st -> st.withAutoRange(axis, autoRange.isSelected())));
+            menu.add(autoRange);
         }
-        return new AxisMenu(menu, autoRange, paste);
+        return menu;
     }
 
     private void copyAxisRange(Axis axis) {
