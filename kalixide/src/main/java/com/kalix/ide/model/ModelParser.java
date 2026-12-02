@@ -197,7 +197,9 @@ public class ModelParser {
      * are not read as coordinates. Returns {@code null} when the value is not a
      * coordinate pair.
      */
-    private static double[] parseCoordinates(String value) {
+    private static double[] parseCoordinates(String written) {
+        // One trailing comma is allowed, as in every list value
+        String value = written.endsWith(",") ? written.substring(0, written.length() - 1) : written;
         int comma = value.indexOf(',');
         if (comma < 0 || value.indexOf(',', comma + 1) >= 0) {
             return null;

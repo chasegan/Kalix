@@ -3,6 +3,7 @@ package com.kalix.ide.linter.validators;
 import com.kalix.ide.language.ExpressionLanguage;
 import com.kalix.ide.linter.LinterSchema;
 import com.kalix.ide.linter.parsing.INIModelParser;
+import com.kalix.ide.linter.utils.ValidationUtils;
 import com.kalix.ide.linter.model.ValidationResult;
 import com.kalix.ide.linter.model.ValidationRule;
 
@@ -203,8 +204,14 @@ public class CropSectionValidator implements ValidationStrategy {
      */
     static List<String> checkKc(String cropName, String kc) {
         List<String> errors = new ArrayList<>();
-        String trimmed = stripTrailingCommaAndWhitespace(kc);
-        if (trimmed.trim().isEmpty()) {
+        String trimmed;
+        try {
+            trimmed = String.join(",", ValidationUtils.splitList(kc));
+        } catch (IllegalArgumentException e) {
+            errors.add("Crop '" + cropName + "': kcb: " + e.getMessage());
+            return errors;
+        }
+        if (trimmed.isEmpty()) {
             errors.add("Crop '" + cropName + "': kcb is empty");
             return errors;
         }
@@ -273,18 +280,5 @@ public class CropSectionValidator implements ValidationStrategy {
         } catch (NumberFormatException e) {
             return false;
         }
-    }
-
-    private static String stripTrailingCommaAndWhitespace(String s) {
-        int end = s.length();
-        while (end > 0) {
-            char ch = s.charAt(end - 1);
-            if (ch == ',' || Character.isWhitespace(ch)) {
-                end--;
-            } else {
-                break;
-            }
-        }
-        return s.substring(0, end);
     }
 }

@@ -313,12 +313,12 @@
         },
         "demand_carryover": {
           "type": "string",
-          "pattern": "^(?i)(true|false)(\\s*,\\s*\\+?0*([1-9]|1[0-2]))?$",
-          "description": "Demand carryover: 'true'/'false', or 'true/false, N' where N is month 1-12 (case-insensitive)"
+          "pattern": "^(?i)(false|true(\\s*,\\s*\\+?0*([1-9]|1[0-2]))?)(\\s*,)?$",
+          "description": "Demand carryover: 'true' or 'false', or 'true, N' where N is the reset month 1-12 (case-insensitive)"
         },
         "accounts": {
           "type": "string",
-          "pattern": "^[A-Za-z][A-Za-z0-9_]*(\\s*,\\s*[A-Za-z][A-Za-z0-9_]*)*$|^[A-Za-z0-9_\\s]*[()|&][A-Za-z0-9_()|&\\s]*$",
+          "pattern": "^[A-Za-z][A-Za-z0-9_]*(\\s*,\\s*[A-Za-z][A-Za-z0-9_]*)*(\\s*,)?$|^[A-Za-z0-9_\\s]*[()|&][A-Za-z0-9_()|&\\s]*$",
           "description": "Account names declared in [acc.*] sections: a comma-separated list in order of use, or a combination with | (first, then: sum), & (both, in full: minimum) and parentheses, which are required to mix the two"
         }
       }
@@ -391,12 +391,12 @@
         },
         "accounts": {
           "type": "string",
-          "pattern": "^[A-Za-z][A-Za-z0-9_]*(\\s*,\\s*[A-Za-z][A-Za-z0-9_]*)*$|^[A-Za-z0-9_\\s]*[()|&][A-Za-z0-9_()|&\\s]*$",
+          "pattern": "^[A-Za-z][A-Za-z0-9_]*(\\s*,\\s*[A-Za-z][A-Za-z0-9_]*)*(\\s*,)?$|^[A-Za-z0-9_\\s]*[()|&][A-Za-z0-9_()|&\\s]*$",
           "description": "Account names declared in [acc.*] sections: a comma-separated list in order of use, or a combination with | (first, then: sum), & (both, in full: minimum) and parentheses, which are required to mix the two"
         },
         "order_accounts": {
           "type": "string",
-          "pattern": "^[A-Za-z][A-Za-z0-9_]*(\\s*,\\s*[A-Za-z][A-Za-z0-9_]*)*$",
+          "pattern": "^[A-Za-z][A-Za-z0-9_]*(\\s*,\\s*[A-Za-z][A-Za-z0-9_]*)*(\\s*,)?$",
           "description": "Order-authorisation accounts (debit-on-order): extend the order cap; the excess of each approved order over the regular accounts balance is debited from them at order time; invisible to the flow phase"
         },
         "order_factor": {
@@ -1025,7 +1025,7 @@
         },
         "regulated": {
           "type": "string",
-          "pattern": "^[A-Za-z0-9_]+(\\s*,\\s*[A-Za-z0-9_]+)*$",
+          "pattern": "^[A-Za-z0-9_]+(\\s*,\\s*[A-Za-z0-9_]+)*(\\s*,)?$",
           "description": "Regulated ordering pathway(s) by upstream node name; one name takes all orders, two names split by harmony_fraction (first listed gets the fraction)"
         },
         "expected_inflow": {
@@ -1335,7 +1335,7 @@
       "description": "Boolean value (true or false, case-insensitive)"
     },
     "coordinates": {
-      "pattern": "^[+-]?\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?\\s*,\\s*[+-]?\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+      "pattern": "^[+-]?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][+-]?\\d+)?\\s*,\\s*[+-]?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][+-]?\\d+)?(?:\\s*,)?$",
       "parse": "split_floats"
     },
     "number_sequence": {

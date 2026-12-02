@@ -101,6 +101,7 @@ public class INIModelParser {
         private int endLine;
         private final Map<String, Property> properties = new FoldedKeyMap<>();
         private final List<Property> allProperties = new ArrayList<>();
+        private final List<ListEntry> bareLines = new ArrayList<>();
 
         public Section(String writtenName, int startLine) {
             this.writtenName = writtenName;
@@ -121,6 +122,8 @@ public class INIModelParser {
         public Map<String, Property> getProperties() { return properties; }
         /** Every property in document order, repeated keys included. */
         public List<Property> getAllProperties() { return allProperties; }
+        /** Lines with no {@code =}, outside [data] and [outputs], which the engine reads as keys with no value. */
+        public List<ListEntry> getBareLines() { return bareLines; }
 
         public void updateEndLine(int lineNumber) {
             this.endLine = lineNumber;
@@ -274,14 +277,15 @@ public class INIModelParser {
                 continue;
             }
 
-            // A bare line: an output reference in [outputs], nothing elsewhere
+            // A bare line: an output reference in [outputs], kept on its section elsewhere.
+            // The engine never continues a bare line, so an indented one is its own entry.
             if ("outputs".equals(currentSection.getName())) {
-                LineContinuationResult continuation = collectContinuationLines(lines, i, line);
-                i = continuation.lastLineIndex;
-                model.getOutputReferences().add(continuation.combinedValue);
-                model.getOutputReferenceEntries().add(new ListEntry(continuation.combinedValue, lineNumber));
-                model.getOutputReferenceLineNumbers().put(continuation.combinedValue, lineNumber);
+                model.getOutputReferences().add(line);
+                model.getOutputReferenceEntries().add(new ListEntry(line, lineNumber));
+                model.getOutputReferenceLineNumbers().put(line, lineNumber);
                 currentSection.updateEndLine(i + 1);
+            } else {
+                currentSection.getBareLines().add(new ListEntry(line, lineNumber));
             }
         }
 
@@ -297,14 +301,17 @@ public class INIModelParser {
      *       any other, per {@code UniqueNameValidator});</li>
      *   <li>{@code ./path/to/file.csv} — a direct file path.</li>
      * </ol>
-     * Either form may continue onto indented lines; the {@code =} is looked for in
-     * the joined text, matching how the engine reads it.
+     * The aliased form may continue onto indented lines, as any {@code key = value}
+     * does; the engine never continues a bare path, so an indented line after one is
+     * an entry of its own.
      *
      * @return the index of the last line consumed (the entry's last continuation line)
      */
     private static int parseDataEntry(String[] lines, int index, String line, int lineNumber,
                                       Section section, ParsedModel model) {
-        LineContinuationResult continuation = collectContinuationLines(lines, index, line);
+        LineContinuationResult continuation = line.indexOf('=') > 0
+            ? collectContinuationLines(lines, index, line)
+            : new LineContinuationResult(line, index);
         String fullLine = continuation.combinedValue;
 
         int equals = fullLine.indexOf('=');

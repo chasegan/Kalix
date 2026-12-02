@@ -169,9 +169,9 @@ public class NodeValidator implements ValidationStrategy {
         return "ds_" + number + (m.group(3) != null ? m.group(3) : "");
     }
 
-    /** Whether a boolean value is true. The engine reads the first comma-separated part. */
+    /** Whether a boolean value is true; a flag such as order_through is plain true or false. */
     private static boolean isTrue(String value) {
-        return "true".equalsIgnoreCase(value.split(",", 2)[0].trim());
+        return "true".equalsIgnoreCase(value.trim());
     }
 
     private void validateNodeProperty(INIModelParser.NodeSection node, INIModelParser.Property prop,

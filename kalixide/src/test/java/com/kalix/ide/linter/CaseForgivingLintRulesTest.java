@@ -252,4 +252,40 @@ class CaseForgivingLintRulesTest {
         assertTrue(schema.getDataType("number_sequence").matches("+1, -2, +3.5,"));
         assertTrue(!schema.getDataType("integer").matches("++3"));
     }
+
+    @Test
+    void demandCarryoverTakesAMonthOnlyAfterTrueAndOneTrailingComma() {
+        String base = "[node.u]\ntype = unregulated_user\nloc = 0, 0\ndemand_carryover = ";
+        assertEquals(1, issues("invalid_string_format", lint(base + "false, 7\n")).size());
+        assertEquals(List.of(), issues("invalid_string_format", lint(base + "true, 7\n")));
+        assertEquals(List.of(), issues("invalid_string_format", lint(base + "true,\n")));
+        assertEquals(1, issues("invalid_string_format", lint(base + "true,,\n")).size());
+    }
+
+    @Test
+    void aListValueMayEndInOneCommaButHasNoEmptyPart() {
+        String user = "[node.u]\ntype = unregulated_user\nloc = 0, 0,\naccounts = a, B,\n";
+        List<ValidationIssue> all = lint(user);
+        assertEquals(List.of(), issues("invalid_string_format", all));
+        assertEquals(List.of(), issues("coordinate_format", all));
+        assertEquals(1, issues("invalid_string_format", lint("[node.u]\ntype = unregulated_user\nloc = 0, 0\naccounts = a,, b\n")).size());
+
+        String gr4j = "[node.g]\ntype = gr4j\nloc = 0, 0\narea = 1\nrain = 1\nevap = 1\nparams = ";
+        assertEquals(List.of(), issues("invalid_number_sequence", lint(gr4j + "1, 2, 3, 4,\n")));
+        assertEquals(1, issues("invalid_number_sequence", lint(gr4j + "1, 2,, 3, 4\n")).size());
+        assertEquals(1, issues("invalid_number_sequence", lint(gr4j + "1, 2, 3, 4,,\n")).size());
+
+        List<ValidationIssue> table = issues("invalid_table_values", lint("[table.t]\nvalues = 0, 0,, 1, 1\n"));
+        assertEquals(1, table.size(), table.toString());
+        assertTrue(table.get(0).getMessage().contains("Empty item 3"), table.get(0).getMessage());
+        assertEquals(List.of(), issues("invalid_table_values", lint("[table.t]\nvalues = 0, 0, 1, 1,\n")));
+    }
+
+    @Test
+    void aBareLineUnderKalixIsAnError() {
+        List<ValidationIssue> unknown = issues("unknown_kalix_key", lint("[Kalix]\nversion = 0.0.1\nstop\n"));
+        assertEquals(1, unknown.size(), unknown.toString());
+        assertEquals(3, unknown.get(0).getLineNumber());
+        assertTrue(unknown.get(0).getMessage().contains("'stop'"), unknown.get(0).getMessage());
+    }
 }

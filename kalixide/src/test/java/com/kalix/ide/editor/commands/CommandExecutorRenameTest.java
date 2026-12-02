@@ -328,6 +328,18 @@ class CommandExecutorRenameTest {
         assertEquals(expected, result);
     }
 
+    /** The engine never continues a bare line, so each indented [outputs] line is an entry of its own. */
+    @Test
+    void indentedOutputLinesAreEachRenamed() {
+        String model = "[node.foo]\ntype = user\nds_1 = foo \n\n[outputs]\n  node.a.dsflow\n  node.foo.dsflow\n\tNODE.Foo.usflow\n";
+        INIModelParser.ParsedModel parsed = INIModelParser.parse(model);
+        assertEquals(3, parsed.getOutputReferenceEntries().size());
+
+        String result = apply(model, detector().findNodeReferences(model, "foo", "bar", parsed));
+
+        assertEquals("[node.bar]\ntype = user\nds_1 = bar \n\n[outputs]\n  node.a.dsflow\n  node.bar.dsflow\n\tNODE.bar.usflow\n", result);
+    }
+
     @Test
     void aliasReferencesOnContinuationLinesAreRenamed() {
         String model = """

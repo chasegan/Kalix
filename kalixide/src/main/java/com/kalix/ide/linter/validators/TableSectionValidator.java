@@ -3,6 +3,7 @@ package com.kalix.ide.linter.validators;
 import com.kalix.ide.language.ExpressionLanguage;
 import com.kalix.ide.linter.LinterSchema;
 import com.kalix.ide.linter.parsing.INIModelParser;
+import com.kalix.ide.linter.utils.ValidationUtils;
 import com.kalix.ide.linter.model.ValidationResult;
 import com.kalix.ide.linter.model.ValidationRule;
 
@@ -127,8 +128,14 @@ public class TableSectionValidator implements ValidationStrategy {
     static List<String> checkTableValues(String tableName, String values, int nCols) {
         List<String> errors = new ArrayList<>();
 
-        String trimmed = stripTrailingCommaAndWhitespace(values);
-        if (trimmed.trim().isEmpty()) {
+        String trimmed;
+        try {
+            trimmed = String.join(",", ValidationUtils.splitList(values));
+        } catch (IllegalArgumentException e) {
+            errors.add("Table '" + tableName + "': " + e.getMessage());
+            return errors;
+        }
+        if (trimmed.isEmpty()) {
             errors.add("Table '" + tableName + "': values is empty");
             return errors;
         }
@@ -246,18 +253,5 @@ public class TableSectionValidator implements ValidationStrategy {
         } catch (NumberFormatException e) {
             return false;
         }
-    }
-
-    private static String stripTrailingCommaAndWhitespace(String s) {
-        int end = s.length();
-        while (end > 0) {
-            char ch = s.charAt(end - 1);
-            if (ch == ',' || Character.isWhitespace(ch)) {
-                end--;
-            } else {
-                break;
-            }
-        }
-        return s.substring(0, end);
     }
 }

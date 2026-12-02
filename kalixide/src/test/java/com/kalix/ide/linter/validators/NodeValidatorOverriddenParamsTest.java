@@ -51,7 +51,8 @@ class NodeValidatorOverriddenParamsTest {
     @Test
     void flagIsReadAsTheEngineReadsIt() {
         LinterSchema schema = LinterSchema.loadDefault();
-        assertEquals(1, issues(storage("order_through = true, 2\ntarget_level = 1.5"), schema).size());
+        // order_through is plain true or false: "true, 2" is refused, not read as true
+        assertTrue(issues(storage("order_through = true, 2\ntarget_level = 1.5"), schema).isEmpty());
         assertEquals(1, issues(storage("Order_Through = true\nTarget_Volume = 1500"), schema).size());
         assertTrue(issues(storage("order_through = false, 2\ntarget_level = 1.5"), schema).isEmpty());
     }

@@ -162,6 +162,13 @@ public class SectionValidator implements ValidationStrategy {
                         severity, "unknown_kalix_key");
                 }
             }
+            // A line with no '=' is a key with no value to the engine, and no key it takes
+            for (INIModelParser.ListEntry bare : section.getBareLines()) {
+                result.addIssue(bare.lineNumber(),
+                    "Unexpected line '" + bare.text() + "' in [" + section.getWrittenName()
+                        + "] (it takes start, end and version, each as key = value)",
+                    severity, "unknown_kalix_key");
+            }
         }
     }
 

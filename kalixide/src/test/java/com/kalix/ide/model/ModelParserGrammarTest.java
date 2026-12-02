@@ -110,4 +110,11 @@ class ModelParserGrammarTest {
         assertEquals(a.getNodes().get(1).getY(), b.getNodes().get(1).getY());
         assertFalse(b.getNodes().get(1).getType().endsWith("\r"));
     }
+
+    @Test
+    void aLocMayEndInOneComma() {
+        assertEquals(1, parse("[node.a]", "type = gauge", "loc = 1, 2,").getNodes().size());
+        assertTrue(parse("[node.a]", "type = gauge", "loc = 1, 2,,").getNodes().isEmpty());
+        assertTrue(NodeSectionLocator.find("[node.a]\nloc = 1, 2,  # here\n", "a").locValue() != null);
+    }
 }

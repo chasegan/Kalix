@@ -50,7 +50,8 @@ public final class NodeSectionLocator {
      * {@link ModelParser}'s LOC_PATTERN.
      */
     private static final Pattern LOC_LINE_PATTERN = Pattern.compile(
-        "(?i)^\\s*loc\\s*=\\s*([0-9.eE+-]+)(\\s*,\\s*)([0-9.eE+-]+)(?:\\s*#.*)?\\s*$");
+        "(?i)^S*locS*=S*([0-9.eE+-]+)(S*,S*)([0-9.eE+-]+)(?:S*,)?(?:S*#.*)?S*$"
+            .replace("S", IniSyntax.WHITE_SPACE_CLASS));
 
     /** Matches a downstream-link property on a line's trimmed code, mirroring ModelParser. */
     private static final Pattern DS_LINE_PATTERN = Pattern.compile(

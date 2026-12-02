@@ -6,6 +6,8 @@ import com.kalix.ide.linter.model.ValidationRule;
 import com.kalix.ide.linter.parsing.INIModelParser;
 import com.kalix.ide.linter.parsing.IniSyntax;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -48,6 +50,32 @@ public class ValidationUtils {
             }
         }
         return true;
+    }
+
+    /**
+     * The parts of a comma-separated value, trimmed, as the engine's {@code split_list}
+     * reads them: one trailing comma is allowed, an empty part anywhere else is refused.
+     *
+     * @throws IllegalArgumentException with the engine's message, for an empty part
+     */
+    public static List<String> splitList(String value) {
+        String text = IniSyntax.trim(value);
+        if (text.endsWith(",")) {
+            text = text.substring(0, text.length() - 1);
+        }
+        if (IniSyntax.trim(text).isEmpty()) {
+            return List.of();
+        }
+        List<String> parts = new ArrayList<>();
+        for (String part : text.split(",", -1)) {
+            String trimmed = IniSyntax.trim(part);
+            if (trimmed.isEmpty()) {
+                throw new IllegalArgumentException("Empty item " + (parts.size() + 1) + " in '" + IniSyntax.trim(value)
+                    + "' (only one trailing comma is allowed)");
+            }
+            parts.add(trimmed);
+        }
+        return parts;
     }
 
     /** Outcome of a {@code var.<block>.<key>} existence check. */
