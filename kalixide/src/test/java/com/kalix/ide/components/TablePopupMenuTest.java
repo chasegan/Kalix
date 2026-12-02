@@ -20,7 +20,6 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -39,6 +38,8 @@ class TablePopupMenuTest {
 
     private JTable table;
     private final List<Shown> shown = new ArrayList<>();
+    // The selected (column, row) each time the installer asked for a menu.
+    private final List<Point> builtFor = new ArrayList<>();
     private JPopupMenu menu;
 
     @BeforeEach
@@ -54,7 +55,10 @@ class TablePopupMenuTest {
                 shown.add(new Shown(new Point(x, y), table.getSelectedRow(), table.getSelectedColumn()));
             }
         };
-        TablePopupMenu.install(table, menu);
+        TablePopupMenu.install(table, () -> {
+            builtFor.add(new Point(table.getSelectedColumn(), table.getSelectedRow()));
+            return menu;
+        });
     }
 
     private static Point middleOf(int row, int column) {
@@ -116,12 +120,14 @@ class TablePopupMenuTest {
     }
 
     @Test
-    void themeSwitchRestylesTheMenuWithTheTable() {
-        Object before = menu.getUI();
+    void aMenuIsAskedForOnEachShowAndOnlyAfterTheSelectionHasMoved() {
+        table.changeSelection(0, 0, false, false);
 
-        table.updateUI();
+        dispatch(MouseEvent.MOUSE_PRESSED, middleOf(2, 1), true);
+        dispatch(MouseEvent.MOUSE_PRESSED, middleOf(3, 2), true);
 
-        assertNotSame(before, menu.getUI());
+        assertEquals(List.of(new Point(1, 2), new Point(2, 3)), builtFor,
+            "built from the clicked cell each time, so in the current theme and for that cell");
     }
 
     @Test

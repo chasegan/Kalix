@@ -168,6 +168,13 @@ public class TableViewWindow extends JDialog {
      * Sets up right-click context menu for the table.
      */
     private void setupContextMenu() {
+        // A right-click outside the selection moves it there first, so the menu acts on
+        // the cell under the pointer (ADR-0002 §4).
+        TablePopupMenu.install(table, this::buildContextMenu);
+    }
+
+    /** A new context menu for the table. */
+    private JPopupMenu buildContextMenu() {
         JPopupMenu popupMenu = new JPopupMenu();
 
         JMenuItem copyItem = new JMenuItem("Copy");
@@ -233,9 +240,7 @@ public class TableViewWindow extends JDialog {
             popupMenu.add(deleteRowsItem);
         }
 
-        // A right-click outside the selection moves it there first, so the menu acts on
-        // the cell under the pointer (ADR-0002 §4).
-        TablePopupMenu.install(table, popupMenu);
+        return popupMenu;
     }
 
     /**
