@@ -138,7 +138,7 @@ def optimise(
         * ``"message"`` (str): the optimiser's termination message;
         * ``"parameters"`` (dict): optimised parameters as
           ``{target: physical_value}``, where targets look like
-          ``"node.<name>.<param>"`` or ``"c.<constant>"``;
+          ``"node.<name>.<param>"`` or ``"const.<constant>"``;
         * ``"optimised_model_ini"`` (str): the optimised model serialised back
           to an INI string (a lossless round-trip), ready to pass to a future
           loader.
