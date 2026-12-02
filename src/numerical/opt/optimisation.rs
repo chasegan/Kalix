@@ -154,7 +154,8 @@ impl OptimisationProblem {
         // the strings as the modeller spelled them.
         let mut targets = Vec::with_capacity(n);
         for mapping in &self.config.mappings {
-            let target = &mapping.target;
+            // Folded once here, never in set_param, which runs per candidate
+            let target = &mapping.target.to_lowercase();
             let parts: Vec<&str> = target.split('.').collect();
             if parts.len() >= 2 && parts[0] == "const" {
                 // Same registration path set_param used, so behaviour
@@ -162,7 +163,7 @@ impl OptimisationProblem {
                 let idx = self.model.data_cache.constants.add_if_needed_and_get_idx(target);
                 targets.push(ResolvedTarget::Constant(idx));
             } else if parts.len() == 3 && parts[0] == "node" {
-                let node_name = parts[1];
+                let node_name = mapping.target.split('.').nth(1).unwrap_or(parts[1]);
                 let node_idx = self.model.get_node_idx(node_name)
                     .ok_or_else(|| format!("Node not found: {}", node_name))?;
                 let node = &self.model.nodes[node_idx];
@@ -442,10 +443,14 @@ impl Optimisable for OptimisationProblem {
                 &simulated_ts.values[sim_range],
             )
             .map_err(|e| format!("In term '{}': {}", comparison.name, e))?;
-            term_values.insert(comparison.name.clone(), value);
+            term_values.insert(comparison.name.to_lowercase(), value);
         }
 
-        // Evaluate the composite expression against the per-term losses
+        // Evaluate the composite expression against the per-term losses; a term
+        // is named in the expression in any case
+        let term_values: HashMap<String, f64> = self.expression.get_variables().iter()
+            .filter_map(|v| term_values.get(&v.to_lowercase()).map(|&x| (v.clone(), x)))
+            .collect();
         let eval_config = EvaluationConfig::default();
         let context = VariableContext::new(&term_values, &eval_config);
         self.expression.evaluate(&context)

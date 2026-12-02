@@ -6,7 +6,10 @@ use crate::io::model_patch::{patch_merge, patch_replace};
 use crate::io::model_query::{get_property, list_sections};
 use crate::io::optimisation_config_io::OptimisationConfig;
 use crate::misc::configuration::SaveMethod;
+use crate::numerical::opt::{ObjectiveFunction, Optimisable, OptimisationProblem, ParameterMappingConfig};
+use crate::numerical::opt::objectives::RmseObjective;
 use crate::model::Model;
+use crate::timeseries::Timeseries;
 
 fn mixed_case_model(version: &str) -> String {
     format!(
@@ -502,4 +505,31 @@ fn a_lowercase_t_in_kalix_dates_loads() {
     model.configure().unwrap();
     model.run().unwrap();
     assert_eq!(model.get_output_series(None, false).unwrap()[0].values, vec![1.0; 3]);
+}
+
+#[test]
+fn optimisation_config_headers_ignore_spaces_and_pair_each_target_with_its_range() {
+    let config = |term: &str, parameters: &str| format!("[ optimisation ]\nobjective_expression = Fit\ntermination_evaluations = 10\nalgorithm = DE\npopulation_size = 10\n\n[{term}]\nsimulated = node.a.dsflow\nobserved_file = obs.csv\nobserved_series = flow\nstatistic = rmse\n\n\
+        [ Parameters ]\n{parameters}");
+    let parsed = OptimisationConfig::from_ini(&config("term. Fit", "Const.K = lin_range(g(1), -4.5, 4.5)\nconst.x = lin_range(g(2), 2.9, 3.1)\n")).unwrap();
+    assert_eq!(parsed.terms[0].name, "Fit");
+    assert_eq!(parsed.parameter_config.evaluate(&[0.0, 0.0]), vec![("Const.K".to_string(), -4.5), ("const.x".to_string(), 2.9)]);
+    // A look-alike letter (the Kelvin sign) cannot make a second name for one constant or term
+    let err = OptimisationConfig::from_ini(&config("term.Fit", "const.\u{212A} = lin_range(g(1), 0, 1)\nconst.k = lin_range(g(2), 0, 1)\n")).err().unwrap();
+    assert!(err.contains("must be written in ASCII"), "{}", err);
+    let err = OptimisationConfig::from_ini(&config("term.\u{212A}", "const.k = lin_range(g(1), 0, 1)\n")).err().unwrap();
+    assert!(err.contains("must be written in ASCII"), "{}", err);
+}
+
+#[test]
+fn an_optimiser_node_target_in_any_case_sets_the_node() {
+    let ini = "[kalix]\nstart = 2020-01-01\nend = 2020-01-03\n\n[node.Catch]\ntype = gr4j\nloc = 0, 0\narea = 100\nrain = 0\nevap = 0\nparams = 350, 0, 90, 1.7\nds_1 = sink\n\n[node.sink]\nloc = 0, 10\ntype = blackhole\n";
+    let mapping = ParameterMappingConfig::from_strings(vec!["NODE.catch.X1 = lin_range(g(1), 100, 1100)"]).unwrap();
+    let mut problem = OptimisationProblem::single_comparison(load(ini), mapping,
+        Timeseries::new_daily(), "node.catch.dsflow".to_string(),
+        ObjectiveFunction::RMSE(RmseObjective::new()));
+    problem.set_params(&[0.4]).unwrap();
+    problem.model.configuration.save_method = SaveMethod::Canonical;
+    let text = IniModelIO::model_to_string(&problem.model);
+    assert!(text.contains("params = 500, 0, 90, 1.7"), "{}", text);
 }

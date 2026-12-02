@@ -8,6 +8,7 @@ use crate::io::pixie;
 use chrono;
 use crate::tid;
 use crate::numerical::opt::Optimisable;
+use crate::nodes::Node;
 
 pub trait Command: Send + Sync {
     fn name(&self) -> &str;
@@ -930,11 +931,11 @@ impl Command for GetOptimisableParamsCommand {
             params.push(constant_name);
         }
 
-        // Add node parameters (prefixed with "node.")
-        for (node_name, &node_idx) in &model.node_lookup {
-            if let Some(optimisable) = model.nodes[node_idx].optimisable() {
+        // Add node parameters (prefixed with "node."), in file order, each node as named
+        for node in &model.nodes {
+            if let Some(optimisable) = node.optimisable() {
                 for param in optimisable.list_params() {
-                    params.push(format!("node.{}.{}", node_name, param));
+                    params.push(format!("node.{}.{}", node.get_name(), param));
                 }
             }
         }

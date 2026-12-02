@@ -13,8 +13,8 @@
 //! - Node/series names: case-sensitive (preserved as-is)
 
 use std::fs;
-use indexmap::IndexMap;
 use crate::io::custom_ini_parser::IniDocument;
+use crate::misc::misc_functions::sanitize_name;
 use crate::numerical::opt::parameter_mapping::ParameterMappingConfig;
 use crate::numerical::opt::objectives::ObjectiveFunction;
 use crate::timeseries_input::TimeseriesInput;
@@ -62,64 +62,10 @@ impl AlgorithmParams {
     }
 }
 
-/// Intermediate representation of optimisation configuration from INI format
-///
-/// Section keys are lowercased for case-insensitive lookup; section declaration
-/// order is preserved (so `[term.*]` sections appear in the order the user wrote them).
-struct OptimisationConfigData {
-    /// Sections mapped to their properties (insertion order preserved)
-    /// Keys are stored in lowercase for case-insensitive lookup; original section name kept too.
-    sections: IndexMap<String, SectionData>,
-}
-
-struct SectionData {
-    /// Original section name as written in the INI (preserves user case)
-    original_name: String,
-    /// Property name (lowercase) -> raw value (original case)
-    properties: IndexMap<String, String>,
-}
-
-impl OptimisationConfigData {
-    /// Parse from INI format
-    fn from_ini(content: &str) -> Result<Self, String> {
-        let ini = IniDocument::parse(content)?;
-        let mut sections = IndexMap::new();
-
-        for section in &ini.sections {
-            let section_name = &section.name;
-            let mut properties = IndexMap::new();
-            for prop in &section.properties {
-                properties.insert(prop.key.to_lowercase(), prop.value.clone());
-            }
-            sections.insert(
-                section_name.to_lowercase(),
-                SectionData {
-                    original_name: section_name.clone(),
-                    properties,
-                },
-            );
-        }
-
-        Ok(Self { sections })
-    }
-
-    /// Get a section by name (case-insensitive)
-    fn get_section(&self, name: &str) -> Option<&SectionData> {
-        self.sections.get(&name.to_lowercase())
-    }
-
-    /// Get a property from a section (case-insensitive)
-    fn get_property(&self, section: &str, key: &str) -> Option<&str> {
-        self.get_section(section)
-            .and_then(|s| s.properties.get(&key.to_lowercase()))
-            .map(|v| v.as_str())
-    }
-
-    /// Get a property or return error (case-insensitive)
-    fn require_property(&self, section: &str, key: &str) -> Result<&str, String> {
-        self.get_property(section, key)
-            .ok_or_else(|| format!("Missing '{}' property in [{}] section", key, section))
-    }
+/// A property that must be present, matched ignoring case
+fn require_property<'a>(ini: &'a IniDocument, section: &str, key: &str) -> Result<&'a str, String> {
+    ini.get_property(section, key)
+        .ok_or_else(|| format!("Missing '{}' property in [{}] section", key, section))
 }
 
 /// How to identify a column within an observed-data CSV file
@@ -189,69 +135,69 @@ impl OptimisationConfig {
 
     /// Parse optimisation configuration from INI string
     pub fn from_ini(content: &str) -> Result<Self, String> {
-        let data = OptimisationConfigData::from_ini(content)?;
-        Self::from_data(data)
+        let ini = IniDocument::parse(content)?;
+        Self::from_document(&ini)
     }
 
-    /// Build configuration from intermediate data (validation logic)
-    fn from_data(data: OptimisationConfigData) -> Result<Self, String> {
+    /// Build configuration from the parsed document (validation logic)
+    fn from_document(ini: &IniDocument) -> Result<Self, String> {
         // Parse [optimisation] section
-        let model_file = data.get_property("optimisation", "model_file").map(|s| s.to_string());
+        let model_file = ini.get_property("optimisation", "model_file").map(|s| s.to_string());
 
         // Parse terms from [term.NAME] sections in declaration order
-        let terms = Self::parse_terms(&data)?;
+        let terms = Self::parse_terms(ini)?;
 
-        let objective_expression = data.require_property("optimisation", "objective_expression")?.to_string();
+        let objective_expression = require_property(ini, "optimisation", "objective_expression")?.to_string();
         Self::validate_objective_expression(&objective_expression, &terms)?;
 
-        let output_file = data.get_property("optimisation", "output_file")
+        let output_file = ini.get_property("optimisation", "output_file")
             .map(|s| s.to_string());
 
         // Algorithm configuration (same section)
-        let termination_evaluations = data.require_property("optimisation", "termination_evaluations")?
+        let termination_evaluations = require_property(ini, "optimisation", "termination_evaluations")?
             .parse::<usize>()
             .map_err(|_| "Invalid 'termination_evaluations' value")?;
 
-        let random_seed = data.get_property("optimisation", "random_seed")
+        let random_seed = ini.get_property("optimisation", "random_seed")
             .and_then(|p| p.parse::<u64>().ok());
 
-        let n_threads = data.get_property("optimisation", "n_threads")
+        let n_threads = ini.get_property("optimisation", "n_threads")
             .and_then(|p| p.parse::<usize>().ok())
             .unwrap_or(1);  // Default to single-threaded
 
         // Parse algorithm-specific parameters
-        let algorithm_name = data.require_property("optimisation", "algorithm")?
+        let algorithm_name = require_property(ini, "optimisation", "algorithm")?
             .to_uppercase();
 
         let algorithm = match algorithm_name.as_str() {
             "DE" => {
-                let population_size = data.require_property("optimisation", "population_size")?
+                let population_size = require_property(ini, "optimisation", "population_size")?
                     .parse::<usize>()
                     .map_err(|_| "Invalid 'population_size' for DE")?;
 
-                let f = data.get_property("optimisation", "de_f")
+                let f = ini.get_property("optimisation", "de_f")
                     .and_then(|p| p.parse::<f64>().ok())
                     .unwrap_or(0.8);
 
-                let cr = data.get_property("optimisation", "de_cr")
+                let cr = ini.get_property("optimisation", "de_cr")
                     .and_then(|p| p.parse::<f64>().ok())
                     .unwrap_or(0.9);
 
                 AlgorithmParams::DE { population_size, f, cr }
             },
             "CMAES" => {
-                let population_size = data.require_property("optimisation", "population_size")?
+                let population_size = require_property(ini, "optimisation", "population_size")?
                     .parse::<usize>()
                     .map_err(|_| "Invalid 'population_size' for CMA-ES")?;
 
-                let sigma = data.require_property("optimisation", "sigma")?
+                let sigma = require_property(ini, "optimisation", "sigma")?
                     .parse::<f64>()
                     .map_err(|_| "Invalid 'sigma' for CMA-ES")?;
 
                 AlgorithmParams::CMAES { population_size, sigma }
             },
             "SCE" => {
-                let complexes = data.require_property("optimisation", "complexes")?
+                let complexes = require_property(ini, "optimisation", "complexes")?
                     .parse::<usize>()
                     .map_err(|_| "Invalid 'complexes' for SCE")?;
 
@@ -267,11 +213,17 @@ impl OptimisationConfig {
         };
 
         // Parse [Parameters] section
-        let parameters_section = data.get_section("parameters")
+        let parameters_section = ini.get_section("parameters")
             .ok_or_else(|| "Missing [Parameters] section".to_string())?;
 
         let mut param_strings = Vec::new();
-        for (key, value) in &parameters_section.properties {
+        // Targets keep their spelling, so results name them as the modeller did
+        for prop in parameters_section.properties.values() {
+            let (key, value) = (&prop.key, &prop.value);
+            // Names are ASCII, so a look-alike letter cannot name a second target for one parameter
+            if !key.is_ascii() {
+                return Err(format!("Parameter target '{}' must be written in ASCII letters, digits, '_' and '.'", key));
+            }
             // Each property is a parameter mapping: "node.x.y = log_range(g(1), min, max)"
             let mapping_str = format!("{} = {}", key, value);
             param_strings.push(mapping_str);
@@ -295,45 +247,48 @@ impl OptimisationConfig {
     }
 
     /// Parse all `[term.NAME]` sections in declaration order
-    fn parse_terms(data: &OptimisationConfigData) -> Result<Vec<Term>, String> {
+    fn parse_terms(ini: &IniDocument) -> Result<Vec<Term>, String> {
         let mut terms: Vec<Term> = Vec::new();
         let mut seen_names: std::collections::HashSet<String> = std::collections::HashSet::new();
 
-        for (section_key, section) in &data.sections {
-            // section_key is lowercased; original_name preserves user-written case
-            let lower = section_key;
-            if !lower.starts_with("term.") {
+        for (folded, section) in ini.sections.iter_folded() {
+            if !folded.starts_with("term.") {
                 continue;
             }
 
             // Extract the term name from the original section name (preserves case)
-            let term_name = section.original_name
+            let term_name = section.name
                 .splitn(2, '.')
                 .nth(1)
-                .ok_or_else(|| format!("Malformed term section name: [{}]", section.original_name))?
+                .ok_or_else(|| format!("Malformed term section name: [{}]", section.name))?
+                .trim()
                 .to_string();
 
             if term_name.is_empty() {
-                return Err(format!("Empty term name in section [{}]", section.original_name));
+                return Err(format!("Empty term name in section [{}]", section.name));
+            }
+            // ASCII only, so no two term names fold to one
+            if !term_name.is_ascii() {
+                return Err(format!("Term name '{}' must be written in ASCII letters, digits and '_'", term_name));
             }
 
             if !seen_names.insert(term_name.clone()) {
                 return Err(format!("Duplicate term name '{}'", term_name));
             }
 
-            let simulated_series = section.properties.get("simulated")
+            let simulated_series = section.properties.get("simulated").map(|p| p.value.as_str())
                 .ok_or_else(|| format!("Missing 'simulated' in [term.{}]", term_name))?
                 .to_string();
 
-            let observed_file = section.properties.get("observed_file")
+            let observed_file = section.properties.get("observed_file").map(|p| p.value.as_str())
                 .ok_or_else(|| format!("Missing 'observed_file' in [term.{}]", term_name))?
                 .to_string();
 
-            let observed_series_str = section.properties.get("observed_series")
+            let observed_series_str = section.properties.get("observed_series").map(|p| p.value.as_str())
                 .ok_or_else(|| format!("Missing 'observed_series' in [term.{}]", term_name))?;
             let observed_series = SeriesSpec::parse(observed_series_str);
 
-            let statistic_str = section.properties.get("statistic")
+            let statistic_str = section.properties.get("statistic").map(|p| p.value.as_str())
                 .ok_or_else(|| format!("Missing 'statistic' in [term.{}]", term_name))?;
             let statistic = Self::parse_statistic(statistic_str)
                 .map_err(|e| format!("In [term.{}]: {}", term_name, e))?;
@@ -359,10 +314,11 @@ impl OptimisationConfig {
         let parsed = crate::functions::parse_function(expression)
             .map_err(|e| format!("Failed to parse objective_expression '{}': {}", expression, e))?;
 
-        let term_names: std::collections::HashSet<&str> = terms.iter().map(|t| t.name.as_str()).collect();
+        // Term names are matched ignoring case
+        let term_names: std::collections::HashSet<String> = terms.iter().map(|t| t.name.to_lowercase()).collect();
         let unknown: Vec<&str> = parsed.get_variables()
             .iter()
-            .filter(|v| !term_names.contains(v.as_str()))
+            .filter(|v| !term_names.contains(&v.to_lowercase()))
             .map(|v| v.as_str())
             .collect();
 
@@ -427,9 +383,17 @@ pub fn load_observed_for_term(file: &str, series: &SeriesSpec) -> Result<Timeser
             Ok(all_timeseries[col_index - 1].clone())
         }
         SeriesSpec::ByName(name) => {
-            all_timeseries.iter()
-                .find(|ts| ts.col_name.to_lowercase() == name.to_lowercase())
-                .cloned()
+            // Matched as data.* column names are: ignoring case, other characters as '_'
+            let wanted = sanitize_name(name);
+            let matches: Vec<&TimeseriesInput> = all_timeseries.iter()
+                .filter(|ts| sanitize_name(&ts.col_name) == wanted)
+                .collect();
+            if let [a, b, ..] = matches.as_slice() {
+                return Err(format!(
+                    "Column '{}' is ambiguous in file '{}': it matches columns '{}' and '{}'",
+                    name, file, a.col_name, b.col_name));
+            }
+            matches.first().map(|ts| (*ts).clone())
                 .ok_or_else(|| {
                     let available: Vec<String> = all_timeseries.iter()
                         .map(|ts| format!("{} (index {})", ts.col_name, ts.col_index))
@@ -446,6 +410,55 @@ pub fn load_observed_for_term(file: &str, series: &SeriesSpec) -> Result<Timeser
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn term_names_are_matched_ignoring_case() {
+        let ini = "[optimisation]
+objective_expression = TERM1 + term2
+algorithm = DE
+population_size = 10
+termination_evaluations = 20
+
+[term.Term1]
+simulated = node.a.dsflow
+observed_file = obs.csv
+observed_series = flow
+statistic = ONE_MINUS_NSE
+
+[term.term2]
+simulated = node.a.dsflow
+observed_file = obs.csv
+observed_series = flow
+statistic = ONE_MINUS_NSE
+
+[parameters]
+node.a.x1 = lin_range(g(1), 0, 1)
+";
+        let config = OptimisationConfig::from_ini(ini).unwrap();
+        assert_eq!(config.terms[0].name, "Term1");
+        let err = OptimisationConfig::from_ini(&ini.replace("TERM1", "term3")).err().unwrap();
+        assert!(err.contains("unknown term name(s): term3"), "{}", err);
+    }
+
+    #[test]
+    fn observed_columns_are_matched_as_data_columns_are() {
+        let dir = std::env::temp_dir().join("kalix_tests").join(uuid::Uuid::new_v4().to_string());
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("obs.csv");
+        std::fs::write(&file, "Date,Flow A,Rain
+2020-01-01,1,2
+2020-01-02,1,2
+").unwrap();
+        let file = file.to_str().unwrap();
+        let ts = load_observed_for_term(file, &SeriesSpec::ByName("flow_a".to_string())).unwrap();
+        assert_eq!(ts.col_name, "Flow A");
+        std::fs::write(dir.join("obs.csv"), "Date,Flow A,FLOW_A
+2020-01-01,1,2
+2020-01-02,1,2
+").unwrap();
+        let err = load_observed_for_term(file, &SeriesSpec::ByName("flow_a".to_string())).err().unwrap();
+        assert!(err.contains("is ambiguous"), "{}", err);
+    }
 
     #[test]
     fn test_parse_single_term_config() {
