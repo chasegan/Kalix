@@ -39,9 +39,9 @@ use crate::numerical::lookup_table::{LookupTable, LookupTable1D, LookupTable2D, 
 
 /// Expand `this.` references in an expression to the full node reference.
 ///
-/// Only replaces `this.` when it appears at a word boundary (i.e., not preceded by
-/// an alphanumeric character or underscore). This avoids false matches inside node
-/// names like `node.that_and_this.inflow`.
+/// `this` is matched in any case, and only as a word of its own: not after a
+/// letter, digit, underscore or `.`, so `node.that_and_this.inflow` and
+/// `data.this.x` are left alone.
 ///
 /// # Arguments
 /// * `expression` - The expression string potentially containing `this.`
@@ -53,21 +53,27 @@ fn expand_this(expression: &str, self_context: &str) -> String {
     let pattern = b"this.";
     let bytes = expression.as_bytes();
     let mut result = String::with_capacity(expression.len());
+    let mut copied = 0;
     let mut i = 0;
-    while i < bytes.len() {
-        if i + pattern.len() <= bytes.len() && &bytes[i..i + pattern.len()] == pattern {
-            let at_word_boundary = i == 0 || !(bytes[i - 1].is_ascii_alphanumeric() || bytes[i - 1] == b'_');
-            if at_word_boundary {
-                result.push_str(self_context);
-                result.push('.');
-                i += pattern.len();
-                continue;
-            }
+    while i + pattern.len() <= bytes.len() {
+        if bytes[i..i + pattern.len()].eq_ignore_ascii_case(pattern) && starts_word(bytes, i) {
+            result.push_str(&expression[copied..i]);
+            result.push_str(self_context);
+            result.push('.');
+            i += pattern.len();
+            copied = i;
+            continue;
         }
-        result.push(bytes[i] as char);
         i += 1;
     }
+    result.push_str(&expression[copied..]);
     result
+}
+
+/// Whether `bytes[i]` begins a word: not preceded by a letter, digit,
+/// underscore or `.` (which would make it part of a longer name or path).
+fn starts_word(bytes: &[u8], i: usize) -> bool {
+    i == 0 || !(bytes[i - 1].is_ascii_alphanumeric() || bytes[i - 1] == b'_' || bytes[i - 1] == b'.')
 }
 
 /// Expand bare `this` in a [var.*] definition to the var's own series name:
@@ -82,10 +88,11 @@ pub fn expand_var_this(expression: &str, series_name: &str) -> Result<String, St
     let pattern = b"this";
     let bytes = expression.as_bytes();
     let mut result = String::with_capacity(expression.len());
+    let mut copied = 0;
     let mut i = 0;
     while i < bytes.len() {
-        if i + pattern.len() <= bytes.len() && &bytes[i..i + pattern.len()] == pattern {
-            let before_ok = i == 0 || !(bytes[i - 1].is_ascii_alphanumeric() || bytes[i - 1] == b'_');
+        if i + pattern.len() <= bytes.len() && bytes[i..i + pattern.len()].eq_ignore_ascii_case(pattern) {
+            let before_ok = starts_word(bytes, i);
             let after = bytes.get(i + pattern.len()).copied();
             let after_ok = !matches!(after, Some(c) if c.is_ascii_alphanumeric() || c == b'_');
             if before_ok && after_ok {
@@ -100,14 +107,16 @@ pub fn expand_var_this(expression: &str, series_name: &str) -> Result<String, St
                     return Err("a var's self-reference reads its own history and needs an \
                         offset, e.g. this[-1, 0] (its current value is not written yet)".to_string());
                 }
+                result.push_str(&expression[copied..i]);
                 result.push_str(series_name);
                 i += pattern.len();
+                copied = i;
                 continue;
             }
         }
-        result.push(bytes[i] as char);
         i += 1;
     }
+    result.push_str(&expression[copied..]);
     Ok(result)
 }
 
