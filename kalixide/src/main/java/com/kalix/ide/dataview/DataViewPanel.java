@@ -52,7 +52,6 @@ public final class DataViewPanel extends JPanel {
     private final JLabel status = new JLabel();
     private final JPanel statusBar = new JPanel(new BorderLayout());
 
-    // Context-menu handles: the viz mount inserts its items around these.
     // The viz mount's plot actions, or null where the table stands alone.
     private PlotActions plotActions;
 
