@@ -140,9 +140,11 @@ class TablePopupMenuTest {
                 KeyStroke.getKeyStroke(KeyEvent.VK_F10, InputEvent.SHIFT_DOWN_MASK),
                 KeyStroke.getKeyStroke(KeyEvent.VK_CONTEXT_MENU, 0))) {
             shown.clear();
+            builtFor.clear();
             boundTo(key).actionPerformed(new ActionEvent(table, ActionEvent.ACTION_PERFORMED, "show"));
 
             assertEquals(1, shown.size(), key.toString());
+            assertEquals(1, builtFor.size(), "one menu asked for, " + key);
             assertEquals(belowLead, shown.get(0).at(), key.toString());
             assertArrayEquals(new int[] {1, 2}, table.getSelectedRows());
             assertArrayEquals(new int[] {0, 1}, table.getSelectedColumns());

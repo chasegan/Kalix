@@ -808,9 +808,13 @@ public class PlotInteractionManager {
         buildContextMenu(keyEntryLookup.apply(e.getPoint())).show(panel, e.getX(), e.getY());
     }
 
-    /** The plot's context menu away from the Key, for tests that check what it offers. */
-    JPopupMenu contextMenuForTests() {
-        return buildContextMenu(null);
+    /**
+     * The context menu a right-click would build, for tests that check what it offers.
+     *
+     * @param keySeries the series whose Key entry is clicked, or null away from the Key
+     */
+    JPopupMenu contextMenuForTests(SeriesRef keySeries) {
+        return buildContextMenu(keySeries);
     }
 
     /**
