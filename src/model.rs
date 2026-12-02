@@ -894,7 +894,7 @@ impl Model {
                         ContextItem::RasSection(idx) => self.ras_systems.get(idx).map(|r| r.name.clone()),
                     },
                 );
-                // The run has ended: the CLI's panic hook is silent while a phase is set
+                // Clear the phase, or the CLI's panic hook would stay silent for any later panic on this thread
                 clear_context();
                 Err(message)
             }
