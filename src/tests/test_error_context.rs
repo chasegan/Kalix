@@ -193,3 +193,39 @@ fn a_completed_run_clears_the_phase() {
     model.run().unwrap_or_else(|e| panic!("the run should succeed: {e}"));
     assert!(!is_in_simulation(), "a completed run should clear the phase");
 }
+
+/// A failure after the ras slot, in no item, does not name the slot's last section.
+/// The model has no nodes, so the section is the only item, and the interrupt check
+/// fails at the top of the second step.
+#[test]
+fn failure_after_the_ras_slot_names_no_item() {
+    let mut model = load("\
+[kalix]
+start = 2020-01-30
+end = 2020-02-02
+
+[acc.g1]
+accounts = name, size,
+           a1, 100,
+
+[ras.credit]
+targets = acc.g1
+trigger = every_step
+action  = credit(5)
+");
+    let calls = std::cell::Cell::new(0);
+    let outcome = model.run_with_interrupt(
+        || -> bool {
+            calls.set(calls.get() + 1);
+            if calls.get() == 2 { panic!("interrupt check failed") }
+            false
+        },
+        None,
+    );
+    let err = match outcome {
+        Ok(_) => panic!("expected the run to fail"),
+        Err(e) => e,
+    };
+    assert!(err.contains("interrupt check failed") && err.contains("unknown_node"),
+            "a failure in no item should name none: {err}");
+}
