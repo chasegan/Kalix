@@ -17,6 +17,20 @@ pip: "pip install kalix==0.4.12"
 - New! A user's own take goes down `ds_2` when `ds_2` has a link, so it can be carried on into the model. **Breaking:** a node already on a user's `ds_2` now receives the user's own take as well; move it to `ds_3` to keep them apart. See [regulated user](https://kalix.org/docs/regulated-user/#the-users-own-take-goes-down-ds_2).
 - New! `ds_2` and above exist only where they have a link, and a splitter has a new `effluent` result. **Breaking:** a splitter, storage or field no longer has results for an outlet above `ds_1` that has no link, and its `dsflow` no longer counts water sent there; an expression that reads them stops the run. Link the outlet to a blackhole to keep them. See [Outlets](https://kalix.org/docs/conventions/#outlets).
 - Performance! `latch` and the `*_since` functions are about twice as fast.
+- New! The model file is read in any case: section headers (`[Kalix]`, `[NODE.dam]`), keys (`Type =`), keywords (`Every_Step`, `BY_SIZE`) and the names you define (`[table.Rating]`, `Twice(X)`, an account `MP_A`). Names are stored in lowercase, so a canonical save writes `[node.Weir]` as `[node.weir]`, and Kalix's own words and expressions in lowercase too. IO-facing definitions are kept with the written text, specifically `[outputs]` entries and `[data]` paths. See [case](https://kalix.org/docs/conventions/#case) (#522).
+    - **Breaking:** some models that loaded before are refused.
+        - An unknown key in `[kalix]` is refused, a `;` note line included.
+        - A `data.*` reference that matches two columns or two files whose names differ only in case or punctuation, such as `Flow` and `FLOW`, is refused. An observed column in an optimisation config is refused the same way. Two such columns in one file can still be read by position (`data.<file>.by_index.N`); for two such files, give each an alias in `[data]` and refer to it by that.
+        - An `[outputs]` entry written `Data.*` is checked as `data.*` is, so one naming a missing column is refused.
+        - A list value with an empty or extra part is refused (`loc = 1, 2,,`, `nlm = 1, 2, 3`, `order_through = true, 3`). So is a reset month after `false` (`demand_carryover = false, 7`).
+        - An outlet number with a sign or a leading zero is refused (`ds_01_outlet`, `ds_01_force_release`).
+        - Two `[data]` entries that differ only in case are refused as one entry given twice (`g.csv` and `G.CSV`, or aliases `Rn` and `rn`).
+        - A constant whose name, after `const.`, does not start with a letter is refused (`const._a`, `const.1a`), as is a table with no name (`[table.]`).
+    - An observed column in an optimisation config is matched as a `data.*` column is, so `Flow_A` finds `Flow A`.
+    - A bare name in `[data]`, such as `rain` or `Rain`, is read as a file when a file of that name exists, and declares an input otherwise. Before, a lowercase name always declared an input.
+    - The IDE's linter, map and editor follow the same rules, and renaming a node or an input alias updates every spelling of it. The linter marks a bare `[data]` name that declares an input with a blue note.
+    - Mass-balance reports list node names in lowercase, which can change their order. Verifying a report (`kalix sim -v`) compares each node under its type, ignoring case and line order, and skips the `TOTAL`, the sum of the node lines, so a report saved before still verifies.
+    - `this` after a dot, as in `node.this.dsflow`, is left alone instead of being expanded.
 - IDE:
     - `Copy image` and `Save image…` in the schematic's context menu give an image of the whole schematic at the current zoom, for reports and presentations.
     - The file tree shows from the first launch, with an Open Folder button while no folder is open. `File → Close Folder` closes the folder.
