@@ -99,7 +99,7 @@ enum Commands {
         #[arg(long = "in-place", conflicts_with = "output_file")]
         in_place: bool,
         /// How to write the output
-        #[arg(long = "save-method", value_enum, default_value = "standard")]
+        #[arg(long = "save-method", value_enum, ignore_case = true, default_value = "standard")]
         save_method: SaveMethodArg,
     },
     /// Convert a timeseries file between formats (csv, csv.zip, csv.gz and pixie)
@@ -658,3 +658,16 @@ fn main() {
     }
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn save_method_is_read_in_any_case() {
+        for arg in ["canonical", "Canonical", "CANONICAL"] {
+            let cli = Cli::try_parse_from(["kalix", "resave", "m.ini", "out.ini", "--save-method", arg]).unwrap();
+            assert!(matches!(cli.command, Commands::Resave { save_method: SaveMethodArg::Canonical, .. }), "{arg}");
+        }
+    }
+}
