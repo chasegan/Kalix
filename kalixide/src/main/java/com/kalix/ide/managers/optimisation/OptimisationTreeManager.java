@@ -172,121 +172,60 @@ public class OptimisationTreeManager {
 
     /**
      * Sets up the context menu for the tree. Called once from the constructor;
-     * a second call would attach a duplicate mouse listener.
+     * a second call would attach a duplicate mouse listener. The menu is built for each
+     * click, so it is always in the current theme.
      */
     private void setupContextMenu() {
-        // Skeleton order (ADR-0002 §1): view actions first, then export,
-        // the run control, navigation, and finally modify + the destructive "Remove".
-        JPopupMenu contextMenu = new JPopupMenu();
-
-        // Show model
-        JMenuItem showModelItem = new JMenuItem("Show model");
-        showModelItem.addActionListener(e -> {
-            OptimisationInfo info = getSelectedOptimisation();
-            if (info != null && showModelAction != null) {
-                showModelAction.accept(info);
-            }
-        });
-        contextMenu.add(showModelItem);
-
-        // Show optimised model (only for completed)
-        JMenuItem showOptimisedItem = new JMenuItem("Show optimised model");
-        showOptimisedItem.addActionListener(e -> {
-            OptimisationInfo info = getSelectedOptimisation();
-            if (info != null && showOptimisedModelAction != null) {
-                showOptimisedModelAction.accept(info);
-            }
-        });
-        contextMenu.add(showOptimisedItem);
-
-        // Compare models (only for completed)
-        JMenuItem compareItem = new JMenuItem("Compare models");
-        compareItem.addActionListener(e -> {
-            OptimisationInfo info = getSelectedOptimisation();
-            if (info != null && compareModelAction != null) {
-                compareModelAction.accept(info);
-            }
-        });
-        contextMenu.add(compareItem);
-
-        contextMenu.addSeparator();
-
-        // Save results (only for completed)
-        JMenuItem saveResultsItem = new JMenuItem("Save results");
-        saveResultsItem.addActionListener(e -> {
-            OptimisationInfo info = getSelectedOptimisation();
-            if (info != null && saveResultsAction != null) {
-                saveResultsAction.accept(info);
-            }
-        });
-        contextMenu.add(saveResultsItem);
-
-        contextMenu.addSeparator();
-
-        // Stop optimisation (only for running)
-        JMenuItem stopItem = new JMenuItem("Stop optimisation");
-        stopItem.addActionListener(e -> {
-            OptimisationInfo info = getSelectedOptimisation();
-            if (info != null && stopOptimisationAction != null) {
-                stopOptimisationAction.accept(info);
-            }
-        });
-        contextMenu.add(stopItem);
-
-        contextMenu.addSeparator();
-
-        // View in KalixCLI Session Manager
-        JMenuItem sessionManagerItem = new JMenuItem("View in KalixCLI Session Manager");
-        sessionManagerItem.addActionListener(e -> {
-            OptimisationInfo info = getSelectedOptimisation();
-            if (info != null && viewInSessionManagerAction != null) {
-                viewInSessionManagerAction.accept(info);
-            }
-        });
-        contextMenu.add(sessionManagerItem);
-
-        contextMenu.addSeparator();
-
-        // Rename
-        JMenuItem renameItem = new JMenuItem("Rename");
-        renameItem.addActionListener(e -> {
-            OptimisationInfo info = getSelectedOptimisation();
-            if (info != null && renameAction != null) {
-                renameAction.accept(info);
-            }
-        });
-        contextMenu.add(renameItem);
-
-        // Remove (unlists the optimisation — not "Delete", so no trash icon, §2.5)
-        JMenuItem removeItem = new JMenuItem("Remove");
-        removeItem.addActionListener(e -> {
-            OptimisationInfo info = getSelectedOptimisation();
-            if (info != null && removeAction != null) {
-                removeAction.accept(info);
-            }
-        });
-        contextMenu.add(removeItem);
-
         tree.addMouseListener(new PopupTriggerListener(e -> {
-            // The menu's actions read the single selected optimisation.
+            // The clicked row becomes the selection, alone.
             TreePath path = TreeRows.selectOnlyForPopup(tree, e.getY());
             if (path == null) {
                 return;
             }
             DefaultMutableTreeNode node = (DefaultMutableTreeNode) path.getLastPathComponent();
-
             if (node.getUserObject() instanceof OptimisationInfo info) {
-                OptimisationStatus status = info.getStatus();
-
-                // Enable/disable menu items based on status
-                showOptimisedItem.setEnabled(status == OptimisationStatus.DONE);
-                compareItem.setEnabled(status == OptimisationStatus.DONE);
-                saveResultsItem.setEnabled(status == OptimisationStatus.DONE);
-                stopItem.setEnabled(info.isRunning());
-
-                contextMenu.show(tree, e.getX(), e.getY());
+                menuFor(info).show(tree, e.getX(), e.getY());
             }
         }));
+    }
+
+    /**
+     * A new menu acting on {@code info}. Skeleton order (ADR-0002 §1): view actions first,
+     * then export, the run control, navigation, and finally modify + the destructive
+     * "Remove". Items that need a finished or a running optimisation are greyed otherwise.
+     */
+    JPopupMenu menuFor(OptimisationInfo info) {
+        boolean done = info.getStatus() == OptimisationStatus.DONE;
+        JPopupMenu menu = new JPopupMenu();
+
+        menu.add(item("Show model", showModelAction, info, true));
+        menu.add(item("Show optimised model", showOptimisedModelAction, info, done));
+        menu.add(item("Compare models", compareModelAction, info, done));
+        menu.addSeparator();
+        menu.add(item("Save results", saveResultsAction, info, done));
+        menu.addSeparator();
+        menu.add(item("Stop optimisation", stopOptimisationAction, info, info.isRunning()));
+        menu.addSeparator();
+        menu.add(item("View in KalixCLI Session Manager", viewInSessionManagerAction, info, true));
+        menu.addSeparator();
+        menu.add(item("Rename", renameAction, info, true));
+        // Unlists the optimisation — not "Delete", so no trash icon (§2.5).
+        menu.add(item("Remove", removeAction, info, true));
+
+        return menu;
+    }
+
+    /** A menu item that runs {@code action} on {@code info}; an action never set does nothing. */
+    private static JMenuItem item(String label, Consumer<OptimisationInfo> action,
+                                  OptimisationInfo info, boolean enabled) {
+        JMenuItem item = new JMenuItem(label);
+        item.setEnabled(enabled);
+        item.addActionListener(e -> {
+            if (action != null) {
+                action.accept(info);
+            }
+        });
+        return item;
     }
 
     // Setters for context menu actions
