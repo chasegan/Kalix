@@ -465,3 +465,37 @@ fn spaces_inside_section_brackets_are_not_part_of_the_name() {
     let err = IniModelIO::read_model_string("[kalix]\n\n[node.a]\nloc = 0, 0\ntype = blackhole\n\n[ node.a ]\n").err().unwrap().to_string();
     assert!(err.contains("Duplicate section header at line 7: [node.a] (also defined on line 3)"), "{}", err);
 }
+
+#[test]
+fn a_file_listed_under_two_spellings_is_not_ambiguous() {
+    let dir = std::env::temp_dir().join("kalix_tests").join(uuid::Uuid::new_v4().to_string());
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("f.csv"), "Date,x\n2020-01-01,1\n2020-01-02,1\n").unwrap();
+    let absolute = dir.join("f.csv").to_str().unwrap().replace('\\', "/");
+    let ini = format!("[kalix]\nstart = 2020-01-01\nend = 2020-01-02\n\n[data]\nrain = ./f.csv\nevap = {absolute}\n\n\
+        [node.a]\nloc = 0, 0\ntype = inflow\ninflow = data.f_csv.by_name.x\nds_1 = sink\n\n[node.sink]\nloc = 0, 10\ntype = blackhole\n");
+    let mut model = IniModelIO::read_model_string_with_working_directory(&ini, Some(dir.clone())).unwrap();
+    model.configure().unwrap();
+    // Where file names ignore case, another spelling of the name is the same file too
+    if cfg!(windows) {
+        let ini = ini.replace(&format!("evap = {absolute}"), "evap = ./F.CSV");
+        let mut model = IniModelIO::read_model_string_with_working_directory(&ini, Some(dir)).unwrap();
+        model.configure().unwrap();
+    }
+}
+
+#[test]
+fn a_by_index_reference_to_colliding_files_is_ambiguous() {
+    let files = [("a/Flow.csv", "Date,x\n2020-01-01,1\n2020-01-02,1\n"), ("b/flow.CSV", "Date,x\n2020-01-01,2\n2020-01-02,2\n")];
+    let err = model_with_files(&files, "./a/Flow.csv\n./b/flow.CSV", "data.flow_csv.by_index.1").err().unwrap();
+    assert!(err.contains("is ambiguous"), "{}", err);
+}
+
+#[test]
+fn a_lowercase_t_in_kalix_dates_loads() {
+    let ini = "[kalix]\nstart = 2020-01-01t00:00:00\nend = 2020-01-03t00:00:00\n\n[node.a]\nloc = 0, 0\ntype = inflow\ninflow = 1\nds_1 = sink\n\n[node.sink]\nloc = 0, 10\ntype = blackhole\n\n[outputs]\nnode.a.dsflow\n";
+    let mut model = load(ini);
+    model.configure().unwrap();
+    model.run().unwrap();
+    assert_eq!(model.get_output_series(None, false).unwrap()[0].values, vec![1.0; 3]);
+}
