@@ -34,6 +34,13 @@ class TextCoordinateUpdaterDeletionTest {
     }
 
     @Test
+    void deletingANodeRemovesLinksThatNameItInAnyCase() {
+        String text = "[node.up]\nDS_1 = DAM\nds_2 = b\n\n[Node.Dam]\nloc = 1, 1\n";
+        String result = apply(text, TextCoordinateUpdater.computeDeletionSpans(text, Set.of("Dam"), Set.of()));
+        assertEquals("[node.up]\nds_2 = b\n\n", result);
+    }
+
+    @Test
     void deletingNodeRemovesItsAnnotationsToo() {
         String text = "[node.a]\nloc = 1, 1\n\n#@aka = Bee\n[node.b]\nloc = 2, 2\n\n[node.c]\nloc = 3, 3\n";
         String result = apply(text, TextCoordinateUpdater.computeDeletionSpans(text, Set.of("b"), Set.of()));
@@ -120,5 +127,12 @@ class TextCoordinateUpdaterDeletionTest {
         String text = "[node.a]\n# ds_1 = b\nloc = 1, 1\n\n[node.b]\nloc = 2, 2\n";
         String result = apply(text, TextCoordinateUpdater.computeDeletionSpans(text, Set.of("b"), Set.of()));
         assertTrue(result.contains("# ds_1 = b"));
+    }
+
+    @Test
+    void deletingASelectedLinkFindsItsLineInAnyCase() {
+        String text = "[Node.Up]\nDS_1 = DOWN\nds_2 = other\n\n[node.down]\nloc = 1, 1\n";
+        String result = apply(text, TextCoordinateUpdater.computeDeletionSpans(text, Set.of(), Set.of("up->Down")));
+        assertEquals("[Node.Up]\nds_2 = other\n\n[node.down]\nloc = 1, 1\n", result);
     }
 }

@@ -196,8 +196,12 @@ public final class IniSyntax {
         return text.substring(start, end);
     }
 
+    /** A regex character class of the characters {@link #isWhiteSpace} accepts. */
+    public static final String WHITE_SPACE_CLASS =
+        "[\\t-\\r \\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]";
+
     /** Whether the character is in Unicode's White_Space set, as Rust's {@code char::is_whitespace}. */
-    static boolean isWhiteSpace(char c) {
+    public static boolean isWhiteSpace(char c) {
         return (c >= '\t' && c <= '\r') || c == ' ' || c == '\u0085' || c == '\u00A0' || c == '\u1680'
             || (c >= '\u2000' && c <= '\u200A') || c == '\u2028' || c == '\u2029' || c == '\u202F'
             || c == '\u205F' || c == '\u3000';

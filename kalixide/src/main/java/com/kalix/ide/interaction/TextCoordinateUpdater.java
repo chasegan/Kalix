@@ -5,6 +5,7 @@ import org.slf4j.LoggerFactory;
 
 import com.kalix.ide.editor.EnhancedTextEditor;
 import com.kalix.ide.model.NodeSectionLocator;
+import com.kalix.ide.utils.EngineNames;
 
 import java.awt.Point;
 import java.awt.Rectangle;
@@ -231,14 +232,20 @@ public class TextCoordinateUpdater {
             }
         }
 
-        // 2. Explicitly selected links: their ds_X lines in surviving source sections
+        // 2. Explicitly selected links: their ds_X lines in surviving source sections.
+        // Names are compared folded: a ds_X value may spell its target in any case.
+        Set<String> deletedKeys = new HashSet<>();
+        for (String nodeName : deletedNodes) {
+            deletedKeys.add(EngineNames.nodeKey(nodeName));
+        }
         Map<String, Set<String>> sourceToTargets = new HashMap<>();
         if (linkIds != null) {
             for (String linkId : linkIds) {
                 String[] parts = linkId.split("->");
                 // Skip if source node is being deleted (section removal handles it)
-                if (parts.length == 2 && !deletedNodes.contains(parts[0])) {
-                    sourceToTargets.computeIfAbsent(parts[0], k -> new HashSet<>()).add(parts[1]);
+                if (parts.length == 2 && !deletedKeys.contains(EngineNames.nodeKey(parts[0]))) {
+                    sourceToTargets.computeIfAbsent(EngineNames.nodeKey(parts[0]), k -> new HashSet<>())
+                        .add(EngineNames.nodeKey(parts[1]));
                 }
             }
         }
@@ -248,9 +255,10 @@ public class TextCoordinateUpdater {
             for (NodeSectionLocator.DsReference ref : NodeSectionLocator.findDsReferences(text)) {
                 // 3. Dangling references: any ds_X line pointing at a deleted node.
                 // Lines inside deleted sections are swallowed by the span merge below.
-                boolean dangling = deletedNodes.contains(ref.target());
-                boolean selectedLink = sourceToTargets.getOrDefault(ref.sourceNode(), Set.of())
-                    .contains(ref.target());
+                String target = EngineNames.nodeKey(ref.target());
+                boolean dangling = deletedKeys.contains(target);
+                boolean selectedLink = sourceToTargets.getOrDefault(EngineNames.nodeKey(ref.sourceNode()), Set.of())
+                    .contains(target);
                 if (dangling || selectedLink) {
                     deletions.add(new TextSpan(ref.lineStart(), ref.lineEnd()));
                 }

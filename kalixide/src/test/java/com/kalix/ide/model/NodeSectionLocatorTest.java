@@ -33,6 +33,25 @@ class NodeSectionLocatorTest {
     }
 
     @Test
+    void headersKeysAndNamesMatchIgnoringCase() {
+        String text = "[ NODE.Dam ]\nLOC = 10, 20\nDS_1 = Down\n";
+        NodeSection section = NodeSectionLocator.find(text, "dam");
+        assertNotNull(section);
+        assertEquals("Dam", section.nodeName());
+        assertNotNull(section.locValue(), "a LOC key is the loc");
+        assertEquals("Dam", text.substring(NodeSectionLocator.headerNameOffset(text, section)).substring(0, 3));
+        assertEquals(1, NodeSectionLocator.findDsReferences(text).size());
+    }
+
+    @Test
+    void headerNameOffsetSkipsANoBreakSpaceAsTheHeaderDoes() {
+        String text = "[ node.Dam]\nloc = 10, 20\n";
+        NodeSection section = NodeSectionLocator.find(text, "dam");
+        assertNotNull(section);
+        assertEquals(text.indexOf("Dam"), NodeSectionLocator.headerNameOffset(text, section));
+    }
+
+    @Test
     void returnsNullForUnknownNode() {
         assertNull(NodeSectionLocator.find("[node.a]\nloc = 1, 2\n", "missing"));
     }
@@ -503,5 +522,32 @@ class NodeSectionLocatorTest {
         assertNotNull(a);
         assertEquals(text.indexOf("[outputs]"), a.end());
         assertEquals(text.indexOf("\n\n") + 1, a.contentEnd());
+    }
+
+    // --- No-break spaces are white space, as the engine and ModelParser trim them ---
+
+    @Test
+    void aLocWithNoBreakSpacesIsFound() {
+        String text = "[node.a]\ntype = inflow\nloc = 1 , 2 \n";
+        NodeSection a = NodeSectionLocator.find(text, "a");
+        assertNotNull(a.locValue());
+        assertEquals("1 , 2", text.substring(a.locValue().start(), a.locValue().end()));
+        assertEquals(1.0, ModelParser.parse(text).getNodes().get(0).getX(), "the map reads it too");
+    }
+
+    @Test
+    void aLinkTargetIsTrimmedOfNoBreakSpaces() {
+        List<DsReference> refs = NodeSectionLocator.findDsReferences("[node.a]\nds_1 = b \n");
+        assertEquals(1, refs.size());
+        assertEquals("b", refs.get(0).target());
+    }
+
+    @Test
+    void aHeaderAfterANoBreakSpaceIsFound() {
+        String text = " [node.a]\nloc = 1, 2\n";
+        NodeSection a = NodeSectionLocator.find(text, "a");
+        assertNotNull(a);
+        assertEquals(0, a.start());
+        assertNotNull(a.locValue());
     }
 }

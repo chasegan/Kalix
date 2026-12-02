@@ -117,6 +117,14 @@ class ClipboardBlockTest {
             ClipboardBlock.renameNodes(text, "a", renames));
     }
 
+    /** Headers and links name nodes in any case; only the name is rewritten. */
+    @Test
+    void renamesFindNamesInAnyCaseAndKeepTheHeaderAsWritten() {
+        String text = "[ Node.A ]\nloc = 1, 2\nDS_1 = B\n";
+        assertEquals("[ Node.A_copy1 ]\nloc = 1, 2\nDS_1 = b_copy1\n",
+            ClipboardBlock.renameNodes(text, "A", Map.of("A", "A_copy1", "b", "b_copy1")));
+    }
+
     /** A cut keeps its names: no mapping, no edits. */
     @Test
     void anEmptyRenameMapLeavesTheTextAlone() {

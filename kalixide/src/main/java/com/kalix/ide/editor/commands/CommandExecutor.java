@@ -817,7 +817,7 @@ public class CommandExecutor {
     static int firstFreeDsIndex(String lines) {
         java.util.Set<Integer> used = new java.util.HashSet<>();
         for (String line : lines.split("\n", -1)) {
-            java.util.regex.Matcher m = DS_KEY_PATTERN.matcher(line.trim());
+            java.util.regex.Matcher m = DS_KEY_PATTERN.matcher(line);
             if (m.find()) {
                 used.add(Integer.parseInt(m.group(1)));
             }
@@ -892,7 +892,7 @@ public class CommandExecutor {
             // Scanning the section alone keeps other nodes' ds lines out of it.
             for (NodeSectionLocator.DsReference ref : NodeSectionLocator.findDsReferences(body)) {
                 String line = body.substring(ref.lineStart(), ref.lineEnd());
-                java.util.regex.Matcher key = DS_KEY_PATTERN.matcher(line.trim());
+                java.util.regex.Matcher key = DS_KEY_PATTERN.matcher(line);
                 if (key.find() && key.group(1).equals(String.valueOf(maxOutlet))) {
                     TextEdit edit = dsValueEdit(line, section.start() + ref.lineStart(), ref.target(), downstream);
                     if (edit != null) {
@@ -917,7 +917,7 @@ public class CommandExecutor {
             return null;
         }
         int valueStart = eq + 1;
-        while (valueStart < line.length() && Character.isWhitespace(line.charAt(valueStart))) {
+        while (valueStart < line.length() && IniSyntax.isWhiteSpace(line.charAt(valueStart))) {
             valueStart++;
         }
         if (!line.startsWith(oldTarget, valueStart)) {

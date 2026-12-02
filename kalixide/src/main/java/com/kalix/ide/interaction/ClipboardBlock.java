@@ -5,6 +5,7 @@ import com.kalix.ide.utils.EngineNames;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -104,21 +105,23 @@ final class ClipboardBlock {
         List<int[]> spans = new ArrayList<>();
         List<String> replacements = new ArrayList<>();
 
+        // Links name their targets in any case.
+        Map<String, String> renamesByKey = new HashMap<>();
+        renames.forEach((name, renamed) -> renamesByKey.put(EngineNames.nodeKey(name), renamed));
+
         NodeSectionLocator.NodeSection section = NodeSectionLocator.find(sectionText, ownName);
-        String newOwnName = renames.get(ownName);
+        String newOwnName = renamesByKey.get(EngineNames.nodeKey(ownName));
         if (section != null && newOwnName != null) {
-            // The locator has confirmed the header, so the literal token is present at or
-            // after the section start. Replacing the token keeps any indentation.
-            String token = "[node." + ownName + "]";
-            int at = sectionText.indexOf(token, section.start());
+            // Only the name is replaced: the header's prefix and spacing stay as written.
+            int at = NodeSectionLocator.headerNameOffset(sectionText, section);
             if (at >= 0) {
-                spans.add(new int[]{at, at + token.length()});
-                replacements.add("[node." + newOwnName + "]");
+                spans.add(new int[]{at, at + section.nodeName().length()});
+                replacements.add(newOwnName);
             }
         }
 
         for (NodeSectionLocator.DsReference ref : NodeSectionLocator.findDsReferences(sectionText)) {
-            String newTarget = renames.get(ref.target());
+            String newTarget = renamesByKey.get(EngineNames.nodeKey(ref.target()));
             if (newTarget == null) {
                 continue;
             }
