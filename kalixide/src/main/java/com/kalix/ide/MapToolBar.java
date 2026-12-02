@@ -113,9 +113,7 @@ public final class MapToolBar extends JToolBar {
     private void refreshGridlines() {
         boolean gridVisible = map.isShowGridlines();
         gridlinesButton.setSelected(gridVisible);
-        gridlinesButton.setToolTipText(gridVisible
-            ? "Gridlines visible - click to hide"
-            : "Gridlines hidden - click to show");
+        gridlinesButton.setToolTipText(gridVisible ? "Hide gridlines" : "Show gridlines");
     }
 
     /** The label icon depends on the mode, so it is rebuilt here. */

@@ -164,7 +164,7 @@ class MapToolBarTest {
 
         map.setShowGridlines(false);
         assertFalse(gridlinesButton(doc).isSelected());
-        assertEquals("Gridlines hidden - click to show", gridlinesButton(doc).getToolTipText());
+        assertEquals("Show gridlines", gridlinesButton(doc).getToolTipText());
         map.setShowGridlines(true);
         assertTrue(gridlinesButton(doc).isSelected());
 
