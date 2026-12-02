@@ -10,8 +10,6 @@ import javax.swing.JCheckBoxMenuItem;
 import javax.swing.JMenu;
 import javax.swing.JMenuItem;
 import javax.swing.JPopupMenu;
-import javax.swing.event.PopupMenuEvent;
-import javax.swing.event.PopupMenuListener;
 import java.awt.Component;
 import java.util.ArrayList;
 import java.util.List;
@@ -45,13 +43,9 @@ class PlotContextMenuTest {
         panel.zoomToFit();
     }
 
-    /** The menu as it is about to show: its listener has synced it with the plot. */
+    /** The menu as a right-click away from the Key would build it now. */
     private JPopupMenu menu() {
-        JPopupMenu menu = panel.interactionsForTests().contextMenuForTests();
-        for (PopupMenuListener l : menu.getPopupMenuListeners()) {
-            l.popupMenuWillBecomeVisible(new PopupMenuEvent(menu));
-        }
-        return menu;
+        return panel.interactionsForTests().contextMenuForTests(null);
     }
 
     private static List<String> visibleLabels(Component[] components) {
@@ -106,6 +100,23 @@ class PlotContextMenuTest {
             visibleLabels(submenu(menu, "Y axis (left)").getMenuComponents()));
         assertEquals(List.of("Fit to data", "Set range…", "Copy range", "Paste range", "Auto-range"),
             visibleLabels(submenu(menu, "Y axis (right)").getMenuComponents()));
+    }
+
+    @Test
+    void overAKeyEntryTheMenuOffersToMoveThatSeriesToTheOtherAxis() {
+        JPopupMenu overKey = panel.interactionsForTests().contextMenuForTests(large);
+        List<String> labels = visibleLabels(overKey.getComponents());
+        assertEquals(List.of("Move to right Y axis", "Reset key"), labels.subList(labels.size() - 2, labels.size()));
+
+        for (Component c : overKey.getComponents()) {
+            if (c instanceof JMenuItem item && "Move to right Y axis".equals(item.getText())) {
+                item.doClick();
+            }
+        }
+
+        assertTrue(panel.model().current().isOnRightAxis(large));
+        assertTrue(visibleLabels(panel.interactionsForTests().contextMenuForTests(large).getComponents())
+            .contains("Move to left Y axis"), "the next menu names the way back");
     }
 
     @Test

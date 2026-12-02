@@ -88,8 +88,8 @@ public final class DataVizPanel extends JPanel {
         add(new JScrollPane(table), BorderLayout.CENTER);
     }
 
-    /** Context menu + keyboard interactions: Find, Copy. */
-    private void installInteractions() {
+    /** A new context menu: Find and Copy. */
+    private JPopupMenu buildMenu() {
         JPopupMenu menu = new JPopupMenu();
         JMenuItem find = new JMenuItem("Find…"); // one Find: dates, values and columns are dialog scopes
         find.addActionListener(e -> openFind());
@@ -105,9 +105,14 @@ public final class DataVizPanel extends JPanel {
         menu.add(find);
         menu.addSeparator();
         menu.add(copy);
+        return menu;
+    }
+
+    /** Context menu + keyboard interactions: Find, Copy. */
+    private void installInteractions() {
         // A right-click outside the selection moves it there first, so the menu acts on
         // the cell under the pointer (ADR-0002 §4).
-        TablePopupMenu.install(table, menu);
+        TablePopupMenu.install(table, this::buildMenu);
 
         table.getInputMap(JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT)
              .put(

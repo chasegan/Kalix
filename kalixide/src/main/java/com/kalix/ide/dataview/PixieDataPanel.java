@@ -69,8 +69,8 @@ public final class PixieDataPanel extends JPanel {
         }
     }
 
-    /** Context menu + keyboard: the unified Find (same grammar as the CSV table) and Copy. */
-    private void installInteractions() {
+    /** A new context menu: Find and Copy. */
+    private JPopupMenu buildMenu() {
         JPopupMenu menu = new JPopupMenu();
         JMenuItem find = new JMenuItem("Find…");
         find.addActionListener(e -> findController.openFind());
@@ -84,9 +84,14 @@ public final class PixieDataPanel extends JPanel {
             }
         });
         menu.add(copy);
+        return menu;
+    }
+
+    /** Context menu + keyboard: the unified Find (same grammar as the CSV table) and Copy. */
+    private void installInteractions() {
         // A right-click outside the selection moves it there first, so the menu acts on
         // the cell under the pointer (ADR-0002 §4).
-        TablePopupMenu.install(table, menu);
+        TablePopupMenu.install(table, this::buildMenu);
 
         table.getInputMap(JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT)
             .put(KeyStroke.getKeyStroke(KeyEvent.VK_F, AppShortcut.menuMask()), "data-find");
