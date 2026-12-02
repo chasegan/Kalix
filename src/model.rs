@@ -884,15 +884,20 @@ impl Model {
                 clear_context();
                 Ok(completed)
             }
-            Err(panic_info) => Err(format_simulation_error(
-                panic_info,
-                self.data_cache.current_timestamp,
-                |item| match item {
-                    ContextItem::Node(idx) => self.nodes.get(idx).map(|n| n.get_name().to_string()),
-                    ContextItem::VarBlock(idx) => self.var_blocks.get(idx).map(|vb| vb.name.clone()),
-                    ContextItem::RasSection(idx) => self.ras_systems.get(idx).map(|r| r.name.clone()),
-                },
-            )),
+            Err(panic_info) => {
+                let message = format_simulation_error(
+                    panic_info,
+                    self.data_cache.current_timestamp,
+                    |item| match item {
+                        ContextItem::Node(idx) => self.nodes.get(idx).map(|n| n.get_name().to_string()),
+                        ContextItem::VarBlock(idx) => self.var_blocks.get(idx).map(|vb| vb.name.clone()),
+                        ContextItem::RasSection(idx) => self.ras_systems.get(idx).map(|r| r.name.clone()),
+                    },
+                );
+                // The run has ended: the CLI's panic hook is silent while a phase is set
+                clear_context();
+                Err(message)
+            }
         }
     }
 
