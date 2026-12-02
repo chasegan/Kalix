@@ -49,9 +49,9 @@ public enum NodeLabelMode {
     }
 
     /**
-     * The saved mode. A preference file from before the three-way key has only the
-     * on/off toggle; it is read once here and rewritten as the new key, the way
-     * {@code ThemePreferences} migrates theme names.
+     * The saved mode, which a new map starts in. A preference file from before the
+     * three-way key has only the on/off toggle; it is read once here and rewritten as
+     * the new key, the way {@code ThemePreferences} migrates theme names.
      */
     public static NodeLabelMode saved() {
         NodeLabelMode mode = fromKey(PreferenceKeys.MAP_LABEL_MODE.get());
@@ -62,9 +62,18 @@ public enum NodeLabelMode {
         return mode;
     }
 
-    /** Persists this mode as the saved one. */
+    /** Persists this mode as the one new maps start in. */
     public void save() {
         PreferenceKeys.MAP_LABEL_MODE.set(key);
+    }
+
+    /** The mode's name in menus and settings. */
+    public String displayName() {
+        return switch (this) {
+            case NAMES -> "Names";
+            case AKA -> "Akas only";
+            case HIDDEN -> "Hidden";
+        };
     }
 
     /** The next mode in the cycle: names, aka, hidden, names. */

@@ -9,10 +9,11 @@ assets:
 pip: "pip install kalix==0.4.12"
 ---
 
+- New! Pixie is redesigned as a single `.pxy` file with new codecs. **Breaking:** an old `.pxt`/`.pxb` pair must be converted with `kalix convert old.pxt new.pxy`. See [Pixie files](https://kalix.org/docs/input-data/#pixie-binary-files-pxy).
+- New! Each map has its own toolbar for gridlines and node labels, so two open models can be drawn differently. See [Annotations](https://kalix.org/docs/conventions/#annotations).
+- Performance! `latch` and the `*_since` functions are about twice as fast.
 - IDE:
-    - Right-clicking a row in the Run Manager's source tree or the Optimiser's tree works anywhere along the row, not only on its name.
-    - The Run Manager, Optimiser, CLI Session Manager and Preferences trees highlight the row under the pointer, as the file tree does.
-    - Double-clicking anywhere along a leaf row in either Run Manager tree ticks or unticks it. Tooltips in the source tree show anywhere along the row.
-    - These were tried on Windows, not yet on macOS or Linux.
-- Fixes:
-    - Right-clicking a cell in a data table (CSV, Pixie, a plot's Data view or Table View) selects it unless it is already selected, so `Copy`, `Paste` and `Delete selected rows` act on the clicked cell. Before, the menu acted on the old selection. To delete several rows in Table View, right-click inside the selection.
+    - The linting button has left the main toolbar. Switch linting in `File → Preferences`.
+    - Right-click, double-click and tooltips in the Run Manager and Optimiser trees work anywhere along a row, not only on its name.
+    - Every tree highlights the row under the pointer, as the file tree does.
+    - Right-clicking a cell in a data table or the Table View selects it first, so the menu acts on the cell you clicked.

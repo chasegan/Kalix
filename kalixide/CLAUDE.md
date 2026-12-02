@@ -39,25 +39,31 @@ Cross-platform "open a terminal at this folder" feature, designed to be call-sit
 
 Key files: `TerminalLauncher.java`, `TerminalActions.java`; tests in `TerminalLauncherTest.java`
 
-### Pixie Format (.pxt/.pxb)
-Custom binary format using Gorilla compression:
-- **Binary format (.pxb)**: Gorilla-compressed time series data
-- **Metadata format (.pxt)**: Human-readable CSV with series info
-- **Units: epoch SECONDS throughout** (timestamps, timestep, .pxt start/end) — the
-  convention is set by the Rust engine (`src/io/pixie_io.rs`). `TimeSeriesData` holds
-  epoch milliseconds, so writers/readers convert exactly once at the Pixie boundary
-  (see `PixieWriter.convertToGorilla*`, `PixieReader.convertToTimeSeriesData`).
-- **FlowViz integration**: Drag-and-drop support, format auto-detection
-- **Critical fix**: Fixed decompression bugs with proper data point counting
-- **As a model input, `[data]` names the `.pxt` half only** — the engine reads the
-  `.pxb` alongside it and rejects it when named directly, so one dataset has one
-  source name (`data.climate_pxt.*`, from the plain `EngineNames.sanitize` of the
-  file name — no special case). `InputFileScanner` therefore offers `.pxt` and
-  never `.pxb`, and `FileValidator` flags both a named `.pxb` and a `.pxt` whose
-  `.pxb` sibling is absent. Contrast `read_pixie()` in the Python API, which
-  accepts either half: it's a file-reading helper, not a manifest.
+### Pixie Format (.pxy)
+A Pixie file is one binary file of records, with a codec per block. The byte-level
+reference is `docs/pixie-format.md` at the repository root.
+- **`io.pixie` is the format**: `PixieFile` walks the records and reads one series at a
+  time, `PixieFileWriter` writes them, `PixieFileWriter.writeAll` writes whole series as the engine's
+  `write_file` does, and `PixieCodec` holds the codecs (`raw`, `px1`, `lz4s`). It mirrors the engine's `src/io/pixie/` and produces the same bytes for the same
+  calls. `PixieFixtureTest` holds both directions to
+  `src/tests/example_data/pixie/shared_fixture.pxy`, which an engine test pins, so a change
+  to the format or an encoder on either side fails one of the two suites. Change both
+  together.
+- **`io.PixieReader` / `io.PixieWriter` are the IDE's boundary**: they turn the file's start
+  and step (epoch SECONDS) into `TimeSeriesData` (epoch milliseconds per point) and back.
+  A file holds one regular step, so the writer fills a series' dropped points with NaN and
+  refuses a series with a point off its grid. It changes no value and moves none.
+- **`PixieStore`** serves series lazily and keys them by `PixieSeriesKey` (file, generation,
+  series number).
+- **A `.pxy` document is read-only**: the file is binary and has no text side.
+- **`get_result` uses the same codecs**: the reply's `codec` field names one, the payload is
+  one block of it, and the metadata gives the start, timestep and count
+  (`TimeSeriesRequestManager.decodePixiePayload`).
+- **The old pair (`.pxt` + `.pxb`) is not read or written by the IDE.** It is refused by
+  name wherever data is opened, loaded, linted or saved (`PixieFormat.isOldPixieName`), with
+  the `kalix convert` command that brings it into `.pxy`.
 
-Key files: `PixieWriter.java`, `PixieReader.java`, `GorillaCompressor.java`
+Key files: `io/pixie/PixieFile.java`, `io/pixie/PixieFileWriter.java`, `io/pixie/PixieCodec.java`, `PixieStore.java`
 
 ### Source Result CSV Format (.res.csv)
 eWater Source result export: an extended header before a normal date-indexed CSV body, split by marker lines `EOM` / `EOC` (then series count + one attribute row per series) / `EOH` (data follows).
@@ -191,11 +197,18 @@ the engine never does. `IniSyntax.annotation()` is the only lexer for it, and to
 other `IniSyntax` rule the line is still a comment, so parsers that strip comments are
 untouched. `ModelParser` attaches an `aka` above a `[node.*]` header to that node
 (`ModelNode.getAka()`); a code line in between orphans it. `NodeLabelMode` owns what
-the map draws per node (names / aka only / hidden, with the hover rule) and the one
-toolbar button cycles it; `MapRenderer` draws the lines it is given. The editor
-tokenises annotation lines as `Token.ANNOTATION`.
+the map draws per node (names / aka only / hidden, with the hover rule) and the label
+button on the map's toolbar (`MapToolBar`) cycles it; `MapRenderer` draws the lines it
+is given. The editor tokenises annotation lines as `Token.ANNOTATION`.
 
-Key files: `IniSyntax.java`, `ModelParser.java`, `NodeLabelMode.java`, `ToolBarBuilder.java`
+Key files: `IniSyntax.java`, `ModelParser.java`, `NodeLabelMode.java`, `MapToolBar.java`
+
+### Map toolbar (#534)
+- `MapView` is a model document's contextual view: a `JLayeredPane` with the `MapPanel` filling it and its `MapToolBar` floating over the top-right corner. The toolbar contains a point only where a button does, so its padding passes the mouse to the map, and the wheel over a button is forwarded to the map.
+- Gridlines and node-label mode are per-map view state. `MapPanel` owns them and fires them as bound properties; the toolbar's buttons and the View menu's items follow the map and change only that map.
+- Nothing saves a map's gridlines or label mode (ADR-0015 §3). The preferences `map.showGridlines` and `map.labelMode` are only the defaults for new maps: Preferences > Node Diagram writes them and `KalixIDE.configureDocument` applies them once per document.
+
+Key files: `MapView.java`, `MapToolBar.java`, `MapPanel.java`
 
 ### Folding (#494)
 `KalixIniFoldParser` is the one fold grammar, registered for the Kalix INI style beside

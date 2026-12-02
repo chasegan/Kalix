@@ -10,10 +10,9 @@ use chrono::{DateTime, ParseResult, NaiveDate, NaiveDateTime, Timelike, Datelike
 /// # Returns
 ///
 /// A ParseResult enum where the Ok() variant contains an u64 representation of the date. This u64
-/// is based on the UNIX timestamp in seconds, but wrapped from an i64 to an u64. I chose to go with
-/// an u64 for two reasons: (1) The external compression library "tsz" uses u64 for the timestamp,
-/// and (2) min and max values are unlikely to clash with real datetime values meaning errors are
-/// easily detected. The representation supports datetimes earlier than -9999-01-01 and later than
+/// is based on the UNIX timestamp in seconds, but wrapped from an i64 to an u64. The u64 was first chosen
+/// to suit a compression library that is no longer used. It is kept because min and max values are
+/// unlikely to clash with real datetime values, so errors are easily detected. The representation supports datetimes earlier than -9999-01-01 and later than
 /// +9999-12-31.
 pub fn date_string_to_u64(date_str: &str) -> ParseResult<u64> {
     let formatter = "%Y-%m-%d"; //"%Y-%m-%d %H:%M:%S"
@@ -381,10 +380,9 @@ pub fn date_string_to_u64_with_format(date_str: &str, format: &str) -> Result<u6
 /// # Arguments
 ///
 /// An u64 value representing the datetime. This u64
-/// is based on the UNIX timestamp in seconds, but wrapped from an i64 to an u64. I chose to go with
-/// an u64 for two reasons: (1) The external compression library "tsz" uses u64 for the timestamp,
-/// and (2) min and max values are unlikely to clash with real datetime values meaning errors are
-/// easily detected. The representation supports datetimes earlier than -9999-01-01 and later than
+/// is based on the UNIX timestamp in seconds, but wrapped from an i64 to an u64. The u64 was first chosen
+/// to suit a compression library that is no longer used. It is kept because min and max values are
+/// unlikely to clash with real datetime values, so errors are easily detected. The representation supports datetimes earlier than -9999-01-01 and later than
 /// +9999-12-31.
 ///
 /// # Returns
@@ -404,10 +402,9 @@ pub fn u64_to_date_string(value: u64) -> String {
 /// # Arguments
 ///
 /// An u64 value representing the datetime. This u64
-/// is based on the UNIX timestamp in seconds, but wrapped from an i64 to an u64. I chose to go with
-/// an u64 for two reasons: (1) The external compression library "tsz" uses u64 for the timestamp,
-/// and (2) min and max values are unlikely to clash with real datetime values meaning errors are
-/// easily detected. The representation supports datetimes earlier than -9999-01-01 and later than
+/// is based on the UNIX timestamp in seconds, but wrapped from an i64 to an u64. The u64 was first chosen
+/// to suit a compression library that is no longer used. It is kept because min and max values are
+/// unlikely to clash with real datetime values, so errors are easily detected. The representation supports datetimes earlier than -9999-01-01 and later than
 /// +9999-12-31.
 ///
 /// # Returns

@@ -25,10 +25,6 @@ public final class PreferenceKeys {
     public static final Pref<Boolean> FLOWVIZ_SHOW_COORDINATES =
         Pref.fileBoolean("flowviz.showCoordinates", false);
 
-    /** FlowViz 64-bit precision toggle for data export. */
-    public static final Pref<Boolean> FLOWVIZ_PRECISION64 =
-        Pref.fileBoolean("flowviz.precision64", true);
-
     /** Whether a new plot's Y axes start auto-ranged; the plot toolbar's toggle records it. */
     public static final Pref<Boolean> FLOWVIZ_AUTO_Y_MODE =
         Pref.fileBoolean("flowviz.autoYMode", true);
@@ -88,7 +84,7 @@ public final class PreferenceKeys {
     public static final Pref<Integer> EDITOR_FONT_SIZE =
         Pref.fileInt("editor.fontSize", 12);
 
-    /** Map gridlines visibility toggle. */
+    /** Whether a new map starts with gridlines shown; each open map holds its own (ADR-0015). */
     public static final Pref<Boolean> MAP_SHOW_GRIDLINES =
         Pref.fileBoolean("map.showGridlines", true);
 
@@ -105,8 +101,9 @@ public final class PreferenceKeys {
         Pref.fileBoolean("map.trackpadNavigation", false);
 
     /**
-     * Map node-label mode: a {@code NodeLabelMode} key ({@code names}, {@code aka},
-     * {@code hidden}). Empty means unset, and the legacy boolean below decides.
+     * The node-label mode a new map starts in; each open map holds its own (ADR-0015).
+     * A {@code NodeLabelMode} key ({@code names}, {@code aka}, {@code hidden}). Empty
+     * means unset, and the legacy boolean below decides.
      */
     public static final Pref<String> MAP_LABEL_MODE =
         Pref.fileString("map.labelMode", "");

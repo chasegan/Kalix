@@ -8,6 +8,7 @@ import com.kalix.ide.io.CompressedCsvFormat;
 import com.kalix.ide.io.SourceResCsvImporter;
 import com.kalix.ide.io.PixieSeriesKey;
 import com.kalix.ide.io.PixieStore;
+import com.kalix.ide.io.pixie.PixieFormat;
 import com.kalix.ide.utils.DialogUtils;
 import com.kalix.ide.utils.StatusReporter;
 import org.slf4j.Logger;
@@ -47,7 +48,7 @@ import java.util.function.Consumer;
  * Responsibilities:
  * - Drag-and-drop file handling
  * - CSV file import with progress dialogs
- * - Pixie format (.pxt/.pxb) loading
+ * - Pixie format (.pxy) loading
  * - File duplicate detection
  * - Hierarchical series naming (file.filename.column)
  * - Adding datasets to tree structure
@@ -158,7 +159,9 @@ public class DatasetLoaderManager {
                                 String name = file.getName().toLowerCase();
                                 return CompressedCsvFormat.isCsvOrCompressedCsv(name)
                                     || CompressedCsvFormat.isCompressedSourceResult(name)
-                                    || name.endsWith(".pxt") || name.endsWith(".pxb");
+                                    || PixieFormat.isPixieName(name)
+                                    // Refused by name in loadDatasetFile, with the conversion.
+                                    || PixieFormat.isOldPixieName(name);
                             })
                             .toList();
 
@@ -207,7 +210,7 @@ public class DatasetLoaderManager {
      * Loads a dataset file (CSV or Pixie) and adds it to the loaded datasets tree.
      * Automatically detects file type and uses the appropriate importer.
      *
-     * @param file The dataset file to load (.csv, .pxt, or .pxb)
+     * @param file The dataset file to load (.csv or .pxy)
      */
     public void loadDatasetFile(File file) {
         // Check if this file is already loaded
@@ -234,8 +237,10 @@ public class DatasetLoaderManager {
             loadResCsvDataset(file);
         } else if (CompressedCsvFormat.isCsvOrCompressedCsv(fileName)) {
             loadCsvDataset(file);
-        } else if (fileName.endsWith(".pxt") || fileName.endsWith(".pxb")) {
+        } else if (PixieFormat.isPixieName(fileName)) {
             loadPixieDataset(file);
+        } else if (PixieFormat.isOldPixieName(fileName)) {
+            DialogUtils.showError(parentFrame, PixieFormat.oldPixieNotSupported(file.getName()), "Load Error");
         } else {
             logger.warn("Unsupported file type: " + fileName);
             if (statusUpdater != null) {
@@ -517,30 +522,13 @@ public class DatasetLoaderManager {
     }
 
     /**
-     * Loads a Pixie dataset (.pxt + .pxb) with progress dialog.
+     * Loads a Pixie dataset (.pxy) with progress dialog.
      *
-     * @param pixieFile Either the .pxt or .pxb file; the matching pair is located automatically.
+     * @param pixieFile The .pxy file
      */
     private void loadPixieDataset(File pixieFile) {
         if (statusUpdater != null) {
             statusUpdater.accept("Loading Pixie dataset...");
-        }
-
-        // Locate the .pxt/.pxb pair regardless of which one was provided
-        String basePath = pixieFile.getAbsolutePath().replaceAll("\\.(pxt|pxb)$", "");
-        File pxtFile = new File(basePath + ".pxt");
-        File pxbFile = new File(basePath + ".pxb");
-
-        // Verify both files exist
-        if (!pxtFile.exists() || !pxbFile.exists()) {
-            DialogUtils.showError(parentFrame,
-                "Both .pxt and .pxb files are required.\n" +
-                "Missing: " + (!pxtFile.exists() ? pxtFile.getName() : pxbFile.getName()),
-                "Load Error");
-            if (statusUpdater != null) {
-                statusUpdater.accept("Failed to load Pixie dataset");
-            }
-            return;
         }
 
         // Create progress dialog
@@ -550,7 +538,7 @@ public class DatasetLoaderManager {
 
         JDialog progressDialog = new JDialog(parentFrame, "Loading Data", true);
         progressDialog.setDefaultCloseOperation(JDialog.DO_NOTHING_ON_CLOSE);
-        progressDialog.add(new JLabel("Loading: " + pxtFile.getName(), SwingConstants.CENTER), BorderLayout.NORTH);
+        progressDialog.add(new JLabel("Loading: " + pixieFile.getName(), SwingConstants.CENTER), BorderLayout.NORTH);
         progressDialog.add(progressBar, BorderLayout.CENTER);
 
         JButton cancelButton = new JButton("Cancel");
@@ -563,7 +551,7 @@ public class DatasetLoaderManager {
         record IndexedSeries(PixieSeriesKey key, String name) {
         }
 
-        // Create background loading task. Only the .pxt index is read here; each series
+        // Create background loading task. Only the file's records are read here; each series
         // is decoded by PixieStore when it is first plotted (see SeriesFetchCoordinator).
         SwingWorker<List<IndexedSeries>, Integer> loadTask = new SwingWorker<>() {
             @Override
@@ -571,8 +559,8 @@ public class DatasetLoaderManager {
                 publish(50);
                 PixieStore store = PixieStore.shared();
                 List<IndexedSeries> index = new ArrayList<>();
-                for (PixieSeriesKey key : store.open(pxtFile)) {
-                    index.add(new IndexedSeries(key, store.info(key).name));
+                for (PixieSeriesKey key : store.open(pixieFile)) {
+                    index.add(new IndexedSeries(key, store.info(key).name()));
                 }
                 publish(100);
                 return index;
@@ -596,22 +584,22 @@ public class DatasetLoaderManager {
                     // Register every series by its hierarchical name, holding only its store key
                     for (IndexedSeries series : seriesList) {
                         // Dotted names nest exactly as a full read's NamedSeries.dotted would
-                        String seriesName = composeDatasetSeriesName(pxtFile, NamedSeries.dottedPath(series.name()));
+                        String seriesName = composeDatasetSeriesName(pixieFile, NamedSeries.dottedPath(series.name()));
 
                         logger.info("Loading Pixie series: originalName='{}' -> seriesName='{}'", series.name(), seriesName);
 
                         // Key by DatasetSeries ref so the absolute path qualifies the entry.
-                        DatasetSeries ref = new DatasetSeries(pxtFile.getAbsolutePath(), seriesName);
+                        DatasetSeries ref = new DatasetSeries(pixieFile.getAbsolutePath(), seriesName);
                         datasetSeriesSources.put(ref, new DatasetSeriesSource.Pixie(series.key()));
                     }
 
                     // Add file to loaded datasets tree
-                    addLoadedDatasetToTree(pxtFile);
+                    addLoadedDatasetToTree(pixieFile);
 
                     // Update status
                     if (statusUpdater != null) {
                         statusUpdater.accept(String.format("Loaded %s: %d series",
-                            pxtFile.getName(), seriesList.size()));
+                            pixieFile.getName(), seriesList.size()));
                     }
 
                     // Notify callback
@@ -625,7 +613,7 @@ public class DatasetLoaderManager {
                     if (statusUpdater != null) {
                         statusUpdater.accept("Error loading Pixie dataset");
                     }
-                    logger.error("Error loading Pixie dataset: " + pxtFile.getName(), e);
+                    logger.error("Error loading Pixie dataset: " + pixieFile.getName(), e);
                 }
             }
         };

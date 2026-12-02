@@ -85,7 +85,7 @@ public class FlowVizWindow extends JFrame {
 
     /**
      * Creates a new FlowViz window and pre-loads data from the specified file.
-     * Supports CSV and Pixie (.pxt) files.
+     * Supports CSV and Pixie (.pxy) files.
      *
      * @param dataFile The file to load (CSV or Pixie format)
      */
@@ -135,9 +135,8 @@ public class FlowVizWindow extends JFrame {
         vizPanel.setLabelResolver(ref -> ref instanceof com.kalix.ide.flowviz.data.DatasetSeries d
             ? d.baseName()
             : String.valueOf(ref));
-        // Auto-range and precision are set by the action manager's loadPreferences
+        // Auto-range is set by the action manager's loadPreferences
         vizPanel.model().update(st -> st.withAutoRangeAll(true));  // Default value, will be updated by loadPreferences
-        vizPanel.setPrecision64Supplier(() -> actionManager == null || actionManager.isPrecision64());
         dataPanel = new DataPanel();
         dataPanel.setPreferredSize(new Dimension(250, 0));
     }
@@ -178,16 +177,14 @@ public class FlowVizWindow extends JFrame {
             actionManager::showStatistics,
             actionManager::showDataInfo,
             actionManager::showAbout,
-            actionManager::showShortcuts,
-            actionManager::togglePrecision64
+            actionManager::showShortcuts
         );
 
         // Setup state suppliers (delegated to action manager)
         menuManager.setupStateSuppliers(
             actionManager::isDataVisible,
             actionManager::isAutoRangeAll,
-            () -> vizPanel.isShowCoordinates(),
-            actionManager::isPrecision64
+            () -> vizPanel.isShowCoordinates()
         );
 
         // Create and set the menu bar

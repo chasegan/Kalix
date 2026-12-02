@@ -90,3 +90,10 @@ about.
 
 ## Amendments
 
+- *2026-12-02* — Gridlines and node-label mode are view state, not the
+  application preferences the Context calls them. Each map holds its own
+  and nothing saves it (§3). The preferences `map.showGridlines` and
+  `map.labelMode` stay (§2) and set only what a new map starts with, as
+  `flowviz.autoYMode` does for a new plot. A preference may give a piece of
+  view state its starting value
+  ([#534](https://github.com/chasegan/Kalix/pull/534)).
