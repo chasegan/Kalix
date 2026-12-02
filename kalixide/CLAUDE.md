@@ -210,6 +210,15 @@ Key files: `IniSyntax.java`, `ModelParser.java`, `NodeLabelMode.java`, `MapToolB
 
 Key files: `MapView.java`, `MapToolBar.java`, `MapPanel.java`
 
+### Context menus on rows and cells (#533)
+What a right-click selects is ADR-0002 §4 (amendment of 2026-12-02). The shared pieces:
+- A menu that acts on rows or cells is opened from a listener: select, then show. It is not set as a component popup menu, which Swing opens before any mouse listener can move the selection. `components/PopupTriggerListener` is the one popup-trigger check (press and release); do not hand-roll the pair.
+- `utils/TreeRows` hits tree rows across their full width (`fullWidthPathAt`), never `getPathForLocation`, and `selectForPopup` applies the selection rule. `selectOnlyForPopup` is for the source and Optimiser trees, whose actions read one selection path; it departs from the rule and goes when those actions take the whole selection.
+- `components/TablePopupMenu.install(table, menu)` gives a table its menu: the rule by `utils/TableCells.selectForPopup`, then the menu, with Shift+F10 and the Menu key bound for the current selection. The trees do not bind those keys yet.
+- A tree in a scroll pane gets the hover wash by putting `TreeHoverHighlight.layerAround(scrollPane)` in the layout in the scroll pane's place.
+
+Key files: `PopupTriggerListener.java`, `TreeRows.java`, `TableCells.java`, `TablePopupMenu.java`, `TreeHoverHighlight.java`
+
 ### Folding (#494)
 `KalixIniFoldParser` is the one fold grammar, registered for the Kalix INI style beside
 the token maker. Its `ranges()` is a pure function of the text and is what the tests
