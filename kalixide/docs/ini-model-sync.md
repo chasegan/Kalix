@@ -100,8 +100,8 @@ the rule is pinned to the Rust source:
 |---|---|---|---|
 | Name sanitisation (aliases, `data.*` refs) | `src/misc/misc_functions.rs::sanitize_name` | `utils/EngineNames` | Javadoc cites the Rust fn; `EngineNamesTest` pins known pairs (`MyData.csv` → `mydata_csv`) |
 | Expression operators (`&&`, `\|\|`, `==`, `^`/`**`…) | `src/functions/operators.rs`, `parser.rs` | `linter/validators/FunctionExpressionValidator` | Test comments cite `operators.rs`; operator tests assert the engine's convention (single `&`/`\|`/`=` are errors with fix-it hints) |
-| Timestamp units at IO boundaries | `src/io/pixie_io.rs` (epoch seconds) | `io/PixieWriter`/`PixieReader` | Stated in `docs/kalixcli-stdio-spec.md` + `kalixide/CLAUDE.md`; round-trip tests assert timestamps |
-| Gorilla bitstream | `src/io/compression/gorilla.rs` | `io/compression/gorilla/GorillaCompressor` | Two cross-language pinned fixtures (incl. a NaN-payload one) that fail either suite if the encoding moves |
+| Timestamp units at IO boundaries | `src/io/pixie/` (epoch seconds) | `io/PixieWriter`/`PixieReader` | Stated in `docs/pixie-format.md` + `kalixide/CLAUDE.md`; round-trip tests assert timestamps |
+| Pixie format and codecs | `src/io/pixie/` | `io/pixie/` | One fixture file, `src/tests/example_data/pixie/shared_fixture.pxy`, that each suite must both read and reproduce byte for byte |
 
 Note the display-name sanitisers (`managers/DatasetLoaderManager.
 sanitizeToIdentifier`, `composeDatasetSeriesName`) are deliberately **not**

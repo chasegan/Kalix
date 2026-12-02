@@ -419,7 +419,7 @@ class SeriesFetchCoordinator {
                 continue;
             }
             try {
-                tally.add(ref, store.info(pixie.key()).pointCount);
+                tally.add(ref, store.info(pixie.key()).pointCount());
             } catch (IllegalArgumentException stale) {
                 // Not countable; fetchPixieSeries reports it.
             }
@@ -545,7 +545,7 @@ class SeriesFetchCoordinator {
         tabManager.seriesLoading(ref);
         PixieStore store = PixieStore.shared();
         try {
-            pendingPixiePoints.put(ref, store.info(source.key()).pointCount);
+            pendingPixiePoints.put(ref, store.info(source.key()).pointCount());
         } catch (IllegalArgumentException stale) {
             // Not countable; the fetch below fails and reports it.
         }

@@ -83,8 +83,8 @@ class PixieVizViewTest {
 
     private File writePixie(String name, List<NamedSeries> series) throws IOException {
         String base = tempDir.resolve(name).toString();
-        new PixieWriter().writeToFile(base, series, true);
-        return new File(base + ".pxt");
+        new PixieWriter().writeToFile(base + ".pxy", series);
+        return new File(base + ".pxy");
     }
 
     private PixieVizView openView(File pxt, long limit) throws Exception {
@@ -98,7 +98,7 @@ class PixieVizViewTest {
     }
 
     private DatasetSeries ref(String name) {
-        return new DatasetSeries(session.pxtFile().getAbsolutePath(), name);
+        return new DatasetSeries(session.file().getAbsolutePath(), name);
     }
 
     @Test
@@ -180,7 +180,7 @@ class PixieVizViewTest {
         await(() -> view.dataSetForTests().hasSeries(ref("a")), "initial pool");
 
         String base = pxt.getAbsolutePath().substring(0, pxt.getAbsolutePath().length() - 4);
-        new PixieWriter().writeToFile(base, List.of(new NamedSeries("a", daily(5, 6))), true);
+        new PixieWriter().writeToFile(base + ".pxy", List.of(new NamedSeries("a", daily(5, 6))));
         session.reloadFromDisk();
         await(() -> view.dataSetForTests().getSeries(ref("a")) != null
             && view.dataSetForTests().getSeries(ref("a")).getPointCount() == 2, "re-decode");

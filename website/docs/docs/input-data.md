@@ -130,9 +130,9 @@ Supported data formats are listed below.
 | .csv | Comma separated values. | see below… |
 | .csv.zip | Zipped CSV. | see below… |
 | .csv.gz | Gzipped CSV. | see below… |
-| .pxt + .pxb | Pixie fast lightweight binary format. | see below… |
+| .pxy | Pixie binary format. | see below… |
 
-A model input with any other extension is read as CSV. This lets you name files as you like, such as `rain.001` and `rain.002`.
+A model input with any other extension is read as CSV. This lets you name files as you like, such as `rain.001` and `rain.002`. The exceptions are `.pxt` and `.pxb`, which name the [old Pixie pair](#pixie-binary-files-pxy) and are refused.
 
 ### CSV files
 
@@ -168,49 +168,76 @@ A compressed Source result file (`.res.csv.zip` or `.res.csv.gz`) is not support
 
 Pixie files are smaller and faster to read than either kind of compressed CSV.
 
-### Pixie binary files (.pxt + .pxb)
+### Pixie binary files (.pxy)
 
-The Pixie binary format stores one or more timeseries efficiently using a compression algorithm inspired by [Gorilla](https://www.vldb.org/pvldb/vol8/p1816-teller.pdf). It always uses **two paired files** that share the same base name. Both files are required.
+A Pixie file stores one or more timeseries in a single binary file with the extension `.pxy`. Every series in a file has the same timestep. Series may start and end at different times.
 
-- `.pxt` — index file. A plain-text CSV with one row per series, listing the series name, byte offset into the `.pxb` file, start/end times, timestep, and length. This file is human-readable and can be useful for inspecting the contents of the dataset. A timestep of 0 means the source gave none (a one-row CSV); a blank start and end mean an empty series.
-
-- `.pxb` — binary file. Contains the actual compressed timeseries data. Each series is written as a single block. Binary offsets recorded in the `.pxt` file allow individual series to be read without decompressing the whole file.
-
-**In `[data]`, name the `.pxt`.** Its `.pxb` sibling is read alongside it automatically and never appears in the model file:
+Name the file in `[data]` as you would a CSV:
 
 ```ini
 [data]
-./data/climate.pxt
-observed = ./data/gaugings.pxt
+./data/climate.pxy
+observed = ./data/gaugings.pxy
 ```
 
-Naming the `.pxb` is an error that tells you the `.pxt` to use instead, and if the `.pxb` is missing Kalix names the file it couldn't find. One accepted spelling means one source name — otherwise the same dataset would be referenced as `data.climate_pxt.*` or `data.climate_pxb.*` depending on which file you happened to write. (Series are referenced by the sanitised file name, so `climate.pxt` gives `data.climate_pxt.by_name.<series>` — see [Referencing Input Data](referencing-input-data.md).)
+Series are referenced by the sanitised file name, so `climate.pxy` gives `data.climate_pxy.by_name.<series>`. See [Referencing Input Data](referencing-input-data.md).
 
-Note this differs from the **output** flag shown below, where `-o results.pxt` and `-o results.pxb` both write the same pair.
+`kalix simulate -o results.pxy` writes the results as a Pixie file.
 
 **Advantages**
 
-- **Smaller files.** Pixie files are typically 5–10× smaller than the CSV equivalent. The savings are bigger when timeseries are longer and more regular.
+- A Pixie file is smaller than the same data as CSV. The table shows the results of one 100-year daily model with 11 output series, saved in each format.
 
-| Commandline output flag | Files written | Total size |
-| --- | --- | --- |
-| -o results.csv | results.csv | 263 MB (72 MB if zipped using aggressive zip compression) |
-| -o results.pxb | results.pxt + results.pxb | 39 MB |
-| -o results.pxt | results.pxt + results.pxb | 39 MB |
+| Commandline output flag | Size |
+| --- | --- |
+| -o results.csv | 6.3 MB |
+| -o results.csv.gz | 1.6 MB |
+| -o results.pxy | 0.8 MB |
 
-- **Random access.** Individual series can be loaded without reading the whole file. This makes access way faster than CSV.
+- A single series can be read without reading the rest of the file.
 
-- **Fast encoding and decoding algorithm**. Encoding or decoding happens in one sweep using operations that are very cheap for the cpu. You wont notice it happen.
+- Reading and writing are fast. Values are stored as binary, so no time is spent turning numbers into text and back.
 
-- **Lossless.** Round-tripping a series through `.pxt`/`.pxb` returns the original values exactly, including special values like NaN.
+- No precision is lost. Every value is stored at full 64-bit precision and is returned bit for bit, including special values like NaN.
+
+- Damage is detected. Every part of the file carries a checksum. A file that was cut short while being written is refused, and a damaged series is refused when it is read.
 
 **Disadvantages**
 
-- You cannot see the data in a text editor. Special tooling is needed to read the data. The index file partly mitigates this downside.
+- You cannot see the data in a text editor. `kalix list` and the IDE show what a file holds.
 
-**Other details**
+**File listing**
 
-Both 64-bit double precision (recommended) and 32-bit float precision are supported.
+`kalix list results.pxy` prints one line per series.
+
+```
+results.pxy: 2 series, step 86400 s
+series  values  start       end         codec  bytes   name
+0       36525   1925-01-01  2024-12-31  lz4s   243881  node.outlet_gauge.ds_1
+1       36525   1925-01-01  2024-12-31  lz4s   75415   node.v0_headwater_dam.volume
+```
+
+**Codecs**
+
+A Pixie file stores each series' values in blocks, and each block is written with a codec. Every codec returns the values unchanged, so the choice affects only file size and speed. Kalix writes `lz4s` unless told otherwise. [`kalix convert --codec`](cli.md#kalix-convert) writes a file with a chosen codec.
+
+| Codec | Method |
+| --- | --- |
+| `lz4s` | The bytes of the values are regrouped and compressed with LZ4. |
+| `px1` | Each value is stored as its difference from the previous value. The method follows [Gorilla](https://www.vldb.org/pvldb/vol8/p1816-teller.pdf). |
+| `raw` | The values are stored without compression. |
+
+The byte-level format is described in [the format reference](https://github.com/chasegan/Kalix/blob/main/docs/pixie-format.md).
+
+**The old Pixie pair (.pxt + .pxb)**
+
+Earlier versions of Kalix wrote Pixie data as a pair of files, `.pxt` and `.pxb`. Kalix no longer reads or writes that pair in a model run. `kalix convert` reads it, so an old pair can be brought into the new format:
+
+```bash
+kalix convert climate.pxt climate.pxy
+```
+
+A model that named `climate.pxt` in `[data]` then names `climate.pxy`. Its references change from `data.climate_pxt` to `data.climate_pxy`, unless the file was given an alias. A `.pxy` file has one timestep, so an old pair that held series on different timesteps cannot be converted. An old pair whose series skipped timesteps is converted with NaN in the gaps.
 
 ### How to think about timestamps and timeseries data
 

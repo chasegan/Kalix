@@ -6,18 +6,13 @@ import com.kalix.ide.dataview.PixieVizView;
 
 import java.awt.Component;
 import java.io.File;
-import java.util.Locale;
 
 /**
- * A Pixie dataset ({@code .pxt} manifest + {@code .pxb} binary): the text side
- * is the manifest itself — small, human-readable, editable — and the
- * contextual view is the decoded table (the honest rendering of the binary
- * half, which has no text form). Pixie inverts the CSV physics: everything is
- * decoded once into memory (gated before decode), so there is no large-file
- * text gate here — the manifest is always tiny.
+ * A Pixie file ({@code .pxy}). The file is binary and has no text form, so the document
+ * has no editable text: its view is the decoded table with the plot mount above it.
+ * Everything is decoded once into memory, gated before the decode.
  *
- * <p>A document opened from the {@code .pxb} itself (no manifest found beside
- * it) is read-only: its editor buffer never held the binary's bytes, and an
+ * <p>The document is read-only. Its editor buffer never holds the file's bytes, and an
  * empty editable buffer over a real file is one Save All from truncating it.
  */
 public class PixieDocument extends KalixDocument {
@@ -26,25 +21,12 @@ public class PixieDocument extends KalixDocument {
     private final PixieDataPanel dataPanel;
     private final PixieVizView vizView;
 
-    /** Whether the backing file is the editable manifest (vs the binary half). */
-    private final boolean manifestBacked;
-
-    /**
-     * True when the manifest's text never entered the editor buffer — a
-     * manifest above the large-file gate takes the no-text open path. Saving
-     * an empty buffer over a real file truncates it, so such a tab is
-     * read-only (the same guard {@code DataDocument} makes above the gate).
-     */
-    private final boolean textUnloaded;
-
     public PixieDocument(File file) {
         super(DocumentKind.DATA);
         if (file == null) {
             throw new IllegalArgumentException("Pixie documents need a backing file");
         }
         setFile(file);
-        this.manifestBacked = file.getName().toLowerCase(Locale.ROOT).endsWith(".pxt");
-        this.textUnloaded = DataDocument.exceedsEditableGate(file);
         this.session = new PixieDataSession(file);
         this.dataPanel = new PixieDataPanel(session);
         this.vizView = new PixieVizView(dataPanel, session);
@@ -58,12 +40,10 @@ public class PixieDocument extends KalixDocument {
 
     @Override
     public boolean isEditable() {
-        // The .pxt is the modeller's to edit; a .pxb-backed tab is not, and
-        // neither is a manifest whose text was never read (see textUnloaded).
-        return manifestBacked && !textUnloaded;
+        return false;
     }
 
-    /** The manifest's bytes changed (a save here, or an external write): re-decode. */
+    /** The file's bytes changed (an external write): re-decode. */
     @Override
     public void refreshDataViewFromDisk() {
         session.reloadFromDisk();

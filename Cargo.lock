@@ -361,6 +361,7 @@ dependencies = [
  "base64",
  "chrono",
  "clap",
+ "crc32fast",
  "csv",
  "flate2",
  "indexmap",
@@ -371,7 +372,6 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror",
- "tsz",
  "uuid",
  "zip",
 ]
@@ -806,15 +806,6 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn",
-]
-
-[[package]]
-name = "tsz"
-version = "0.1.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "789624517ed689bfd295209450db6c3b15dadcd576ca30eace4619fa7cc82d37"
-dependencies = [
- "serde",
 ]
 
 [[package]]

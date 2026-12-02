@@ -15,7 +15,7 @@ class AddInputFileAliasCommandTest {
         assertEquals("mydata", AddInputFileAliasCommand.suggestAlias("./data/MyData.csv"));
         assertEquals("patterns", AddInputFileAliasCommand.suggestAlias("patterns.csv"));
         assertEquals("my_data", AddInputFileAliasCommand.suggestAlias("^/inputs/my.data.csv"));
-        assertEquals("flow_2020", AddInputFileAliasCommand.suggestAlias("/abs/path/Flow 2020.pxb"));
+        assertEquals("flow_2020", AddInputFileAliasCommand.suggestAlias("/abs/path/Flow 2020.pxy"));
     }
 
     @Test

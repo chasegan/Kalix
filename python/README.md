@@ -5,7 +5,7 @@ Python interface for [Kalix](https://kalix.org).
 Current functionality:
 - run simulations from INI model files (in-process, no separate CLI binary)
 - run parameter optimisations from config files (in-process)
-- read and write Pixie files (`.pxt`, `.pxb`)
+- read and write Pixie files (`.pxy`)
 - load, inspect, edit and run models in memory (a stateful `Model` class)
 
 Planned:
@@ -45,20 +45,20 @@ pip install kalix
 ```python
 import kalix
 
-kalix.simulate("model.ini", output_file="results.pxb")
-df = kalix.read_pixie("results.pxb")
+kalix.simulate("model.ini", output_file="results.pxy")
+df = kalix.read_pixie("results.pxy")
 print(df.head())
 ```
 
-The Python equivalent of `kalix sim model.ini -o results.pxb`, but in-process —
+The Python equivalent of `kalix sim model.ini -o results.pxy`, but in-process —
 no separate CLI binary required. Output format is inferred from the extension
-(`.pxb` for the Pixie pair, `.csv` for CSV).
+(`.pxy` for Pixie, `.csv` for CSV).
 
 Both outputs are keyword-only, and at least one is required:
 
 ```python
 # Outputs + mass-balance report
-kalix.simulate("model.ini", output_file="results.pxb", mass_balance="mb.txt")
+kalix.simulate("model.ini", output_file="results.pxy", mass_balance="mb.txt")
 
 # Mass-balance only
 kalix.simulate("model.ini", mass_balance="mb.txt")
@@ -108,21 +108,18 @@ too.
 #### Read / write Pixie files
 
 ```python
-df = kalix.read_pixie("results.pxb")
+df = kalix.read_pixie("results.pxy")
 print(df.head())
 
-kalix.write_pixie("out.pxb", df)
+kalix.write_pixie("out.pxy", df)
 ```
 
 The DataFrame index is a UTC `DatetimeIndex`; each column is one timeseries.
 
-`read_pixie` accepts either extension (or no extension) and finds both files:
-
-```python
-kalix.read_pixie("results.pxb")  # same as
-kalix.read_pixie("results.pxt")  # same as
-kalix.read_pixie("results")
-```
+A Pixie file is named `.pxy`. `write_pixie` takes an optional `codec`
+(`"lz4s"` by default, `"px1"` or `"raw"`); every codec stores the values
+unchanged. An old Pixie pair (`.pxt` and `.pxb`) is not read by `read_pixie`.
+`kalix.convert("old.pxt", "new.pxy")` brings one into the current format.
 
 `write_pixie` prefers a tz-aware `DatetimeIndex`, but will try to coerce other
 inputs (emitting a `UserWarning` when it does):
@@ -139,15 +136,15 @@ in those cases.
 #### Convert data files
 
 `kalix.convert()` mirrors `kalix convert` on the commandline. It is the same
-engine conversion between date-indexed CSV and the Pixie pair, with formats
+engine conversion between date-indexed CSV and Pixie (`.pxy`), with formats
 chosen by file extension. The CSV can be plain, zip-compressed (`.csv.zip`, one
 file per archive, as pandas writes it) or gzip-compressed (`.csv.gz`).
 
 ```python
-kalix.convert("flows.csv", "flows.pxt")   # writes flows.pxt + flows.pxb
+kalix.convert("flows.csv", "flows.pxy")
 ```
 
-It returns the list of files written (a Pixie output is both halves) and
+It returns the list of files written and
 raises `ValueError` on an unrecognised extension, an unreadable input, or a
 failed write. Unlike `read_pixie`/`write_pixie`, it moves files without going
 through pandas, so it handles datasets of any size at engine speed.
