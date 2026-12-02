@@ -190,6 +190,7 @@ public class TableViewWindow extends JDialog {
 
             JMenuItem insertAboveItem = new JMenuItem("Insert above");
             insertAboveItem.addActionListener(e -> {
+                finishEditing();
                 int selectedRow = table.getSelectedRow();
                 if (selectedRow >= 0) {
                     tableModel.insertRow(selectedRow);
@@ -201,6 +202,7 @@ public class TableViewWindow extends JDialog {
 
             JMenuItem insertBelowItem = new JMenuItem("Insert below");
             insertBelowItem.addActionListener(e -> {
+                finishEditing();
                 int selectedRow = table.getSelectedRow();
                 if (selectedRow >= 0) {
                     tableModel.insertRow(selectedRow + 1);
@@ -216,6 +218,7 @@ public class TableViewWindow extends JDialog {
             JMenuItem deleteRowsItem = new JMenuItem("Delete selected rows");
             deleteRowsItem.setIcon(MenuIcons.delete());
             deleteRowsItem.addActionListener(e -> {
+                finishEditing();
                 int[] selectedRows = table.getSelectedRows();
                 if (selectedRows.length == 0) {
                     return;
@@ -233,6 +236,17 @@ public class TableViewWindow extends JDialog {
         // A right-click outside the selection moves it there first, so the menu acts on
         // the cell under the pointer (ADR-0002 §4).
         TablePopupMenu.install(table, popupMenu);
+    }
+
+    /**
+     * Ends a cell edit in progress, keeping the typed value where the editor accepts it. The
+     * table keeps its editor at the same row index when rows are inserted or deleted, so an
+     * edit left open would be committed into whichever row had moved there.
+     */
+    private void finishEditing() {
+        if (table.isEditing() && !table.getCellEditor().stopCellEditing()) {
+            table.getCellEditor().cancelCellEditing();
+        }
     }
 
     /**
