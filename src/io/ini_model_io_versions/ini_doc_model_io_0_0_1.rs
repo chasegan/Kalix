@@ -425,12 +425,14 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
                 // 2. Aliased file path: alias = ./path/to/file.csv (value is the path, key is the alias)
                 // 3. Alias declaration: alias = <blank> (value empty, key is a bare name)
                 //
-                // Forms 1 and 3 both have an empty value; they are told apart by the
-                // key: a bare name (no path separators/extension) is a declaration,
-                // anything else is a file path. Existing models rely on bare
-                // path keys like `./rex_mpot.csv`, so this stays backward compatible.
+                // Forms 1 and 3 both have an empty value. A key that names a file
+                // is a path (an extensionless file is plain CSV, per ADR-0021 §2);
+                // a bare name that names no file is a declaration.
                 if ini_property.value.is_empty() {
-                    if is_valid_bare_name(&name) && !name.bytes().any(|b| b.is_ascii_uppercase()) {
+                    // Looked for as any relative path is: in the working directory
+                    let bare = is_valid_bare_name(&name);
+                    let is_file = bare && model.resolve_path(&name).map_or(false, |p| p.is_file());
+                    if bare && !is_file {
                         // Declared input with no backing data — must be supplied
                         // before a run, else configure() rejects it.
                         model.declare_alias(&name.to_ascii_lowercase());

@@ -10,6 +10,7 @@ use crate::numerical::opt::{ObjectiveFunction, Optimisable, OptimisationProblem,
 use crate::numerical::opt::objectives::RmseObjective;
 use crate::model::Model;
 use crate::timeseries::Timeseries;
+use crate::timeseries_input::TimeseriesInputDefinition;
 
 fn mixed_case_model(version: &str) -> String {
     format!(

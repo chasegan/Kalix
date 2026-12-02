@@ -1559,7 +1559,7 @@ impl Model {
 
     /// Resolve a file path relative to the model's working directory.
     /// Supports absolute, relative, and trailhead (`^/`) paths.
-    fn resolve_path(&self, path: &str) -> Result<PathBuf, String> {
+    pub(crate) fn resolve_path(&self, path: &str) -> Result<PathBuf, String> {
         let mut kp = crate::io::kalix_path::KalixPath::parse(path)?;
         kp.resolve(&self.working_directory)?;
         Ok(kp.resolved)
