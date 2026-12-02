@@ -648,8 +648,8 @@ impl Model {
 
         for idx in 0..self.data_cache.series_count() {
             let name = &self.data_cache.series_name[idx];
-            if name.starts_with("data.") {
-                let name_lower = name.to_lowercase();
+            let name_lower = name.to_lowercase();
+            if name_lower.starts_with("data.") {
                 // segment 1 of "data.<alias>.<...>" is the alias/source name
                 if let Some(alias) = name_lower.split('.').nth(1) {
                     if pending_aliases.contains(alias) {
