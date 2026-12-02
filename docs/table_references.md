@@ -142,9 +142,9 @@ model load.
 
 ## Naming Rules
 
-Table names follow the same rules as constants: lowercase letters, digits,
-and underscores, starting with a letter. Dots are not allowed in table names.
-Each table name must be unique.
+Table names may contain letters, digits and underscores, and start with a
+letter. Dots are not allowed in table names. Each table name must be unique,
+ignoring case, and Kalix stores it in lowercase.
 
 Like other references, table calls are case-insensitive in expressions:
 `table.Rating(x)` and `table.rating(x)` are equivalent.

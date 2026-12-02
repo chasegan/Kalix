@@ -8,6 +8,14 @@ title: "Conventions"
 
 Each section header may appear only once in a model, and each key only once in its section, in any case. A repeated header, such as two `[node.dam]` sections, a repeated key, such as two `inflow =` lines in one node, or the same entry listed twice in `[data]`, is refused when the engine loads the model, with an error naming both lines. A result listed twice in `[outputs]` is recorded once.
 
+## Case
+
+Kalix reads its own words in any case. Section headers such as `[Kalix]` or `[NODE.dam]`, keys such as `Type =` and keywords such as `Every_Step` or `BY_SIZE` all work. Spaces between a header's brackets and its name are ignored, so `[ node.dam ]` is `[node.dam]`.
+
+Names you define are also matched in any case, so `Dam` and `dam` name the same node, and `const.TV` and `const.tv` the same constant. Two definitions whose names differ only in case are refused. Kalix stores every name in lowercase. A standard save leaves the sections you did not change as you wrote them. A canonical save writes Kalix's own words and every name in lowercase, so `[node.Weir]` is saved as `[node.weir]`. It writes expressions and `[fn]` bodies in lowercase too, as they read the same in any case. `[outputs]` entries keep the text you typed, because each one heads a column in the output file.
+
+Values that are not names keep their case. A file path in `[data]` is passed to the file system as written, so whether `Rain.csv` and `rain.csv` name one file depends on the system. Listing both as bare paths is refused, because each bare line in `[data]` is a key and keys are matched in any case.
+
 ## Node Names
 
 Node names are defined as part of the node declaration. Node naming follows the conventions below:

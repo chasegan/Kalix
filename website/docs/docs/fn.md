@@ -37,8 +37,8 @@ the model file, including after the nodes that call its functions.
 - Signatures are fixed. There are no default arguments and no overloads: two
   definitions with the same name are a load error even if their argument
   counts differ.
-- Names and parameters are strictly lowercase (a lowercase letter, then
-  lowercase letters, digits, or underscores), and may not take the name of
+- Names and parameters are a letter, then letters, digits or underscores, in
+  any case, and may not take the name of
   any inbuilt function, temporal function, or reserved word. Calls, like all
   references, match case-insensitively.
 

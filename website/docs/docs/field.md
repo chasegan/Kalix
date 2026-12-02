@@ -65,8 +65,8 @@ ds_1 = drain
 ## Crops: `[crop.*]`
 
 A crop is a section in the `crop.*` namespace, referenced by name from any number of fields. It
-is a declaration: numbers and one table, nothing evaluated. The name is lowercase letters,
-digits and underscores, starting with a letter.
+is a declaration: numbers and one table, nothing evaluated. The name is letters, digits and
+underscores, starting with a letter, in any case.
 
 | Property | Description |
 | --- | --- |

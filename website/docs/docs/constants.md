@@ -49,5 +49,6 @@ a rule threshold.
 
 - Each value must be a **plain number** — not an expression. Use a
   [`[var.*]`](vars.md) block for a computed value.
-- Names are bare lowercase identifiers (after the `const.` prefix).
+- Names, after the `const.` prefix, are a letter, then letters, digits,
+  underscores and dots (not last). They are matched in any case.
 - Constants are fixed for the whole run; they never vary with time.

@@ -181,9 +181,9 @@ convention) that the table is called as `table.pump_rating(month, volume)`.
   1D tables, and a multiple of `n_cols` for 2D tables (the corner label makes
   the key row the same width as every other row).
 - All cells must be finite numbers — `nan` and `inf` are rejected.
-- Table names follow the same rules as constants: lowercase letters, digits
-  and underscores, starting with a letter, no dots, unique per model. Calls
-  are case-insensitive: `table.Rating(x)` and `table.rating(x)` are the same.
+- Table names follow the same rules as constants: letters, digits and
+  underscores, starting with a letter, no dots, unique per model in any case.
+  Calls are case-insensitive: `table.Rating(x)` and `table.rating(x)` are the same.
 
 ## Composing with expressions
 

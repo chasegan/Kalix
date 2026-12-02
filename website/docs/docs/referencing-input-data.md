@@ -75,6 +75,8 @@ Kalix sanitises filenames and column names to ensure valid references:
 
 This means references are **case-insensitive** - `data.climate_csv.by_name.Rainfall` and `data.climate_csv.by_name.rainfall` both work.
 
+Two columns whose names sanitise to the same name, such as `Flow` and `FLOW`, or two files such as `a/Flow.csv` and `b/flow.CSV`, cannot be told apart by name. A reference to that name is refused before the model runs, with an error naming both columns. Within one file a reference `by_index` still names one column. Two files that share a sanitised name cannot be told apart even by index, so every reference to that name is refused.
+
 ### Temporal Offset Syntax
 
 You can access values from previous or future timesteps using offset syntax:
