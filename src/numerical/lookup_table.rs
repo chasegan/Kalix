@@ -506,19 +506,19 @@ pub struct TableRegistry {
 }
 
 impl TableRegistry {
-    /// Register a table. Errors on a duplicate name.
+    /// Register a table under its name in any case. Errors on a duplicate name.
     pub fn insert(&mut self, table: LookupTable) -> Result<(), String> {
-        let name = table.name().to_string();
-        if self.tables.contains_key(&name) {
-            return Err(format!("Duplicate table definition 'table.{}'", name));
+        let key = table.name().to_ascii_lowercase();
+        if self.tables.contains_key(&key) {
+            return Err(format!("Duplicate table definition 'table.{}'", table.name()));
         }
-        self.tables.insert(name, table);
+        self.tables.insert(key, table);
         Ok(())
     }
 
-    /// Look up a table by bare name (lowercase, no `table.` prefix).
+    /// Look up a table by bare name, in any case (no `table.` prefix).
     pub fn get(&self, name: &str) -> Option<&LookupTable> {
-        self.tables.get(name)
+        self.tables.get(&name.to_ascii_lowercase())
     }
 
     pub fn is_empty(&self) -> bool {

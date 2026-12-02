@@ -146,7 +146,7 @@ pub struct CropRegistry {
 
 impl CropRegistry {
     pub fn insert(&mut self, crop: Crop) -> Result<usize, String> {
-        if self.crops.iter().any(|c| c.name == crop.name) {
+        if self.crops.iter().any(|c| c.name.eq_ignore_ascii_case(&crop.name)) {
             return Err(format!("Crop '{}' is declared twice.", crop.name));
         }
         self.crops.push(crop);

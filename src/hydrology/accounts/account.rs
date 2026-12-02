@@ -7,6 +7,7 @@ use crate::numerical::fifo_buffer::FifoBuffer;
 #[derive(Clone)]
 pub struct Account {
     // Properties
+    /// Lowercase: the account's identity in lookups and series names.
     pub name: String,
     /// The declaring group's name (the acc. addressing/targeting unit).
     pub account_type: String,

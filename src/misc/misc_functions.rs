@@ -103,23 +103,22 @@ pub fn starts_with_numeric_char(s: &str) -> bool {
 }
 
 
-/// The strict rule for BARE definition names — [fn] function names and
-/// parameters, [var.*] block and key names: lowercase-alphabetic first
-/// character, then lowercase letters, digits, and underscores. No dots (dots
-/// are namespace separators), no uppercase (definitions are written
-/// lowercase, per ADR-0006 §2.6; call-site MATCHING stays
-/// case-insensitive), no leading underscore (owner decision, July 2026:
-/// one strict rule for every definition name in the file).
+/// The rule for BARE definition names — [fn] function names and parameters,
+/// [var.*] block and key names, crops, account groups and accounts, RAS
+/// names: an ASCII letter first, then letters, digits and underscores, in
+/// either case (ADR-0006 §2.6; ADR-0030 §1). No dots (dots are
+/// namespace separators), no leading digit or underscore (parameters appear
+/// bare in expressions). Names differing only in case are the same name.
 ///
 /// Contrast [`is_valid_variable_name`], which is the rule for dotted data
 /// paths and permits '.' separators.
 pub fn is_valid_bare_name(s: &str) -> bool {
     let mut bytes = s.bytes();
     match bytes.next() {
-        Some(b) if b.is_ascii_lowercase() => {}
+        Some(b) if b.is_ascii_alphabetic() => {}
         _ => return false,
     }
-    bytes.all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+    bytes.all(|b| b.is_ascii_alphanumeric() || b == b'_')
 }
 
 
@@ -134,14 +133,14 @@ pub fn is_valid_name_segment(s: &str) -> bool {
 }
 
 
+/// The rule for dotted definition names (constants, tables): as
+/// [`is_valid_bare_name`], with '.' separators allowed but not last.
 pub fn is_valid_variable_name(s: &str) -> bool {
-    if let Some(b) = s.bytes().next() {
-        // First char must be lowercase alphabetic
-        if !b.is_ascii_lowercase() { return false; }
-    }
+    // First char must be a letter
+    if !s.bytes().next().is_some_and(|b| b.is_ascii_alphabetic()) { return false; }
     for b in s.bytes() {
-        // All chars must be lowercase alphabetic, or a digit, or '_' or '.'
-        if !(b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || b == b'.') {
+        // All chars must be letters, digits, '_' or '.'
+        if !(b.is_ascii_alphanumeric() || b == b'_' || b == b'.') {
             return false;
         }
     }

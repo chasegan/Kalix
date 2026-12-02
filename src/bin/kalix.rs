@@ -298,11 +298,35 @@ fn main() {
                                 mb_report = m.generate_mass_balance_report();
                             }
 
-                            // Check that they are identical (nothing fancy for now)
+                            // Compare lines ignoring case and order, each under its node type:
+                            // node names are stored lowercase, which can reorder a report saved
+                            // from names written with capitals. The TOTAL is a rounding residual
+                            // summed in name order, so it gets the regression suite's tolerance.
+                            let parse = |s: &str| {
+                                let (mut lines, mut total, mut heading) = (Vec::new(), None, String::new());
+                                for line in s.lines().map(|l| l.trim().to_ascii_lowercase()).filter(|l| !l.is_empty()) {
+                                    if let Some(t) = line.strip_prefix("total =") {
+                                        total = t.trim().parse::<f64>().ok();
+                                        continue;
+                                    }
+                                    if line.ends_with(" nodes") {
+                                        heading = line.clone();
+                                    }
+                                    lines.push(format!("{heading}|{line}"));
+                                }
+                                lines.sort();
+                                (lines, total)
+                            };
+                            let (lines, total) = parse(&mb_report);
+                            let (expected_lines, expected_total) = parse(&mb_verification);
+                            let totals_agree = match (total, expected_total) {
+                                (Some(a), Some(b)) => a == b || (a.is_nan() && b.is_nan()) || (a - b).abs() <= 1e-8 + 1e-5 * b.abs(),
+                                (a, b) => a.is_none() && b.is_none(),
+                            };
                             let red = "\x1b[31m";
                             let green = "\x1b[32m";
                             let reset = "\x1b[0m";
-                            if mb_report.trim() == mb_verification.trim() {
+                            if lines == expected_lines && totals_agree {
                                 println!("Mass balance verification: {green}VERIFIED!{reset}");
                             } else {
                                 eprintln!("Mass balance verification: {red}FAILED!{reset}")
