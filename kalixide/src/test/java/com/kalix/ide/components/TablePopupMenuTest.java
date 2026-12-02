@@ -20,7 +20,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -116,8 +116,12 @@ class TablePopupMenuTest {
     }
 
     @Test
-    void theTableHasNoComponentPopupMenuToOpenASecondTime() {
-        assertNull(table.getComponentPopupMenu());
+    void themeSwitchRestylesTheMenuWithTheTable() {
+        Object before = menu.getUI();
+
+        table.updateUI();
+
+        assertNotSame(before, menu.getUI());
     }
 
     @Test

@@ -8,6 +8,7 @@ import javax.swing.JComponent;
 import javax.swing.JPopupMenu;
 import javax.swing.JTable;
 import javax.swing.KeyStroke;
+import javax.swing.SwingUtilities;
 import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.event.ActionEvent;
@@ -23,6 +24,9 @@ import java.awt.event.KeyEvent;
  * opens a component popup menu before any mouse listener of the table sees the click, so the
  * selection could only be moved from inside the menu's own listeners, in an order nothing
  * fixes. Here the selection is settled before the menu's listeners run, so they may read it.
+ *
+ * <p>A theme switch restyles a component's popup menu with the component, and a menu shown
+ * from a listener belongs to no component. So the menu is restyled here, whenever the table is.
  */
 public final class TablePopupMenu {
 
@@ -45,10 +49,12 @@ public final class TablePopupMenu {
                 menu.show(table, at.x, at.y);
             }
         });
-        // While the table itself has the focus: a cell editor keeps these keys.
+        // Only while the table itself has the focus, so a focused cell editor keeps these keys.
         InputMap keys = table.getInputMap(JComponent.WHEN_FOCUSED);
         keys.put(KeyStroke.getKeyStroke(KeyEvent.VK_F10, InputEvent.SHIFT_DOWN_MASK), SHOW_FOR_SELECTION);
         keys.put(KeyStroke.getKeyStroke(KeyEvent.VK_CONTEXT_MENU, 0), SHOW_FOR_SELECTION);
+
+        table.addPropertyChangeListener("UI", e -> SwingUtilities.updateComponentTreeUI(menu));
     }
 
     /**
