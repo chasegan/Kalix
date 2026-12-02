@@ -1682,13 +1682,8 @@ public class KalixIDE extends JFrame implements MenuBarBuilder.MenuBarCallbacks 
     @Override
     public void showPreferences() {
         // Narrow callbacks for the preference pages; each page receives only what it uses.
-        Runnable onMapPreferencesChanged = () -> {
-            // Update node theme (follow mode resolves to the application theme's)
-            setNodeTheme(ThemePreferences.effectiveNodeTheme());
-
-            // Sync toolbar button state
-            syncToggleButtonStates();
-        };
+        // Follow mode resolves to the application theme's node theme.
+        Runnable onNodeThemeChanged = () -> setNodeTheme(ThemePreferences.effectiveNodeTheme());
 
         Runnable onFlowVizPreferencesChanged = () -> {
             // Update all open FlowViz windows with new preferences
@@ -1699,7 +1694,7 @@ public class KalixIDE extends JFrame implements MenuBarBuilder.MenuBarCallbacks 
 
         LinterPreferencesPanel linterPage = new LinterPreferencesPanel(schemaManager, textEditor.getLinterManager());
 
-        ThemePreferencePage themePage = new ThemePreferencePage(themeManager, onMapPreferencesChanged);
+        ThemePreferencePage themePage = new ThemePreferencePage(themeManager, onNodeThemeChanged);
 
         // Tree order: the dialog derives both its navigation tree and its cards from this list.
         List<PreferencePage> pages = List.of(
