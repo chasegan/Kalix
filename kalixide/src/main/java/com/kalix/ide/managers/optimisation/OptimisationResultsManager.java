@@ -185,7 +185,7 @@ public class OptimisationResultsManager {
 
             // Determine what to save
             String contentToSave;
-            if (selectedFile.getName().endsWith(".ini") &&
+            if (selectedFile.getName().regionMatches(true, selectedFile.getName().length() - 4, ".ini", 0, 4) &&
                 info.getResult().getOptimisedModelIni() != null) {
                 contentToSave = info.getResult().getOptimisedModelIni();
             } else {

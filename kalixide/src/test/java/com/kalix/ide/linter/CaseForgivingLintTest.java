@@ -133,6 +133,14 @@ class CaseForgivingLintTest {
     }
 
     @Test
+    void signatureMessagesQuoteTheSignatureAsWritten() {
+        List<String> messages = lint("[fn]\nMyFn(A, a) = A\nTwice(x) = x\nTWICE(y) = y\n").stream()
+            .map(ValidationIssue::getMessage).toList();
+        assertTrue(messages.contains("Duplicate parameter 'a' in signature 'MyFn(A, a)'"), messages.toString());
+        assertTrue(messages.stream().anyMatch(m -> m.startsWith("Duplicate function 'TWICE'")), messages.toString());
+    }
+
+    @Test
     void anAnnotationWithNoEffectNamesTheHeaderAsWritten() {
         List<String> messages = lint("#@aka = Main\n[Kalix]\nversion = 0.0.1\n").stream()
             .map(ValidationIssue::getMessage).toList();

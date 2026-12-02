@@ -115,4 +115,14 @@ class KalixCompletionProviderDataAliasTest {
         assertTrue(offered.contains("data.missing_csv.by_index.1"));
         assertFalse(offered.stream().anyMatch(text -> text.contains(".by_name.")));
     }
+
+    @Test
+    void definitionsAreOfferedAsTheirDefinitionsSpellThem() throws InterruptedException {
+        List<String> offered = completionsAtEndOf("[Var.Flows]\nTotal = 1\n\nPhase = flow\n\n[Table.Rating]\nvalues = 0, 0, 1, 1\n\n[fn]\nArea(W) = W\n\n"
+            + "[node.gauge]\ntype = inflow\ninflow = ");
+        assertTrue(offered.contains("var.Flows.Total"), offered.toString());
+        assertFalse(offered.contains("var.Flows.Phase"), offered.toString());
+        assertTrue(offered.contains("table.Rating"), offered.toString());
+        assertTrue(offered.contains("fn.Area("), offered.toString());
+    }
 }

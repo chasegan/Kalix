@@ -513,8 +513,9 @@ public class KalixCompletionProvider extends DefaultCompletionProvider {
             return;
         }
         for (INIModelParser.Property prop : fnSection.getAllProperties()) {
+            // Offered as the definition spells it
             com.kalix.ide.linter.model.FnRegistry.Signature sig =
-                    com.kalix.ide.linter.model.FnRegistry.parseSignature(prop.getKey());
+                    com.kalix.ide.linter.model.FnRegistry.parseSignature(prop.getWrittenKey());
             if (sig.error() != null) {
                 continue; // malformed keys are reported by the linter
             }
@@ -534,17 +535,19 @@ public class KalixCompletionProvider extends DefaultCompletionProvider {
             if (!sectionName.equals("var") && !sectionName.startsWith("var.")) {
                 continue;
             }
-            String blockName = sectionName.equals("var") ? "" : sectionName.substring("var.".length());
+            // Offered as the definition spells it
+            String writtenName = entry.getValue().getWrittenName();
+            String blockName = sectionName.equals("var") ? "" : writtenName.substring("var.".length());
             for (INIModelParser.Property prop : entry.getValue().getAllProperties()) {
-                String key = prop.getKey();
-                if (key.equalsIgnoreCase("phase")) {
+                String key = prop.getWrittenKey();
+                if (prop.getKey().equals("phase")) {
                     continue; // 'phase' is configuration, not a series
                 }
                 String completionText = "var." + blockName + "." + key;
                 BasicCompletion completion = new BasicCompletion(this, completionText,
                         null,
                         "<html><b>" + completionText + "</b>"
-                                + "<br><br>Variable series from [" + sectionName + "].</html>");
+                                + "<br><br>Variable series from [" + writtenName + "].</html>");
                 addCompletion(completion);
             }
         }
@@ -556,13 +559,15 @@ public class KalixCompletionProvider extends DefaultCompletionProvider {
             if (!sectionName.startsWith("table.")) {
                 continue;
             }
-            String tableName = sectionName.substring("table.".length());
+            // Offered as the definition spells it
+            String tableName = entry.getValue().getWrittenName().substring("table.".length());
+            String reference = "table." + tableName;
             boolean is2d = tableIs2d(entry.getValue());
             String callSignature = is2d
-                    ? sectionName + "(col_key, row_key)"
-                    : sectionName + "(x)";
+                    ? reference + "(col_key, row_key)"
+                    : reference + "(x)";
 
-            BasicCompletion completion = new BasicCompletion(this, sectionName,
+            BasicCompletion completion = new BasicCompletion(this, reference,
                     null,
                     "<html><b>" + callSignature + "</b>"
                             + "<br><br>Lookup table: " + tableName

@@ -195,7 +195,7 @@ public final class LinearCombinationParser {
                     return null;
                 }
                 tokens.add(new Token(TokenType.NUMBER, text, value));
-            } else if (input.startsWith("data.", pos)) {
+            } else if (input.regionMatches(true, pos, "data.", 0, "data.".length())) {
                 int start = pos;
                 pos += "data.".length();
                 int bracketDepth = 0;

@@ -2,6 +2,7 @@ package com.kalix.ide.managers;
 
 import com.kalix.ide.flowviz.data.LabelResolver;
 import com.kalix.ide.flowviz.data.SeriesRef;
+import com.kalix.ide.linter.parsing.IniSyntax;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -260,8 +261,10 @@ public class OutputsTreeBuilder {
      * Populates the tree for multiple sources (runs and/or datasets) using smart hybrid structure.
      */
     private void updateTreeMultiSource(DefaultMutableTreeNode root, List<Object> sources) {
-        // Map: series name -> list of sources that have this series
-        Map<String, List<Object>> seriesAvailability = new LinkedHashMap<>();
+        // Map: folded series name -> the sources that have it, each with its own spelling.
+        // Names match ignoring case across sources, as in the model; a series is shown as
+        // first seen. A second spelling within one source is a series of its own.
+        Map<String, List<SourcedName>> seriesAvailability = new LinkedHashMap<>();
 
         boolean anyOutputs = false;
         for (Object source : sources) {
@@ -269,7 +272,15 @@ public class OutputsTreeBuilder {
             if (seriesNames != null && !seriesNames.isEmpty()) {
                 anyOutputs = true;
                 for (String seriesName : matchingSeries(source, seriesNames)) {
-                    seriesAvailability.computeIfAbsent(seriesName, k -> new ArrayList<>()).add(source);
+                    List<SourcedName> sourced =
+                        seriesAvailability.computeIfAbsent(IniSyntax.fold(seriesName), k -> new ArrayList<>());
+                    if (sourced.isEmpty() || sourced.get(sourced.size() - 1).source() != source) {
+                        sourced.add(new SourcedName(source, seriesName));
+                    } else if (!sourced.get(sourced.size() - 1).name().equals(seriesName)) {
+                        // A dataset holding Flow and flow: kept apart, under a key no fold gives
+                        seriesAvailability.computeIfAbsent(OWN_SPELLING + seriesName, k -> new ArrayList<>())
+                            .add(new SourcedName(source, seriesName));
+                    }
                 }
             }
         }
@@ -283,34 +294,42 @@ public class OutputsTreeBuilder {
             return;
         }
 
-        // Sort series names using natural sorting
-        List<String> sortedSeries = new ArrayList<>(seriesAvailability.keySet());
-        sortedSeries.sort(naturalCompareCallback::apply);
+        // Sort series names using natural sorting, by the spelling shown
+        List<List<SourcedName>> sortedSeries = new ArrayList<>(seriesAvailability.values());
+        sortedSeries.sort((a, b) -> naturalCompareCallback.apply(a.get(0).name(), b.get(0).name()));
 
         // Build hybrid tree structure
-        for (String seriesName : sortedSeries) {
-            List<Object> sourcesWithSeries = seriesAvailability.get(seriesName);
+        for (List<SourcedName> sourcesWithSeries : sortedSeries) {
+            String seriesName = sourcesWithSeries.get(0).name();
 
             if (sourcesWithSeries.size() == 1) {
                 // Only one source has this series - create standalone leaf node
-                Object singleSource = sourcesWithSeries.get(0);
+                Object singleSource = sourcesWithSeries.get(0).source();
                 SeriesLeafNode leafNode = new SeriesLeafNode(seriesName, singleSource, true);
                 DefaultMutableTreeNode node = new DefaultMutableTreeNode(leafNode);
                 addHierarchicalNodeToTree(root, seriesName, node);
             } else {
                 // Multiple sources have this series - create parent with children
-                SeriesParentNode parentNode = new SeriesParentNode(seriesName, sourcesWithSeries);
+                List<Object> sourceList = sourcesWithSeries.stream().map(SourcedName::source).toList();
+                SeriesParentNode parentNode = new SeriesParentNode(seriesName, sourceList);
                 DefaultMutableTreeNode parentTreeNode = new DefaultMutableTreeNode(parentNode);
 
-                // Add children for each source
-                for (Object source : sourcesWithSeries) {
-                    SeriesLeafNode childLeafNode = new SeriesLeafNode(seriesName, source, false);
+                // Add children for each source, each fetching the series as that source names it
+                for (SourcedName sourced : sourcesWithSeries) {
+                    SeriesLeafNode childLeafNode = new SeriesLeafNode(sourced.name(), sourced.source(), false);
                     parentTreeNode.add(new DefaultMutableTreeNode(childLeafNode));
                 }
 
                 addHierarchicalNodeToTree(root, seriesName, parentTreeNode);
             }
         }
+    }
+
+    /** Prefix of the availability key of a series kept under its exact spelling. */
+    private static final String OWN_SPELLING = "\0";
+
+    /** A series as one source names it. */
+    private record SourcedName(Object source, String name) {
     }
 
     /**
@@ -339,7 +358,7 @@ public class OutputsTreeBuilder {
         for (int i = 0; i < parent.getChildCount(); i++) {
             DefaultMutableTreeNode child = (DefaultMutableTreeNode) parent.getChildAt(i);
             Object userObject = child.getUserObject();
-            if (userObject instanceof String && userObject.equals(childName)) {
+            if (userObject instanceof String name && name.equalsIgnoreCase(childName)) {
                 return child;
             }
         }

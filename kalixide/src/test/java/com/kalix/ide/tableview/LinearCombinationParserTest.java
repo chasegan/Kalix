@@ -287,4 +287,12 @@ class LinearCombinationParserTest {
         assertTerm(reparsed.get(0),  0.5, "data.foo[-1,0]");
         assertTerm(reparsed.get(1), -0.3, "data.bar");
     }
+
+    @Test
+    void theDataPrefixMatchesInAnyCase() {
+        List<Term> terms = LinearCombinationParser.parse("0.5 * Data.foo + DATA.bar");
+        assertNotNull(terms);
+        assertEquals(2, terms.size());
+        assertTerm(terms.get(1), 1.0, "DATA.bar");
+    }
 }

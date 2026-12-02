@@ -2,6 +2,7 @@ package com.kalix.ide.windows.optimisation;
 
 import com.kalix.ide.filedialog.KalixFileDialog;
 import com.kalix.ide.filedialog.FileDialogFilter;
+import com.kalix.ide.linter.parsing.IniSyntax;
 import com.kalix.ide.utils.DialogUtils;
 import javax.swing.BorderFactory;
 import javax.swing.DefaultCellEditor;
@@ -211,7 +212,7 @@ public class ObjectiveConfigPanel extends JPanel {
     private String nextDefaultName() {
         Set<String> existing = new HashSet<>();
         for (int i = 0; i < termsTableModel.getRowCount(); i++) {
-            existing.add(termsTableModel.getRow(i).name);
+            existing.add(IniSyntax.fold(termsTableModel.getRow(i).name));
         }
         int n = 1;
         while (existing.contains("term" + n)) {
@@ -311,19 +312,20 @@ public class ObjectiveConfigPanel extends JPanel {
     /** Show a red border on the expression field if it references an unknown term name. */
     private void revalidateExpression() {
         String expression = expressionField.getText();
+        // Term names match ignoring case, as the engine reads them.
         Set<String> definedTerms = new HashSet<>();
         for (int i = 0; i < termsTableModel.getRowCount(); i++) {
-            definedTerms.add(termsTableModel.getRow(i).name);
+            definedTerms.add(IniSyntax.fold(termsTableModel.getRow(i).name));
         }
 
         List<String> unknownIdentifiers = new ArrayList<>();
         Matcher m = IDENT_PATTERN.matcher(expression);
         while (m.find()) {
             String ident = m.group();
-            if (RESERVED_IDENTIFIERS.contains(ident)) {
+            if (RESERVED_IDENTIFIERS.contains(IniSyntax.fold(ident))) {
                 continue;
             }
-            if (!definedTerms.contains(ident)) {
+            if (!definedTerms.contains(IniSyntax.fold(ident))) {
                 unknownIdentifiers.add(ident);
             }
         }
@@ -361,8 +363,8 @@ public class ObjectiveConfigPanel extends JPanel {
                 showError("Term name is required (row " + (i + 1) + ")");
                 return false;
             }
-            if (!names.add(row.name)) {
-                showError("Duplicate term name: '" + row.name + "'");
+            if (!names.add(IniSyntax.fold(row.name))) {
+                showError("Duplicate term name: '" + row.name + "' (term names are not case sensitive)");
                 return false;
             }
             if (row.simulatedSeries.isEmpty()) {

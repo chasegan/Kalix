@@ -6,6 +6,7 @@ import com.kalix.ide.linter.model.ValidationContext;
 import com.kalix.ide.linter.model.ValidationResult;
 import com.kalix.ide.linter.model.ValidationRule;
 import com.kalix.ide.linter.parsing.INIModelParser;
+import com.kalix.ide.linter.parsing.IniSyntax;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -78,7 +79,8 @@ public class FnSectionValidator implements ValidationStrategy {
         for (INIModelParser.Property prop : fnSection.getAllProperties()) {
             int line = prop.getLineNumber();
 
-            FnRegistry.Signature sig = FnRegistry.parseSignature(prop.getKey());
+            // Messages quote the signature as written; the registry holds names folded
+            FnRegistry.Signature sig = FnRegistry.parseSignature(prop.getWrittenKey());
             if (sig.error() != null) {
                 result.addIssue(line, sig.error(), ValidationRule.Severity.ERROR, "invalid_fn_signature");
                 continue;
@@ -86,7 +88,7 @@ public class FnSectionValidator implements ValidationStrategy {
 
             // Duplicate detection consumes the registry: it keeps the FIRST
             // definition per name, so any property on a different line is a dup.
-            FnRegistry.Entry first = registry.get(sig.name());
+            FnRegistry.Entry first = registry.get(IniSyntax.fold(sig.name()));
             if (first != null && first.line() != line) {
                 result.addIssue(line,
                         "Duplicate function '" + sig.name() + "' in [fn] (one definition per name; "

@@ -2,6 +2,7 @@ package com.kalix.ide.linter.model;
 
 import com.kalix.ide.language.ExpressionLanguage;
 import com.kalix.ide.linter.parsing.INIModelParser;
+import com.kalix.ide.linter.parsing.IniSyntax;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -68,14 +69,15 @@ public final class FnRegistry {
         }
         Map<String, Entry> byName = new LinkedHashMap<>();
         for (INIModelParser.Property prop : fnSection.getAllProperties()) {
-            Signature sig = parseSignature(prop.getKey());
+            Signature sig = parseSignature(prop.getWrittenKey());
             if (sig.error() != null) {
                 continue; // malformed keys are reported by FnSectionValidator
             }
-            // Keys are folded, so the name is lowercase; keep the FIRST
-            // definition (duplicates are reported by FnSectionValidator).
-            byName.putIfAbsent(sig.name(),
-                    new Entry(sig.name(), sig.params(), prop.getLineNumber(), prop.getValue()));
+            // Names match ignoring case, so the registry holds them folded; keep the
+            // FIRST definition (duplicates are reported by FnSectionValidator).
+            String name = IniSyntax.fold(sig.name());
+            List<String> params = sig.params().stream().map(IniSyntax::fold).toList();
+            byName.putIfAbsent(name, new Entry(name, params, prop.getLineNumber(), prop.getValue()));
         }
         return byName.isEmpty() ? EMPTY : new FnRegistry(Map.copyOf(byName));
     }
@@ -130,7 +132,7 @@ public final class FnRegistry {
         if (!ExpressionLanguage.isBareName(name)) {
             return err("Invalid function name '" + name + "' (" + ExpressionLanguage.BARE_NAME_RULE + ")");
         }
-        if (ExpressionLanguage.reservedTier(name) != null) {
+        if (ExpressionLanguage.reservedTier(IniSyntax.fold(name)) != null) {
             return err("Function name '" + name + "' collides with a builtin function or reserved word");
         }
 
@@ -151,11 +153,11 @@ public final class FnRegistry {
                     return err("Invalid parameter '" + p + "' in signature '" + key
                             + "' (" + ExpressionLanguage.BARE_NAME_RULE + ")");
                 }
-                if (ExpressionLanguage.reservedTier(p) != null) {
+                if (ExpressionLanguage.reservedTier(IniSyntax.fold(p)) != null) {
                     return err("Parameter '" + p + "' in signature '" + key
                             + "' collides with a builtin function or reserved word");
                 }
-                if (params.contains(p)) {
+                if (params.stream().anyMatch(p::equalsIgnoreCase)) {
                     return err("Duplicate parameter '" + p + "' in signature '" + key + "'");
                 }
                 params.add(p);

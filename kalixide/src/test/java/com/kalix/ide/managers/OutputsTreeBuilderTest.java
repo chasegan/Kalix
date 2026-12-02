@@ -162,4 +162,63 @@ class OutputsTreeBuilderTest {
         }
         return new TreePath(node.getPath());
     }
+
+    @Test
+    void aSeriesNamedInAnotherCaseByAnotherRunIsOneSeriesShownAsFirstSeen() {
+        Map<Object, List<String>> outputs = Map.of(1L, List.of("node.a.ds_1"), 2L, List.of("Node.A.ds_1"));
+        DefaultMutableTreeNode caseRoot = new DefaultMutableTreeNode("root");
+        DefaultTreeModel caseModel = new DefaultTreeModel(caseRoot);
+        OutputsTreeBuilder caseBuilder = new OutputsTreeBuilder(new JTree(caseModel), caseModel,
+            source -> outputs.getOrDefault(source, List.of()),
+            String::compareTo,
+            (seriesName, source) -> new RunSeries((Long) source, seriesName),
+            new LabelResolver() {
+                @Override public String labelFor(SeriesRef ref) { return ref.toString(); }
+                @Override public String sourceLabel(SeriesRef ref) { return "Run_" + ((RunSeries) ref).runId(); }
+            });
+
+        caseBuilder.updateTree(List.of(1L, 2L));
+
+        assertEquals(1, caseRoot.getChildCount(), "one 'node' branch");
+        DefaultMutableTreeNode node = (DefaultMutableTreeNode) caseRoot.getChildAt(0);
+        assertEquals("node", node.getUserObject());
+        DefaultMutableTreeNode a = (DefaultMutableTreeNode) node.getChildAt(0);
+        assertEquals(1, node.getChildCount(), "one 'a' branch");
+        DefaultMutableTreeNode parent = (DefaultMutableTreeNode) a.getChildAt(0);
+        assertTrue(parent.getUserObject() instanceof OutputsTreeBuilder.SeriesParentNode);
+        Set<SeriesRef> children = new HashSet<>();
+        for (int i = 0; i < parent.getChildCount(); i++) {
+            Object leaf = ((DefaultMutableTreeNode) parent.getChildAt(i)).getUserObject();
+            children.add(((OutputsTreeBuilder.SeriesLeafNode) leaf).ref);
+        }
+        assertEquals(Set.of(new RunSeries(1L, "node.a.ds_1"), new RunSeries(2L, "Node.A.ds_1")), children,
+            "each run's series is fetched as that run names it");
+    }
+
+    @Test
+    void aSourceHoldingOneNameInTwoCasesShowsBoth() {
+        Map<Object, List<String>> outputs = Map.of(1L, List.of("flow", "Flow"));
+        DefaultMutableTreeNode caseRoot = new DefaultMutableTreeNode("root");
+        DefaultTreeModel caseModel = new DefaultTreeModel(caseRoot);
+        OutputsTreeBuilder caseBuilder = new OutputsTreeBuilder(new JTree(caseModel), caseModel,
+            source -> outputs.getOrDefault(source, List.of()),
+            String::compareTo,
+            (seriesName, source) -> new RunSeries((Long) source, seriesName),
+            new LabelResolver() {
+                @Override public String labelFor(SeriesRef ref) { return ref.toString(); }
+                @Override public String sourceLabel(SeriesRef ref) { return "Run_" + ((RunSeries) ref).runId(); }
+            });
+
+        caseBuilder.updateTree(List.of(1L, 2L));
+
+        // A dataset may hold columns that differ only in case: each stays plottable
+        Set<SeriesRef> leaves = new HashSet<>();
+        for (int i = 0; i < caseRoot.getChildCount(); i++) {
+            Object leaf = ((DefaultMutableTreeNode) caseRoot.getChildAt(i)).getUserObject();
+            assertTrue(leaf instanceof OutputsTreeBuilder.SeriesLeafNode, "a leaf, not a multi-source parent");
+            leaves.add(((OutputsTreeBuilder.SeriesLeafNode) leaf).ref);
+        }
+        assertEquals(Set.of(new RunSeries(1L, "flow"), new RunSeries(1L, "Flow")), leaves);
+        assertEquals(2, caseRoot.getChildCount());
+    }
 }

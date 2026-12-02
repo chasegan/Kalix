@@ -109,7 +109,7 @@ public final class LinearCombinationDataRefDefinition implements TablePropertyDe
             }
         }
         if (col == 1) {
-            return trimmed.startsWith("data.")
+            return trimmed.regionMatches(true, 0, "data.", 0, "data.".length())
                     ? null
                     : "Data reference must start with 'data.'";
         }

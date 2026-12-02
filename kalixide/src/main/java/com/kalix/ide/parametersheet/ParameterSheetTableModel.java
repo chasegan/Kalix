@@ -3,6 +3,7 @@ package com.kalix.ide.parametersheet;
 import com.kalix.ide.linter.parsing.INIModelParser;
 import com.kalix.ide.linter.parsing.INIModelParser.NodeSection;
 import com.kalix.ide.linter.parsing.INIModelParser.Property;
+import com.kalix.ide.linter.parsing.IniSyntax;
 
 import javax.swing.table.AbstractTableModel;
 import java.util.ArrayList;
@@ -173,8 +174,8 @@ public class ParameterSheetTableModel extends AbstractTableModel {
             Property prop = node.getProperties().get(propertyKey);
             changes.add(new CellChange(
                     node.getNodeName(),
-                    node.getName(), // section name e.g. "node.MyNode"
-                    propertyKey,
+                    node.getName(), // folded section name e.g. "node.mynode"
+                    prop != null ? prop.getWrittenKey() : propertyKey, // an edited line keeps its key as written
                     prop != null ? prop.getLineNumber() : -1,
                     prop != null ? prop.getValue() : null,
                     entry.getValue()
@@ -188,7 +189,7 @@ public class ParameterSheetTableModel extends AbstractTableModel {
         Set<String> types = new LinkedHashSet<>();
         for (NodeSection node : allNodes.values()) {
             if (node.getNodeType() != null && !node.getNodeType().isEmpty()) {
-                types.add(node.getNodeType());
+                types.add(IniSyntax.fold(node.getNodeType().trim())); // types match ignoring case
             }
         }
         List<String> sorted = new ArrayList<>(types);
