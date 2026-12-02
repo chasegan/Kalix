@@ -2,7 +2,7 @@
 // Var block and [ras.*] cases are in test_var_blocks.rs
 
 use crate::io::ini_model_io::IniModelIO;
-use crate::misc::simulation_context::is_in_simulation;
+use crate::misc::simulation_context::{is_in_simulation, set_context_node, set_context_phase, SimPhase};
 use crate::model::Model;
 
 fn load(ini: &str) -> Model {
@@ -228,4 +228,14 @@ action  = credit(5)
     };
     assert!(err.contains("interrupt check failed") && err.contains("unknown_node"),
             "a failure in no item should name none: {err}");
+}
+
+/// A run that starts on a thread whose context was left set names no item of its own
+#[test]
+fn a_run_starts_with_no_context() {
+    set_context_phase(SimPhase::Flow);
+    set_context_node(0);
+    let err = interrupt_err(&mut load(&flow_rig("5", "")));
+    assert!(err.contains("unknown_node") && !err.contains("Phase: flow"),
+            "a run should start with no phase and no item: {err}");
 }
