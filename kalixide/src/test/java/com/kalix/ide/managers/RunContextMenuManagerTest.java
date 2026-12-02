@@ -30,7 +30,9 @@ class RunContextMenuManagerTest {
         tree.setSize(400, 200);
         new RunContextMenuManager(null, tree, null, model, null, null, null, null, null, null,
             null, null).setupRunTreeContextMenu();
-        tree.setSelectionRow(1);
+        // Both rows selected: the menu's actions read one selection path, so a right-click
+        // inside a multi-selection must still reduce it to the clicked row.
+        tree.setSelectionRows(new int[] {0, 1});
 
         TreePath category = tree.getPathForRow(0);
         Rectangle bounds = tree.getPathBounds(category);

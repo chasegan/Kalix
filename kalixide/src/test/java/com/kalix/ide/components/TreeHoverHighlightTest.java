@@ -305,7 +305,10 @@ class TreeHoverHighlightTest {
         layOut(layer);
 
         // The pointer, 50px down, is now over tree row 1 (40-80px), not row 2 (80-120px).
+        // The wash covers all of the taller row: a wash left at the old 40-60px would stop
+        // short of 60-80px.
         assertNotEquals(plain, rightEndOfViewportRow(2));
+        assertNotEquals(plain, rightEndOfViewportRow(3));
         assertEquals(plain, rightEndOfViewportRow(4));
     }
 }
