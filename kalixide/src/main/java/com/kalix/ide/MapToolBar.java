@@ -17,6 +17,7 @@ import java.awt.Component;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
+import java.util.Locale;
 
 /**
  * The display toggles floating over the top-right corner of a {@link MapView}, drawn as a
@@ -138,12 +139,8 @@ public final class MapToolBar extends JToolBar {
         return icon;
     }
 
-    /** The current mode and what the next click does, e.g. "Node labels: akas only - click to hide". */
+    /** The current mode, in the View menu's and Preferences' words, e.g. "Node labels: akas only". */
     private static String labelModeTooltip(NodeLabelMode mode) {
-        return switch (mode) {
-            case NAMES -> "Node labels: names - click to show akas only";
-            case AKA -> "Node labels: akas only - click to hide";
-            case HIDDEN -> "Node labels: hidden (shown on hover) - click to show names";
-        };
+        return "Node labels: " + mode.displayName().toLowerCase(Locale.ROOT);
     }
 }

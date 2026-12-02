@@ -143,7 +143,7 @@ class MapToolBarTest {
 
         map.setLabelMode(NodeLabelMode.AKA);
         assertTrue(labelsButton(doc).isSelected());
-        assertEquals("Node labels: akas only - click to hide", labelsButton(doc).getToolTipText());
+        assertEquals("Node labels: akas only", labelsButton(doc).getToolTipText());
         map.setLabelMode(NodeLabelMode.HIDDEN);
         assertFalse(labelsButton(doc).isSelected());
     }
@@ -201,7 +201,7 @@ class MapToolBarTest {
         assertTrue(other.getMapPanel().isShowGridlines());
         assertTrue(gridlinesButton(other).isSelected());
         assertEquals(NodeLabelMode.NAMES, other.getMapPanel().getLabelMode());
-        assertEquals("Node labels: names - click to show akas only", labelsButton(other).getToolTipText());
+        assertEquals("Node labels: names", labelsButton(other).getToolTipText());
     }
 
     @Test
