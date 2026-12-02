@@ -20,6 +20,7 @@ use crate::timeseries::{same_phase, Timeseries};
 use crate::timeseries_input::{SourceOrigin, TimeseriesInput, TimeseriesInputDefinition};
 use rustc_hash::FxHashMap;
 use std::collections::{HashMap, HashSet};
+use std::fs::canonicalize;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::PathBuf;
 
@@ -381,6 +382,12 @@ pub enum OutputLookupError {
     Streamed(String),
 }
 
+/// Whether two input paths name one file: the same text, or the same file on
+/// disk (`x.csv` and its absolute path, or `X.CSV` where names ignore case)
+fn same_file(a: &str, b: &str) -> bool {
+    a == b || matches!((canonicalize(a), canonicalize(b)), (Ok(x), Ok(y)) if x == y)
+}
+
 impl Model {
     pub fn new() -> Model {
         Model {
@@ -656,30 +663,26 @@ impl Model {
                         continue;
                     }
                 }
-                let mut found = false;
-                for ts in self.input_columns() {
-                    if name_lower == ts.full_colindex_path || name_lower == ts.full_colname_path {
-                        found = true;
-                        break;
-                    }
-                    // Also check alias paths if they exist
-                    if let Some(alias_colname) = &ts.alias_colname_path {
-                        if name_lower == *alias_colname {
-                            found = true;
-                            break;
-                        }
-                    }
-                    if let Some(alias_colindex) = &ts.alias_colindex_path {
-                        if name_lower == *alias_colindex {
-                            found = true;
-                            break;
-                        }
-                    }
-                }
-                if !found {
+                // A reference must name exactly one column: names are compared
+                // ignoring case, with other characters read as '_', so two
+                // headers (or two files) can fold to the same name.
+                let matches: Vec<&TimeseriesInput> = self.input_columns()
+                    .filter(|ts| name_lower == ts.full_colindex_path
+                        || name_lower == ts.full_colname_path
+                        || ts.alias_colname_path.as_deref() == Some(name_lower.as_str())
+                        || ts.alias_colindex_path.as_deref() == Some(name_lower.as_str()))
+                    .collect();
+                let Some(a) = matches.first() else {
                     return Err(format!(
                         "Data reference '{}' was not found in any input file. Check for typos in your model file.",
                         name
+                    ));
+                };
+                // A file listed twice offers each column twice: one column, not two
+                if let Some(b) = matches.iter().find(|b| b.col_index != a.col_index || !same_file(&a.source_path, &b.source_path)) {
+                    return Err(format!(
+                        "Data reference '{}' is ambiguous: it matches column '{}' in '{}' and column '{}' in '{}'. Column and file names are compared ignoring case, with other characters read as '_'.",
+                        name, a.col_name, a.source_path, b.col_name, b.source_path
                     ));
                 }
             }
