@@ -8,7 +8,7 @@ import com.kalix.ide.flowviz.data.DataSet;
 import com.kalix.ide.flowviz.data.LabelResolver;
 import com.kalix.ide.flowviz.transform.PlotType;
 import com.kalix.ide.io.TimeSeriesTable;
-import com.kalix.ide.utils.TableCells;
+import com.kalix.ide.components.TablePopupMenu;
 
 import javax.swing.AbstractAction;
 import javax.swing.Action;
@@ -105,11 +105,9 @@ public final class DataVizPanel extends JPanel {
         menu.add(find);
         menu.addSeparator();
         menu.add(copy);
-        table.setComponentPopupMenu(menu);
-
-        // Right-clicking outside the selection moves it there first, so the menu
-        // acts on the cell under the cursor (matching platform convention).
-        TableCells.selectOnPopup(table, menu);
+        // A right-click outside the selection moves it there first, so the menu acts on
+        // the cell under the pointer (ADR-0002 §4).
+        TablePopupMenu.install(table, menu);
 
         table.getInputMap(JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT)
              .put(

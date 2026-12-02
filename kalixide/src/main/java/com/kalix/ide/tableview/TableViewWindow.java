@@ -5,7 +5,7 @@ import com.kalix.ide.constants.AppConstants;
 import com.kalix.ide.constants.UIConstants;
 import com.kalix.ide.icons.MenuIcons;
 import com.kalix.ide.utils.DialogUtils;
-import com.kalix.ide.utils.TableCells;
+import com.kalix.ide.components.TablePopupMenu;
 import org.kordamp.ikonli.fontawesome6.FontAwesomeSolid;
 import org.kordamp.ikonli.swing.FontIcon;
 
@@ -230,10 +230,9 @@ public class TableViewWindow extends JDialog {
             popupMenu.add(deleteRowsItem);
         }
 
-        // Select the right-clicked cell as the menu opens
-        TableCells.selectOnPopup(table, popupMenu);
-
-        table.setComponentPopupMenu(popupMenu);
+        // A right-click outside the selection moves it there first, so the menu acts on
+        // the cell under the pointer (ADR-0002 §4).
+        TablePopupMenu.install(table, popupMenu);
     }
 
     /**
