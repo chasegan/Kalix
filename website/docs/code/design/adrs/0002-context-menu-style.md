@@ -375,9 +375,11 @@ this document.
   outside the selection selects that item alone; inside the selection it
   keeps it; the menu then acts on the selection and on nothing else. This
   holds for tree rows, list rows and table cells, and a tree row is hit
-  across its full width. On empty space a view of a container clears the
-  selection and acts on the container, as §4 says; any other view changes
-  nothing. Shift+F10 and the Menu key open the same menu for the current
-  selection. Harvested from the shared tree and table helpers
-  ([#533](https://github.com/chasegan/Kalix/pull/533)). Existing menus are
-  not re-cut by this entry; each is brought to it when next touched.
+  across its full width. On empty space a view of a container acts on the
+  container, as §4 says, and a tree clears its selection first; any other
+  view changes nothing. Shift+F10 and the Menu key open the same menu for
+  the current selection. Harvested from the shared tree and table helpers
+  ([#533](https://github.com/chasegan/Kalix/pull/533)). Two things do not
+  meet it yet and are brought to it when next touched: the Run Manager's
+  source tree and the Optimiser's tree reduce a multi-selection to the
+  clicked row, and only the data tables open their menu from the keyboard.
