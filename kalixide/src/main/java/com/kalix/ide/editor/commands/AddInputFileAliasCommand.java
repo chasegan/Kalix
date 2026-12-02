@@ -103,7 +103,7 @@ public class AddInputFileAliasCommand implements EditorCommand {
     /**
      * Suggests an alias for a file path: the filename stem (final path component,
      * final extension dropped) in the engine's sanitized form, so the suggestion
-     * survives {@code CommandExecutor.addInputFileAlias}'s sanitisation unchanged.
+     * is always a valid alias.
      * Example: {@code ./data/MyData.csv} &rarr; {@code mydata}.
      */
     static String suggestAlias(String filePath) {

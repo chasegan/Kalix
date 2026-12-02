@@ -73,10 +73,10 @@ public class RenameInputFileAliasCommand implements EditorCommand {
         }
 
         // Execute the rename
-        boolean success = executor.renameInputFileAlias(oldName, newName, parsedModel);
+        String written = executor.renameInputFileAlias(oldName, newName, parsedModel);
 
-        if (success) {
-            showSuccess(oldName, newName);
+        if (written != null) {
+            showSuccess(oldName, written);
         }
     }
 

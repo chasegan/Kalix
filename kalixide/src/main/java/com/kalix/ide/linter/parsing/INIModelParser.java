@@ -127,7 +127,12 @@ public class INIModelParser {
         }
 
         public void addProperty(String key, String value, int lineNumber) {
-            Property property = new Property(key, value, lineNumber);
+            addProperty(key, value, lineNumber, lineNumber);
+        }
+
+        /** A property whose value runs on continuation lines to {@code lastLineNumber}. */
+        public void addProperty(String key, String value, int lineNumber, int lastLineNumber) {
+            Property property = new Property(key, value, lineNumber, lastLineNumber);
             properties.put(key, property);
             allProperties.add(property);
         }
@@ -152,12 +157,18 @@ public class INIModelParser {
         private final String key;
         private final String value;
         private final int lineNumber;
+        private final int lastLineNumber;
 
         public Property(String writtenKey, String value, int lineNumber) {
+            this(writtenKey, value, lineNumber, lineNumber);
+        }
+
+        public Property(String writtenKey, String value, int lineNumber, int lastLineNumber) {
             this.writtenKey = writtenKey;
             this.key = IniSyntax.fold(writtenKey);
             this.value = value;
             this.lineNumber = lineNumber;
+            this.lastLineNumber = lastLineNumber;
         }
 
         /** The folded key the engine matches by, e.g. {@code ds_1}. */
@@ -166,6 +177,8 @@ public class INIModelParser {
         public String getWrittenKey() { return writtenKey; }
         public String getValue() { return value; }
         public int getLineNumber() { return lineNumber; }
+        /** The last line of the value, past any continuation lines. */
+        public int getLastLineNumber() { return lastLineNumber; }
     }
 
     /**
@@ -252,7 +265,7 @@ public class INIModelParser {
                 String value = continuation.combinedValue;
                 i = continuation.lastLineIndex; // Skip processed continuation lines
 
-                currentSection.addProperty(key, value, lineNumber);
+                currentSection.addProperty(key, value, lineNumber, i + 1);
                 currentSection.updateEndLine(i + 1);
 
                 if (currentSection instanceof NodeSection node && "type".equals(IniSyntax.fold(key))) {

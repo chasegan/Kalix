@@ -2,6 +2,8 @@ package com.kalix.ide.editor.commands;
 
 import com.kalix.ide.linter.parsing.IniSyntax;
 import com.kalix.ide.linter.parsing.INIModelParser;
+import com.kalix.ide.linter.parsing.IniContinuation;
+import com.kalix.ide.linter.utils.ValidationUtils;
 import com.kalix.ide.model.NodeInsertionPoint;
 import com.kalix.ide.model.SectionSplice;
 import com.kalix.ide.model.NodeSectionLocator;
@@ -30,6 +32,10 @@ import java.util.regex.Pattern;
 public class CommandExecutor {
 
     private static final Logger logger = LoggerFactory.getLogger(CommandExecutor.class);
+
+    // An alias the engine reads unchanged in a data.<alias>. reference (a leading digit is fine)
+    private static final Pattern ALIAS = Pattern.compile("[A-Za-z0-9_]+");
+    private static final String ALIAS_RULE = "use letters, digits and underscores";
 
     private final RSyntaxTextArea editor;
     private final JFrame parentFrame;
@@ -95,7 +101,10 @@ public class CommandExecutor {
                 if (trimmed.isEmpty()) {
                     return "New path cannot be empty";
                 }
-                if (parsedModel.getInputFileLineNumbers().containsKey(trimmed)) {
+                // Paths are compared ignoring case, as the engine compares [data] entries.
+                boolean taken = parsedModel.getInputFileLineNumbers().keySet().stream()
+                    .anyMatch(path -> path.equalsIgnoreCase(trimmed) && !path.equalsIgnoreCase(oldPath));
+                if (taken) {
                     return "Input file '" + trimmed + "' already exists";
                 }
                 return null;
@@ -115,30 +124,55 @@ public class CommandExecutor {
      * This includes: the file path in [data], and all data.{alias}.* references
      * in property values and output references.
      *
+     * <p>The alias is a name the modeller defines: letters, digits and underscores, as
+     * the engine reads it in a {@code data.<alias>.} reference, and it is written as typed, in the declaration and in every reference. It is
+     * compared ignoring case, so a change of case alone conforms every spelling.</p>
+     *
      * @param oldAlias    The current input file alias
      * @param newAlias    The new input file alias
      * @param parsedModel The parsed model for finding references
-     * @return true if rename was successful, false if cancelled or failed
+     * @return the alias as written, or null if the rename was refused or failed
      */
-    public boolean renameInputFileAlias(String oldAlias, String newAlias, INIModelParser.ParsedModel parsedModel) {
+    public String renameInputFileAlias(String oldAlias, String newAlias, INIModelParser.ParsedModel parsedModel) {
         String trimmed = newAlias == null ? "" : newAlias.trim();
-        return applyRename("rename input file", "input file '" + oldAlias + "'",
+        boolean renamed = applyRename("rename input file", "input file '" + oldAlias + "'",
             () -> {
                 if (trimmed.isEmpty()) {
                     return "New alias cannot be empty";
                 }
-                if (parsedModel.getInputFileAliases().containsKey(trimmed)) {
-                    return "Input file alias '" + trimmed + "' already exists";
+                if (!ALIAS.matcher(trimmed).matches()) {
+                    return "'" + trimmed + "' is not a valid alias (" + ALIAS_RULE + ")";
+                }
+                if (aliasTaken(EngineNames.sanitize(trimmed), oldAlias, parsedModel)) {
+                    return "An input named '" + trimmed + "' already exists (names are not case sensitive)";
                 }
                 return null;
             },
             () -> findInputFileAliasReferences(editor.getText(), oldAlias, trimmed, parsedModel),
-            count -> {
-                String oldAliasSanitised = EngineNames.sanitize(oldAlias);
-                String newAliasSanitised = EngineNames.sanitize(trimmed);
-                logger.info("Renamed input file alias '{}' to '{}' ({} -> {}, {} references updated)",
-                        oldAlias, trimmed, oldAliasSanitised, newAliasSanitised, count);
-            });
+            count -> logger.info("Renamed input file alias '{}' to '{}' ({} references updated)",
+                        oldAlias, trimmed, count));
+        return renamed ? trimmed : null;
+    }
+
+    /**
+     * Whether another input already has the source name {@code newKey}: another alias, or
+     * a file the engine names after its file name. The aliased file itself is no clash.
+     */
+    private static boolean aliasTaken(String newKey, String oldAlias, INIModelParser.ParsedModel parsedModel) {
+        String oldKey = EngineNames.sanitize(oldAlias);
+        if (newKey.equals(oldKey)) {
+            return false;
+        }
+        if (parsedModel.getInputFileAliases().containsKey(newKey)) {
+            return true;
+        }
+        String ownPath = parsedModel.getInputFileAliases().get(oldKey);
+        for (String path : parsedModel.getInputFiles()) {
+            if (!path.isEmpty() && !path.equalsIgnoreCase(ownPath) && EngineNames.sanitizeFileName(path).equals(newKey)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -147,6 +181,9 @@ public class CommandExecutor {
      * This includes: the file path in [data], and all data.{alias}.* references
      * in property values and output references.
      *
+     * <p>As in {@link #renameInputFileAlias}, the alias takes letters, digits and underscores
+     * and is written as typed; it is compared ignoring case.</p>
+     *
      * @param oldPath    The current input file path
      * @param newAlias    The new input file alias
      * @param parsedModel The parsed model for finding references
@@ -154,27 +191,38 @@ public class CommandExecutor {
      */
     public boolean addInputFileAlias(String oldPath, String newAlias, INIModelParser.ParsedModel parsedModel) {
         String trimmed = newAlias == null ? "" : newAlias.trim();
-        // Aliases are sanitised with the engine's plain name rule (not the filename-derivation
-        // rule): the engine runs user aliases straight through sanitize_name
-        // (src/timeseries_input.rs). Empty is checked on the raw trimmed value, before sanitising.
-        String sanitised = EngineNames.sanitize(trimmed);
         return applyRename("rename input file", "input file '" + oldPath + "'",
             () -> {
                 if (trimmed.isEmpty()) {
                     return "New alias cannot be empty";
                 }
-                if (parsedModel.getInputFileAliases().containsKey(sanitised)) {
-                    return "Input file alias '" + sanitised + "' already exists";
+                if (!ALIAS.matcher(trimmed).matches()) {
+                    return "'" + trimmed + "' is not a valid alias (" + ALIAS_RULE + ")";
+                }
+                if (aliasTakenForFile(EngineNames.sanitize(trimmed), oldPath, parsedModel)) {
+                    return "An input named '" + trimmed + "' already exists (names are not case sensitive)";
                 }
                 return null;
             },
-            () -> findInputFileReferencesAddAlias(editor.getText(), oldPath, sanitised, parsedModel),
-            count -> {
-                String oldAliasSanitised = EngineNames.sanitizeFileName(oldPath);
-                String newAliasSanitised = EngineNames.sanitize(sanitised);
-                logger.info("Renamed input file alias '{}' to '{}' ({} -> {}, {} references updated)",
-                        oldPath, sanitised, oldAliasSanitised, newAliasSanitised, count);
-            });
+            () -> findInputFileReferencesAddAlias(editor.getText(), oldPath, trimmed, parsedModel),
+            count -> logger.info("Added alias '{}' to input file '{}' ({} references updated)",
+                        trimmed, oldPath, count));
+    }
+
+    /**
+     * Whether another input already has the source name {@code newKey}: an alias, or another
+     * file the engine names after its file name. The file being aliased is no clash.
+     */
+    private static boolean aliasTakenForFile(String newKey, String ownPath, INIModelParser.ParsedModel parsedModel) {
+        if (parsedModel.getInputFileAliases().containsKey(newKey)) {
+            return true;
+        }
+        for (String path : parsedModel.getInputFiles()) {
+            if (!path.isEmpty() && !path.equalsIgnoreCase(ownPath) && EngineNames.sanitizeFileName(path).equals(newKey)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -235,66 +283,75 @@ public class CommandExecutor {
         List<TextReplacement> replacements = new ArrayList<>();
         String[] lines = text.split("\n", -1);
 
+        // Names match ignoring case, as the engine resolves them, so every spelling of the
+        // name is renamed; only the name is replaced, never a prefix or key around it.
+
         // 1. Rename the node section header: [node.OldName] -> [node.NewName]
-        INIModelParser.Section nodeSection = parsedModel.getSections().get("node." + oldName);
-        if (nodeSection != null) {
-            String headerLine = lineAt(lines, nodeSection.getStartLine());
-            String oldHeader = "[node." + oldName + "]";
-            int column = headerLine != null ? headerLine.indexOf(oldHeader) : -1;
-            if (column >= 0) {
-                replacements.add(new TextReplacement(
-                    nodeSection.getStartLine(),
-                    column,
-                    oldHeader,
-                    "[node." + newName + "]"
-                ));
-            } else {
-                logger.warn("Header '[node.{}]' not found on line {}", oldName, nodeSection.getStartLine());
-            }
+        NodeSectionLocator.NodeSection header = NodeSectionLocator.find(text, oldName);
+        int nameAt = header != null ? NodeSectionLocator.headerNameOffset(text, header) : -1;
+        if (nameAt >= 0) {
+            int lineIndex = lineIndexOf(text, nameAt);
+            replacements.add(new TextReplacement(lineIndex + 1, nameAt - lineStartOf(text, nameAt),
+                header.nodeName(), newName));
         } else {
-            logger.warn("Node section 'node.{}' not found in parsed model", oldName);
+            logger.warn("Node section 'node.{}' not found in the text", oldName);
         }
 
-        // 2. Find all downstream references (ds_1, ds_2, ds_3, etc.)
-        for (INIModelParser.Section section : parsedModel.getSections().values()) {
-            if (!section.getName().startsWith("node.")) continue;
-
-            for (INIModelParser.Property prop : section.getProperties().values()) {
-                // Check ds_1, ds_2, ds_3, etc.
-                if (prop.getKey().matches("ds_\\d+")) {
+        // 2. Downstream links (ds_1, ds_2, ...) and regulated pathways name the node bare
+        Pattern bareName = Pattern.compile("(?<![A-Za-z0-9_.])" + Pattern.quote(oldName) + "(?![A-Za-z0-9_.])",
+            Pattern.CASE_INSENSITIVE);
+        for (INIModelParser.NodeSection section : parsedModel.getAllNodeSections()) {
+            for (INIModelParser.Property prop : section.getAllProperties()) {
+                if (ValidationUtils.isDsNodeParam(prop.getKey())) {
                     if (prop.getValue().trim().equalsIgnoreCase(oldName)) {
-                        addValueSpanReplacement(replacements, lines, prop.getLineNumber(), oldName, newName);
+                        addValueSpanReplacement(replacements, lines, prop, oldName, newName);
                     }
+                } else if (REGULATED_KEY.equals(prop.getKey()) && bareName.matcher(prop.getValue()).find()) {
+                    addValueMatches(replacements, lines, prop, bareName, newName);
                 }
             }
         }
 
-        // 3. Find output references: node.NodeName.property. Names match ignoring case,
-        // as the engine resolves them, so a reference written in another case is renamed too.
-        // Output references are stored separately in the parsed model (not as section properties)
-        Pattern nodeRefPattern = Pattern.compile("\\bnode\\." + Pattern.quote(oldName) + "\\.", Pattern.CASE_INSENSITIVE);
-        String nodeRefReplacement = "node." + newName + ".";
+        // 3. Output references: node.NodeName.property, stored apart from section properties
+        Pattern nodeRefPattern = Pattern.compile("(?<=\\bnode\\.)" + Pattern.quote(oldName) + "(?=\\.)",
+            Pattern.CASE_INSENSITIVE);
         for (INIModelParser.ListEntry outputRef : parsedModel.getOutputReferenceEntries()) {
             // Match: node.OldName.anything (every occurrence, each on its own line)
             if (nodeRefPattern.matcher(outputRef.text()).find()) {
-                addPatternMatches(replacements, lines, outputRef.lineNumber(), nodeRefPattern, false, nodeRefReplacement);
+                addPatternMatches(replacements, lines, outputRef.lineNumber(), 0, nodeRefPattern, newName);
             }
         }
 
-        // 4. Find node references in function expressions: node.NodeName.property within property values
-        // These can appear in any property value, especially function_expression types
-        for (INIModelParser.Section section : parsedModel.getSections().values()) {
-            if (!section.getName().startsWith("node.")) continue;
+        // 4. node.NodeName.property in expressions: node, [var.*], [ras.*] and [fn] values
+        for (INIModelParser.Section section : parsedModel.getAllSections()) {
+            if (section.getName().equals("data")) continue;
 
-            for (INIModelParser.Property prop : section.getProperties().values()) {
-                // Check if this property value contains a reference to the old node name
+            for (INIModelParser.Property prop : section.getAllProperties()) {
                 if (nodeRefPattern.matcher(prop.getValue()).find()) {
-                    addPatternMatches(replacements, lines, prop.getLineNumber(), nodeRefPattern, true, nodeRefReplacement);
+                    addValueMatches(replacements, lines, prop, nodeRefPattern, newName);
                 }
             }
         }
 
         return replacements;
+    }
+
+    private static final String REGULATED_KEY = "regulated";
+
+    /** The 0-based index of the line holding {@code offset}. */
+    private static int lineIndexOf(String text, int offset) {
+        int count = 0;
+        for (int i = 0; i < offset; i++) {
+            if (text.charAt(i) == '\n') {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    /** The offset at which the line holding {@code offset} starts. */
+    private static int lineStartOf(String text, int offset) {
+        return text.lastIndexOf('\n', offset - 1) + 1;
     }
 
     /**
@@ -336,13 +393,12 @@ public class CommandExecutor {
         List<TextReplacement> replacements = new ArrayList<>();
         String[] lines = text.split("\n", -1);
         String oldPathSanitised = EngineNames.sanitizeFileName(oldPath);
-        String newAliasSanitised = EngineNames.sanitize(newAlias);
 
         // 1. Replace the input file path in [data] section with alias = path format
         addInputsLinePathReplacement(replacements, lines, parsedModel, oldPath, newAlias + " = " + oldPath);
 
         // 2 & 3. Rewrite data.{name}.* references in property values and output references
-        addDataReferenceReplacements(replacements, lines, parsedModel, oldPathSanitised, newAliasSanitised);
+        addDataReferenceReplacements(replacements, lines, parsedModel, oldPathSanitised, newAlias);
 
         return replacements;
     }
@@ -361,20 +417,20 @@ public class CommandExecutor {
         List<TextReplacement> replacements = new ArrayList<>();
         String[] lines = text.split("\n", -1);
         String oldAliasSanitised = EngineNames.sanitize(oldAlias);
-        String newAliasSanitised = EngineNames.sanitize(newAlias);
 
         // 1. Replace the alias key on its "alias = path" line in the [data] section.
         // Anchored to the key position so a path that happens to contain the alias
         // text is never rewritten.
-        Integer inputLineNumber = parsedModel.getInputFileAliasLineNumbers().get(oldAlias);
+        Integer inputLineNumber = parsedModel.getInputFileAliasLineNumbers().get(oldAliasSanitised);
         String aliasLine = inputLineNumber != null ? lineAt(lines, inputLineNumber) : null;
         if (aliasLine != null) {
-            Matcher keyMatcher = Pattern.compile("^\\s*(" + Pattern.quote(oldAlias) + ")\\s*=").matcher(aliasLine);
+            Matcher keyMatcher = Pattern.compile("^\\s*(" + Pattern.quote(oldAlias) + ")\\s*=", Pattern.CASE_INSENSITIVE)
+                .matcher(aliasLine);
             if (keyMatcher.find()) {
                 replacements.add(new TextReplacement(
                         inputLineNumber,
                         keyMatcher.start(1),
-                        oldAlias,
+                        keyMatcher.group(1),
                         newAlias
                 ));
             } else {
@@ -384,8 +440,8 @@ public class CommandExecutor {
             logger.warn("Input file alias '{}' not found in parsed model", oldAlias);
         }
 
-        // 2 & 3. Rewrite data.{alias}.* references in property values and output references
-        addDataReferenceReplacements(replacements, lines, parsedModel, oldAliasSanitised, newAliasSanitised);
+        // 2 & 3. Rewrite data.{alias}.* references, written as the alias is
+        addDataReferenceReplacements(replacements, lines, parsedModel, oldAliasSanitised, newAlias);
 
         return replacements;
     }
@@ -419,18 +475,19 @@ public class CommandExecutor {
      */
     private void addDataReferenceReplacements(List<TextReplacement> replacements, String[] lines,
                                               INIModelParser.ParsedModel parsedModel,
-                                              String oldNameSanitised, String newNameSanitised) {
-        Pattern dataRefPattern = Pattern.compile("\\bdata\\." + Pattern.quote(oldNameSanitised) + "\\.");
-        String dataRefReplacement = "data." + newNameSanitised + ".";
+                                              String oldNameSanitised, String newName) {
+        // In any case, as the engine resolves it; only the name is replaced.
+        Pattern dataRefPattern = Pattern.compile("(?<=\\bdata\\.)" + Pattern.quote(oldNameSanitised) + "(?=\\.)",
+            Pattern.CASE_INSENSITIVE);
 
-        // Property values (e.g., data.patterns_csv.by_name.pattern_1 in expressions)
-        for (INIModelParser.Section section : parsedModel.getSections().values()) {
-            if (!section.getName().startsWith("node.")) continue;
+        // Property values (e.g., data.patterns_csv.by_name.pattern_1 in node, var, ras and fn expressions)
+        for (INIModelParser.Section section : parsedModel.getAllSections()) {
+            if (section.getName().equals("data")) continue;
 
-            for (INIModelParser.Property prop : section.getProperties().values()) {
+            for (INIModelParser.Property prop : section.getAllProperties()) {
                 // Check if this property value contains a reference to the old name
                 if (dataRefPattern.matcher(prop.getValue()).find()) {
-                    addPatternMatches(replacements, lines, prop.getLineNumber(), dataRefPattern, true, dataRefReplacement);
+                    addValueMatches(replacements, lines, prop, dataRefPattern, newName);
                 }
             }
         }
@@ -438,7 +495,7 @@ public class CommandExecutor {
         // Output references: data.{name}.*
         for (INIModelParser.ListEntry outputRef : parsedModel.getOutputReferenceEntries()) {
             if (dataRefPattern.matcher(outputRef.text()).find()) {
-                addPatternMatches(replacements, lines, outputRef.lineNumber(), dataRefPattern, false, dataRefReplacement);
+                addPatternMatches(replacements, lines, outputRef.lineNumber(), 0, dataRefPattern, newName);
             }
         }
     }
@@ -446,52 +503,71 @@ public class CommandExecutor {
     /**
      * Adds a replacement for a property whose entire (trimmed) value is the old name
      * in any case (e.g. {@code ds_1 = oldName}), anchored to the value span: after the first
-     * {@code =}, before any inline comment, whitespace-trimmed. The key and any
-     * comment on the same line are untouchable by construction.
+     * {@code =} (or on a continuation line), before any inline comment, whitespace-trimmed.
+     * The key and any comment are untouchable by construction.
      */
     private void addValueSpanReplacement(List<TextReplacement> replacements, String[] lines,
-                                         int lineNumber, String oldName, String newName) {
-        String line = lineAt(lines, lineNumber);
-        if (line == null) {
-            return;
-        }
-        int eq = line.indexOf('=');
-        if (eq < 0) {
-            return; // value on a continuation line; nothing to rename on this line
-        }
-        int end = commentStartColumn(line);
-        int valueStart = eq + 1;
-        while (valueStart < end && Character.isWhitespace(line.charAt(valueStart))) {
-            valueStart++;
-        }
-        int valueEnd = end;
-        while (valueEnd > valueStart && Character.isWhitespace(line.charAt(valueEnd - 1))) {
-            valueEnd--;
-        }
-        String value = line.substring(valueStart, valueEnd);
-        if (value.equalsIgnoreCase(oldName)) {
-            replacements.add(new TextReplacement(lineNumber, valueStart, value, newName));
+                                         INIModelParser.Property prop, String oldName, String newName) {
+        for (int lineNumber = prop.getLineNumber(); lineNumber <= prop.getLastLineNumber(); lineNumber++) {
+            String line = lineAt(lines, lineNumber);
+            int from = valueStartColumn(line, lineNumber == prop.getLineNumber());
+            if (from < 0) {
+                return;
+            }
+            int end = commentStartColumn(line);
+            while (from < end && IniSyntax.isWhiteSpace(line.charAt(from))) {
+                from++;
+            }
+            while (end > from && IniSyntax.isWhiteSpace(line.charAt(end - 1))) {
+                end--;
+            }
+            if (from < end) {
+                String value = line.substring(from, end);
+                if (value.equalsIgnoreCase(oldName)) {
+                    replacements.add(new TextReplacement(lineNumber, from, value, newName));
+                }
+                return;
+            }
         }
     }
 
     /**
+     * Adds one range-anchored replacement per match of {@code pattern} in a property's
+     * value: after the first {@code =}, then every continuation line, each up to any
+     * inline comment.
+     */
+    private void addValueMatches(List<TextReplacement> replacements, String[] lines,
+                                 INIModelParser.Property prop, Pattern pattern, String newText) {
+        for (int lineNumber = prop.getLineNumber(); lineNumber <= prop.getLastLineNumber(); lineNumber++) {
+            int from = valueStartColumn(lineAt(lines, lineNumber), lineNumber == prop.getLineNumber());
+            if (from < 0) {
+                return;
+            }
+            addPatternMatches(replacements, lines, lineNumber, from, pattern, newText);
+        }
+    }
+
+    /** Where a value starts on its line: after the first {@code =} on the key line; -1 if none. */
+    private static int valueStartColumn(String line, boolean keyLine) {
+        if (line == null) {
+            return -1;
+        }
+        if (!keyLine) {
+            return 0;
+        }
+        int eq = line.indexOf('=');
+        return eq < 0 ? -1 : eq + 1;
+    }
+
+    /**
      * Adds one range-anchored replacement per match of {@code pattern} on the given
-     * line, searching only up to any inline comment and — when {@code valueRegionOnly}
-     * — only after the first {@code =}.
+     * line, from column {@code from} up to any inline comment.
      */
     private void addPatternMatches(List<TextReplacement> replacements, String[] lines, int lineNumber,
-                                   Pattern pattern, boolean valueRegionOnly, String newText) {
+                                   int from, Pattern pattern, String newText) {
         String line = lineAt(lines, lineNumber);
         if (line == null) {
             return;
-        }
-        int from = 0;
-        if (valueRegionOnly) {
-            int eq = line.indexOf('=');
-            if (eq < 0) {
-                return; // reference sits on a continuation line; out of reach of line-based rename
-            }
-            from = eq + 1;
         }
         int end = commentStartColumn(line);
         if (from >= end) {
@@ -805,9 +881,9 @@ public class CommandExecutor {
 
     // --- ds_N link-specifier text surgery (auto-link on insert) ---
 
-    /** Matches a trimmed {@code ds_N = ...} property line, capturing N. */
-    private static final java.util.regex.Pattern DS_KEY_PATTERN =
-        java.util.regex.Pattern.compile("^ds_(\\d+)\\s*=");
+    /** Matches a {@code ds_N = ...} property line, key in any case, capturing N. */
+    private static final Pattern DS_KEY_PATTERN = Pattern.compile(
+        "^S*ds_(\\d+)S*=".replace("S", IniSyntax.WHITE_SPACE_CLASS), Pattern.CASE_INSENSITIVE);
 
     /**
      * The first free {@code ds_N} index (from 1) among the given lines — a node section's
@@ -862,11 +938,12 @@ public class CommandExecutor {
      */
     static TextEdit dsValueReassignment(String text, String upstreamNode, String oldTarget, String newTarget) {
         for (NodeSectionLocator.DsReference ref : NodeSectionLocator.findDsReferences(text)) {
-            if (!ref.sourceNode().equals(upstreamNode) || !ref.target().equals(oldTarget)) {
+            if (!EngineNames.nodeKey(ref.sourceNode()).equals(EngineNames.nodeKey(upstreamNode))
+                    || !EngineNames.nodeKey(ref.target()).equals(EngineNames.nodeKey(oldTarget))) {
                 continue;
             }
             TextEdit edit = dsValueEdit(text.substring(ref.lineStart(), ref.lineEnd()), ref.lineStart(),
-                oldTarget, newTarget);
+                ref.target(), newTarget);
             if (edit != null) {
                 return edit;
             }
@@ -958,7 +1035,7 @@ public class CommandExecutor {
             for (int i = lineIndex + 1; i < lines.length; i++) {
                 String nextLine = lines[i];
                 // Continuation line: non-empty and starts with whitespace
-                if (!nextLine.isEmpty() && Character.isWhitespace(nextLine.charAt(0))) {
+                if (IniContinuation.isContinuationLine(nextLine)) {
                     endLineIndex = i;
                 } else {
                     break;
