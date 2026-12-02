@@ -27,21 +27,21 @@ public class ThemePreferencePage extends AbstractPreferencePage {
     private static final String FOLLOW_ITEM = "Follow application theme";
 
     private final ThemeManager themeManager;
-    private final Runnable onMapPreferencesChanged;
+    private final Runnable onNodeThemeChanged;
 
     private JComboBox<KalixTheme> themeComboBox;
     private JComboBox<Object> nodeThemeComboBox;
     private JComboBox<Object> syntaxThemeComboBox;
 
     /**
-     * @param themeManager            applies application and syntax theme switches
-     * @param onMapPreferencesChanged notified after the node theme preference changes
-     *                                (the listener re-resolves the preference)
+     * @param themeManager       applies application and syntax theme switches
+     * @param onNodeThemeChanged notified after the node theme preference changes
+     *                           (the listener re-resolves the preference)
      */
-    public ThemePreferencePage(ThemeManager themeManager, Runnable onMapPreferencesChanged) {
+    public ThemePreferencePage(ThemeManager themeManager, Runnable onNodeThemeChanged) {
         super("Themes");
         this.themeManager = themeManager;
-        this.onMapPreferencesChanged = onMapPreferencesChanged;
+        this.onNodeThemeChanged = onNodeThemeChanged;
         initializePanel();
     }
 
@@ -95,7 +95,7 @@ public class ThemePreferencePage extends AbstractPreferencePage {
                 ThemePreferences.storeNodeThemeFollow();
             }
             // Notify callback to update map display (re-resolves the preference)
-            onMapPreferencesChanged.run();
+            onNodeThemeChanged.run();
         });
         formPanel.add(nodeThemeComboBox, gbc);
 

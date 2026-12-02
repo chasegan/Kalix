@@ -197,11 +197,18 @@ the engine never does. `IniSyntax.annotation()` is the only lexer for it, and to
 other `IniSyntax` rule the line is still a comment, so parsers that strip comments are
 untouched. `ModelParser` attaches an `aka` above a `[node.*]` header to that node
 (`ModelNode.getAka()`); a code line in between orphans it. `NodeLabelMode` owns what
-the map draws per node (names / aka only / hidden, with the hover rule) and the one
-toolbar button cycles it; `MapRenderer` draws the lines it is given. The editor
-tokenises annotation lines as `Token.ANNOTATION`.
+the map draws per node (names / aka only / hidden, with the hover rule) and the label
+button on the map's toolbar (`MapToolBar`) cycles it; `MapRenderer` draws the lines it
+is given. The editor tokenises annotation lines as `Token.ANNOTATION`.
 
-Key files: `IniSyntax.java`, `ModelParser.java`, `NodeLabelMode.java`, `ToolBarBuilder.java`
+Key files: `IniSyntax.java`, `ModelParser.java`, `NodeLabelMode.java`, `MapToolBar.java`
+
+### Map toolbar (#534)
+- `MapView` is a model document's contextual view: a `JLayeredPane` with the `MapPanel` filling it and its `MapToolBar` floating over the top-right corner. The toolbar contains a point only where a button does, so its padding passes the mouse to the map, and the wheel over a button is forwarded to the map.
+- Gridlines and node-label mode are per-map view state. `MapPanel` owns them and fires them as bound properties; the toolbar's buttons and the View menu's items follow the map and change only that map.
+- Nothing saves a map's gridlines or label mode (ADR-0015 §3). The preferences `map.showGridlines` and `map.labelMode` are only the defaults for new maps: Preferences > Node Diagram writes them and `KalixIDE.configureDocument` applies them once per document.
+
+Key files: `MapView.java`, `MapToolBar.java`, `MapPanel.java`
 
 ### Folding (#494)
 `KalixIniFoldParser` is the one fold grammar, registered for the Kalix INI style beside
