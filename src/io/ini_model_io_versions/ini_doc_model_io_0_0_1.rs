@@ -2381,7 +2381,7 @@ fn parse_account_table(flat: &str, model: &mut Model) -> Result<AccountTableData
 /// const.* reference (shared months live in [const]).
 fn parse_ras_trigger(s: &str, model: &mut Model, line: usize) -> Result<RasTrigger, String> {
     let trimmed = s.trim();
-    match trimmed {
+    match fold(trimmed).as_ref() {
         "every_step" => return Ok(RasTrigger::EveryStep),
         "start_month" => return Ok(RasTrigger::StartMonth),
         "start_year" => return Ok(RasTrigger::StartYear),
@@ -2391,11 +2391,11 @@ fn parse_ras_trigger(s: &str, model: &mut Model, line: usize) -> Result<RasTrigg
         }
         _ => {}
     }
-    if let Some(inner) = trimmed.strip_prefix("start_water_year(").and_then(|r| r.strip_suffix(')')) {
+    if let Some(inner) = strip_prefix_ignore_case(trimmed, "start_water_year(").and_then(|r| r.strip_suffix(')')) {
         let arg = inner.trim();
         let month_value = if let Ok(m) = arg.parse::<f64>() {
             m
-        } else if arg.starts_with("const.") {
+        } else if strip_prefix_ignore_case(arg, "const.").is_some() {
             model.data_cache.constants.get_value_by_name(arg)
                 .map_err(|e| format!("Error on line {}: {}", line, e))?
         } else {
@@ -2437,7 +2437,7 @@ struct ParsedRasAction {
 fn parse_ras_action(s: &str, model: &mut Model, line: usize) -> Result<ParsedRasAction, String> {
     let no_self = |action: RasAction| ParsedRasAction { action, self_slots: None, uses_pair: false };
     let trimmed = s.trim();
-    match trimmed {
+    match fold(trimmed).as_ref() {
         "set_full" => return Ok(no_self(RasAction::SetFull)),
         "set_empty" => return Ok(no_self(RasAction::SetEmpty)),
         "reset_allocation" => return Ok(no_self(RasAction::ResetAllocation)),
@@ -2450,6 +2450,9 @@ fn parse_ras_action(s: &str, model: &mut Model, line: usize) -> Result<ParsedRas
             return Err(format!("Error on line {}: Invalid RAS action '{}'. Expected one of: {}", line, trimmed, RAS_ACTIONS));
         }
     };
+    let written_name = name;
+    let name_lower = name.to_ascii_lowercase();
+    let name = name_lower.as_str();
     // distribute(x, by_size|by_balance): the weight keyword is the last
     // top-level argument; the amount is everything before it.
     let (arg, distribute_by) = if name == "distribute" {
@@ -2457,11 +2460,11 @@ fn parse_ras_action(s: &str, model: &mut Model, line: usize) -> Result<ParsedRas
             return Err(format!("Error on line {}: distribute() needs an amount and a weight: \
                 distribute(x, by_size) or distribute(x, by_balance)", line));
         };
-        let by = match arg[comma + 1..].trim() {
+        let by = match fold(&arg[comma + 1..]).as_ref() {
             "by_size" => DistributeBy::Size,
             "by_balance" => DistributeBy::Balance,
-            other => return Err(format!("Error on line {}: Unknown distribute weight '{}'. \
-                Expected by_size or by_balance", line, other)),
+            _ => return Err(format!("Error on line {}: Unknown distribute weight '{}'. \
+                Expected by_size or by_balance", line, arg[comma + 1..].trim())),
         };
         let amount = arg[..comma].trim();
         if amount.is_empty() {
@@ -2473,7 +2476,7 @@ fn parse_ras_action(s: &str, model: &mut Model, line: usize) -> Result<ParsedRas
         (arg, None)
     };
     let parsed_arg = DynamicInput::from_string_ras_action(arg, &mut model.data_cache)
-        .map_err(|e| format!("Error on line {}: Invalid argument for RAS action '{}': {}", line, name, e))?;
+        .map_err(|e| format!("Error on line {}: Invalid argument for RAS action '{}': {}", line, written_name, e))?;
     // Announcements are one percentage for the whole group
     // (kalix-allocation-components.md §3.4): per-account self reads would
     // dissolve that meaning (and the pct recorder with it).
@@ -2503,7 +2506,7 @@ fn parse_ras_action(s: &str, model: &mut Model, line: usize) -> Result<ParsedRas
         // its own targets.
         "carryover" => return Err(format!("Error on line {}: 'carryover' is not an action. Target the \
             pool group and write it directly: action = set(x * self.pair.balance)", line)),
-        other => return Err(format!("Error on line {}: Unknown RAS action '{}'. Expected one of: {}", line, other, RAS_ACTIONS)),
+        _ => return Err(format!("Error on line {}: Unknown RAS action '{}'. Expected one of: {}", line, written_name, RAS_ACTIONS)),
     };
     Ok(ParsedRasAction { action, self_slots: parsed_arg.self_slots, uses_pair: parsed_arg.uses_pair })
 }
