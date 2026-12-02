@@ -36,7 +36,8 @@ which way every context menu goes.
 
 1. **A component popup menu** (`setComponentPopupMenu`). Swing restyles it
    with its component and opens it from the keyboard.
-2. **Keep the menu and restyle it when its owner is restyled.**
+2. **Keep the menu, with a listener that restyles it when its owner's style
+   changes.**
 3. **Keep the menu and restyle it just before it is shown.**
 4. **Build the menu when it is shown.**
 
@@ -83,11 +84,14 @@ go stale.
 - ❌ The menu is chosen and opened before the click's position is known, so
   it cannot select first, vary by row, or stay closed on empty space.
 
-### Option 2: Restyle with the owner
+### Option 2: A listener on the owner's style
 
 - ✅ One line where the menu is built.
-- ❌ Tried and withdrawn. A panel or a button shares one style object, so it
-  signals no change, and the menu is not restyled.
+- ❌ Tried and withdrawn. The listener hears the owner's `UI` property
+  change. A panel or a button shares one style object, so the property does
+  not change and the menu is not restyled. A component's own `updateUI`
+  always runs, which is why §4 uses that.
+- ❌ The fields and listeners that keep the items up to date remain.
 
 ### Option 3: Restyle before showing
 
@@ -104,9 +108,10 @@ go stale.
 ## Worked example
 
 The plot's menu. Before: `setupContextMenu` ran once, kept the axis submenus,
-the scale radio items, the two missing-data checkboxes and the Key's axis
-move in fields, and a `popupMenuWillBecomeVisible` listener renamed, hid,
-ticked and greyed them as the menu opened. After: `buildContextMenu(keySeries)`
+the scale submenu, the line-shape radio items, the two missing-data
+checkboxes and the Key's axis move in fields, and a
+`popupMenuWillBecomeVisible` listener renamed, hid, ticked and greyed them as
+the menu opened. After: `buildContextMenu(keySeries)`
 makes the menu from the plot's state. The right axis' submenu is added only
 while the plot has a right axis, and `Move to right Y axis` only over a Key
 entry.
@@ -114,7 +119,7 @@ entry.
 ## Enforcement
 
 - **Structural**: `TablePopupMenu.install` takes a builder, not a menu, so a
-  table cannot keep one. The trees, the plot and the plot tabs hold no menu
+  table is not handed one to keep. The trees, the plot and the plot tabs hold no menu
   field. `PlotContextMenuTest`, `RunContextMenuManagerTest`,
   `OptimisationTreeManagerTest` and `TablePopupMenuTest` test the menu a click
   builds.
