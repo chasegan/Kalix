@@ -1,0 +1,141 @@
+package com.kalix.ide.linter;
+
+import com.kalix.ide.linter.model.ValidationIssue;
+import com.kalix.ide.linter.model.ValidationResult;
+import com.kalix.ide.linter.parsing.INIModelParser;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * Section headers, keys, prefixes and names match ignoring case in the linter, as
+ * they do in the engine; the written spelling is kept for display.
+ */
+class CaseForgivingLintTest {
+
+    private static final class EnabledSchemaManager extends SchemaManager {
+        private final LinterSchema schema = LinterSchema.loadDefault();
+
+        @Override
+        public LinterSchema getCurrentSchema() {
+            return schema;
+        }
+
+        @Override
+        public boolean isLintingEnabled() {
+            return true;
+        }
+    }
+
+    private static final String MIXED_CASE_MODEL = """
+        [Kalix]
+        Version = 0.0.1
+
+        [Var.V]
+        Phase = flow
+        X = 2
+
+        [NODE.Src]
+        LOC = 0, 0
+        Type = Inflow
+        Inflow = Var.v.x + This.DSFLOW[-1, 0] + Node.SINK.dsflow[-1, 0] + Sim.Month
+        DS_1 = sink
+
+        [node.Sink]
+        loc = 0, 10
+        type = blackhole
+
+        [Outputs]
+        Node.SRC.DSFLOW
+        var.V.X
+        """;
+
+    private static List<ValidationIssue> lint(String ini) {
+        return new ModelLinter(new EnabledSchemaManager()).validate(ini, null).getIssues();
+    }
+
+    @Test
+    void mixedCaseModelLintsClean() {
+        assertEquals(List.of(), lint(MIXED_CASE_MODEL));
+    }
+
+    @Test
+    void lookupsFindSectionsKeysAndNodesInAnyCaseAndKeepTheWrittenSpelling() {
+        INIModelParser.ParsedModel model = INIModelParser.parse(MIXED_CASE_MODEL);
+
+        INIModelParser.Section kalix = model.getSections().get("KALIX");
+        assertNotNull(kalix);
+        assertEquals("kalix", kalix.getName());
+        assertEquals("Kalix", kalix.getWrittenName());
+        assertEquals("version", kalix.getProperties().get("VERSION").getKey());
+        assertEquals("Version", kalix.getProperties().get("version").getWrittenKey());
+
+        INIModelParser.NodeSection src = model.getNodes().get("SRC");
+        assertNotNull(src);
+        assertEquals("Src", src.getNodeName());
+        assertEquals("node.src", src.getName());
+        assertEquals("Inflow", src.getNodeType());
+        assertTrue(model.getSections().containsKey("node.SINK"));
+    }
+
+    @Test
+    void aliasesAreKeyedAsTheEngineNamesTheSourceAndMapToThePath() {
+        INIModelParser.ParsedModel model = INIModelParser.parse("[data]\nMy-Rain = ./Rain.csv\n");
+        assertEquals("./Rain.csv", model.getInputFileAliases().get("my_rain"));
+        assertEquals(2, model.getInputFileAliasLineNumbers().get("my_rain"));
+    }
+
+    @Test
+    void aRepeatedSectionInAnotherCaseIsADuplicateNamingBothSpellings() {
+        List<ValidationIssue> issues = lint("[kalix]\nversion = 0.0.1\n[Kalix]\nstart = 2020-01-01\n").stream()
+            .filter(i -> "duplicate_section".equals(i.getRuleName())).toList();
+        assertEquals(1, issues.size());
+        assertEquals(3, issues.get(0).getLineNumber());
+        assertTrue(issues.get(0).getMessage().contains("also defined as [kalix] on line 1; section names are not case sensitive"),
+            issues.get(0).getMessage());
+    }
+
+    @Test
+    void aRepeatedKeyInAnotherCaseIsADuplicate() {
+        List<ValidationIssue> issues = lint("[node.a]\ntype = gauge\nloc = 1, 2\nLOC = 3, 4\n").stream()
+            .filter(i -> "duplicate_key".equals(i.getRuleName())).toList();
+        assertEquals(1, issues.size());
+        assertEquals(4, issues.get(0).getLineNumber());
+    }
+
+    @Test
+    void anUnknownParameterIsNamedAsWritten() {
+        List<ValidationIssue> issues = lint("[node.a]\ntype = gauge\nloc = 1, 2\nAreaa = 3\n").stream()
+            .filter(i -> "unknown_parameter".equals(i.getRuleName())).toList();
+        assertEquals(1, issues.size());
+        assertTrue(issues.get(0).getMessage().contains("'Areaa'"), issues.get(0).getMessage());
+    }
+
+    @Test
+    void aLinkToANodeWrittenInAnotherCaseResolves() {
+        String ini = "[node.Up]\ntype = gauge\nloc = 1, 2\nds_1 = DOWN\n\n[node.down]\ntype = blackhole\nloc = 1, 3\n";
+        assertEquals(List.of(), lint(ini).stream()
+            .filter(i -> i.getRuleName().contains("reference") || i.getRuleName().contains("ordering")).toList());
+    }
+
+    @Test
+    void outputMessagesQuoteTheEntryAsWritten() {
+        List<ValidationIssue> issues = lint("[node.Dam]\ntype = blackhole\nloc = 0, 0\n\n[outputs]\nNode.Dam.BOGUS\nNode.Weir.dsflow\nVar.Flows.X\n");
+        List<String> messages = issues.stream().map(ValidationIssue::getMessage).toList();
+        assertTrue(messages.contains("Output reference points to non-existent node: Weir"), messages.toString());
+        assertTrue(messages.stream().anyMatch(m -> m.startsWith("Output property 'BOGUS' is not allowed")), messages.toString());
+        assertTrue(messages.stream().anyMatch(m -> m.startsWith("Output reference points to unknown var block: Flows")),
+            messages.toString());
+    }
+
+    @Test
+    void anAnnotationWithNoEffectNamesTheHeaderAsWritten() {
+        List<String> messages = lint("#@aka = Main\n[Kalix]\nversion = 0.0.1\n").stream()
+            .map(ValidationIssue::getMessage).toList();
+        assertTrue(messages.contains("'aka' has no effect on [Kalix]"), messages.toString());
+    }
+}

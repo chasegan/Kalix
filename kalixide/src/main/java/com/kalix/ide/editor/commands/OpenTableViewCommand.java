@@ -124,7 +124,10 @@ public class OpenTableViewCommand implements EditorCommand {
             return;
         }
 
-        String tableName = sectionName.substring("table.".length());
+        // Titled as the header spells the table's name
+        INIModelParser.ParsedModel model = modelSupplier.get();
+        INIModelParser.Section section = model != null ? model.getSections().get(sectionName) : null;
+        String tableName = (section != null ? section.getWrittenName() : sectionName).substring("table.".length());
         int nCols = readNCols(sectionName);
         TablePropertyDefinition definition = nCols > 2
                 ? new LookupTable2dDefinition(tableName, nCols)
@@ -199,7 +202,7 @@ public class OpenTableViewCommand implements EditorCommand {
             // Always update when user clicks Accept - they may want to change
             // formatting even if the parsed values are the same.
             boolean success = executor.replacePropertyValue(
-                    property.getKey(), currentValue, newValue, property.getLineNumber());
+                    property.getWrittenKey(), currentValue, newValue, property.getLineNumber());
             if (success) {
                 logger.info("Updated {} property via table view", property.getKey());
             }

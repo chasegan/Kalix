@@ -93,7 +93,7 @@ public class TableSectionValidator implements ValidationStrategy {
                     break;
                 default:
                     result.addIssue(prop.getLineNumber(),
-                            "Unexpected property '" + prop.getKey() + "' in [" + sectionName
+                            "Unexpected property '" + prop.getWrittenKey() + "' in [" + section.getWrittenName()
                                     + "] (allowed: values, n_cols, bilinear)",
                             ValidationRule.Severity.ERROR, "unexpected_table_property");
                     break;

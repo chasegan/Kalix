@@ -57,7 +57,7 @@ public class INIModelParser {
 
     public static class ParsedModel {
         private final List<SyntaxIssue> syntaxIssues = new ArrayList<>();
-        private final Map<String, Section> sections = new LinkedHashMap<>();
+        private final Map<String, Section> sections = new FoldedKeyMap<>();
         private final List<String> inputFiles = new ArrayList<>();
         private final List<ListEntry> inputFileEntries = new ArrayList<>();
         private final List<String> outputReferences = new ArrayList<>();
@@ -65,12 +65,13 @@ public class INIModelParser {
         private final Map<String, Integer> outputReferenceLineNumbers = new LinkedHashMap<>(); // Track line numbers for output refs
         private final Map<String, Integer> inputFileLineNumbers = new LinkedHashMap<>(); // Track line numbers for input files
         private final Map<String, String> inputFileAliases = new LinkedHashMap<>();
-        private final Map<String, Integer> inputFileAliasLineNumbers = new LinkedHashMap<>();  // Track line numbers for aliases
-        private final Map<String, NodeSection> nodes = new LinkedHashMap<>();
+        private final Map<String, Integer> inputFileAliasLineNumbers = new LinkedHashMap<>();
+        private final Map<String, NodeSection> nodes = new FoldedKeyMap<>();
         private final List<NodeSection> allNodeSections = new ArrayList<>(); // Track all nodes including duplicates
         private final List<Section> allSections = new ArrayList<>(); // Every section header in document order, repeats included
 
         public List<SyntaxIssue> getSyntaxIssues() { return syntaxIssues; }
+        /** Sections by folded name: a lookup in any case finds the section. */
         public Map<String, Section> getSections() { return sections; }
         public List<String> getInputFiles() { return inputFiles; }
         /** Every {@code [data]} file path with its line, in document order, duplicates included. */
@@ -82,8 +83,11 @@ public class INIModelParser {
         public Map<String, Integer> getOutputReferenceLineNumbers() { return outputReferenceLineNumbers; }
         /** Line of the LAST occurrence of each input file path; see {@link #getInputFileEntries()}. */
         public Map<String, Integer> getInputFileLineNumbers() { return inputFileLineNumbers; }
+        /** Input file paths by alias, keyed as the engine names the source ({@link EngineNames#sanitize}). */
         public Map<String, String> getInputFileAliases() { return inputFileAliases; }
+        /** Alias lines, keyed as {@link #getInputFileAliases()}. */
         public Map<String, Integer> getInputFileAliasLineNumbers() { return inputFileAliasLineNumbers; }
+        /** Node sections by folded node name: a lookup in any case finds the node. */
         public Map<String, NodeSection> getNodes() { return nodes; }
         public List<NodeSection> getAllNodeSections() { return allNodeSections; }
         /** Every section in document order, repeated headers included; {@link #getSections()} keeps the last of a repeat. */
@@ -91,24 +95,29 @@ public class INIModelParser {
     }
 
     public static class Section {
+        private final String writtenName;
         private final String name;
         private final int startLine;
         private int endLine;
-        private final Map<String, Property> properties = new LinkedHashMap<>();
+        private final Map<String, Property> properties = new FoldedKeyMap<>();
         private final List<Property> allProperties = new ArrayList<>();
 
-        public Section(String name, int startLine) {
-            this.name = name;
+        public Section(String writtenName, int startLine) {
+            this.writtenName = writtenName;
+            this.name = IniSyntax.fold(writtenName);
             this.startLine = startLine;
             this.endLine = startLine; // Will be updated as we parse
         }
 
+        /** The folded name the engine matches the header by, e.g. {@code node.dam}. */
         public String getName() { return name; }
+        /** The name as written between the brackets, trimmed, e.g. {@code Node.Dam}. */
+        public String getWrittenName() { return writtenName; }
         ///  startLine is the line number of the start of the section
         public int getStartLine() { return startLine; }
         ///  endLine is the line number of the end of the section
         public int getEndLine() { return endLine; }
-        /** Properties by key; a repeated key resolves to its LAST occurrence. */
+        /** Properties by folded key; a repeated key, in any case, resolves to its LAST occurrence. */
         public Map<String, Property> getProperties() { return properties; }
         /** Every property in document order, repeated keys included. */
         public List<Property> getAllProperties() { return allProperties; }
@@ -139,17 +148,22 @@ public class INIModelParser {
     }
 
     public static class Property {
+        private final String writtenKey;
         private final String key;
         private final String value;
         private final int lineNumber;
 
-        public Property(String key, String value, int lineNumber) {
-            this.key = key;
+        public Property(String writtenKey, String value, int lineNumber) {
+            this.writtenKey = writtenKey;
+            this.key = IniSyntax.fold(writtenKey);
             this.value = value;
             this.lineNumber = lineNumber;
         }
 
+        /** The folded key the engine matches by, e.g. {@code ds_1}. */
         public String getKey() { return key; }
+        /** The key as written, e.g. {@code DS_1}. */
+        public String getWrittenKey() { return writtenKey; }
         public String getValue() { return value; }
         public int getLineNumber() { return lineNumber; }
     }
@@ -241,9 +255,8 @@ public class INIModelParser {
                 currentSection.addProperty(key, value, lineNumber);
                 currentSection.updateEndLine(i + 1);
 
-                // Special handling for node type
-                if (currentSection instanceof NodeSection && "type".equals(key)) {
-                    ((NodeSection) currentSection).setNodeType(value);
+                if (currentSection instanceof NodeSection node && "type".equals(IniSyntax.fold(key))) {
+                    node.setNodeType(value);
                 }
                 continue;
             }
@@ -287,8 +300,9 @@ public class INIModelParser {
             String filePath = fullLine.substring(equals + 1).trim();
 
             section.addProperty(alias, filePath, lineNumber);
-            model.getInputFileAliases().put(alias, filePath);
-            model.getInputFileAliasLineNumbers().put(alias, lineNumber);
+            String source = EngineNames.sanitize(alias);
+            model.getInputFileAliases().put(source, filePath);
+            model.getInputFileAliasLineNumbers().put(source, lineNumber);
             model.getInputFiles().add(filePath);
             model.getInputFileEntries().add(new ListEntry(filePath, lineNumber));
             model.getInputFileLineNumbers().put(filePath, lineNumber);
@@ -379,7 +393,7 @@ public class INIModelParser {
                         ? "Unknown annotation '" + key + "'; annotation keys are lowercase: '" + lowercase.key() + "'"
                         : "Unknown annotation '" + key + "'",
                     RULE_ANNOTATION_UNKNOWN_KEY));
-            } else if (sectionName != null && !known.appliesTo(sectionName)) {
+            } else if (sectionName != null && !known.appliesTo(IniSyntax.fold(sectionName))) {
                 model.getSyntaxIssues().add(new SyntaxIssue(p.lineNumber(),
                     "'" + key + "' has no effect on [" + sectionName + "]", RULE_ANNOTATION_NO_EFFECT));
             }
@@ -399,8 +413,9 @@ public class INIModelParser {
     private static Section createSection(String sectionName, int lineNumber, ParsedModel model) {
         Section section;
 
-        // Check if this is a node section: "node.<name>" with a non-empty name
-        if (sectionName.startsWith(NODE_SECTION_PREFIX) && sectionName.length() > NODE_SECTION_PREFIX.length()) {
+        // A node section: "node.<name>", prefix in any case, with a non-empty name
+        if (sectionName.length() > NODE_SECTION_PREFIX.length()
+                && sectionName.regionMatches(true, 0, NODE_SECTION_PREFIX, 0, NODE_SECTION_PREFIX.length())) {
             String nodeName = sectionName.substring(NODE_SECTION_PREFIX.length());
             section = new NodeSection(sectionName, nodeName, lineNumber);
 

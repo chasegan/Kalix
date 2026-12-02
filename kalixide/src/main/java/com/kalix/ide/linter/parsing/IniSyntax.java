@@ -168,4 +168,40 @@ public final class IniSyntax {
         }
         return code.substring(1, code.length() - 1).strip();
     }
+
+    /**
+     * The folded form of a {@link #sectionName}: the name a header is matched by,
+     * since section headers are not case sensitive. {@code null} if the line is not
+     * a well-formed header.
+     */
+    public static String sectionKey(String line) {
+        String name = sectionName(line);
+        return name == null ? null : fold(name);
+    }
+
+    /**
+     * A name lowercased in ASCII only, as the engine folds section headers, keys and
+     * definition names. Returns the same string when it has no capitals.
+     */
+    public static String fold(String name) {
+        int i = 0;
+        int length = name.length();
+        while (i < length && !isAsciiUpper(name.charAt(i))) {
+            i++;
+        }
+        if (i == length) {
+            return name;
+        }
+        char[] chars = name.toCharArray();
+        for (; i < length; i++) {
+            if (isAsciiUpper(chars[i])) {
+                chars[i] = (char) (chars[i] + ('a' - 'A'));
+            }
+        }
+        return new String(chars);
+    }
+
+    private static boolean isAsciiUpper(char c) {
+        return c >= 'A' && c <= 'Z';
+    }
 }

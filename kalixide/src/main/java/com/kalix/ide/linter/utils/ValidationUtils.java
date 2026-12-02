@@ -4,6 +4,7 @@ import com.kalix.ide.linter.LinterSchema;
 import com.kalix.ide.linter.model.ValidationResult;
 import com.kalix.ide.linter.model.ValidationRule;
 import com.kalix.ide.linter.parsing.INIModelParser;
+import com.kalix.ide.linter.parsing.IniSyntax;
 
 import java.util.Locale;
 import java.util.regex.Matcher;
@@ -69,16 +70,12 @@ public class ValidationUtils {
      * @return {@link VarRefStatus#OK} when both resolve, otherwise which half failed
      */
     public static VarRefStatus checkVarReference(String blockName, String key, INIModelParser.ParsedModel model) {
-        INIModelParser.Section varSection = model.getSections().get("var." + blockName.toLowerCase());
+        INIModelParser.Section varSection = model.getSections().get("var." + blockName);
         if (varSection == null) {
             return VarRefStatus.UNKNOWN_BLOCK;
         }
-        for (String k : varSection.getProperties().keySet()) {
-            if (!k.equalsIgnoreCase("phase") && k.equalsIgnoreCase(key)) {
-                return VarRefStatus.OK;
-            }
-        }
-        return VarRefStatus.UNKNOWN_KEY;
+        boolean found = !"phase".equals(IniSyntax.fold(key)) && varSection.getProperties().containsKey(key);
+        return found ? VarRefStatus.OK : VarRefStatus.UNKNOWN_KEY;
     }
 
     /**
@@ -128,32 +125,35 @@ public class ValidationUtils {
         // Iterate the entries, not the distinct references: a reference written
         // twice is wrong twice, on two lines.
         for (INIModelParser.ListEntry entry : model.getOutputReferenceEntries()) {
-            String outputRef = entry.text();
+            // Prefixes, names and output names match ignoring case; messages quote the entry as written.
+            String written = entry.text();
+            String outputRef = IniSyntax.fold(written);
             int line = entry.lineNumber();
 
             // A var series (var.<block>.<key>, a series written by a [var.*]
             // block) is recordable in [outputs] just like a node output.
             if (outputRef.startsWith("var.")) {
-                validateVarOutputReference(outputRef, line, model, result, rule);
+                validateVarOutputReference(written, line, model, result, rule);
                 continue;
             }
 
             // Account and RAS series (acc.<account or group>.<field>,
             // ras.<name>.fired) are recordable in [outputs] like node outputs.
             if (outputRef.startsWith("acc.") || outputRef.startsWith("ras.")) {
-                validateAccountingOutputReference(outputRef, line, model, result, rule);
+                validateAccountingOutputReference(written, line, model, result, rule);
                 continue;
             }
 
             java.util.regex.Matcher matcher = NODE_PROPERTY_REFERENCE_PATTERN.matcher(outputRef);
             if (!matcher.matches()) {
                 result.addIssue(line,
-                              "Invalid output reference format: " + outputRef + " (should be node.nodename.property)",
+                              "Invalid output reference format: " + written + " (should be node.nodename.property)",
                               rule.getSeverity(), "invalid_output_reference");
                 continue;
             }
 
-            String nodeName = matcher.group(1);
+            // Folding keeps every character's place, so the groups index the written text too
+            String nodeName = written.substring(matcher.start(1), matcher.end(1));
             String outputProperty = matcher.group(2);
 
             // Check if the node exists
@@ -186,7 +186,8 @@ public class ValidationUtils {
             // If no allowed outputs are defined, allow everything (fallback to no error/warning)
             if (!nodeTypeDef.allowedOutputs.isEmpty() && !nodeTypeDef.allowedOutputs.contains(outputProperty)) {
                 result.addIssue(line,
-                              "Output property '" + outputProperty + "' is not allowed for node type '" + nodeType + "'. Allowed outputs: " + nodeTypeDef.allowedOutputs,
+                              "Output property '" + written.substring(matcher.start(2), matcher.end(2))
+                                  + "' is not allowed for node type '" + nodeType + "'. Allowed outputs: " + nodeTypeDef.allowedOutputs,
                               rule.getSeverity(), "invalid_output_property");
                 continue;
             }
@@ -227,7 +228,7 @@ public class ValidationUtils {
      */
     private static void validateVarOutputReference(String outputRef, int line, INIModelParser.ParsedModel model,
                                                    ValidationResult result, ValidationRule rule) {
-        java.util.regex.Matcher matcher = VAR_OUTPUT_REFERENCE_PATTERN.matcher(outputRef);
+        java.util.regex.Matcher matcher = VAR_OUTPUT_REFERENCE_PATTERN.matcher(IniSyntax.fold(outputRef));
         if (!matcher.matches()) {
             result.addIssue(line,
                           "Invalid output reference format: " + outputRef + " (should be var.block.name)",
@@ -235,8 +236,8 @@ public class ValidationUtils {
             return;
         }
 
-        String blockName = matcher.group(1);
-        String varName = matcher.group(2);
+        String blockName = outputRef.substring(matcher.start(1), matcher.end(1));
+        String varName = outputRef.substring(matcher.start(2), matcher.end(2));
         switch (checkVarReference(blockName, varName, model)) {
             case UNKNOWN_BLOCK -> result.addIssue(line,
                           "Output reference points to unknown var block: " + blockName
@@ -277,7 +278,7 @@ public class ValidationUtils {
     private static void validateAccountingOutputReference(String outputRef, int line, INIModelParser.ParsedModel model,
                                                           ValidationResult result, ValidationRule rule) {
         String[] segments = outputRef.split("\\.");
-        boolean isRas = outputRef.startsWith("ras.");
+        boolean isRas = IniSyntax.fold(outputRef).startsWith("ras.");
         if (segments.length != 3) {
             result.addIssue(line,
                           "Invalid output reference format: " + outputRef + " (should be "
@@ -291,7 +292,7 @@ public class ValidationUtils {
         if (isRas) {
             allowed = RAS_OUTPUT_FIELDS;
             what = "RAS";
-        } else if (model.getSections().containsKey("acc." + segments[1].toLowerCase())) {
+        } else if (model.getSections().containsKey("acc." + segments[1])) {
             allowed = ACCOUNT_GROUP_OUTPUT_FIELDS;
             what = "account group";
         } else {
@@ -299,7 +300,7 @@ public class ValidationUtils {
             what = "account";
         }
 
-        if (!allowed.contains(segments[2].toLowerCase())) {
+        if (!allowed.contains(IniSyntax.fold(segments[2]))) {
             java.util.List<String> known = new java.util.ArrayList<>(allowed);
             java.util.Collections.sort(known);
             result.addIssue(line,
@@ -328,7 +329,7 @@ public class ValidationUtils {
      * @return Error message if invalid, null if valid
      */
     public static String validateNodeReference(String nodeRef, INIModelParser.ParsedModel model, LinterSchema schema) {
-        java.util.regex.Matcher matcher = NODE_PROPERTY_REFERENCE_PATTERN.matcher(nodeRef);
+        java.util.regex.Matcher matcher = NODE_PROPERTY_REFERENCE_PATTERN.matcher(IniSyntax.fold(nodeRef));
 
         if (!matcher.matches()) {
             return "Invalid node reference format: " + nodeRef + " (should be node.nodename.property)";

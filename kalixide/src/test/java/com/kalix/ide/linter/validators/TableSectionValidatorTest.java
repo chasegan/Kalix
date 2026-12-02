@@ -57,8 +57,14 @@ class TableSectionValidatorTest {
     @Test
     @DisplayName("Invalid table names should be flagged")
     void testInvalidTableName() {
-        assertHasIssue("[table.Bad]\nvalues = 0, 0, 1, 1\n", "Invalid table name");
+        assertHasIssue("[table.1bad]\nvalues = 0, 0, 1, 1\n", "Invalid table name");
         assertHasIssue("[table.a.b]\nvalues = 0, 0, 1, 1\n", "Invalid table name");
+    }
+
+    @Test
+    @DisplayName("A table header and its keys match in any case")
+    void testTableHeaderAndKeysInAnyCase() {
+        assertNoIssues("[Table.Rating]\nN_Cols = 2\nVALUES = 0, 0, 1, 1\n");
     }
 
     @Test

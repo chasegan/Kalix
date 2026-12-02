@@ -173,7 +173,7 @@ public class CropSectionValidator implements ValidationStrategy {
                     break;
                 default:
                     result.addIssue(prop.getLineNumber(),
-                            "Unexpected property '" + prop.getKey() + "' in [" + sectionName
+                            "Unexpected property '" + prop.getWrittenKey() + "' in [" + sectionName
                                     + "] (allowed: root_depth, initial_root_depth, p, kcb, season_len)",
                             ValidationRule.Severity.ERROR, "unexpected_crop_property");
                     break;

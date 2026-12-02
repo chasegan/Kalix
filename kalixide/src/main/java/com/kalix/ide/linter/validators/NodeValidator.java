@@ -85,7 +85,7 @@ public class NodeValidator implements ValidationStrategy {
         }
         List<INIModelParser.Property> present = new ArrayList<>();
         for (String param : group) {
-            INIModelParser.Property prop = given(node, param);
+            INIModelParser.Property prop = node.getProperties().get(param);
             if (prop != null) {
                 present.add(prop);
             }
@@ -95,7 +95,7 @@ public class NodeValidator implements ValidationStrategy {
         }
         present.sort(Comparator.comparingInt(INIModelParser.Property::getLineNumber));
         ValidationRule.Severity severity = (rule != null) ? rule.getSeverity() : ValidationRule.Severity.ERROR;
-        List<String> names = present.stream().map(INIModelParser.Property::getKey).toList();
+        List<String> names = present.stream().map(INIModelParser.Property::getWrittenKey).toList();
         // "both" only reads right for two; a group of three or more may all be given.
         String clash = names.size() == 2
                 ? "cannot have both " + names.get(0) + " and " + names.get(1)
@@ -113,13 +113,13 @@ public class NodeValidator implements ValidationStrategy {
         if (rule != null && !rule.isEnabled()) {
             return;
         }
-        INIModelParser.Property flag = given(node, overridden.whenTrue());
+        INIModelParser.Property flag = node.getProperties().get(overridden.whenTrue());
         if (flag == null || !isTrue(flag.getValue())) {
             return;
         }
         ValidationRule.Severity severity = (rule != null) ? rule.getSeverity() : ValidationRule.Severity.WARNING;
         for (String param : overridden.params()) {
-            INIModelParser.Property prop = given(node, param);
+            INIModelParser.Property prop = node.getProperties().get(param);
             if (prop != null) {
                 result.addIssue(prop.getLineNumber(),
                               "Node '" + node.getNodeName() + "': " + param + " has no effect because "
@@ -136,8 +136,8 @@ public class NodeValidator implements ValidationStrategy {
         if (rule != null && !rule.isEnabled()) {
             return;
         }
-        INIModelParser.Property prop = given(node, requires.param());
-        if (prop == null || requires.oneOf().stream().anyMatch(p -> given(node, p) != null)) {
+        INIModelParser.Property prop = node.getProperties().get(requires.param());
+        if (prop == null || requires.oneOf().stream().anyMatch(p -> node.getProperties().containsKey(p))) {
             return;
         }
         ValidationRule.Severity severity = (rule != null) ? rule.getSeverity() : ValidationRule.Severity.ERROR;
@@ -147,19 +147,6 @@ public class NodeValidator implements ValidationStrategy {
                       severity, "requires_one_of");
     }
 
-    /** The node's property of this name, whatever its case: the engine lowercases names. */
-    private static INIModelParser.Property given(INIModelParser.NodeSection node, String name) {
-        INIModelParser.Property exact = node.getProperties().get(name);
-        if (exact != null) {
-            return exact;
-        }
-        for (INIModelParser.Property prop : node.getProperties().values()) {
-            if (prop.getKey().equalsIgnoreCase(name)) {
-                return prop;
-            }
-        }
-        return null;
-    }
 
     /** Whether a boolean value is true. The engine reads the first comma-separated part. */
     private static boolean isTrue(String value) {
@@ -175,7 +162,7 @@ public class NodeValidator implements ValidationStrategy {
         // Check if parameter is allowed for this node type
         if (!typeDef.getAllowedParams().contains(paramName)) {
             result.addIssue(prop.getLineNumber(),
-                          "Unknown parameter '" + paramName + "' for node type '" + typeDef.name + "'",
+                          "Unknown parameter '" + prop.getWrittenKey() + "' for node type '" + typeDef.name + "'",
                           ValidationRule.Severity.WARNING, "unknown_parameter");
             return;
         }
@@ -320,7 +307,7 @@ public class NodeValidator implements ValidationStrategy {
         if (actualCount != expectedCount) {
             result.addIssue(prop.getLineNumber(),
                           String.format("Parameter '%s' expects %d values but got %d",
-                                      prop.getKey(), expectedCount, actualCount),
+                                      prop.getWrittenKey(), expectedCount, actualCount),
                           ValidationRule.Severity.ERROR, "incorrect_parameter_count");
         }
     }
@@ -385,7 +372,7 @@ public class NodeValidator implements ValidationStrategy {
     private void validateStringPattern(INIModelParser.Property prop, java.util.regex.Pattern pattern, ValidationResult result) {
         if (!pattern.matcher(prop.getValue()).matches()) {
             result.addIssue(prop.getLineNumber(),
-                          "Invalid format for parameter '" + prop.getKey() + "': " + prop.getValue(),
+                          "Invalid format for parameter '" + prop.getWrittenKey() + "': " + prop.getValue(),
                           ValidationRule.Severity.ERROR, "invalid_string_format");
         }
     }

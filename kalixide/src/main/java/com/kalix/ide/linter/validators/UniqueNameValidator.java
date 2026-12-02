@@ -60,13 +60,18 @@ public class UniqueNameValidator implements ValidationStrategy {
         ValidationRule rule = schema.getValidationRule("unique_section_headers");
         if (rule == null || !rule.isEnabled()) return;
 
-        Map<String, Integer> firstLine = new HashMap<>();
+        Map<String, INIModelParser.Section> first = new HashMap<>();
         for (INIModelParser.Section section : model.getAllSections()) {
             if (section instanceof INIModelParser.NodeSection) continue;
-            Integer earlier = firstLine.putIfAbsent(section.getName(), section.getStartLine());
+            INIModelParser.Section earlier = first.putIfAbsent(section.getName(), section);
             if (earlier != null) {
+                String written = section.getWrittenName();
+                String also = written.equals(earlier.getWrittenName())
+                    ? "also defined on line " + earlier.getStartLine()
+                    : "also defined as [" + earlier.getWrittenName() + "] on line " + earlier.getStartLine()
+                        + "; section names are not case sensitive";
                 result.addIssue(section.getStartLine(),
-                              "Duplicate section [" + section.getName() + "] (also defined on line " + earlier + ")",
+                              "Duplicate section [" + written + "] (" + also + ")",
                               rule.getSeverity(), "duplicate_section");
             }
         }
@@ -85,10 +90,11 @@ public class UniqueNameValidator implements ValidationStrategy {
         for (INIModelParser.Section section : model.getAllSections()) {
             Map<String, Integer> firstLine = new HashMap<>();
             for (INIModelParser.Property property : section.getAllProperties()) {
-                Integer earlier = firstLine.putIfAbsent(property.getKey().toLowerCase(Locale.ROOT), property.getLineNumber());
+                Integer earlier = firstLine.putIfAbsent(property.getKey(), property.getLineNumber());
                 if (earlier != null) {
                     result.addIssue(property.getLineNumber(),
-                                  "Duplicate key '" + property.getKey() + "' in [" + section.getName() + "] (also defined on line " + earlier + ")",
+                                  "Duplicate key '" + property.getWrittenKey() + "' in [" + section.getWrittenName()
+                                      + "] (also defined on line " + earlier + ")",
                                   rule.getSeverity(), "duplicate_key");
                 }
             }

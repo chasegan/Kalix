@@ -2,6 +2,7 @@ package com.kalix.ide.editor;
 
 import com.kalix.ide.linter.parsing.INIModelParser;
 import com.kalix.ide.linter.parsing.IniContinuation;
+import com.kalix.ide.linter.parsing.IniSyntax;
 
 /**
  * A neutral, parser-aware view of "where is the cursor in this INI document?".
@@ -99,7 +100,8 @@ public final class EditorPosition {
             String header = lines[owningPropertyLine];
             int eq = header.indexOf('=');
             if (eq >= 0) {
-                propertyKey = header.substring(0, eq).trim();
+                // Folded: keys are matched ignoring case.
+                propertyKey = IniSyntax.fold(header.substring(0, eq).trim());
             } else {
                 // Helper contract guarantees header contains '='; defensive only.
                 owningPropertyLine = -1;

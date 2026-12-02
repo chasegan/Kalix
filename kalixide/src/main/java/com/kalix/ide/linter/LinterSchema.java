@@ -3,6 +3,7 @@ package com.kalix.ide.linter;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.kalix.ide.linter.model.ValidationRule;
+import com.kalix.ide.linter.parsing.IniSyntax;
 import com.kalix.ide.linter.schema.DataType;
 import com.kalix.ide.linter.schema.NodeTypeDefinition;
 import com.kalix.ide.linter.schema.ParameterDefinition;
@@ -329,7 +330,10 @@ public class LinterSchema {
     public Map<String, SectionDefinition> getSections() { return sectionsView; }
 
     public ValidationRule getValidationRule(String name) { return validationRules.get(name); }
-    public NodeTypeDefinition getNodeType(String name) { return nodeTypes.get(name); }
+    /** The node type a {@code type} value names, in any case, as the engine reads it. */
+    public NodeTypeDefinition getNodeType(String name) {
+        return name == null ? null : nodeTypes.get(IniSyntax.fold(name.trim()));
+    }
     public DataType getDataType(String name) { return dataTypes.get(name); }
     public SectionDefinition getSection(String name) { return sections.get(name); }
 

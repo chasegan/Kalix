@@ -2,6 +2,7 @@ package com.kalix.ide.linter.validators;
 
 import com.kalix.ide.language.ExpressionLanguage;
 import com.kalix.ide.linter.parsing.INIModelParser;
+import com.kalix.ide.linter.parsing.IniSyntax;
 import com.kalix.ide.linter.LinterSchema;
 import com.kalix.ide.linter.model.FnRegistry;
 import com.kalix.ide.linter.model.ValidationContext;
@@ -333,8 +334,8 @@ public class FunctionExpressionValidator {
         // Strip optional square brackets for validation
         String refWithoutBrackets = thisRef.replaceFirst("\\[.*?\\]$", "");
 
-        // Extract the output property (everything after "this.")
-        String outputProperty = refWithoutBrackets.substring(5); // "this.".length() == 5
+        // Extract the output property (everything after "this."), in any case
+        String outputProperty = IniSyntax.fold(refWithoutBrackets.substring(5)); // "this.".length() == 5
 
         // Check if we have current node context
         if (!context.hasCurrentNode()) {
@@ -521,55 +522,57 @@ public class FunctionExpressionValidator {
             }
 
             String firstSegment = input.substring(start, pos);
+            // Namespaces and 'this' match in any case.
+            String ns = IniSyntax.fold(firstSegment);
 
             // Check if this is a data reference (starts with "data.")
-            if (firstSegment.equals("data") && pos < input.length() && input.charAt(pos) == '.') {
-                return readDottedReference(start, firstSegment, TokenType.DATA_REF);
+            if (ns.equals("data") && pos < input.length() && input.charAt(pos) == '.') {
+                return readDottedReference(start, ns, TokenType.DATA_REF);
             }
 
             // Check if this is a constant reference (starts with "const.")
-            if (firstSegment.equals("const") && pos < input.length() && input.charAt(pos) == '.') {
-                return readDottedReference(start, firstSegment, TokenType.CONST_REF);
+            if (ns.equals("const") && pos < input.length() && input.charAt(pos) == '.') {
+                return readDottedReference(start, ns, TokenType.CONST_REF);
             }
 
             // Check if this is a node reference (starts with "node.")
-            if (firstSegment.equals("node") && pos < input.length() && input.charAt(pos) == '.') {
-                return readDottedReference(start, firstSegment, TokenType.NODE_REF);
+            if (ns.equals("node") && pos < input.length() && input.charAt(pos) == '.') {
+                return readDottedReference(start, ns, TokenType.NODE_REF);
             }
 
             // Check if this is an account reference (starts with "acc.")
-            if (firstSegment.equals("acc") && pos < input.length() && input.charAt(pos) == '.') {
-                return readDottedReference(start, firstSegment, TokenType.ACC_REF);
+            if (ns.equals("acc") && pos < input.length() && input.charAt(pos) == '.') {
+                return readDottedReference(start, ns, TokenType.ACC_REF);
             }
 
             // Check if this is a RAS reference (starts with "ras.")
-            if (firstSegment.equals("ras") && pos < input.length() && input.charAt(pos) == '.') {
-                return readDottedReference(start, firstSegment, TokenType.RAS_REF);
+            if (ns.equals("ras") && pos < input.length() && input.charAt(pos) == '.') {
+                return readDottedReference(start, ns, TokenType.RAS_REF);
             }
 
             // Check if this is a table reference (starts with "table.")
-            if (firstSegment.equals("table") && pos < input.length() && input.charAt(pos) == '.') {
-                return readDottedReference(start, firstSegment, TokenType.TABLE_REF);
+            if (ns.equals("table") && pos < input.length() && input.charAt(pos) == '.') {
+                return readDottedReference(start, ns, TokenType.TABLE_REF);
             }
 
             // Check if this is a user-defined function reference (starts with "fn.")
-            if (firstSegment.equals("fn") && pos < input.length() && input.charAt(pos) == '.') {
-                return readDottedReference(start, firstSegment, TokenType.FN_REF);
+            if (ns.equals("fn") && pos < input.length() && input.charAt(pos) == '.') {
+                return readDottedReference(start, ns, TokenType.FN_REF);
             }
 
             // Check if this is a var reference (starts with "var.") - a series
             // written by a [var.*] block; supports the offset bracket syntax.
-            if (firstSegment.equals("var") && pos < input.length() && input.charAt(pos) == '.') {
-                return readDottedReference(start, firstSegment, TokenType.VAR_REF);
+            if (ns.equals("var") && pos < input.length() && input.charAt(pos) == '.') {
+                return readDottedReference(start, ns, TokenType.VAR_REF);
             }
 
             // Check if this is a sim reference (starts with "sim.")
-            if (firstSegment.equals("sim") && pos < input.length() && input.charAt(pos) == '.') {
+            if (ns.equals("sim") && pos < input.length() && input.charAt(pos) == '.') {
                 return readSimReference(start);
             }
 
             // Check if this is a 'this' reference (starts with "this.")
-            if (firstSegment.equals("this") && pos < input.length() && input.charAt(pos) == '.') {
+            if (ns.equals("this") && pos < input.length() && input.charAt(pos) == '.') {
                 return readThisReference(start);
             }
 
@@ -577,7 +580,7 @@ public class FunctionExpressionValidator {
             // with an optional offset bracket). Validity is context-checked in
             // validateThisRef; tokenizing it here keeps the error targeted
             // instead of falling through to "unknown identifier".
-            if (firstSegment.equals("this")) {
+            if (ns.equals("this")) {
                 return readBareThisReference(start);
             }
 
@@ -1553,12 +1556,13 @@ public class FunctionExpressionValidator {
 
         private void validateSimReference(String simRef, List<String> errors) {
             // Check if the sim reference is one of the known variables
-            if (!KNOWN_SIM_VARIABLES.contains(simRef)) {
+            if (!KNOWN_SIM_VARIABLES.contains(IniSyntax.fold(simRef))) {
                 errors.add("Unknown sim variable: '" + simRef + "'. Valid options are: sim.year, sim.month, sim.day, sim.day_of_year, sim.step, sim.new_day, sim.new_month, sim.new_year");
             }
         }
 
-        private void validateThisRef(String thisRef, List<String> errors) {
+        private void validateThisRef(String writtenRef, List<String> errors) {
+            String thisRef = IniSyntax.fold(writtenRef);
             // Strip optional square brackets for validation
             String refWithoutBrackets = thisRef.replaceFirst("\\[.*?\\]$", "");
 

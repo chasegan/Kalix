@@ -160,8 +160,12 @@ public final class PropertyTooltips implements HoverTipSupplier.Source {
             return null;
         }
 
+        // Titled with the key as written; the schema is looked up folded
+        INIModelParser.Section section = model != null ? model.getSections().get(sectionName) : null;
+        INIModelParser.Property property = section != null ? section.getProperties().get(propertyKey) : null;
+        String title = property != null ? property.getWrittenKey() : propertyKey;
         String status = isRequired ? "required" : isDsnode ? "downstream link" : "optional";
-        return html(propertyKey, status, nodeDef.getParameterDefinition(propertyKey));
+        return html(title, status, nodeDef.getParameterDefinition(propertyKey));
     }
 
     /**
