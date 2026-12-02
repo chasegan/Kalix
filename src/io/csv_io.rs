@@ -2,6 +2,7 @@ extern crate csv;
 
 use crate::io::error::KalixIoError;
 use crate::timeseries::Timeseries;
+use crate::misc::misc_functions::split_list;
 use crate::tid::utils::{append_date_string, date_string_to_u64_flexible, date_string_to_u64_with_format, needs_time_of_day};
 use flate2::bufread::GzDecoder;
 use flate2::{Compression, GzBuilder};
@@ -514,8 +515,7 @@ pub fn write_ts_opts(filename: &str, timeseries_vector: Vec<&Timeseries>, named_
 
 pub fn csv_string_to_f64_vec(s: &str) -> Result<Vec<f64>, String> {
     let mut result = Vec::new();
-    let ss = s.trim_end_matches(|c: char| c == ',' || c.is_whitespace()).split(",");
-    for (i, part) in ss.enumerate() {
+    for (i, part) in split_list(s)?.into_iter().enumerate() {
         match part.trim().parse::<f64>() {
             Ok(val) => result.push(val),
             Err(_) => {
@@ -527,9 +527,6 @@ pub fn csv_string_to_f64_vec(s: &str) -> Result<Vec<f64>, String> {
 }
 
 
-pub fn csv_to_string_vec(s: &str) -> Vec<String> {
-    s.trim_end_matches(|c: char| c == ',' || c.is_whitespace())
-        .split(",")
-        .map(|part| part.trim().to_lowercase())
-        .collect()
+pub fn csv_to_string_vec(s: &str) -> Result<Vec<String>, String> {
+    Ok(split_list(s)?.into_iter().map(str::to_lowercase).collect())
 }

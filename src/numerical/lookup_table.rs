@@ -26,6 +26,7 @@
 
 use std::sync::Arc;
 use rustc_hash::FxHashMap;
+use crate::misc::misc_functions::split_list;
 
 /// A 1D lookup table: clamped linear interpolation over (x, y) breakpoints.
 #[derive(Debug, Clone)]
@@ -293,11 +294,10 @@ impl LookupTable {
 
         // Tokenize: split on commas, trimming a trailing comma and whitespace
         // (same tolerance as node tables in Table::from_csv_string).
-        let trimmed = data.trim_end_matches(|c: char| c == ',' || c.is_whitespace());
-        if trimmed.trim().is_empty() {
+        let tokens = split_list(data).map_err(|e| format!("Table 'table.{}': {}", name, e))?;
+        if tokens.is_empty() {
             return Err(format!("Table 'table.{}': values is empty", name));
         }
-        let tokens: Vec<&str> = trimmed.split(',').map(str::trim).collect();
 
         if ncols == 2 {
             if bilinear {

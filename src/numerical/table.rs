@@ -1,5 +1,5 @@
 use std::fs;
-use crate::misc::misc_functions::starts_with_numeric_char;
+use crate::misc::misc_functions::{split_list, starts_with_numeric_char};
 
 /// This is a 2d table which has a fixed number of columns but may grow
 /// in length. The internal data structure is a 1d vector that is wrapped
@@ -42,8 +42,10 @@ impl Table {
         let mut answer = Self::new(ncols);
 
         // Split the string at all the commas
-        let ss = s.trim_end_matches(|c: char| c == ',' || c.is_whitespace())
-            .split(',').map(|x| x.trim()).collect::<Vec<&str>>();
+        let ss = split_list(s)?;
+        if ss.is_empty() {
+            return Err("Table has no values".to_string());
+        }
 
         // Check that there the right number of elements
         let n_elements = ss.len();

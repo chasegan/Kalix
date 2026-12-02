@@ -12,16 +12,11 @@ impl Location {
         Self { x, y }
     }
 
-    pub fn from_str(s: &str) -> Result<Location, &str> {
+    pub fn from_str(s: &str) -> Result<Location, String> {
         match csv_string_to_f64_vec(s) {
-            Ok(coords) => {
-                if coords.len() == 2 {
-                    Ok(Location::new(coords[0], coords[1]))
-                } else {
-                    Err("Error parsing node location: expected 2 coordinates.")
-                }
-            },
-            Err(_) => Err("Error parsing node location: expected 2 coordinates."),
+            Ok(coords) if coords.len() == 2 => Ok(Location::new(coords[0], coords[1])),
+            Ok(_) => Err("Error parsing node location: expected 2 coordinates.".to_string()),
+            Err(e) => Err(format!("Error parsing node location: {}", e)),
         }
     }
     

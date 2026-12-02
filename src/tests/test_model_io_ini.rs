@@ -531,6 +531,17 @@ fn test_node_table_bad_cell_is_an_error_not_a_panic() {
     assert!(msg.contains("'x'") && msg.contains("cell 8"), "{msg}");
 }
 
+/// A node table of only a comma is an error, not a panic.
+#[test]
+fn test_node_table_of_only_a_comma_is_an_error_not_a_panic() {
+    for ini in ["[node.r]\ntype = routing\nloc = 0, 40\npwl = ,\n",
+                "[node.s]\ntype = storage\nloc = 0, 0\ndimensions = ,\n",
+                "[node.l]\ntype = loss\nloc = 0, 0\ntable = ,\n"] {
+        let err = IniModelIO::read_model_string(ini).err().expect("must be an error");
+        assert!(format!("{:?}", err).contains("Empty item 1"), "{ini}: {err:?}");
+    }
+}
+
 #[test]
 fn test_save_keeps_time_of_day_on_start_and_end() {
     // A 9am start/end on a daily model must survive save and reload, not
@@ -596,4 +607,35 @@ fn test_boolean_properties_are_read_in_any_case() {
     // Anything else is still refused
     let ini = "[kalix]\n\n[node.s]\ntype = storage\norder_through = yes\ndimensions = 0, 0, 0, 0, 1, 1000, 3, 0\n";
     assert!(IniModelIO::read_model_string(ini).is_err());
+}
+
+#[test]
+fn test_extra_or_empty_list_parts_are_refused() {
+    let load = |node: &str| IniModelIO::read_model_string(&format!("[kalix]\n\n{}\n\n[node.bh]\ntype = blackhole\nloc = 1, 2\n", node));
+    let storage = |extra: &str| format!("[node.s]\ntype = storage\nloc = 5, 6\n{}\ndimensions = 0, 0, 0, 0,\n             1, 1000, 3, 0\nds_1 = bh", extra);
+    let user = |carryover: &str| format!("[node.u]\ntype = unregulated_user\nloc = 1, 2\ndemand_carryover = {}", carryover);
+    let routing = |nlm: &str| format!("[node.r]\ntype = routing\nloc = 1, 2\nnlm = {}", nlm);
+    let confluence = |regulated: &str| format!("[node.c]\ntype = confluence\nloc = 1, 2\nregulated = {}", regulated);
+    for ok in [storage("order_through = true"), storage("order_through = TRUE,"), user("true, 7"), user("true, 07"),
+               user("true,"), user("false"), "[node.a]\ntype = blackhole\nloc = 1, 2,".to_string(), routing("1, 2,")] {
+        assert!(load(&ok).is_ok(), "should load: {ok}: {:?}", load(&ok).err());
+    }
+    // Each refused for its own reason, not by whatever fails first
+    for (bad, message) in [(storage("order_through = true, 3"), "Expected 'true' or 'false'"),
+                           (user("true, 7, 1"), "at most a month"),
+                           (user("false, 7"), "A reset month needs true"),
+                           (storage("ds_01_outlet = 0, 10"), "ds_01_outlet"),
+                           (storage("ds_01_force_release = 0"), "ds_01_force_release"),
+                           (storage("ds_+1_force_release = 0"), "ds_+1_force_release"),
+                           (routing("1, 2, 3"), "Expected two values, k and m.")] {
+        let err = load(&bad).err().unwrap_or_else(|| panic!("should be refused: {bad}"));
+        assert!(format!("{err:?}").contains(message), "{bad}: {err:?}");
+    }
+    // Refused for the empty part itself, not by a later count or name check.
+    for empty in [user("true,,7"), "[node.a]\ntype = blackhole\nloc = 1, 2,,".to_string(),
+                  "[node.a]\ntype = blackhole\nloc = 1,,2".to_string(), confluence("bh,, bh"),
+                  storage("ds_1_outlet = ,"), routing(",")] {
+        let err = load(&empty).err().unwrap_or_else(|| panic!("should be refused: {empty}"));
+        assert!(format!("{err:?}").contains("Empty item"), "{empty}: {err:?}");
+    }
 }

@@ -16,7 +16,7 @@ use crate::numerical::table::Table;
 use crate::model::{ExecItem, Model, RasSlotItem, VarBlock, VarDef, VarPhase};
 use crate::misc::link_helper::LinkHelper;
 use crate::tid::utils::{date_string_to_u64_flexible, u64_to_date_string_for_step_size};
-use crate::misc::misc_functions::{is_valid_variable_name, is_valid_bare_name, is_valid_name_segment, parse_csv_to_bool_option_u8, true_or_false, require_non_empty, format_vec_as_multiline_table, set_property_if_not_empty, set_property_unless_default, format_f64};
+use crate::misc::misc_functions::{is_valid_variable_name, is_valid_bare_name, is_valid_name_segment, parse_csv_to_bool_option_u8, parse_plain_index, split_list, true_or_false, require_non_empty, format_vec_as_multiline_table, set_property_if_not_empty, set_property_unless_default, format_f64};
 use crate::nodes::{NodeEnum, blackhole_node::BlackholeNode, confluence_node::ConfluenceNode, gauge_node::GaugeNode, loss_node::LossNode, splitter_node::SplitterNode, regulated_user_node::RegulatedUserNode, field_node::{FieldNode, CropSlot, crop_slot_property, MAX_CROPS}, unregulated_user_node::UnregulatedUserNode, gr4j_node::Gr4jNode, inflow_node::InflowNode, routing_node::{RoutingNode, RoutingSpec}, sacramento_node::SacramentoNode, storage_node::StorageNode, order_control_node::OrderControlNode, awbm_node::AwbmNode, surm_node::SurmNode, gr4jsg_node::Gr4jsgNode, Node};
 use crate::hydrology::rainfall_runoff::gr4j::Gr4Variant;
 use crate::hydrology::rainfall_runoff::awbm::AwbmVariant;
@@ -163,7 +163,8 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
                     } else {
                         // A table's header, if any, is two labels: a label beside a number would
                         // otherwise be read as a header and the number lost with it
-                        let cells: Vec<&str> = v.trim_end_matches(|c: char| c == ',' || c.is_whitespace()).split(',').map(|c| c.trim()).collect();
+                        let cells = split_list(v)
+                            .map_err(|e| KalixIoError::Parse(format!("Error on line {}: {}", ini_property.line_number, e)))?;
                         if cells.len() >= 2 && cells[0].parse::<f64>().is_err() && cells[1].parse::<f64>().is_ok() {
                             return Err(KalixIoError::Parse(format!("Error on line {}: {} for crop '{}' starts with one label, '{}'; a table's header is two labels (days, {}) or none", ini_property.line_number, key_lower, crop_name, cells[0], key_lower)));
                         }
@@ -513,7 +514,8 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
                             n.harmony_fraction = DynamicInput::from_string(v, &mut model.data_cache, true, self_ctx)
                                 .map_err(|e| KalixIoError::Parse(format!("Error on line {}: {}", ini_property.line_number, e)))?;
                         } else if name_lower == "regulated" {
-                            let names = csv_to_string_vec(v);
+                            let names = csv_to_string_vec(v)
+                                .map_err(|e| KalixIoError::Parse(format!("Error on line {}: {}", ini_property.line_number, e)))?;
                             if names.is_empty() || names.len() > 2 {
                                 return Err(KalixIoError::Validate(format!(
                                     "Error on line {}: 'regulated' for node '{}' takes one or two upstream node names, got {}",
@@ -927,8 +929,8 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
                         } else if name_lower == "nlm" {
                             let all_values = csv_string_to_f64_vec(v)
                                 .map_err(|e| KalixIoError::Parse(format!("Error on line {}: {}", ini_property.line_number, e)))?;
-                            if all_values.len() < 2 {
-                                return Err(KalixIoError::Parse(format!("Error on line {}: Expected k and m values.", ini_property.line_number)));
+                            if all_values.len() != 2 {
+                                return Err(KalixIoError::Parse(format!("Error on line {}: Expected two values, k and m.", ini_property.line_number)));
                             }
                             spec.nlm = Some((all_values[0], all_values[1]));
                         } else if name_lower == "pwl" {
@@ -1056,7 +1058,7 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
                             vec_link_defs.push(LinkHelper::new_from_names(&n.name, v, DS_4_OUTLET, INLET))
                         } else if let Some(ds_num) = name_lower.strip_prefix("ds_")
                             .and_then(|s| s.strip_suffix("_outlet"))
-                            .and_then(|s| s.parse::<usize>().ok()) {
+                            .and_then(parse_plain_index) {
                             if ds_num < 1 || ds_num > n.outlet_definition.len() {
                                 return Err(KalixIoError::Validate(format!(
                                     "Error on line {}: outlet index in '{}' must be between 1 and {}",
@@ -1115,7 +1117,7 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
                             }
                         } else if let Some(ds_num) = name_lower.strip_prefix("ds_")
                             .and_then(|s| s.strip_suffix("_force_release"))
-                            .and_then(|s| s.parse::<usize>().ok()) {
+                            .and_then(parse_plain_index) {
                             if ds_num < 1 || ds_num > n.ds_force_release_input.len() {
                                 return Err(KalixIoError::Validate(format!(
                                     "Error on line {}: outlet index in '{}' must be between 1 and {}",
@@ -1155,8 +1157,11 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
                                 .map_err(|_| KalixIoError::Parse(format!("Error on line {}: Invalid '{}' value for node '{}': not a valid number",
                                                      ini_property.line_number, name, node_name)))?;
                         } else if name_lower == "order_through" {
-                            (n.order_through, _) = parse_csv_to_bool_option_u8(v)
-                                .map_err(|e| KalixIoError::Parse(format!("Error on line {}: {}", ini_property.line_number, e)))?;
+                            // One value, with the one trailing comma any list may have
+                            n.order_through = match split_list(v).as_deref() {
+                                Ok([one]) => true_or_false(one),
+                                _ => Err(format!("Expected 'true' or 'false': {}", v)),
+                            }.map_err(|e| KalixIoError::Parse(format!("Error on line {}: {}", ini_property.line_number, e)))?;
                         } else if name_lower == "exists" {
                             n.exists = DynamicInput::from_string(v, &mut model.data_cache, false, self_ctx)
                                 .map_err(|e| KalixIoError::Parse(format!("Error on line {}: {}", ini_property.line_number, e)))?;
@@ -1560,7 +1565,9 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
         // member accounts in group-then-row order
         let mut target_account_ids = Vec::new();
         let mut target_group_ids: Vec<usize> = Vec::new();
-        for t in csv_to_string_vec(&targets_str) {
+        let targets = csv_to_string_vec(&targets_str)
+            .map_err(|e| KalixIoError::Parse(format!("Error on line {}: {}", line, e)))?;
+        for t in targets {
             let lower = t.to_lowercase();
             let group_name = lower.strip_prefix("acc.").ok_or_else(|| KalixIoError::Parse(format!(
                 "Error on line {}: RAS target '{}' must be an account group reference like 'acc.<group>'", line, t)))?;
@@ -2252,11 +2259,10 @@ struct AccountTableData {
 /// by the ini parser). Header length = leading run of allowed column names;
 /// everything after wraps into rows of that width.
 fn parse_account_table(flat: &str, model: &mut Model) -> Result<AccountTableData, String> {
-    let trimmed = flat.trim_end_matches(|c: char| c == ',' || c.is_whitespace());
-    if trimmed.is_empty() {
+    let cells = split_list(flat)?;
+    if cells.is_empty() {
         return Err("Empty 'accounts' table".to_string());
     }
-    let cells: Vec<&str> = trimmed.split(',').map(|x| x.trim()).collect();
 
     // Header = leading run of allowed column names
     let mut header: Vec<String> = Vec::new();
@@ -2553,7 +2559,7 @@ fn read_accounts_property(v: &str, node_name: &str, manager: &AccountManager) ->
 /// account names (order-of-use) — to account indices. Reference-only: names
 /// must already be declared in [acc.*] sections.
 fn resolve_account_references(v: &str, manager: &AccountManager) -> Result<Vec<usize>, String> {
-    let names = csv_to_string_vec(v);
+    let names = csv_to_string_vec(v)?;
     if names.is_empty() {
         return Err("'accounts' list is empty".to_string());
     }
