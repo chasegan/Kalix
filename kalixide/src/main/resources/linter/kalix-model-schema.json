@@ -798,6 +798,7 @@
         },
         "dimensions": {
           "type": "string",
+          "list": true,
           "description": "Storage dimensions: Level m, Volume ML, Area km2, Spill ML (no validation on value)"
         },
         "rain": {
@@ -955,6 +956,7 @@
         },
         "pwl": {
           "type": "string",
+          "list": true,
           "description": "Piecewise linear function specification"
         },
         "n_divs": {
@@ -983,6 +985,7 @@
         },
         "dimensions": {
           "type": "string",
+          "list": true,
           "description": "Reach dimensions: flow ML, dead storage volume ML, area km2 (optional header row); first row must be 0, 0, 0; dead storage volumes at zero flow and flows above zero strictly increasing, with the full dead storage volume repeated; requires evap"
         }
       }
@@ -1067,6 +1070,7 @@
         },
         "table": {
           "type": "string",
+          "list": true,
           "description": "Table value (optional header row plus numeric rows); not validated"
         },
         "loss_rate": {
@@ -1110,6 +1114,7 @@
         },
         "table": {
           "type": "string",
+          "list": true,
           "description": "Table value (optional header row plus numeric rows); not validated"
         }
       }
@@ -1319,6 +1324,14 @@
     "column_name_collision": {
       "severity": "warning",
       "description": "Two columns of an input file have the same name once sanitised, so a reference to it is ambiguous"
+    },
+    "input_name_collision": {
+      "severity": "warning",
+      "description": "Two [data] inputs have the same name once sanitised (an alias, or a file's name), so a reference to it is ambiguous"
+    },
+    "declared_input": {
+      "severity": "note",
+      "description": "A bare [data] name that names no file declares an input, to be supplied before a run"
     }
   },
   "data_types": {

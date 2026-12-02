@@ -13,4 +13,6 @@ public class ParameterDefinition {
     public String pattern; // For custom validation
     /** {@link #pattern} compiled once at schema load; null if absent or invalid. */
     public java.util.regex.Pattern compiledPattern;
+    /** A comma-separated table the engine reads with {@code split_list}: no empty part. */
+    public boolean list;
 }

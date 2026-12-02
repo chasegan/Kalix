@@ -7,10 +7,11 @@ import com.kalix.ide.linter.model.ValidationResult;
 import com.kalix.ide.linter.model.ValidationRule;
 import com.kalix.ide.utils.EngineNames;
 
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -90,6 +91,7 @@ public class UniqueNameValidator implements ValidationStrategy {
         if (rule == null || !rule.isEnabled()) return;
 
         for (INIModelParser.Section section : model.getAllSections()) {
+            if (section.getName().equals("data")) continue;
             Map<String, Integer> firstLine = new HashMap<>();
             for (INIModelParser.Property property : section.getAllProperties()) {
                 Integer earlier = firstLine.putIfAbsent(property.getKey(), property.getLineNumber());
@@ -102,17 +104,22 @@ public class UniqueNameValidator implements ValidationStrategy {
             }
         }
         // An aliased [data] line is keyed by its alias, so one file may be listed under
-        // two aliases; only the bare paths are entries in the engine's sense.
+        // two aliases; a bare path is keyed by itself, so it clashes with an alias of its name.
+        // Both kinds go through one map in line order, so the later line is the one reported.
         Set<Integer> aliasLines = new HashSet<>();
+        List<INIModelParser.ListEntry> dataKeys = new ArrayList<>();
         for (INIModelParser.Section section : model.getAllSections()) {
             if (!section.getName().equals("data")) continue;
             for (INIModelParser.Property property : section.getAllProperties()) {
                 aliasLines.add(property.getLineNumber());
+                dataKeys.add(new INIModelParser.ListEntry(property.getWrittenKey(), property.getLineNumber()));
             }
         }
-        List<INIModelParser.ListEntry> barePaths = model.getInputFileEntries().stream()
-            .filter(entry -> !aliasLines.contains(entry.lineNumber())).toList();
-        checkEntries(barePaths, "data", rule, result);
+        model.getInputFileEntries().stream()
+            .filter(entry -> !aliasLines.contains(entry.lineNumber()))
+            .forEach(dataKeys::add);
+        dataKeys.sort(Comparator.comparingInt(INIModelParser.ListEntry::lineNumber));
+        checkEntries(dataKeys, "data", rule, result);
     }
 
     /**
@@ -140,7 +147,7 @@ public class UniqueNameValidator implements ValidationStrategy {
                                      ValidationRule rule, ValidationResult result) {
         Map<String, Integer> firstLine = new HashMap<>();
         for (INIModelParser.ListEntry entry : entries) {
-            Integer earlier = firstLine.putIfAbsent(entry.text().toLowerCase(Locale.ROOT), entry.lineNumber());
+            Integer earlier = firstLine.putIfAbsent(IniSyntax.fold(entry.text()), entry.lineNumber());
             if (earlier != null) {
                 result.addIssue(entry.lineNumber(),
                               "Duplicate entry '" + entry.text() + "' in [" + section + "] (also listed on line " + earlier + ")",

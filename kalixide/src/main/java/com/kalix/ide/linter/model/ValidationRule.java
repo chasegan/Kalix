@@ -5,8 +5,9 @@ package com.kalix.ide.linter.model;
  */
 public class ValidationRule {
 
+    /** How much an issue matters: a NOTE tells the modeller how the engine reads a line that is fine. */
     public enum Severity {
-        ERROR, WARNING
+        ERROR, WARNING, NOTE
     }
 
     private final String name;

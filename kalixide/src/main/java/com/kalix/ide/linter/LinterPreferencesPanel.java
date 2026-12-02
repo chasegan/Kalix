@@ -444,6 +444,9 @@ public class LinterPreferencesPanel extends JPanel
             } else if ("WARNING".equals(value)) {
                 setForeground(isSelected ? Color.WHITE : new Color(255, 140, 0)); // Orange
                 setFont(getFont().deriveFont(Font.BOLD));
+            } else if ("NOTE".equals(value)) {
+                setForeground(isSelected ? Color.WHITE : new Color(30, 120, 255)); // Blue
+                setFont(getFont().deriveFont(Font.BOLD));
             } else {
                 setForeground(isSelected ? Color.WHITE : Color.BLACK);
                 setFont(getFont().deriveFont(Font.PLAIN));

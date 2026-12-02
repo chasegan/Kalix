@@ -50,6 +50,15 @@ public class ValidationResult {
     }
 
     /**
+     * Get only note issues.
+     */
+    public List<ValidationIssue> getNotes() {
+        return issues.stream()
+                .filter(issue -> issue.getSeverity() == ValidationRule.Severity.NOTE)
+                .toList();
+    }
+
+    /**
      * Check if validation has any errors.
      */
     public boolean hasErrors() {
@@ -65,8 +74,8 @@ public class ValidationResult {
 
     @Override
     public String toString() {
-        return String.format("ValidationResult{errors=%d, warnings=%d}",
-                           getErrors().size(), getWarnings().size());
+        return String.format("ValidationResult{errors=%d, warnings=%d, notes=%d}",
+                           getErrors().size(), getWarnings().size(), getNotes().size());
     }
 
 }

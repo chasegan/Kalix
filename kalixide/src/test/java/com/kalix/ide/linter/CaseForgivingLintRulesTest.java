@@ -288,4 +288,101 @@ class CaseForgivingLintRulesTest {
         assertEquals(3, unknown.get(0).getLineNumber());
         assertTrue(unknown.get(0).getMessage().contains("'stop'"), unknown.get(0).getMessage());
     }
+
+    @Test
+    void aBareDataNameThatNamesNoFileIsANoteThatItDeclaresAnInput(@TempDir Path dir) throws IOException {
+        Files.writeString(dir.resolve("Gauge"), "Date,Flow\n2020-01-01,1\n");
+        List<ValidationIssue> all = lint("[data]\nRain\nGauge\nmissing.csv\nflows = Wet\n", dir.toFile());
+
+        List<ValidationIssue> notes = issues("declared_input", all);
+        assertEquals(1, notes.size(), all.toString());
+        assertEquals(2, notes.get(0).getLineNumber());
+        assertEquals(ValidationRule.Severity.NOTE, notes.get(0).getSeverity());
+        assertEquals("'Rain' names no file, so it declares an input to be supplied before a run", notes.get(0).getMessage());
+
+        List<ValidationIssue> missing = issues("file_not_found", all);
+        assertEquals(List.of(4, 5), missing.stream().map(ValidationIssue::getLineNumber).toList(),
+            "a path, and an aliased name, that name no file are still errors; an existing extensionless file is a file");
+    }
+
+    @Test
+    void aTableValuedPropertyHasNoEmptyPart() {
+        String routing = "[node.r]\ntype = routing\nloc = 0, 0\npwl = ";
+        assertEquals(List.of(), issues("invalid_string_format", lint(routing + "0, 0, 1, 1,\n")));
+        List<ValidationIssue> empty = issues("invalid_string_format", lint(routing + "0, 0,, 1\n"));
+        assertEquals(1, empty.size(), empty.toString());
+        assertTrue(empty.get(0).getMessage().contains("Empty item 3"), empty.get(0).getMessage());
+        for (String node : List.of("[node.l]\ntype = loss\nloc = 0, 0\ntable = ",
+                                   "[node.s]\ntype = splitter\nloc = 0, 0\ntable = ",
+                                   "[node.s]\ntype = storage\nloc = 0, 0\ndimensions = ",
+                                   "[node.r]\ntype = routing\nloc = 0, 0\ndimensions = ")) {
+            assertEquals(1, issues("invalid_string_format", lint(node + "0, 0,,\n")).size(), node);
+        }
+    }
+
+    @Test
+    void regulatedTakesOneOrTwoDifferentNames() {
+        String conf = "[node.c]\ntype = confluence\nloc = 0, 0\nregulated = ";
+        assertEquals(List.of(), issues("invalid_string_format", lint(conf + "a, b\n")));
+        assertEquals(1, issues("invalid_string_format", lint(conf + "a, b, c\n")).size());
+        List<ValidationIssue> twice = issues("invalid_string_format", lint(conf + "a, A\n"));
+        assertEquals(1, twice.size(), twice.toString());
+        assertTrue(twice.get(0).getMessage().contains("twice"), twice.get(0).getMessage());
+    }
+
+    @Test
+    void aBareDataNameAndAnAliasOfTheSameNameInAnyCaseAreOneKey(@TempDir Path dir) throws IOException {
+        Files.writeString(dir.resolve("x.csv"), "Date,Flow\n2020-01-01,1\n");
+        List<ValidationIssue> dup = issues("duplicate_key", lint("[data]\nrain\nRAIN = x.csv\n", dir.toFile()));
+        assertEquals(1, dup.size(), dup.toString());
+        assertEquals(3, dup.get(0).getLineNumber(), "the later line is the duplicate, as the engine reports it");
+    }
+
+    @Test
+    void anIndentedLineAfterABareDataPathIsAnEntryOfItsOwn(@TempDir Path dir) throws IOException {
+        Files.writeString(dir.resolve("x.csv"), "Date,Flow\n2020-01-01,1\n");
+        Files.writeString(dir.resolve("y.csv"), "Date,Flow\n2020-01-01,1\n");
+        List<ValidationIssue> all = lint("[data]\nx.csv\n  y.csv\n", dir.toFile());
+        assertEquals(List.of(), issues("file_not_found", all), all.toString());
+    }
+
+    @Test
+    void dataEntriesFoldOnlyAsciiCase() {
+        assertEquals(List.of(), issues("duplicate_key", lint("[data]\n./Ä.csv\n./ä.csv\n")));
+        assertEquals(1, issues("duplicate_key", lint("[data]\n./a.csv\n./A.csv\n")).size());
+    }
+
+    @Test
+    void inputAndConstantOutputsAreValidOutputReferences() {
+        List<ValidationIssue> all = lint("[kalix]\nversion = 0.0.1\n\n[const]\nconst.k = 1\n\n"
+            + "[outputs]\ndata.rain_csv.by_name.value\nData.rain_csv.by_index.1\nconst.k\nnod.a.dsflow\n"
+            + "data.\ndata..x\ndata.a-b.x\nconst.\n");
+        List<ValidationIssue> format = issues("invalid_output_reference", all);
+        // A misspelt prefix, and entries the engine refuses for their layout
+        assertEquals(List.of(11, 12, 13, 14, 15), format.stream().map(ValidationIssue::getLineNumber).toList(), all.toString());
+    }
+
+    @Test
+    void anAliasWithNoPathIsReadAsTheBareName(@TempDir Path dir) throws IOException {
+        Files.writeString(dir.resolve("gauge"), "Date,Flow\n2020-01-01,1\n");
+        List<ValidationIssue> all = lint("[data]\nRain =\ngauge =\n", dir.toFile());
+        List<ValidationIssue> notes = issues("declared_input", all);
+        assertEquals(1, notes.size(), all.toString());
+        assertEquals(2, notes.get(0).getLineNumber());
+        assertTrue(notes.get(0).getMessage().startsWith("'Rain' names no file"), notes.get(0).getMessage());
+        assertEquals(List.of(), issues("file_not_found", all), "an existing file of that name is read");
+    }
+
+    @Test
+    void aFolderIsNotADataFile(@TempDir Path dir) throws IOException {
+        Files.createDirectory(dir.resolve("rain"));
+        List<ValidationIssue> notes = issues("declared_input", lint("[data]\nrain\n", dir.toFile()));
+        assertEquals(1, notes.size(), "the engine reads a bare name that names a folder as a declaration");
+    }
+
+    @Test
+    void theSchemaReadsANoteSeverity() {
+        assertEquals(ValidationRule.Severity.NOTE,
+            LinterSchema.loadDefault().getValidationRule("declared_input").getSeverity());
+    }
 }

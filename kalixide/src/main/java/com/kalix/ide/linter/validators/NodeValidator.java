@@ -8,6 +8,7 @@ import com.kalix.ide.linter.model.ValidationRule;
 import com.kalix.ide.linter.schema.DataType;
 import com.kalix.ide.linter.schema.NodeTypeDefinition;
 import com.kalix.ide.linter.schema.ParameterDefinition;
+import com.kalix.ide.linter.utils.ValidationUtils;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -229,6 +230,12 @@ public class NodeValidator implements ValidationStrategy {
                 if (paramDef.compiledPattern != null) {
                     validateStringPattern(prop, paramDef.compiledPattern, result);
                 }
+                if (paramDef.list) {
+                    validateListParts(prop, result);
+                }
+                if ("regulated".equals(paramName)) {
+                    validateRegulated(node, prop, result);
+                }
                 break;
             case "boolean":
                 validateBoolean(prop, schema, result);
@@ -398,6 +405,34 @@ public class NodeValidator implements ValidationStrategy {
             result.addIssue(prop.getLineNumber(),
                           "Invalid boolean format: " + prop.getValue() + " (expected 'true' or 'false')",
                           ValidationRule.Severity.ERROR, "invalid_boolean");
+        }
+    }
+
+    /** One or two upstream names, not the same name twice in any case, as the engine reads them. */
+    private void validateRegulated(INIModelParser.NodeSection node, INIModelParser.Property prop, ValidationResult result) {
+        List<String> names;
+        try {
+            names = ValidationUtils.splitList(prop.getValue());
+        } catch (IllegalArgumentException e) {
+            return; // the pattern reports it
+        }
+        if (names.size() > 2) {
+            result.addIssue(prop.getLineNumber(), "'" + prop.getWrittenKey() + "' for node '" + node.getNodeName()
+                + "' takes one or two upstream node names, got " + names.size(),
+                ValidationRule.Severity.ERROR, "invalid_string_format");
+        } else if (names.size() == 2 && names.get(0).equalsIgnoreCase(names.get(1))) {
+            result.addIssue(prop.getLineNumber(), "'" + prop.getWrittenKey() + "' for node '" + node.getNodeName()
+                + "' names '" + names.get(1) + "' twice (names are not case sensitive)",
+                ValidationRule.Severity.ERROR, "invalid_string_format");
+        }
+    }
+
+    private void validateListParts(INIModelParser.Property prop, ValidationResult result) {
+        try {
+            ValidationUtils.splitList(prop.getValue());
+        } catch (IllegalArgumentException e) {
+            result.addIssue(prop.getLineNumber(), "Invalid format for parameter '" + prop.getWrittenKey() + "': " + e.getMessage(),
+                          ValidationRule.Severity.ERROR, "invalid_string_format");
         }
     }
 

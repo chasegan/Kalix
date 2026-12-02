@@ -9,6 +9,7 @@ import com.kalix.ide.io.KalixPathResolutionException;
 import com.kalix.ide.io.PixieHeaderReader;
 import com.kalix.ide.io.SourceResCsvHeaderReader;
 import com.kalix.ide.io.pixie.PixieFormat;
+import com.kalix.ide.language.ExpressionLanguage;
 import com.kalix.ide.linter.parsing.INIModelParser;
 import com.kalix.ide.linter.LinterSchema;
 import com.kalix.ide.linter.model.ValidationResult;
@@ -58,6 +59,10 @@ public class FileValidator implements ValidationStrategy {
         ValidationRule rule = schema.getValidationRule("file_paths");
         if (rule == null || !rule.isEnabled()) return;
 
+        // An aliased line ("alias = path") is a path; only a bare line can be a declaration
+        Set<Integer> aliasLines = new HashSet<>(model.getInputFileAliasLineNumbers().values());
+        Map<Integer, String> emptyAliases = emptyAliases(model);
+
         // Every entry on its own line: a path listed twice that does not exist
         // is wrong on both lines.
         for (INIModelParser.ListEntry entry : model.getInputFileEntries()) {
@@ -75,7 +80,16 @@ public class FileValidator implements ValidationStrategy {
                 continue;
             }
 
-            if (!fileExists(filePath, baseDirectory)) {
+            boolean exists = fileExists(filePath, baseDirectory);
+            if (!exists && !aliasLines.contains(lineNumber) && ExpressionLanguage.isBareName(filePath)) {
+                // The engine reads a bare name that names no file as a declared input
+                ValidationRule note = schema.getValidationRule("declared_input");
+                if (note == null || note.isEnabled()) {
+                    result.addIssue(lineNumber,
+                                  "'" + filePath + "' names no file, so it declares an input to be supplied before a run",
+                                  note != null ? note.getSeverity() : ValidationRule.Severity.NOTE, "declared_input");
+                }
+            } else if (!exists) {
                 result.addIssue(lineNumber,
                               "Input file does not exist: " + filePath,
                               rule.getSeverity(), "file_not_found");
@@ -257,7 +271,7 @@ public class FileValidator implements ValidationStrategy {
         try {
             Path contextDir = baseDirectory != null ? baseDirectory.toPath() : Paths.get(".");
             Path resolved = KalixPath.parse(filePath).resolve(contextDir);
-            boolean exists = Files.exists(resolved);
+            boolean exists = Files.exists(resolved) && !Files.isDirectory(resolved); // as the engine's is_file()
             if (exists) {
                 fileExistenceCache.put(cacheKey, now);
             } else {

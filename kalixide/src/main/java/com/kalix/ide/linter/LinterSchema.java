@@ -19,6 +19,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Pattern;
 
@@ -154,8 +155,11 @@ public class LinterSchema {
 
             String description = ruleNode.path("description").asText("");
             String severityStr = ruleNode.path("severity").asText("error");
-            ValidationRule.Severity severity = "warning".equalsIgnoreCase(severityStr) ?
-                    ValidationRule.Severity.WARNING : ValidationRule.Severity.ERROR;
+            ValidationRule.Severity severity = switch (severityStr.toLowerCase(Locale.ROOT)) {
+                case "warning" -> ValidationRule.Severity.WARNING;
+                case "note" -> ValidationRule.Severity.NOTE;
+                default -> ValidationRule.Severity.ERROR;
+            };
             String pattern = ruleNode.path("pattern").asText(null);
             String check = ruleNode.path("check").asText(null);
 
@@ -285,6 +289,8 @@ public class LinterSchema {
                             logger.warn("Invalid regex pattern in schema for parameter {}: {}", paramName, paramDef.pattern);
                         }
                     }
+
+                    paramDef.list = paramNode.path("list").asBoolean(false);
 
                     nodeType.parameterDefinitions.put(paramName, paramDef);
                 }
