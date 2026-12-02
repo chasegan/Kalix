@@ -7,6 +7,7 @@ import org.kordamp.ikonli.swing.FontIcon;
 
 import javax.swing.JButton;
 import javax.swing.JPopupMenu;
+import javax.swing.SwingUtilities;
 import java.time.Month;
 import java.time.format.TextStyle;
 import java.util.EnumMap;
@@ -39,6 +40,10 @@ public class SeasonalMaskButton extends JButton {
     private final JStickyCheckBoxMenuItem allItem = new JStickyCheckBoxMenuItem("All");
     private final EnumMap<Month, JStickyCheckBoxMenuItem> monthItems = new EnumMap<>(Month.class);
 
+    // Kept, not built for each click: its ticks hold what the user chose, which the mode
+    // alone cannot give back (see applyMode).
+    private final JPopupMenu menu;
+
     private SeasonalMaskMode mode;
 
     /**
@@ -55,13 +60,30 @@ public class SeasonalMaskButton extends JButton {
         setToolTipText("Seasonal data mask");
         setFocusable(false);
 
-        JPopupMenu menu = buildMenu();
+        menu = buildMenu();
         // Anchor the popup's top-left to the button's bottom-left. A method reference here
         // would bind the deprecated no-arg Component.show() instead.
         addActionListener(e -> menu.show(this, 0, getHeight()));
 
         showMode(this.mode);
         syncMenu(this.mode);
+    }
+
+    /**
+     * Restyles the menu with the button. A theme switch restyles a component's children and
+     * its component popup menu; this menu is neither, so the button that owns it does it.
+     */
+    @Override
+    public void updateUI() {
+        super.updateUI();
+        if (menu != null) { // null while JButton's constructor runs
+            SwingUtilities.updateComponentTreeUI(menu);
+        }
+    }
+
+    /** The menu, for tests that check it follows the theme. */
+    JPopupMenu menuForTests() {
+        return menu;
     }
 
     /** The mask currently selected. */
