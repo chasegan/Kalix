@@ -1886,10 +1886,18 @@ impl DynamicInput {
 
     /// Build a plain Function from its lowered tree: the read list is taken
     /// first, then the load-time rewrites run on the tree.
-    fn plain_function(expression: String, optimised_ast: OptimizedExpressionNode) -> Self {
+    fn plain_function(
+        expression: String,
+        optimised_ast: OptimizedExpressionNode,
+        data_cache: &mut DataCache,
+    ) -> Self {
         let mut reads = Vec::new();
         optimised_ast.for_each_read(&mut |idx| reads.push(idx));
         let optimised_ast = fold_literals(optimised_ast, &DataCache::new());
+        // After folding: a flag read in a branch folding removed costs nothing.
+        if !data_cache.needs_calendar_flags && uses_calendar_flags(&optimised_ast) {
+            data_cache.needs_calendar_flags = true;
+        }
         if let (OptimizedExpressionNode::Constant { value }, true) = (&optimised_ast, reads.is_empty()) {
             return DynamicInput::Constant { value: *value, original: expression };
         }
@@ -1914,12 +1922,13 @@ impl DynamicInput {
         let optimised_ast = transform_to_optimised_ast(
             parsed, data_variable_map, constant_variable_map, static_variable_map, 
             expr_state, &mut stateful, tables, self_map)?;
-        if !*needs_calendar_flags
-            && (uses_calendar_flags(&optimised_ast) || stateful_use_calendar_flags(&stateful))
-        {
-            *needs_calendar_flags = true;
-        }
         if !stateful.is_empty() {
+            // A plain function sets the flag in plain_function, after folding.
+            if !*needs_calendar_flags
+                && (uses_calendar_flags(&optimised_ast) || stateful_use_calendar_flags(&stateful))
+            {
+                *needs_calendar_flags = true;
+            }
             let guard = expr_state.alloc_u(&[0]);
             Ok(DynamicInput::StatefulFunction {
                 expression: trimmed.to_string(),
@@ -1928,7 +1937,7 @@ impl DynamicInput {
                 guard,
             })
         } else {
-            Ok(Self::plain_function(trimmed.to_string(), optimised_ast))
+            Ok(Self::plain_function(trimmed.to_string(), optimised_ast, data_cache))
         }
     }
 
@@ -2178,7 +2187,9 @@ impl DynamicInput {
 
         let has_state = stmts_have_state(&stmts) || !result_stateful.is_empty();
 
-        if !*needs_calendar_flags
+        // A statement-free plain result sets the flag in plain_function instead.
+        let becomes_plain = unwrap_empty && stmts.is_empty() && !has_state;
+        if !becomes_plain && !*needs_calendar_flags
             && (stmts_use_calendar_flags(&stmts)
                 || uses_calendar_flags(&result)
                 || stateful_use_calendar_flags(&result_stateful))
@@ -2200,7 +2211,7 @@ impl DynamicInput {
                     guard,
                 }
             } else {
-                Self::plain_function(original.to_string(), result)
+                Self::plain_function(original.to_string(), result, data_cache)
             });
         }
 
