@@ -460,7 +460,7 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
                 let const_name = constant_name_for_key(&name);
                 // The name after an optional `const.` starts with a letter, as other names do
                 let bare = strip_prefix_ignore_case(&name, "const.").unwrap_or(&name);
-                if !is_valid_variable_name(bare) { Err(KalixIoError::Parse(format!("Error on line {}: Invalid constant name '{}'", ini_property.line_number, name)))?; }
+                if !is_valid_variable_name(bare) { Err(KalixIoError::Parse(format!("Error on line {}: Invalid constant name '{}' (a letter first, then letters, digits, underscores and dots, not ending in a dot)", ini_property.line_number, name)))?; }
                 if let Some(first) = defined_on.insert(const_name.clone(), ini_property.line_number) {
                     Err(KalixIoError::Parse(format!("Error on line {}: Constant '{}' is already defined on line {}",
                         ini_property.line_number, const_name, first)))?;

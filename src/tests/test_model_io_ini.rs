@@ -686,6 +686,13 @@ fn test_const_defined_both_ways_is_refused() {
 }
 
 #[test]
+fn test_invalid_constant_name_is_reported_as_written() {
+    let err = IniModelIO::read_model_string(&const_model("1k = 2\nconst.m = 3")).err()
+        .expect("refused").to_string();
+    assert!(err.contains("Invalid constant name '1k' (a letter first"), "{err}");
+}
+
+#[test]
 fn test_saves_write_each_constant_key_bare() {
     let mut model = IniModelIO::read_model_string(&const_model("K = 2\nconst.m = 3")).expect("model loads");
     model.configuration.save_method = SaveMethod::Canonical;
