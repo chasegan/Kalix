@@ -102,6 +102,9 @@ pub const STREAMING_NEEDS_AN_OUTPUT_FILE: &str =
 ///
 /// If the config specifies an `output_file`, a results summary is written there
 /// too — same as the CLI.
+///
+/// The config's `warnings` are not shown here; a caller reads them from
+/// `OptimisationConfig::from_file` and shows them its own way.
 pub fn optimise_from_file(
     config_path: &str,
     model_path: Option<&str>,
@@ -115,9 +118,6 @@ pub fn optimise_from_file(
 
     // Load optimisation configuration.
     let config = OptimisationConfig::from_file(config_path)?;
-    for warning in &config.warnings {
-        eprintln!("Warning: {}", warning);
-    }
 
     // Resolve the model file: explicit override wins, else the config's value.
     let model_file_path = match model_path {

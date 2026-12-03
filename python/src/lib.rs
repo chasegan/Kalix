@@ -12,11 +12,12 @@ use kalix::io::model_patch::{patch_delete, patch_merge, patch_replace, PatchErro
 use kalix::io::pixie::{self, Codec, PixieError};
 use kalix::io::{model_query, oldpixie};
 use kalix::model::{Model, OutputLookupError};
+use kalix::numerical::opt::OptimisationConfig;
 use kalix::run;
 use kalix::tid::utils::{wrap_to_i64, wrap_to_u64};
 use kalix::timeseries::Timeseries;
 use numpy::{IntoPyArray, PyArray1, PyReadonlyArray1};
-use pyo3::exceptions::{PyIOError, PyRuntimeError, PyValueError};
+use pyo3::exceptions::{PyIOError, PyRuntimeError, PyUserWarning, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList};
 
@@ -476,6 +477,16 @@ fn _optimise_from_file<'py>(
                 });
             cb
         });
+
+    // Rust's stderr never reaches a notebook, so the config's warnings go through Python's
+    // warnings. A config that cannot be read is reported by the run below. Stack level 2
+    // skips kalix.optimise, so the warning names the caller's line.
+    if let Ok(config) = OptimisationConfig::from_file(config_path) {
+        let category = py.get_type_bound::<PyUserWarning>();
+        for warning in &config.warnings {
+            PyErr::warn_bound(py, category.as_any(), warning, 2)?;
+        }
+    }
 
     let outcome = py
         .allow_threads(|| {

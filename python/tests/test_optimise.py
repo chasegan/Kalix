@@ -141,6 +141,16 @@ def test_optimise_raises_on_missing_config(tmp_path):
         kalix.optimise(tmp_path / "does_not_exist.ini")
 
 
+def test_optimise_warns_on_a_malformed_optional_setting(tmp_path):
+    """A setting replaced by its default raises a Python warning naming the line."""
+    cfg, _ = _write_fixtures(tmp_path)
+    cfg.write_text(cfg.read_text().replace("n_threads = 1", "n_threads = four"))
+    with pytest.warns(UserWarning, match=r"line \d+: 'n_threads' value 'four' is not a whole number") as caught:
+        res = kalix.optimise(cfg, progress=False)
+    assert res["success"] is True
+    assert caught[0].filename == __file__, "the warning names the caller's line"
+
+
 def test_optimise_requires_keyword_model_file(tmp_path):
     """model_file and save_model are keyword-only, mirroring the CLI's flags."""
     cfg, model = _write_fixtures(tmp_path, model_file_in_config=False)
