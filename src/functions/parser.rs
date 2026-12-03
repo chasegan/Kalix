@@ -47,7 +47,7 @@ enum Token {
     EOF,
 }
 
-/// Writes the token as the modeller typed it, for error messages.
+/// Writes the token for error messages; a number is written as Kalix reads it.
 fn describe_token(token: &Token) -> String {
     match token {
         Token::Number(n) => n.to_string(),
