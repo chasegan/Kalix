@@ -80,7 +80,7 @@ The column headers are entirely optional. If the first value is not a number (e.
 dimensions = 90,0,0,0,91,100,1,0,91.1,101,1,1e8,92,102,1,1e8
 ```
 
-A first value such as `-2.5` or `.5` is a number, so the table starts with data.
+A first value such as `-2.5` or `.5` is a number, so the table starts with data. Any first value that starts with a digit, sign or decimal point is read as data, so a mistyped number such as `9O` is refused rather than taken for a header. A first value of `nan`, `inf` or `infinity` is read as a number and refused, so a header cannot start with one. A header is all text: a header row with a number in it is refused.
 
 A table cell, a `[const]` value, or a property that takes a plain number (such as `area`, `loc` or `params`) must be a finite number. Kalix refuses `nan`, `inf` and `infinity` there when the model loads.
 

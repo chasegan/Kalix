@@ -123,3 +123,17 @@ fn test_non_finite_first_cell_is_refused_not_a_header() {
         assert!(err.contains("finite number"), "{first}: {err}");
     }
 }
+
+#[test]
+fn test_mistyped_first_number_is_refused_not_a_header() {
+    for first in ["9O", "0.0.0", "-2..5"] {
+        let err = Table::from_csv_string(&format!("{first}, 0, 0, 0, 10, 100"), 2, false).err().expect("refused");
+        assert!(err.contains("finite number"), "{first}: {err}");
+    }
+}
+
+#[test]
+fn test_header_with_a_number_is_refused() {
+    let err = Table::from_csv_string("O, 0, 0, 0, 10, 100", 2, false).err().expect("refused");
+    assert!(err.contains("header"), "{err}");
+}
