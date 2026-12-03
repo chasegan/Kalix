@@ -3,9 +3,9 @@ package com.kalix.ide.builders;
 import com.kalix.ide.constants.AppConstants;
 import com.kalix.ide.constants.AppShortcut;
 import com.kalix.ide.icons.KalixIcon;
+import com.kalix.ide.icons.ThemedIcon;
 import com.kalix.ide.utils.ThemeUtils;
 import org.kordamp.ikonli.fontawesome6.FontAwesomeSolid;
-import org.kordamp.ikonli.swing.FontIcon;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -88,28 +88,28 @@ public class ToolBarBuilder {
         toolBar.add(createToolBarButton(
             "New",
             AppShortcut.NEW_MODEL.tooltip(),
-            FontIcon.of(KalixIcon.FILE_CIRCLE_PLUS, AppConstants.TOOLBAR_ICON_SIZE),
+            ThemedIcon.of(KalixIcon.FILE_CIRCLE_PLUS, AppConstants.TOOLBAR_ICON_SIZE),
             e -> callbacks.newModel()
         ));
 
         toolBar.add(createToolBarButton(
             "Open",
             AppShortcut.OPEN_MODEL.tooltip(),
-            FontIcon.of(FontAwesomeSolid.FILE, AppConstants.TOOLBAR_ICON_SIZE),
+            ThemedIcon.of(FontAwesomeSolid.FILE, AppConstants.TOOLBAR_ICON_SIZE),
             e -> callbacks.openModel()
         ));
 
         toolBar.add(createToolBarButton(
             "Open Folder",
             AppShortcut.OPEN_FOLDER.tooltip(),
-            FontIcon.of(FontAwesomeSolid.FOLDER_OPEN, AppConstants.TOOLBAR_ICON_SIZE),
+            ThemedIcon.of(FontAwesomeSolid.FOLDER_OPEN, AppConstants.TOOLBAR_ICON_SIZE),
             e -> callbacks.openFolder()
         ));
 
         toolBar.add(createToolBarButton(
             "Save",
             AppShortcut.SAVE_MODEL.tooltip(),
-            FontIcon.of(FontAwesomeSolid.SAVE, AppConstants.TOOLBAR_ICON_SIZE),
+            ThemedIcon.of(FontAwesomeSolid.SAVE, AppConstants.TOOLBAR_ICON_SIZE),
             e -> callbacks.saveModel()
         ));
 
@@ -119,7 +119,7 @@ public class ToolBarBuilder {
         JButton backButton = createToolBarButton(
             "Back",
             AppShortcut.NAVIGATE_BACK.tooltip(),
-            FontIcon.of(FontAwesomeSolid.ARROW_LEFT, AppConstants.TOOLBAR_ICON_SIZE),
+            ThemedIcon.of(FontAwesomeSolid.ARROW_LEFT, AppConstants.TOOLBAR_ICON_SIZE),
             e -> callbacks.navigateBack()
         );
         backButton.setEnabled(callbacks.canNavigateBack());
@@ -128,7 +128,7 @@ public class ToolBarBuilder {
         JButton forwardButton = createToolBarButton(
             "Forward",
             AppShortcut.NAVIGATE_FORWARD.tooltip(),
-            FontIcon.of(FontAwesomeSolid.ARROW_RIGHT, AppConstants.TOOLBAR_ICON_SIZE),
+            ThemedIcon.of(FontAwesomeSolid.ARROW_RIGHT, AppConstants.TOOLBAR_ICON_SIZE),
             e -> callbacks.navigateForward()
         );
         forwardButton.setEnabled(callbacks.canNavigateForward());
@@ -138,21 +138,21 @@ public class ToolBarBuilder {
         toolBar.add(createToolBarButton(
             "Find",
             AppShortcut.FIND.tooltip(),
-            FontIcon.of(FontAwesomeSolid.SEARCH, AppConstants.TOOLBAR_ICON_SIZE),
+            ThemedIcon.of(FontAwesomeSolid.SEARCH, AppConstants.TOOLBAR_ICON_SIZE),
             e -> callbacks.searchModel()
         ));
 
         toolBar.add(createToolBarButton(
             "Find on Map",
             "Find on Map",
-            FontIcon.of(FontAwesomeSolid.SEARCH_LOCATION, AppConstants.TOOLBAR_ICON_SIZE),
+            ThemedIcon.of(FontAwesomeSolid.SEARCH_LOCATION, AppConstants.TOOLBAR_ICON_SIZE),
             e -> callbacks.findNodeOnMap()
         ));
 
         toolBar.add(createToolBarButton(
             "Zoom to Fit",
             AppShortcut.ZOOM_TO_FIT.tooltip(),
-            FontIcon.of(FontAwesomeSolid.EXPAND, AppConstants.TOOLBAR_ICON_SIZE),
+            ThemedIcon.of(FontAwesomeSolid.EXPAND, AppConstants.TOOLBAR_ICON_SIZE),
             e -> callbacks.zoomToFit()
         ));
 
@@ -162,28 +162,28 @@ public class ToolBarBuilder {
         toolBar.add(createToolBarButton(
             "Run Model",
             AppShortcut.RUN_MODEL.tooltip(),
-            FontIcon.of(FontAwesomeSolid.PLAY, AppConstants.TOOLBAR_ICON_SIZE),
+            ThemedIcon.of(FontAwesomeSolid.PLAY, AppConstants.TOOLBAR_ICON_SIZE),
             e -> callbacks.runModelFromMemory()
         ));
 
         toolBar.add(createToolBarButton(
             "Run Manager",
             AppConstants.TOOLBAR_SESSIONS_TOOLTIP,
-            FontIcon.of(FontAwesomeSolid.SERVER, AppConstants.TOOLBAR_ICON_SIZE),
+            ThemedIcon.of(FontAwesomeSolid.SERVER, AppConstants.TOOLBAR_ICON_SIZE),
             e -> callbacks.showRunManager()
         ));
 
         toolBar.add(createToolBarButton(
             "Optimiser",
             AppConstants.TOOLBAR_OPTIMISER_TOOLTIP,
-            FontIcon.of(FontAwesomeSolid.DICE_D20, AppConstants.TOOLBAR_ICON_SIZE),
+            ThemedIcon.of(FontAwesomeSolid.DICE_D20, AppConstants.TOOLBAR_ICON_SIZE),
             e -> callbacks.showOptimisation()
         ));
 
         toolBar.add(createToolBarButton(
             "FlowViz",
             AppConstants.TOOLBAR_FLOWVIZ_TOOLTIP,
-            FontIcon.of(FontAwesomeSolid.CHART_LINE, AppConstants.TOOLBAR_ICON_SIZE),
+            ThemedIcon.of(FontAwesomeSolid.CHART_LINE, AppConstants.TOOLBAR_ICON_SIZE),
             e -> callbacks.flowViz()
         ));
 
@@ -209,10 +209,7 @@ public class ToolBarBuilder {
      * callback after toggling rather than simply inverted.
      */
     private JToggleButton createFileTreeToggleButton() {
-        FontIcon icon = FontIcon.of(KalixIcon.FOLDER_TREE, AppConstants.TOOLBAR_ICON_SIZE);
-        icon.setIconColor(getThemeAwareIconColor());
-
-        JToggleButton treeButton = new JToggleButton(icon);
+        JToggleButton treeButton = new JToggleButton(ThemedIcon.of(KalixIcon.FOLDER_TREE, AppConstants.TOOLBAR_ICON_SIZE));
         treeButton.setFocusPainted(false);
 
         boolean visible = callbacks.isFileTreeVisible();
@@ -340,12 +337,6 @@ public class ToolBarBuilder {
      * @return Configured JButton
      */
     private JButton createToolBarButton(String text, String tooltip, Icon icon, ActionListener listener) {
-        // Apply theme-appropriate color to the icon if it's a FontIcon
-        if (icon instanceof FontIcon fontIcon) {
-            Color iconColor = getThemeAwareIconColor();
-            fontIcon.setIconColor(iconColor);
-        }
-
         JButton button = new JButton(icon);
         button.setToolTipText(tooltip);
         button.setFocusPainted(false);
@@ -358,26 +349,12 @@ public class ToolBarBuilder {
     }
     
     /**
-     * Gets the appropriate icon color based on the current theme.
-     * 
-     * @return Color for toolbar icons that contrasts with the current theme
-     */
-    private static Color getThemeAwareIconColor() {
-        return ThemeUtils.toolBarIconColor();
-    }
-
-    /**
-     * Creates a toggle button for auto-reload with theme-aware eye icon.
+     * Creates a toggle button for auto-reload with an eye icon.
      *
      * @return Configured JToggleButton for auto-reload
      */
     private JToggleButton createAutoReloadToggleButton() {
-        // Create eye icon
-        FontIcon icon = FontIcon.of(FontAwesomeSolid.EYE, AppConstants.TOOLBAR_ICON_SIZE);
-        Color iconColor = getThemeAwareIconColor();
-        icon.setIconColor(iconColor);
-
-        JToggleButton autoReloadButton = new JToggleButton(icon);
+        JToggleButton autoReloadButton = new JToggleButton(ThemedIcon.of(FontAwesomeSolid.EYE, AppConstants.TOOLBAR_ICON_SIZE));
         autoReloadButton.setFocusPainted(false);
 
         // Set initial state

@@ -4,10 +4,10 @@ import com.kalix.ide.constants.AppShortcut;
 import com.kalix.ide.constants.AppConstants;
 import com.kalix.ide.constants.UIConstants;
 import com.kalix.ide.icons.MenuIcons;
+import com.kalix.ide.icons.ThemedIcon;
 import com.kalix.ide.utils.DialogUtils;
 import com.kalix.ide.components.TablePopupMenu;
 import org.kordamp.ikonli.fontawesome6.FontAwesomeSolid;
-import org.kordamp.ikonli.swing.FontIcon;
 
 import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
@@ -664,26 +664,13 @@ public class TableViewWindow extends JDialog {
 
     private JButton createToolBarButton(String tooltip, FontAwesomeSolid iconType,
                                          java.awt.event.ActionListener listener) {
-        FontIcon icon = FontIcon.of(iconType, AppConstants.TOOLBAR_ICON_SIZE);
-        icon.setIconColor(getThemeAwareIconColor());
-
-        JButton button = new JButton(icon);
+        JButton button = new JButton(ThemedIcon.of(iconType, AppConstants.TOOLBAR_ICON_SIZE));
         button.setToolTipText(tooltip);
         button.setFocusPainted(false);
         button.addActionListener(listener);
         button.getAccessibleContext().setAccessibleName(tooltip);
 
         return button;
-    }
-
-    private Color getThemeAwareIconColor() {
-        Color toolbarBackground = UIManager.getColor("ToolBar.background");
-        if (toolbarBackground != null) {
-            int sum = toolbarBackground.getRed() + toolbarBackground.getGreen() + toolbarBackground.getBlue();
-            boolean isDarkTheme = sum < 384;
-            return isDarkTheme ? Color.LIGHT_GRAY : Color.DARK_GRAY;
-        }
-        return Color.DARK_GRAY;
     }
 
     private boolean validateAllCells() {
