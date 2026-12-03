@@ -64,16 +64,21 @@ fn describe_token(token: &Token) -> String {
     }
 }
 
-/// Gives a hint when the token is a word that other languages use as a logical operator.
+/// Gives a hint when the token is a word that other languages use as an infix logical operator.
 fn word_operator_hint(token: &Token) -> Option<String> {
     let Token::Identifier(word) = token else { return None };
     let symbol = match word.to_ascii_lowercase().as_str() {
         "and" => "&&",
         "or" => "||",
-        "not" => "!",
         _ => return None,
     };
     Some(format!("'{}' is not an operator: write '{}'", word, symbol))
+}
+
+/// True when the token can begin an operand, so a word before it is being used as a prefix.
+fn starts_operand(token: &Token) -> bool {
+    matches!(token, Token::Number(_) | Token::Identifier(_) | Token::LeftParen)
+        || matches!(token, Token::Operator(op) if op == "!")
 }
 
 /// Builds the error for a missing ')'. At the end of input the parenthesis is unmatched;
@@ -658,7 +663,8 @@ impl FunctionParser {
                     _ => {
                         return Err(ParseError::SyntaxError {
                             position: parser.tokenizer.last_token_start,
-                            message: format!("expected ';' after assignment to '{}'", name),
+                            message: word_operator_hint(&parser.current_token)
+                                .unwrap_or_else(|| format!("expected ';' after assignment to '{}'", name)),
                         });
                     }
                 }
@@ -687,7 +693,8 @@ impl FunctionParser {
                 _ => {
                     return Err(ParseError::SyntaxError {
                         position: parser.tokenizer.last_token_start,
-                        message: format!("unexpected token in program: {}", describe_token(&parser.current_token)),
+                        message: word_operator_hint(&parser.current_token).unwrap_or_else(||
+                            format!("unexpected token in program: {}", describe_token(&parser.current_token))),
                     });
                 }
             }
@@ -926,6 +933,13 @@ impl FunctionParser {
             Token::Identifier(name) => {
                 let name = name.clone();
                 self.consume_token()?;
+
+                if name.eq_ignore_ascii_case("not") && starts_operand(&self.current_token) {
+                    return Err(ParseError::SyntaxError {
+                        position: self.tokenizer.position,
+                        message: format!("'{}' is not an operator: write '!'", name),
+                    });
+                }
 
                 if self.current_token == Token::LeftParen {
                     // Function call
