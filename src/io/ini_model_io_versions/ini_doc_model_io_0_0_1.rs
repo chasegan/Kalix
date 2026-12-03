@@ -1838,7 +1838,7 @@ pub fn render_canonical_0_0_1(model: &Model) -> IniDocument {
                 let section_name = format!("node.{}", n.name);
                 ini_doc.set_property(section_name.as_str(), "loc", n.location.to_string().as_str());
                 ini_doc.set_property(section_name.as_str(), "type", "confluence");
-                // Each node as its section header spells it
+                // Each node by its stored (lowercase) name
                 let regulated: Vec<&str> = n.regulated_upstream.iter()
                     .map(|name| model.get_node_idx(name).map_or(name.as_str(), |idx| model.nodes[idx].get_name()))
                     .collect();
@@ -2145,6 +2145,21 @@ pub fn render_canonical_0_0_1(model: &Model) -> IniDocument {
     if !model.data_cache.fns.is_empty() {
         for def in model.data_cache.fns.iter_in_order() {
             ini_doc.set_property("fn", &def.original_key.to_ascii_lowercase(), def.original_body.as_str());
+        }
+    }
+
+    // Expressions read in any case, so node, var, RAS and [fn] text is written lowercase.
+    // Not [outputs] (entries head output columns) or [data] (paths are case-sensitive).
+    for section in ini_doc.sections.values_mut() {
+        let key = fold(&section.name);
+        if !(key.starts_with("node.") || key.starts_with("var.") || key.starts_with("ras.") || key == "fn") {
+            continue;
+        }
+        for property in section.properties.values_mut() {
+            if property.value.bytes().any(|b| b.is_ascii_uppercase()) {
+                property.value.make_ascii_lowercase();
+                property.raw_lines.clear();
+            }
         }
     }
 

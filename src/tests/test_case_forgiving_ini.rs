@@ -319,10 +319,6 @@ fn canonical_save_writes_names_lowercase() {
     for expected in ["const.rate = 2", "twice(x) = x * 2", "[table.scale]", "[acc.pools]", "mp_a, 100, 50,",
                      "[ras.top_up]", "[var.calc]\ndoubled = fn.twice(const.rate)\n", "[node.user]", "accounts = mp_a\n",
                      "ds_1 = user\n", "inflow = var.calc.doubled + table.scale(5) + ras.top_up.fired\n",
-
-    // Names are stored lowercase; expressions, [fn] bodies and [outputs] keep the text as typed
-    for expected in ["const.rate = 2", "twice(x) = X * 2", "[table.scale]", "[acc.pools]", "mp_a, 100, 50,",
-                     "[ras.top_up]", "[var.calc]\ndoubled = ", "[node.user]", "accounts = mp_a\n", "ds_1 = user\n",
                      "acc.MP_A.closing_balance"] {
         assert!(text.contains(expected), "missing {expected:?} in:\n{text}");
     }
