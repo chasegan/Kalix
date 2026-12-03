@@ -115,6 +115,8 @@ public class PlotInteractionManager {
 
     // The Key entry under a point (null if none)
     private Function<Point, SeriesRef> keyEntryLookup = point -> null;
+    // The axis whose title is under a point (null if none)
+    private Function<Point, Axis> axisTitleLookup = point -> null;
 
 
     /**
@@ -186,7 +188,7 @@ public class PlotInteractionManager {
      * <ul>
      * <li><strong>Right-click:</strong> Shows context menu with zoom and export options</li>
      * <li><strong>Left-click drag:</strong> Pans the plot view with visual cursor feedback</li>
-     * <li><strong>Double-click:</strong> Resets zoom to fit all data</li>
+     * <li><strong>Double-click:</strong> On an axis title renames it; on the plot fits all data; on an axis fits that axis</li>
      * <li><strong>Mouse wheel:</strong> Zooms in/out centered on cursor position</li>
      * <li><strong>Shift+wheel:</strong> Pans through time</li>
      * <li><strong>Mouse movement:</strong> Delegates to coordinate display manager</li>
@@ -211,6 +213,10 @@ public class PlotInteractionManager {
                 // Ctrl+click is a popup gesture without being the right button.
                 if (e.isPopupTrigger() && plotArea.contains(e.getPoint())) {
                     showContextMenuIfPlotted(e);
+                } else if (SwingUtilities.isLeftMouseButton(e) && axisTitleAt(e.getPoint()) != null) {
+                    // A title is renamed by double-click: its press starts no pan or axis
+                    // drag, which a click that wobbles would otherwise make of it
+                    return;
                 } else if (SwingUtilities.isLeftMouseButton(e) && e.isShiftDown() && plotArea.contains(e.getPoint())) {
                     // Shift+click: start zoom rectangle selection
                     isZoomSelecting = true;
@@ -234,9 +240,13 @@ public class PlotInteractionManager {
             @Override
             public void mouseClicked(MouseEvent e) {
                 if (SwingUtilities.isLeftMouseButton(e) && e.getClickCount() == 2) {
-                    // Double-click: reset zoom to fit all data, or on an axis fit just that axis
+                    // Double-click: on a title rename it; on the plot fit all data; on an
+                    // axis fit just that axis
                     Rectangle plotArea = plotAreaSupplier.get();
-                    if (plotArea.contains(e.getPoint())) {
+                    Axis titled = axisTitleAt(e.getPoint());
+                    if (titled != null) {
+                        renameAxisTitle(titled);
+                    } else if (plotArea.contains(e.getPoint())) {
                         zoomToFit();
                     } else {
                         AxisHandle handle = axisHandleAt(e.getPoint());
@@ -342,7 +352,7 @@ public class PlotInteractionManager {
      */
     private AxisHandle axisHandleAt(Point point) {
         ViewPort viewport = viewportSupplier.get();
-        if (viewport == null || !hasPlot()) {
+        if (viewport == null || !hasPlot() || axisTitleAt(point) != null) {
             return null;
         }
         Rectangle plot = plotAreaSupplier.get();
@@ -360,6 +370,11 @@ public class PlotInteractionManager {
             return upperHalf ? AxisHandle.Y2_MAX : AxisHandle.Y2_MIN;
         }
         return null;
+    }
+
+    /** The axis whose title is under {@code point}, or null; none while nothing is plotted. */
+    private Axis axisTitleAt(Point point) {
+        return hasPlot() ? axisTitleLookup.apply(point) : null;
     }
 
     /** The resize cursor for the axis end under {@code point}, or null when it is not over one. */
@@ -488,6 +503,11 @@ public class PlotInteractionManager {
     /** True while a press-and-drag runs: a pan, an axis drag or a zoom rectangle. */
     public boolean isGestureActive() {
         return isDragging || axisDrag != null || isZoomSelecting;
+    }
+
+    /** Sets the lookup from a point to the axis whose title is under it, for double-click rename. */
+    public void setAxisTitleLookup(Function<Point, Axis> axisTitleLookup) {
+        this.axisTitleLookup = axisTitleLookup;
     }
 
     /**
@@ -971,8 +991,9 @@ public class PlotInteractionManager {
      * One axis' commands as a submenu named for it. "Fit to data" leads, being what
      * double-clicking the axis does (ADR-0002 §1, block 1); "Set range…" opens the Set axis
      * ranges dialog on this axis' row, so it carries the ellipsis (2.4); copy and paste act
-     * at once; the value axes close with their auto-range setting, the checkbox after the
-     * commands (6).
+     * at once; "Rename…" follows the clipboard as a modify command (1, block 6) and opens the
+     * title dialog, as double-clicking the title does; the value axes close with their
+     * auto-range setting, the checkbox after the commands (6).
      *
      * @param hasY2            whether the plot has a right axis, which decides the Y axes' names
      * @param clipboardHasText whether there is anything for "Paste range" to read
@@ -996,6 +1017,10 @@ public class PlotInteractionManager {
         paste.addActionListener(e -> pasteAxisRange(axis));
         paste.setEnabled(clipboardHasText);
         menu.add(paste);
+
+        JMenuItem rename = new JMenuItem("Rename…");
+        rename.addActionListener(e -> renameAxisTitle(axis));
+        menu.add(rename);
 
         if (axis.isValueAxis()) {
             JCheckBoxMenuItem autoRange = new JCheckBoxMenuItem("Auto-range");
@@ -1117,6 +1142,32 @@ public class PlotInteractionManager {
         show(axis == Axis.Y ? currentViewport.withValueBounds(minValue, maxValue)
             : currentViewport.withY2Bounds(minValue, maxValue));
         panel.model().update(st -> st.withAutoRange(axis, false));
+    }
+
+    /**
+     * Asks for a new title for {@code axis}, prefilled with the one it shows, as a tab is
+     * renamed. Cancel keeps the title; an empty entry, or the axis' default, returns it to the
+     * default. A right axis the plot does not show has no title to rename.
+     */
+    private void renameAxisTitle(Axis axis) {
+        boolean hasY2 = panel.isRightAxisInUse();
+        if (axis == Axis.Y2 && !hasY2) {
+            return;
+        }
+        String typed = (String) JOptionPane.showInputDialog(panel, "Title for " + axis.label(hasY2) + ":",
+            "Rename axis", JOptionPane.PLAIN_MESSAGE, null, null, panel.axisTitle(axis));
+        applyAxisTitle(axis, typed);
+    }
+
+    /**
+     * Gives {@code axis} the rename dialog's answer {@code typed} (null when cancelled), as
+     * one undoable step; an answer that changes nothing records nothing. Package-private for
+     * tests, which cannot open the dialog.
+     */
+    void applyAxisTitle(Axis axis, String typed) {
+        XAxisType xAxisType = panel.getXAxisType();
+        panel.model().update(st -> st.withAxisTitles(
+            st.getAxisTitles().renamed(axis, typed, st.getPlotType(), xAxisType)));
     }
 
     /**

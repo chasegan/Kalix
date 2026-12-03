@@ -43,6 +43,11 @@ import java.util.Set;
  * its series whenever the time window changes, a manual one keeps the range the user gave
  * it. A right axis is born auto-ranged, whatever the left axis is set to, so the flag for
  * an axis the plot does not show is always true.</p>
+ *
+ * <p>{@code axisTitles} holds the titles the user gave the axes. A plot type whose X axis
+ * holds something else drops the X title, in the same step; the Y titles stay. A right-axis
+ * title is kept while there is no right axis, so moving the last series back and out again
+ * does not lose it; the plot draws it only while a right axis shows.</p>
  */
 public final class FlowVizState {
 
@@ -50,7 +55,7 @@ public final class FlowVizState {
     public static final FlowVizState INITIAL = new FlowVizState(List.of(), Set.of(),
         AggregationPeriod.ORIGINAL, AggregationMethod.SUM, PlotType.VALUES, YAxisScale.LINEAR,
         LineShape.STRAIGHT, MaskMode.NONE, SeasonalMaskMode.DISABLED, false, true, Set.of(),
-        0, 0, 0, 0, Double.NaN, Double.NaN);
+        0, 0, 0, 0, Double.NaN, Double.NaN, AxisTitles.NONE);
 
     /** A new tab's state: {@link #INITIAL}, with the Y axes auto-ranged as the user's preference has it. */
     public static FlowVizState defaults() {
@@ -82,6 +87,8 @@ public final class FlowVizState {
     // Right-axis range; NaN when the view has no right axis
     private final double y2MinValue;
     private final double y2MaxValue;
+    // The titles the user gave the axes; a right-axis title outlives the right axis
+    private final AxisTitles axisTitles;
 
     public FlowVizState(List<SeriesRef> visibleSeries,
                      Set<SourceRef> checkedSources,
@@ -100,7 +107,8 @@ public final class FlowVizState {
                      double minValue,
                      double maxValue,
                      double y2MinValue,
-                     double y2MaxValue) {
+                     double y2MaxValue,
+                     AxisTitles axisTitles) {
         this.visibleSeries = List.copyOf(visibleSeries);
         // Order-preserving copy: source order is load-bearing (it drives the outputs
         // tree's section order), and Set.copyOf's iteration order is salt-randomised
@@ -128,54 +136,57 @@ public final class FlowVizState {
         this.maxValue = maxValue;
         this.y2MinValue = y2MinValue;
         this.y2MaxValue = y2MaxValue;
+        this.axisTitles = Objects.requireNonNull(axisTitles);
     }
 
     public FlowVizState withVisibleSeries(List<SeriesRef> series) {
         return new FlowVizState(series, checkedSources, aggregationPeriod, aggregationMethod, plotType,
             yAxisScale, lineShape, maskMode, seasonalMaskMode, autoRangeY, autoRangeY2, rightAxisSeries,
-            startTimeMs, endTimeMs, minValue, maxValue, y2MinValue, y2MaxValue);
+            startTimeMs, endTimeMs, minValue, maxValue, y2MinValue, y2MaxValue, axisTitles);
     }
 
     public FlowVizState withCheckedSources(Set<SourceRef> sources) {
         return new FlowVizState(visibleSeries, sources, aggregationPeriod, aggregationMethod, plotType,
             yAxisScale, lineShape, maskMode, seasonalMaskMode, autoRangeY, autoRangeY2, rightAxisSeries,
-            startTimeMs, endTimeMs, minValue, maxValue, y2MinValue, y2MaxValue);
+            startTimeMs, endTimeMs, minValue, maxValue, y2MinValue, y2MaxValue, axisTitles);
     }
 
     public FlowVizState withAggregation(AggregationPeriod period, AggregationMethod method) {
         return new FlowVizState(visibleSeries, checkedSources, period, method, plotType,
             yAxisScale, lineShape, maskMode, seasonalMaskMode, autoRangeY, autoRangeY2, rightAxisSeries,
-            startTimeMs, endTimeMs, minValue, maxValue, y2MinValue, y2MaxValue);
+            startTimeMs, endTimeMs, minValue, maxValue, y2MinValue, y2MaxValue, axisTitles);
     }
 
+    /** The plot as {@code type}; a custom X title goes when X comes to hold something else. */
     public FlowVizState withPlotType(PlotType type) {
+        AxisTitles titles = type.xAxisType() == plotType.xAxisType() ? axisTitles : axisTitles.with(Axis.X, null);
         return new FlowVizState(visibleSeries, checkedSources, aggregationPeriod, aggregationMethod, type,
             yAxisScale, lineShape, maskMode, seasonalMaskMode, autoRangeY, autoRangeY2, rightAxisSeries,
-            startTimeMs, endTimeMs, minValue, maxValue, y2MinValue, y2MaxValue);
+            startTimeMs, endTimeMs, minValue, maxValue, y2MinValue, y2MaxValue, titles);
     }
 
     public FlowVizState withYAxisScale(YAxisScale scale) {
         return new FlowVizState(visibleSeries, checkedSources, aggregationPeriod, aggregationMethod, plotType,
             scale, lineShape, maskMode, seasonalMaskMode, autoRangeY, autoRangeY2, rightAxisSeries,
-            startTimeMs, endTimeMs, minValue, maxValue, y2MinValue, y2MaxValue);
+            startTimeMs, endTimeMs, minValue, maxValue, y2MinValue, y2MaxValue, axisTitles);
     }
 
     public FlowVizState withLineShape(LineShape shape) {
         return new FlowVizState(visibleSeries, checkedSources, aggregationPeriod, aggregationMethod, plotType,
             yAxisScale, shape, maskMode, seasonalMaskMode, autoRangeY, autoRangeY2, rightAxisSeries,
-            startTimeMs, endTimeMs, minValue, maxValue, y2MinValue, y2MaxValue);
+            startTimeMs, endTimeMs, minValue, maxValue, y2MinValue, y2MaxValue, axisTitles);
     }
 
     public FlowVizState withMaskMode(MaskMode mode) {
         return new FlowVizState(visibleSeries, checkedSources, aggregationPeriod, aggregationMethod, plotType,
             yAxisScale, lineShape, mode, seasonalMaskMode, autoRangeY, autoRangeY2, rightAxisSeries,
-            startTimeMs, endTimeMs, minValue, maxValue, y2MinValue, y2MaxValue);
+            startTimeMs, endTimeMs, minValue, maxValue, y2MinValue, y2MaxValue, axisTitles);
     }
 
     public FlowVizState withSeasonalMaskMode(SeasonalMaskMode mode) {
         return new FlowVizState(visibleSeries, checkedSources, aggregationPeriod, aggregationMethod, plotType,
             yAxisScale, lineShape, maskMode, mode, autoRangeY, autoRangeY2, rightAxisSeries,
-            startTimeMs, endTimeMs, minValue, maxValue, y2MinValue, y2MaxValue);
+            startTimeMs, endTimeMs, minValue, maxValue, y2MinValue, y2MaxValue, axisTitles);
     }
 
     /** One value axis auto-ranged or not; the other is left as it is. */
@@ -187,20 +198,20 @@ public final class FlowVizState {
         boolean y2 = axis == Axis.Y2 ? auto : autoRangeY2;
         return new FlowVizState(visibleSeries, checkedSources, aggregationPeriod, aggregationMethod, plotType,
             yAxisScale, lineShape, maskMode, seasonalMaskMode, y, y2, rightAxisSeries,
-            startTimeMs, endTimeMs, minValue, maxValue, y2MinValue, y2MaxValue);
+            startTimeMs, endTimeMs, minValue, maxValue, y2MinValue, y2MaxValue, axisTitles);
     }
 
     /** Every value axis auto-ranged, or none: what the toolbar's one toggle sets. */
     public FlowVizState withAutoRangeAll(boolean auto) {
         return new FlowVizState(visibleSeries, checkedSources, aggregationPeriod, aggregationMethod, plotType,
             yAxisScale, lineShape, maskMode, seasonalMaskMode, auto, auto, rightAxisSeries,
-            startTimeMs, endTimeMs, minValue, maxValue, y2MinValue, y2MaxValue);
+            startTimeMs, endTimeMs, minValue, maxValue, y2MinValue, y2MaxValue, axisTitles);
     }
 
     private FlowVizState withRightAxisSeries(Set<SeriesRef> series) {
         return new FlowVizState(visibleSeries, checkedSources, aggregationPeriod, aggregationMethod, plotType,
             yAxisScale, lineShape, maskMode, seasonalMaskMode, autoRangeY, autoRangeY2, series,
-            startTimeMs, endTimeMs, minValue, maxValue, y2MinValue, y2MaxValue);
+            startTimeMs, endTimeMs, minValue, maxValue, y2MinValue, y2MaxValue, axisTitles);
     }
 
     /** {@code ref} moved to the right axis or back to the left; a ref not visible is dropped, so nothing changes. */
@@ -221,10 +232,20 @@ public final class FlowVizState {
             viewport != null ? viewport.getStartTimeMs() : 0, viewport != null ? viewport.getEndTimeMs() : 0,
             viewport != null ? viewport.getMinValue() : 0, viewport != null ? viewport.getMaxValue() : 0,
             viewport != null ? viewport.getY2MinValue() : Double.NaN,
-            viewport != null ? viewport.getY2MaxValue() : Double.NaN);
+            viewport != null ? viewport.getY2MaxValue() : Double.NaN, axisTitles);
     }
 
-    /** True when the two differ in anything but the viewport bounds and checked sources: what the plot draws. */
+    /** The axes' titles as the user has them. */
+    public FlowVizState withAxisTitles(AxisTitles titles) {
+        return new FlowVizState(visibleSeries, checkedSources, aggregationPeriod, aggregationMethod, plotType,
+            yAxisScale, lineShape, maskMode, seasonalMaskMode, autoRangeY, autoRangeY2, rightAxisSeries,
+            startTimeMs, endTimeMs, minValue, maxValue, y2MinValue, y2MaxValue, titles);
+    }
+
+    /**
+     * True when the two differ in anything but the viewport bounds and checked sources: what
+     * the plot draws, the axis titles included.
+     */
     public boolean differsInPlotFrom(FlowVizState other) {
         return autoRangeY != other.autoRangeY
             || autoRangeY2 != other.autoRangeY2
@@ -236,7 +257,8 @@ public final class FlowVizState {
             || yAxisScale != other.yAxisScale
             || lineShape != other.lineShape
             || maskMode != other.maskMode
-            || !Objects.equals(seasonalMaskMode, other.seasonalMaskMode);
+            || !Objects.equals(seasonalMaskMode, other.seasonalMaskMode)
+            || !axisTitles.equals(other.axisTitles);
     }
 
     public List<SeriesRef> getVisibleSeries() { return visibleSeries; }
@@ -248,6 +270,7 @@ public final class FlowVizState {
     public LineShape getLineShape() { return lineShape; }
     public MaskMode getMaskMode() { return maskMode; }
     public SeasonalMaskMode getSeasonalMaskMode() { return seasonalMaskMode; }
+    public AxisTitles getAxisTitles() { return axisTitles; }
     /**
      * True when {@code axis} is refitted to its series as the time window changes. Always
      * true for a right axis the plot does not show, which is born that way.
@@ -302,13 +325,14 @@ public final class FlowVizState {
             && yAxisScale == s.yAxisScale
             && lineShape == s.lineShape
             && maskMode == s.maskMode
-            && Objects.equals(seasonalMaskMode, s.seasonalMaskMode);
+            && Objects.equals(seasonalMaskMode, s.seasonalMaskMode)
+            && axisTitles.equals(s.axisTitles);
     }
 
     @Override
     public int hashCode() {
         return Objects.hash(visibleSeries, checkedSources, aggregationPeriod, aggregationMethod,
             plotType, yAxisScale, lineShape, maskMode, seasonalMaskMode, autoRangeY, autoRangeY2, rightAxisSeries,
-            startTimeMs, endTimeMs, minValue, maxValue, y2MinValue, y2MaxValue);
+            startTimeMs, endTimeMs, minValue, maxValue, y2MinValue, y2MaxValue, axisTitles);
     }
 }

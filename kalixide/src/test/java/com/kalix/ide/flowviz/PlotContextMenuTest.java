@@ -94,11 +94,11 @@ class PlotContextMenuTest {
         JPopupMenu menu = menu();
 
         assertTrue(visibleLabels(menu.getComponents()).containsAll(List.of("X axis", "Y axis (left)", "Y axis (right)")));
-        assertEquals(List.of("Fit to data", "Set range…", "Copy range", "Paste range"),
+        assertEquals(List.of("Fit to data", "Set range…", "Copy range", "Paste range", "Rename…"),
             visibleLabels(submenu(menu, "X axis").getMenuComponents()), "the time axis has no range to auto-fit");
-        assertEquals(List.of("Fit to data", "Set range…", "Copy range", "Paste range", "Auto-range"),
+        assertEquals(List.of("Fit to data", "Set range…", "Copy range", "Paste range", "Rename…", "Auto-range"),
             visibleLabels(submenu(menu, "Y axis (left)").getMenuComponents()));
-        assertEquals(List.of("Fit to data", "Set range…", "Copy range", "Paste range", "Auto-range"),
+        assertEquals(List.of("Fit to data", "Set range…", "Copy range", "Paste range", "Rename…", "Auto-range"),
             visibleLabels(submenu(menu, "Y axis (right)").getMenuComponents()));
     }
 

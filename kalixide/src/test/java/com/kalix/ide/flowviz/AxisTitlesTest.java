@@ -34,6 +34,30 @@ class AxisTitlesTest {
         }
     }
 
+    private static AxisTitles rename(AxisTitles titles, Axis axis, String typed) {
+        return titles.renamed(axis, typed, PlotType.VALUES, XAxisType.TIME);
+    }
+
+    @Test
+    void theRenameDialogsAnswers() {
+        AxisTitles flow = rename(AxisTitles.NONE, Axis.Y, "  Flow (ML/d) ");
+        assertEquals("Flow (ML/d)", flow.custom(Axis.Y), "trimmed");
+        assertEquals(flow, rename(flow, Axis.Y, null), "cancel keeps it");
+        assertEquals(AxisTitles.NONE, rename(flow, Axis.Y, "   "), "blank returns to the default");
+        assertEquals(AxisTitles.NONE, rename(flow, Axis.Y, " Value "), "the default typed is the default followed");
+        // OK on the prefilled default must not pin it, or it would stop following the plot type
+        assertEquals(AxisTitles.NONE, rename(AxisTitles.NONE, Axis.X, "Time"));
+        assertEquals("Flow (ML/d)", rename(flow, Axis.X, "Water year").custom(Axis.Y), "other axes untouched");
+    }
+
+    @Test
+    void aTitleOutlivesAPlotTypeChangeAndTheDefaultFollowsIt() {
+        AxisTitles flow = rename(AxisTitles.NONE, Axis.Y, "Flow");
+        assertEquals("Flow", flow.resolve(Axis.Y, PlotType.CUMULATIVE, XAxisType.TIME));
+        assertEquals("Cumulative Value", AxisTitles.NONE.resolve(Axis.Y, PlotType.CUMULATIVE, XAxisType.TIME));
+        assertEquals("Time", flow.resolve(Axis.X, PlotType.CUMULATIVE, XAxisType.TIME));
+    }
+
     /** An exceedance plot draws values against probability: its axes must not share a title. */
     @Test
     void noPlotTypeTitlesBothAxesAlike() {

@@ -183,6 +183,7 @@ public class FlowVizPanel extends JPanel {
         legendManager.setRightAxisTest(this::isOnRightAxis);
         legendManager.setOnAxisToggle(ref -> model.update(s -> s.withSeriesOnRightAxis(ref, !s.isOnRightAxis(ref))));
         plotInteractionManager.setKeyEntryLookup(point -> legendManager.entryAt(point.x, point.y));
+        plotInteractionManager.setAxisTitleLookup(this::axisTitleAt);
 
         // Default to the global palette with a private slot assignment. An owner
         // (e.g. the Run Manager) typically injects a shared resolver afterwards via
@@ -512,12 +513,37 @@ public class FlowVizPanel extends JPanel {
 
     /** The titles the axes show now, resolved from the state and the axis this plot shows. */
     private AxisTitleText axisTitleText() {
-        PlotType plotType = state().getPlotType();
-        XAxisType xAxisType = determineXAxisType();
-        return new AxisTitleText(
-            AxisTitles.defaultTitle(Axis.X, plotType, xAxisType),
-            AxisTitles.defaultTitle(Axis.Y, plotType, xAxisType),
-            AxisTitles.defaultTitle(Axis.Y2, plotType, xAxisType));
+        return new AxisTitleText(axisTitle(Axis.X), axisTitle(Axis.Y), axisTitle(Axis.Y2));
+    }
+
+    /** The title {@code axis} shows now: the user's, else its default. */
+    public String axisTitle(Axis axis) {
+        return state().getAxisTitles().resolve(axis, state().getPlotType(), determineXAxisType());
+    }
+
+    /**
+     * The axis whose title the last paint drew under {@code point}, or null. A title is
+     * only hit inside the panel, so a long one cannot take clicks meant for elsewhere.
+     */
+    public Axis axisTitleAt(Point point) {
+        Rectangle panel = new Rectangle(0, 0, getWidth(), getHeight());
+        if (!panel.contains(point)) {
+            return null;
+        }
+        if (contains(renderer.xTitleBounds(), point)) {
+            return Axis.X;
+        }
+        if (contains(renderer.yTitleBounds(), point)) {
+            return Axis.Y;
+        }
+        if (isRightAxisInUse() && contains(renderer.y2TitleBounds(), point)) {
+            return Axis.Y2;
+        }
+        return null;
+    }
+
+    private static boolean contains(Rectangle bounds, Point point) {
+        return bounds != null && bounds.contains(point);
     }
 
     /** A Key label the last paint cut short, in full; otherwise no tip. */
