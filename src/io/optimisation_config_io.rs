@@ -86,12 +86,15 @@ fn require_parsed<T>(ini: &IniDocument, key: &str, context: &str, expected: &str
         line_of(ini, "optimisation", key), key, value, context, expected))
 }
 
-/// Reads an optional [optimisation] setting with `parse`. An absent setting gives
-/// `None`. A value `parse` refuses also gives `None`, and adds a warning naming the
-/// line and `default`, the value used instead.
+/// Reads an optional [optimisation] setting with `parse`. An absent or blank setting
+/// gives `None`. A value `parse` refuses also gives `None`, and adds a warning naming
+/// the line and `default`, the value used instead.
 fn optional_parsed<T>(ini: &IniDocument, key: &str, expected: &str, default: &str,
                       parse: impl Fn(&str) -> Option<T>, warnings: &mut Vec<String>) -> Option<T> {
     let value = ini.get_property("optimisation", key)?.trim();
+    if value.is_empty() {
+        return None;
+    }
     let parsed = parse(value);
     if parsed.is_none() {
         warnings.push(format!("line {}: '{}' value '{}' is not {}; using {}",
@@ -778,5 +781,14 @@ node.x.x1 = lin_range(g(1), 0, 10)
             "random_seed = 7", "n_threads = 4", "de_f = 0.5", "de_cr = 0.7"])).expect("loads");
         assert!(good.warnings.is_empty(), "{:?}", good.warnings);
         assert_eq!((good.random_seed, good.n_threads), (Some(7), 4));
+    }
+
+    #[test]
+    fn test_blank_optional_setting_takes_its_default_without_warning() {
+        let blank = OptimisationConfig::from_ini(&config_with(&[
+            "algorithm = DE", "population_size = 30", "termination_evaluations = 50",
+            "random_seed =", "n_threads =  "])).expect("loads");
+        assert!(blank.warnings.is_empty(), "{:?}", blank.warnings);
+        assert_eq!((blank.random_seed, blank.n_threads), (None, 1));
     }
 }
