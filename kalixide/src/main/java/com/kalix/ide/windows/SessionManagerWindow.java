@@ -6,6 +6,7 @@ import com.kalix.ide.cli.OptimisationProgram;
 import com.kalix.ide.cli.RunModelProgram;
 import com.kalix.ide.cli.SessionManager;
 import com.kalix.ide.constants.UIConstants;
+import com.kalix.ide.icons.ThemedIcon;
 import com.kalix.ide.managers.StdioTaskManager;
 import com.kalix.ide.utils.JsonUtils;
 import com.kalix.ide.utils.ThemeUtils;
@@ -929,19 +930,19 @@ public class SessionManagerWindow extends JFrame {
                     int iconSize = 12;
                     switch (state) {
                         case STARTING:
-                            setIcon(FontIcon.of(FontAwesomeSolid.SUN, iconSize));
+                            setIcon(ThemedIcon.of(FontAwesomeSolid.SUN, iconSize));
                             break;
                         case RUNNING:
-                            setIcon(FontIcon.of(FontAwesomeSolid.ROCKET, iconSize));
+                            setIcon(ThemedIcon.of(FontAwesomeSolid.ROCKET, iconSize));
                             break;
                         case READY:
-                            setIcon(FontIcon.of(FontAwesomeSolid.GRIP_HORIZONTAL, iconSize));
+                            setIcon(ThemedIcon.of(FontAwesomeSolid.GRIP_HORIZONTAL, iconSize));
                             break;
                         case ERROR:
-                            setIcon(FontIcon.of(FontAwesomeSolid.BUG, iconSize));
+                            setIcon(ThemedIcon.of(FontAwesomeSolid.BUG, iconSize));
                             break;
                         case TERMINATED:
-                            setIcon(FontIcon.of(FontAwesomeSolid.STOP_CIRCLE, iconSize));
+                            setIcon(ThemedIcon.of(FontAwesomeSolid.STOP_CIRCLE, iconSize));
                             break;
                         default:
                             setIcon(null);

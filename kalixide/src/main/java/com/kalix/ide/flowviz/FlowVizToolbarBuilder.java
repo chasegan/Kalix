@@ -8,11 +8,11 @@ import com.kalix.ide.flowviz.transform.PlotType;
 import com.kalix.ide.flowviz.transform.YAxisScale;
 import com.kalix.ide.components.SeasonalMaskButton;
 import com.kalix.ide.components.WrapLayout;
+import com.kalix.ide.icons.ThemedIcon;
 import com.kalix.ide.preferences.PreferenceKeys;
 
 import com.formdev.flatlaf.FlatClientProperties;
 import org.kordamp.ikonli.fontawesome6.FontAwesomeSolid;
-import org.kordamp.ikonli.swing.FontIcon;
 
 import javax.swing.Box;
 import javax.swing.ButtonGroup;
@@ -206,7 +206,7 @@ class FlowVizToolbarBuilder {
     }
 
     private JToggleButton viewToggleButton(FontAwesomeSolid icon, String tooltip) {
-        JToggleButton button = new JToggleButton(FontIcon.of(icon, ToolbarConstants.BUTTON_ICON_SIZE));
+        JToggleButton button = new JToggleButton(ThemedIcon.of(icon, ToolbarConstants.BUTTON_ICON_SIZE));
         button.setToolTipText(tooltip);
         button.setFocusable(false);
         // FlatLaf's segmented-tab look: an underlined pair rather than pressed buttons.
@@ -388,7 +388,7 @@ class FlowVizToolbarBuilder {
      * stale after an undo or a change made from the context menu.
      */
     private void addLineShapeButton() {
-        JButton button = new JButton(FontIcon.of(FontAwesomeSolid.PEN_NIB, ToolbarConstants.BUTTON_ICON_SIZE));
+        JButton button = new JButton(ThemedIcon.of(FontAwesomeSolid.PEN_NIB, ToolbarConstants.BUTTON_ICON_SIZE));
         button.setToolTipText("Line shape");
         button.setFocusable(false);
         ToolbarConstants.applyButtonSizing(button);
@@ -416,7 +416,7 @@ class FlowVizToolbarBuilder {
 
     /** Creates a standard icon button. */
     private JButton createIconButton(FontAwesomeSolid icon, String tooltip, Runnable action) {
-        JButton button = new JButton(FontIcon.of(icon, ToolbarConstants.BUTTON_ICON_SIZE));
+        JButton button = new JButton(ThemedIcon.of(icon, ToolbarConstants.BUTTON_ICON_SIZE));
         button.setToolTipText(tooltip);
         button.setFocusable(false);
         button.setPreferredSize(ToolbarConstants.BUTTON_SIZE);
@@ -428,7 +428,7 @@ class FlowVizToolbarBuilder {
 
     /** Creates a standard toggle button. */
     private JToggleButton createToggleButton(FontAwesomeSolid icon, String tooltip, boolean initialState) {
-        JToggleButton button = new JToggleButton(FontIcon.of(icon, ToolbarConstants.BUTTON_ICON_SIZE));
+        JToggleButton button = new JToggleButton(ThemedIcon.of(icon, ToolbarConstants.BUTTON_ICON_SIZE));
         button.setToolTipText(tooltip);
         button.setFocusable(false);
         button.setSelected(initialState);

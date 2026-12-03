@@ -1,9 +1,9 @@
 package com.kalix.ide.renderers;
 
+import com.kalix.ide.icons.ThemedIcon;
 import com.kalix.ide.managers.DatasetLoaderManager;
 import com.kalix.ide.managers.RunContextMenuManager;
 import org.kordamp.ikonli.fontawesome6.FontAwesomeSolid;
-import org.kordamp.ikonli.swing.FontIcon;
 
 import javax.swing.Icon;
 import javax.swing.JTree;
@@ -74,7 +74,7 @@ public class RunTreeCellRenderer extends CheckboxTreeCellRenderer {
         }
 
         // Set layer-group icon for loaded datasets
-        setIcon(FontIcon.of(FontAwesomeSolid.LAYER_GROUP, TREE_ICON_SIZE));
+        setIcon(ThemedIcon.of(FontAwesomeSolid.LAYER_GROUP, TREE_ICON_SIZE));
     }
 
     /**
@@ -101,15 +101,15 @@ public class RunTreeCellRenderer extends CheckboxTreeCellRenderer {
     private Icon getIconForStatus(RunContextMenuManager.RunStatus status) {
         switch (status) {
             case DONE:
-                return FontIcon.of(FontAwesomeSolid.GRIP_HORIZONTAL, TREE_ICON_SIZE);
+                return ThemedIcon.of(FontAwesomeSolid.GRIP_HORIZONTAL, TREE_ICON_SIZE);
             case RUNNING:
-                return FontIcon.of(FontAwesomeSolid.ROCKET, TREE_ICON_SIZE);
+                return ThemedIcon.of(FontAwesomeSolid.ROCKET, TREE_ICON_SIZE);
             case ERROR:
-                return FontIcon.of(FontAwesomeSolid.BUG, TREE_ICON_SIZE);
+                return ThemedIcon.of(FontAwesomeSolid.BUG, TREE_ICON_SIZE);
             case STOPPED:
-                return FontIcon.of(FontAwesomeSolid.STOP_CIRCLE, TREE_ICON_SIZE);
+                return ThemedIcon.of(FontAwesomeSolid.STOP_CIRCLE, TREE_ICON_SIZE);
             default: // STARTING, LOADING, etc.
-                return FontIcon.of(FontAwesomeSolid.SUN, TREE_ICON_SIZE);
+                return ThemedIcon.of(FontAwesomeSolid.SUN, TREE_ICON_SIZE);
         }
     }
 }
