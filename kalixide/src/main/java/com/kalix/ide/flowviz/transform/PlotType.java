@@ -19,7 +19,7 @@ public enum PlotType {
     CUMULATIVE_DIFFERENCE("Cumulative Diff", "Cumulative Difference", XAxisType.TIME, null, true),
 
     /** Exceedance probability distribution. */
-    EXCEEDANCE("Exceedance", "Exceedance Probability (%)", XAxisType.PERCENTILE, "percentile", true),
+    EXCEEDANCE("Exceedance", "Value", XAxisType.PERCENTILE, "percentile", true),
 
     /** Double mass curve: cumulative reference on X-axis vs cumulative series on Y-axis. */
     DOUBLE_MASS("Double Mass", "Cumulative Value", XAxisType.NUMERIC, "cumulative reference", true),
@@ -35,7 +35,7 @@ public enum PlotType {
 
     /**
      * @param displayName UI label
-     * @param yAxisLabel Y-axis label appropriate for this plot type
+     * @param yAxisLabel the default title of the Y axes: what this plot type draws
      * @param xAxisType what the transformed series' timestamp slot holds
      * @param xAxisLabel the name of the X quantity, as the data table heads its first column;
      *                   null when X is time (the table then says "date" or "datetime")

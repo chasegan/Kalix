@@ -268,6 +268,9 @@ public class PlotInteractionManager {
                     isDragging = false;
                     panel.setCursor(Cursor.getDefaultCursor());
                 }
+                if (SwingUtilities.isLeftMouseButton(e)) {
+                    panel.repaint(); // the margins, held while the drag ran, fit the labels again
+                }
             }
 
             @Override
@@ -480,6 +483,11 @@ public class PlotInteractionManager {
     /** Sets the test for which series are drawn against the right (y2) axis. */
     public void setRightAxisTest(Predicate<SeriesRef> onRightAxis) {
         this.onRightAxis = onRightAxis;
+    }
+
+    /** True while a press-and-drag runs: a pan, an axis drag or a zoom rectangle. */
+    public boolean isGestureActive() {
+        return isDragging || axisDrag != null || isZoomSelecting;
     }
 
     /**
