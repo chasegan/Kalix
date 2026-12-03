@@ -1735,9 +1735,21 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
 
 /// Returns the constant a [const] key defines. A key that carries the `const.` prefix
 /// names the constant itself, and any other key gets the prefix added.
-fn constant_name_for_key(key: &str) -> String {
+pub(crate) fn constant_name_for_key(key: &str) -> String {
     let key = key.to_lowercase();
     if key.starts_with("const.") { key } else { format!("const.{}", key) }
+}
+
+/// The `[const]` key in `ini_doc` that defines the same constant as `key`, as written:
+/// `k` and `const.k` both define `const.k`. An invalid key such as `1k` matches none.
+pub(crate) fn declared_constant_key(ini_doc: &IniDocument, key: &str) -> Option<String> {
+    if !is_valid_variable_name(key) {
+        return None;
+    }
+    let name = constant_name_for_key(key);
+    ini_doc.sections.get("const")?.properties.values()
+        .find(|p| constant_name_for_key(&p.key) == name)
+        .map(|p| p.key.clone())
 }
 
 /// Render a model to an INI document canonically — every property formatted
