@@ -8,8 +8,8 @@ import com.kalix.ide.cli.SessionManager;
 import com.kalix.ide.constants.UIConstants;
 import com.kalix.ide.icons.ThemedIcon;
 import com.kalix.ide.managers.StdioTaskManager;
+import com.kalix.ide.themes.StatusColors;
 import com.kalix.ide.utils.JsonUtils;
-import com.kalix.ide.utils.ThemeUtils;
 
 import com.kalix.ide.components.KalixPlainTextArea;
 import com.kalix.ide.components.TreeHoverHighlight;
@@ -31,7 +31,6 @@ import javax.swing.JSplitPane;
 import javax.swing.JTree;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
-import javax.swing.UIManager;
 import javax.swing.tree.DefaultMutableTreeNode;
 import javax.swing.tree.DefaultTreeCellRenderer;
 import javax.swing.tree.DefaultTreeModel;
@@ -953,56 +952,34 @@ public class SessionManagerWindow extends JFrame {
                     setText(foreignInfo.toString());
 
                     if (!sel) {
-                        setForeground(mutedForeground());
+                        setForeground(StatusColors.muted());
                     }
 
                     // Set warning icon for foreign process
                     int iconSize = 12;
-                    setIcon(FontIcon.of(FontAwesomeSolid.EXCLAMATION_TRIANGLE, iconSize,
-                        accent(new Color(200, 150, 0), new Color(222, 179, 90))));
+                    setIcon(FontIcon.of(FontAwesomeSolid.EXCLAMATION_TRIANGLE, iconSize, StatusColors.amber()));
                 }
             }
 
             return this;
         }
 
-        /**
-         * Theme-aware status colour for a session state. Accents keep their
-         * historical light-theme values and brighten on dark trees so they stay
-         * legible (per the toolbar/menu-icon light-dark heuristic in ThemeUtils).
-         */
+        /** Status colour for a session state. */
         private static Color stateColor(SessionManager.SessionState state) {
             switch (state) {
                 case READY:
-                    return accent(new Color(0, 120, 0), new Color(96, 198, 118));   // Green
+                    return StatusColors.green();
                 case RUNNING:
-                    return accent(new Color(0, 0, 200), new Color(115, 160, 255));  // Blue
+                    return StatusColors.blue();
                 case ERROR:
-                    return accent(new Color(200, 0, 0), new Color(240, 115, 105));  // Red
+                    return StatusColors.red();
                 case STARTING:
-                    return accent(new Color(150, 150, 0), new Color(206, 192, 94)); // Yellow
+                    return StatusColors.yellow();
                 case TERMINATED:
-                    return mutedForeground();
+                    return StatusColors.muted();
                 default:
-                    return treeForeground();
+                    return StatusColors.plain();
             }
-        }
-
-        /** {@code light} on light trees, {@code dark} on dark ones. */
-        private static Color accent(Color light, Color dark) {
-            return ThemeUtils.isDark(UIManager.getColor("Tree.background")) ? dark : light;
-        }
-
-        /** The theme's disabled/muted text colour; historical gray as fallback. */
-        private static Color mutedForeground() {
-            Color c = UIManager.getColor("Label.disabledForeground");
-            return c != null ? c : new Color(128, 128, 128);
-        }
-
-        /** The theme's default tree text colour; black as fallback. */
-        private static Color treeForeground() {
-            Color c = UIManager.getColor("Tree.foreground");
-            return c != null ? c : Color.BLACK;
         }
     }
 }

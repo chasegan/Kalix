@@ -3,6 +3,7 @@ package com.kalix.ide.renderers;
 import com.kalix.ide.icons.ThemedIcon;
 import com.kalix.ide.managers.DatasetLoaderManager;
 import com.kalix.ide.managers.RunContextMenuManager;
+import com.kalix.ide.themes.StatusColors;
 import org.kordamp.ikonli.fontawesome6.FontAwesomeSolid;
 
 import javax.swing.Icon;
@@ -19,13 +20,6 @@ import java.awt.Component;
 public class RunTreeCellRenderer extends CheckboxTreeCellRenderer {
 
     private static final int TREE_ICON_SIZE = 12; // 75% of standard toolbar icon size
-
-    // Status colors
-    private static final Color COLOR_DONE = new Color(0, 120, 0);     // Dark green
-    private static final Color COLOR_RUNNING = new Color(0, 0, 200);   // Blue
-    private static final Color COLOR_ERROR = new Color(200, 0, 0);     // Red
-    private static final Color COLOR_STARTING = new Color(150, 150, 0); // Dark yellow
-    private static final Color COLOR_STOPPED = new Color(128, 128, 128); // Gray
 
     @Override
     public Component getTreeCellRendererComponent(JTree tree, Object value, boolean sel,
@@ -68,9 +62,9 @@ public class RunTreeCellRenderer extends CheckboxTreeCellRenderer {
     private void renderDatasetInfo(DatasetLoaderManager.LoadedDatasetInfo datasetInfo, boolean selected) {
         setText(datasetInfo.fileName);
 
-        // Color loaded datasets blue (when not selected)
+        // Datasets take the running colour (when not selected)
         if (!selected) {
-            setForeground(COLOR_RUNNING); // Using blue color
+            setForeground(StatusColors.blue());
         }
 
         // Set layer-group icon for loaded datasets
@@ -83,15 +77,15 @@ public class RunTreeCellRenderer extends CheckboxTreeCellRenderer {
     private Color getColorForStatus(RunContextMenuManager.RunStatus status) {
         switch (status) {
             case DONE:
-                return COLOR_DONE;
+                return StatusColors.green();
             case RUNNING:
-                return COLOR_RUNNING;
+                return StatusColors.blue();
             case ERROR:
-                return COLOR_ERROR;
+                return StatusColors.red();
             case STOPPED:
-                return COLOR_STOPPED;
+                return StatusColors.muted();
             default:
-                return COLOR_STARTING;
+                return StatusColors.yellow();
         }
     }
 
