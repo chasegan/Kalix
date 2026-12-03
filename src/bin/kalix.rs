@@ -290,7 +290,7 @@ fn main() {
             }
             match verify_mass_balance {
                 Some(f) => {
-                    match fs::read_to_string(f) {
+                    match fs::read_to_string(&f) {
                         Ok(mb_verification) => {
 
                             // Generate the mass balance report for the current model if we haven't already.
@@ -323,10 +323,14 @@ fn main() {
                             if parse(&mb_report) == parse(&mb_verification) {
                                 println!("Mass balance verification: {green}VERIFIED!{reset}");
                             } else {
-                                eprintln!("Mass balance verification: {red}FAILED!{reset}")
+                                eprintln!("Mass balance verification: {red}FAILED!{reset}");
+                                std::process::exit(1);
                             }
                         }
-                        Err(s) => eprintln!("Error: {}", s)
+                        Err(s) => {
+                            eprintln!("Error: Could not read mass balance file {}: {}", f, s);
+                            std::process::exit(1);
+                        }
                     }
                 }
                 None => {}
