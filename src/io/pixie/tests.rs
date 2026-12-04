@@ -332,9 +332,8 @@ fn append_to_a_file_that_does_not_exist_follows_the_rules_of_append() {
     assert_eq!(twice, "cannot append: series 'b' is given twice");
     let steps = refused(&[&series("a", day(0), DAY, vec![1.0, 2.0]), &series("b", day(0), 3600, vec![1.0, 2.0])]);
     assert_eq!(steps, "cannot append: the file has a step of 86400s, and series 'b' has a step of 3600s");
-    // The write fails after 'ok' is written: the file that was not there is removed.
-    let failed = refused(&[&series("ok", day(0), DAY, vec![1.0]), &series("x", i64::MAX - 10, DAY, vec![1.0, 2.0])]);
-    assert!(failed.contains("beyond the range of a timestamp"), "{failed}");
+    let range = refused(&[&series("ok", day(0), DAY, vec![1.0]), &series("x", i64::MAX - 10, DAY, vec![1.0, 2.0])]);
+    assert_eq!(range, "cannot append: series 'x' ends beyond the range of a timestamp");
 
     // A value with no step takes the step of the first series that shows one, wherever it is given.
     append_file(&file.0, &[&series("one", day(4), 0, vec![9.0]), &series("a", day(0), DAY, vec![1.0, 2.0])], Codec::DEFAULT).unwrap();
@@ -418,12 +417,12 @@ fn append_refuses_a_name_the_file_holds_twice() {
 }
 
 #[test]
-fn an_append_that_fails_part_way_cuts_the_file_back() {
+fn a_series_past_the_range_of_a_timestamp_is_refused_before_anything_is_written() {
     let file = Scratch::new("append_cut_back.pxy");
     write_file(&file.0, &[&series("a", day(0), DAY, wave(10, 1.0))], Codec::DEFAULT).unwrap();
     let before = fs::read(&file.0).unwrap();
-    // 'a' is extended and 'new' is defined before the chunk for 'impossible'
-    // is found to end past the range of a timestamp.
+    // The last series is refused with the names and dates, before 'a' is
+    // extended or 'new' is defined.
     let failed = append_file(
         &file.0,
         &[
@@ -436,8 +435,17 @@ fn an_append_that_fails_part_way_cuts_the_file_back() {
     .err()
     .unwrap()
     .to_string();
-    assert!(failed.contains("beyond the range of a timestamp"), "{failed}");
+    assert_eq!(failed, "cannot append: series 'impossible' ends beyond the range of a timestamp");
     assert_eq!(fs::read(&file.0).unwrap(), before);
+
+    // With no file, nothing is started from series that hold no values.
+    let missing = Scratch::new("append_nothing.pxy");
+    for given in [vec![], vec![series("e", day(0), 0, vec![])]] {
+        let refs: Vec<&Timeseries> = given.iter().collect();
+        let nothing = append_file(&missing.0, &refs, Codec::DEFAULT).err().unwrap().to_string();
+        assert_eq!(nothing, "cannot append: there is no file, and no values to start one with");
+        assert!(fs::metadata(&missing.0).is_err());
+    }
 }
 
 #[test]
@@ -451,7 +459,7 @@ fn append_to_a_file_with_an_unknown_step_adds_series_of_one_value_only() {
     assert_eq!(
         second,
         "cannot append: series 'a' already has a value, and the file has an unknown step size. \
-         A file written from one value for each series has no step size. \
+         A file has no step size when it is written from one value at most for each series. \
          Write it again from two or more values to give it one"
     );
     let stepped = refused(series("c", day(0), DAY, vec![1.0, 2.0]));
@@ -465,14 +473,15 @@ fn append_to_a_file_with_a_step_too_large_for_64_bit_products_does_not_overflow(
     write_file(&file.0, &[&series("a", i64::MIN, step, vec![1.0, 2.0, 3.0])], Codec::Raw).unwrap();
     let opened = PixieFile::open(&file.0).unwrap();
     assert_eq!(opened.series()[0].end(step), Some((i64::MIN as i128 + 3 * step as i128) as i64));
+    assert!(opened.listing().contains("1 series"));
     let before = fs::read(&file.0).unwrap();
-    let message = append_file(&file.0, &[&series("a", 0, step, vec![4.0, 5.0])], Codec::Raw).err().unwrap().to_string();
+    let message = append_file(&file.0, &[&series("a", 0, step, vec![4.0])], Codec::Raw).err().unwrap().to_string();
     assert!(message.contains("no value in it is replaced"), "{message}");
     assert_eq!(fs::read(&file.0).unwrap(), before);
 }
 
 #[test]
-fn append_to_a_file_that_ends_inside_a_record_cuts_the_part_record_off_first() {
+fn append_refuses_a_file_that_ends_inside_a_record() {
     let values = wave(40, 1.0);
     let file = Scratch::new("append_part_record.pxy");
     write_file(&file.0, &[&series("a", day(0), DAY, values[..10].to_vec())], Codec::DEFAULT).unwrap();
@@ -489,16 +498,32 @@ fn append_to_a_file_that_ends_inside_a_record_cuts_the_part_record_off_first() {
     assert!(opened.listing().contains(&format!("Its last {part} bytes are part of that record and are not read")));
     assert_same(&opened.read_all().unwrap()[0], &series("a", day(0), DAY, values[..10].to_vec()));
 
-    // A refused append leaves the part record where it is.
-    assert!(append_file(&file.0, &[&series("a", day(20), DAY, vec![1.0])], Codec::DEFAULT).is_err());
+    // Cutting the part record off is not append's to do: a damaged length
+    // can make whole records look like one. The file is left as it is.
+    let refused = append_file(&file.0, &[&series("a", day(10), DAY, values[10..].to_vec())], Codec::DEFAULT).err().unwrap().to_string();
+    assert_eq!(
+        refused,
+        format!(
+            "cannot append: the file ends inside a record, and its last {part} bytes are part of that record. \
+             Write the file again from what it holds, which kalix convert does, and append to that"
+        )
+    );
     assert_eq!(fs::read(&file.0).unwrap(), bytes);
+}
 
-    // The series continues from its last whole record, and the append says what it removed.
-    let removed = append_file(&file.0, &[&series("a", day(10), DAY, values[10..].to_vec())], Codec::DEFAULT).unwrap();
-    assert_eq!(removed, part);
+/// A changed length in the first define makes the rest of the file read as a
+/// part record. An append must not take that reading and cut the file back.
+#[test]
+fn append_does_not_cut_a_file_whose_damage_reads_as_a_part_record() {
+    let file = Scratch::new("append_damaged_length.pxy");
+    write_file(&file.0, &[&series("a", day(0), DAY, wave(500, 1.0)), &series("b", day(0), DAY, wave(500, 2.0))], Codec::DEFAULT).unwrap();
+    let mut bytes = fs::read(&file.0).unwrap();
+    bytes[23] ^= 1; // the high bits of the first define's name length
+    fs::write(&file.0, &bytes).unwrap();
     let opened = PixieFile::open(&file.0).unwrap();
-    assert_eq!(opened.incomplete_bytes(), 0);
-    assert_same(&opened.read_all().unwrap()[0], &series("a", day(0), DAY, values));
+    assert_eq!((opened.series().len(), opened.incomplete_bytes()), (0, bytes.len() as u64 - 20));
+    assert!(append_file(&file.0, &[&series("c", day(0), DAY, vec![1.0])], Codec::DEFAULT).is_err());
+    assert_eq!(fs::read(&file.0).unwrap(), bytes);
 }
 
 // ----- An unknown step size -----

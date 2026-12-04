@@ -276,21 +276,35 @@ fn write_chunks<W: Write>(
 /// write then fails, the file is cut back to the length it had, and a file
 /// that was not there is removed.
 ///
-/// A file that ends inside a record is first cut back to the end of its last
-/// whole record, and the bytes removed are returned. They are otherwise 0.
-pub fn append_file(path: &str, series: &[&Timeseries], codec: Codec) -> Result<u64, PixieError> {
+/// A file that ends inside a record is refused. Records written after the
+/// part record could not be reached, and cutting it off would remove bytes
+/// that a damaged length can make look like a part record when they are not.
+pub fn append_file(path: &str, series: &[&Timeseries], codec: Codec) -> Result<(), PixieError> {
     if matches!(std::fs::metadata(path), Err(e) if e.kind() == std::io::ErrorKind::NotFound) {
         let step = series.iter().find(|one| shows_a_step(one)).map_or(0, |one| one.step_size);
         let numbers = numbers_to_append(step, &[], series)?;
+        // A file of no values would have no step size, and could not take any later.
+        if series.iter().all(|one| one.values.is_empty()) {
+            return Err(PixieError::Format(
+                "cannot append: there is no file, and no values to start one with".into(),
+            ));
+        }
         let out = OpenOptions::new().write(true).create_new(true).open(path).map_err(io_error)?;
         let written = PixieWriter::new(BufWriter::new(out), step)
             .and_then(|writer| append_records(writer, series, numbers, codec));
         if written.is_err() {
             let _ = std::fs::remove_file(path);
         }
-        return written.map(|()| 0);
+        return written;
     }
     let file = PixieFile::open(path)?;
+    if file.incomplete_bytes() > 0 {
+        return Err(PixieError::Format(format!(
+            "cannot append: the file ends inside a record, and its last {} bytes are part of that record. \
+             Write the file again from what it holds, which kalix convert does, and append to that",
+            file.incomplete_bytes()
+        )));
+    }
     let numbers = numbers_to_append(file.step_size(), file.series(), series)?;
 
     let mut out = OpenOptions::new().write(true).open(path).map_err(io_error)?;
@@ -304,20 +318,13 @@ pub fn append_file(path: &str, series: &[&Timeseries], codec: Codec) -> Result<u
                 .into(),
         ));
     }
-    // The part record at the end is of no use to a reader, and records
-    // written after it could not be reached.
-    let whole_len = file.whole_len();
-    if file.incomplete_bytes() > 0 {
-        out.set_len(whole_len).map_err(io_error)?;
-        out.seek(SeekFrom::Start(whole_len)).map_err(io_error)?;
-    }
     let to_cut_back = out.try_clone().map_err(io_error)?;
     let writer = PixieWriter::resume(BufWriter::new(out), &file);
     let appended = append_records(writer, series, numbers, codec);
     if appended.is_err() {
-        let _ = to_cut_back.set_len(whole_len);
+        let _ = to_cut_back.set_len(original_len);
     }
-    appended.map(|()| file.incomplete_bytes())
+    appended
 }
 
 /// Defines the series that have no number yet, then writes every series' values.
@@ -353,11 +360,11 @@ fn numbers_to_append(
     held: &[SeriesEntry],
     series: &[&Timeseries],
 ) -> Result<Vec<Option<u32>>, PixieError> {
-    // A file with no step size was written from single values and cannot be
-    // extended, so its refusals say how to get one that can.
+    // A series in a file with no step size cannot be extended, so the
+    // refusals on such a file say how to get one that can.
     let refuse = |what: String| -> Result<Vec<Option<u32>>, PixieError> {
         let way_out = if step == 0 && !held.is_empty() {
-            ". A file written from one value for each series has no step size. \
+            ". A file has no step size when it is written from one value at most for each series. \
              Write it again from two or more values to give it one"
         } else {
             ""
@@ -398,6 +405,11 @@ fn numbers_to_append(
             ));
         }
 
+        // The step after the last value must be a timestamp, as a chunk's end must.
+        let start = wrap_to_i64(one.start_timestamp);
+        if i64::try_from(start as i128 + one.values.len() as i128 * step as i128).is_err() {
+            return refuse(format!("series '{}' ends beyond the range of a timestamp", one.name));
+        }
         let Some(&(number, twice)) = by_name.get(one.name.as_str()) else {
             numbers.push(None);
             continue;
@@ -410,7 +422,6 @@ fn numbers_to_append(
             ));
         }
         if let (Some(end), false) = (entry.end(step), one.values.is_empty()) {
-            let start = wrap_to_i64(one.start_timestamp);
             if step == 0 {
                 return refuse(format!(
                     "series '{}' already has a value, and the file has an unknown step size",

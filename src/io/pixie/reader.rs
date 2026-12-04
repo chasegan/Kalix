@@ -333,6 +333,7 @@ impl PixieFile {
     }
 
     /// Where the last whole record ends.
+    #[cfg(test)]
     pub(super) fn whole_len(&self) -> u64 {
         self.whole_len
     }
@@ -394,7 +395,9 @@ impl PixieFile {
             let date = |timestamp: i64| u64_to_date_string_for_step_size(wrap_to_u64(timestamp), self.step_size);
             let (start, end) = match entry.start {
                 Some(start) => {
-                    (date(start), date(start + (entry.len as i64 - 1) * self.step_size as i64))
+                    // Summed in 128 bits, as `SeriesEntry::end` is.
+                    let last = start as i128 + (entry.len as i128 - 1) * self.step_size as i128;
+                    (date(start), date(last as i64))
                 }
                 None => ("-".to_string(), "-".to_string()),
             };
