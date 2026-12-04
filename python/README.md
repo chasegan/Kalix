@@ -140,6 +140,11 @@ file at a time.
 `read_pixie` puts every series on one index, from the earliest start to the
 latest end. A series is NaN where the file holds no value for it.
 
+A writer that is stopped part-way leaves a file that ends inside a record.
+`read_pixie` reads what the file holds before that record and warns. An
+append to such a file is refused. `kalix.convert(path, path)` writes what it
+holds to a whole file, which can then be appended to.
+
 `write_pixie` prefers a tz-aware `DatetimeIndex`, but will try to coerce other
 inputs (emitting a `UserWarning` when it does):
 

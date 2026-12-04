@@ -193,6 +193,8 @@ The same conversion is available in Python as [`kalix.convert()`](python.md#conv
 
 List the series in a [Pixie file](input-data.md#pixie-binary-files-pxy). One line is printed per series, with its number, the number of values, the first and last timestamps, the codec, the bytes stored and the name.
 
+A file that was cut off part-way through a write ends inside a record. `kalix list` then prints a second line with the number of bytes it did not read, and lists what the file holds before them. `kalix convert` writes that to a whole file.
+
 **Usage** — `kalix list <FILE>`
 
 **Arguments**

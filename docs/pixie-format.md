@@ -59,16 +59,17 @@ A refused append leaves the file as it was. If the write fails part-way, the
 file is cut back to the length it had. If there was no file, one is written,
 and it is removed if the write fails. A process that is killed part-way
 through an append leaves a file that ends inside a record. That file reads as
-its whole records, as described below. The next append cuts the part record
-off before it writes, and reports the bytes it removed.
+its whole records, as described below. An append to it is refused, and the
+file is left as it is. `kalix convert` writes its whole records to a whole
+file, which can then be appended to.
 
 One writer appends to a file at a time. Nothing locks the file. An append
 refuses a file whose length changed between reading its records and writing
 to it, which catches some overlapping writers and not all.
 
-A file whose step size is 0 was written from one value for each series. It
-cannot be extended, because its header holds the step and a second value
-needs one.
+A file whose step size is 0 was written from one value at most for each
+series. A series in it cannot be extended, because the header holds the step
+and a second value needs one. A new series of one value can be added.
 
 A file that was cut off between two records reads as the records it holds,
 and the format cannot tell it from a finished file. The software that writes
@@ -77,16 +78,22 @@ a file under the name asked for.
 
 A file that stops inside a record was cut off while that record was being
 written. A reader reads the whole records before it and leaves the part
-record out. The reader counts the bytes of the part record, so the software
-that reads the file can say that it is incomplete. `kalix list` prints the
-count, the Python package warns, and the IDE writes it to its log. A file
+record out. The rules for a chunk are checked on whole records only. A file
 that stops inside its header is refused.
+
+The reader counts the bytes of the part record. `kalix list` prints the
+count. `kalix convert` converts the whole records and warns with the count.
+The Python package's `read_pixie` and `convert` warn with it. The IDE shows
+the whole records and writes the count to its log. A model is not run on
+such a file, and the refusal gives the count.
 
 A reader cannot tell a part record from a whole record whose length was
 damaged. If a damaged length makes a record seem to run past the end of the
 file, the file reads as the whole records before that record, and everything
-after is counted as the part record. A large count on a file that no writer
-was stopped on is the sign of this.
+after is counted as the part record. Stray bytes after the last record read
+the same way when the first of them is a tag. A stopped writer leaves one
+record at most, so a count larger than one record is a sign of damage. This
+is why an append does not cut a part record off.
 
 Tags 1 and 2 are the only tags. Tag 3 was an end record in an unreleased
 version of the format and is not used again.
@@ -265,15 +272,6 @@ damage inside a block.
 
 ## Limits of the Kalix readers
 
-The Python package's `read_pixie` puts every series of a file in one
-DataFrame, on one index from the earliest start to the latest end. A series
-is NaN where the file holds no value for it, so a value the file does not
-hold and a NaN it does hold read the same. `read_pixie` refuses a file whose
-series do not start on the same steps as each other. It refuses a file with
-no step size whose series are at different times. It refuses a file whose
-frame would hold more than 8 times the values the file holds, when that is
-more than 5,000,000.
-
 The engine's reader holds every limit stated above and no others. The IDE's
 reader also refuses the following, because of what its series can hold.
 
@@ -282,3 +280,12 @@ reader also refuses the following, because of what its series can hold.
 - A series name, or any other single record, of 2 GB or more.
 - A timestamp more than about 292 million years from 1970, which is the range
   of a signed 64-bit count of milliseconds.
+
+The Python package's `read_pixie` puts every series of a file in one
+DataFrame, on one index from the earliest start to the latest end. A series
+is NaN where the file holds no value for it, so a value the file does not
+hold and a NaN it does hold read the same. `read_pixie` refuses a file whose
+series do not start on the same steps as each other. It refuses a file with
+no step size whose series are at different times. It refuses a file whose
+frame would hold more than 8 times the values the file holds, when that is
+more than 50,000,000 values.
