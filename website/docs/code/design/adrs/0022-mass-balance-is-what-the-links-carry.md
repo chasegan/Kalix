@@ -178,8 +178,8 @@ cheapest nodes and the most links.
   is now `NodeEnum::can_strand_water_at_ds_1`, still one exhaustive match
   with no wildcard arm, and an outfall is a node and no longer a node and an
   outlet. The other clauses stand. Under Enforcement, the storage and
-  field tests no longer bear on the match, whose arms for them are gone;
-  they hold ADR-0026 §3. A splitter's effluent, a storage's forced
+  field tests no longer bear on the match, which no longer answers for
+  their outlets above `ds_1`; they hold ADR-0026 §3. A splitter's effluent, a storage's forced
   release and a field's return flow with no link were outfalls; each node's
   mass balance is the same figure, now exact where it was a difference of
   two run totals. A model of 100 gauges with no link below them measured
