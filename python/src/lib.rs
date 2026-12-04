@@ -133,37 +133,66 @@ fn _read_pixie_raw<'py>(
         return Err(PyValueError::new_err("No series in file"));
     }
 
-    // One DataFrame has one set of timestamps, so series with values must share
-    // it; a mismatch is refused rather than shown misaligned. An empty series has
-    // no timestamps of its own and becomes a column of NaN on the others'.
-    let mut timestamps: Vec<i64> = Vec::new();
-    if let Some(first) = series_list.iter().find(|s| !s.values.is_empty()) {
-        for s in series_list.iter().filter(|s| !s.values.is_empty()) {
-            if s.start_timestamp != first.start_timestamp
-                || s.step_size != first.step_size
-                || s.values.len() != first.values.len()
-            {
+    // One DataFrame has one set of timestamps. It runs from the earliest start
+    // to the latest end of the series, and a series is NaN where it has no
+    // value. An empty series is NaN throughout.
+    let with_values = || series_list.iter().filter(|s| !s.values.is_empty());
+    let end_of = |s: &Timeseries| {
+        wrap_to_i64(s.start_timestamp) as i128 + s.values.len() as i128 * s.step_size as i128
+    };
+    let first = with_values().map(|s| wrap_to_i64(s.start_timestamp)).min();
+    let step = series_list[0].step_size;
+    let rows: usize = match first {
+        None => 0,
+        // With no step size each series has one value. They share a row only
+        // if they share its timestamp.
+        Some(first) if step == 0 => {
+            if let Some(other) = with_values().find(|s| wrap_to_i64(s.start_timestamp) != first) {
                 return Err(PyValueError::new_err(format!(
-                    "Series '{}' and '{}' do not have the same timestamps; one DataFrame holds one set",
-                    first.name, s.name
+                    "'{path}' has no step size and series '{}' is at another time than the first,                      so one DataFrame cannot hold them",
+                    other.name
                 )));
             }
+            1
         }
-        // Reconstruct timestamps as signed Unix seconds.
-        timestamps.reserve(first.values.len());
-        for i in 0..first.values.len() {
-            let wrapped = first
-                .start_timestamp
-                .wrapping_add((i as u64).wrapping_mul(first.step_size));
-            timestamps.push(wrap_to_i64(wrapped));
+        Some(first) => {
+            let end = with_values().map(end_of).max().unwrap_or(first as i128);
+            let rows = (end - first as i128) / step as i128;
+            let held: usize = with_values().map(|s| s.values.len()).sum();
+            // Series far apart in time would ask for rows that are nearly all NaN.
+            let limit = held.saturating_mul(8).max(5_000_000);
+            if rows > limit as i128 {
+                return Err(PyValueError::new_err(format!(
+                    "'{path}' holds {held} values over {rows} steps, which is too sparse to read as one DataFrame"
+                )));
+            }
+            if let Some(off) =
+                with_values().find(|s| (wrap_to_i64(s.start_timestamp) as i128 - first as i128) % step as i128 != 0)
+            {
+                return Err(PyValueError::new_err(format!(
+                    "'{path}': series '{}' is not on the same steps as the earliest series,                      so one DataFrame cannot hold them",
+                    off.name
+                )));
+            }
+            rows as usize
         }
-    }
-    let n = timestamps.len();
+    };
+    let first = first.unwrap_or(0);
+    let timestamps: Vec<i64> = (0..rows).map(|i| first + i as i64 * step as i64).collect();
     let ts_array = timestamps.into_pyarray_bound(py);
 
     let dict = PyDict::new_bound(py);
     for s in series_list {
-        let values = if s.values.is_empty() { vec![f64::NAN; n] } else { s.values };
+        let values = if s.values.len() == rows {
+            s.values
+        } else {
+            let mut filled = vec![f64::NAN; rows];
+            if !s.values.is_empty() {
+                let at = ((wrap_to_i64(s.start_timestamp) - first) / step.max(1) as i64) as usize;
+                filled[at..at + s.values.len()].copy_from_slice(&s.values);
+            }
+            filled
+        };
         dict.set_item(s.name, values.into_pyarray_bound(py))?;
     }
 

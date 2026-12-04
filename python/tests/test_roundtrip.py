@@ -222,16 +222,48 @@ def test_empty_series_is_a_nan_column(tmp_path):
     assert df.index[0] == pd.Timestamp("2020-01-01", tz="UTC")
 
 
-def test_series_with_values_on_different_timestamps_are_refused(tmp_path):
-    """Two full series that start on different days cannot share one index; refused, not misaligned."""
+def test_series_over_different_dates_share_an_index_with_nan_where_one_has_no_value(tmp_path):
     path = tmp_path / "starts.pxy"
-    _build_pxy(path, 86400, ["a", "b"], [
+    day = 86400
+    _build_pxy(path, day, ["a", "b", "empty"], [
         (1577836800, {0: [1.0, 2.0, 3.0]}),
-        (1577836800 + 86400, {1: [4.0, 5.0, 6.0]}),
+        (1577836800 + day, {1: [4.0, 5.0, 6.0]}),
     ])
+    df = kalix.read_pixie(path)
+    assert list(df.index) == list(pd.date_range("2020-01-01", periods=4, freq="D", tz="UTC"))
+    np.testing.assert_array_equal(df["a"].to_numpy(), [1.0, 2.0, 3.0, np.nan])
+    np.testing.assert_array_equal(df["b"].to_numpy(), [np.nan, 4.0, 5.0, 6.0])
+    assert df["empty"].isna().all()
 
-    with pytest.raises(ValueError, match="do not have the same timestamps"):
-        kalix.read_pixie(path)
+
+def test_read_refuses_series_that_cannot_share_an_index(tmp_path):
+    day = 86400
+    off = tmp_path / "off.pxy"
+    _build_pxy(off, day, ["a", "b"], [(0, {0: [1.0, 2.0]}), (3600, {1: [4.0, 5.0]})])
+    with pytest.raises(ValueError, match="series 'b' is not on the same steps"):
+        kalix.read_pixie(off)
+
+    sparse = tmp_path / "sparse.pxy"
+    _build_pxy(sparse, 1, ["a", "b"], [(0, {0: [1.0]}), (10**10, {1: [4.0]})])
+    with pytest.raises(ValueError, match="too sparse to read as one DataFrame"):
+        kalix.read_pixie(sparse)
+
+    no_step = tmp_path / "no_step.pxy"
+    _build_pxy(no_step, 0, ["a", "b"], [(0, {0: [1.0]}), (day, {1: [4.0]})])
+    with pytest.raises(ValueError, match="has no step size and series 'b' is at another time"):
+        kalix.read_pixie(no_step)
+
+
+def test_append_of_a_later_column_reads_back_with_nan_before_it(tmp_path):
+    df = _make_df(60)
+    path = tmp_path / "later.pxy"
+    kalix.write_pixie(path, df.iloc[:40])
+    later = df.iloc[40:].assign(extra=np.arange(20.0))
+    kalix.write_pixie(path, later, append=True)
+    back = kalix.read_pixie(path)
+    pd.testing.assert_frame_equal(back[["flow", "level"]], df, check_freq=False)
+    assert back["extra"].iloc[:40].isna().all()
+    np.testing.assert_array_equal(back["extra"].iloc[40:].to_numpy(), np.arange(20.0))
 
 
 def test_nan_preserved(tmp_path):

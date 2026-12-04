@@ -33,9 +33,9 @@ def read_pixie(path: PathLike) -> pd.DataFrame:
     DataFrame
         Index is a UTC ``DatetimeIndex`` named ``"date"``, or ``"datetime"``
         when the timestamps carry a time of day (the engine's CSV heading
-        rule); columns are series names with float64 values. Series with
-        values must have the same timestamps, else ``ValueError``; an empty
-        series is a column of NaN.
+        rule); columns are series names with float64 values. The index runs
+        from the earliest start to the latest end of the series, and a series
+        is NaN where the file holds no value for it.
     """
     timestamps_sec, series_dict = _read_pixie_raw(str(path))
     return build_time_indexed_df(timestamps_sec, series_dict)
