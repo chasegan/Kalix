@@ -831,6 +831,12 @@ impl Model {
     where
         F: Fn() -> bool,
     {
+        // Expression state to its init templates (fresh run), then the hoisted
+        // values for this run's constants. Before initialisation, so nothing
+        // there could read the last run's values (nothing reads them today).
+        self.data_cache.expr_state.reset();
+        self.data_cache.refresh_hoisted();
+
         //Initialise the node network
         self.initialize_network()?;
 
@@ -854,7 +860,6 @@ impl Model {
         //optimisation barrier. Error reporting is unchanged - the simulation
         //context is thread-local, and data_cache.current_timestamp still holds
         //the failing step's timestamp after the unwind.
-        self.data_cache.expr_state.reset(); // expression state to init templates (fresh run)
         self.data_cache.set_current_step(0);
         let outcome = catch_unwind(AssertUnwindSafe(|| {
             while self.data_cache.current_timestamp <= self.configuration.sim_end_timestamp {
@@ -1110,6 +1115,9 @@ impl Model {
         Ok(())
     }
 
+    /// One timestep. Hoisted expression values are refreshed only at run
+    /// start: a caller stepping by hand after changing a constant must call
+    /// `data_cache.refresh_hoisted()` first.
     pub fn run_timestep(&mut self, _t: u64) {
         // The ras slot: assessments (phase = ras var blocks) and policy
         // ([ras.*] sections) interleaved in file order at the top of the
