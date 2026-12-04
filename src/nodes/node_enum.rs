@@ -68,9 +68,9 @@ impl NodeEnum {
         match self {
             NodeEnum::UnregulatedUserNode(n) => n.set_supply_outlets(linked),
             NodeEnum::RegulatedUserNode(n) => n.set_supply_outlets(linked),
+            NodeEnum::SplitterNode(n) => n.ds_2_linked = linked[1],
             // These put water at ds_2 and above with or without a link, until each
             // follows ADR-0026 (§7)
-            NodeEnum::SplitterNode(_) |
             NodeEnum::StorageNode(_) |
             NodeEnum::FieldNode(_) => {}
             NodeEnum::BlackholeNode(_) |
@@ -99,7 +99,8 @@ impl NodeEnum {
         match self {
             // Nothing leaves a blackhole
             NodeEnum::BlackholeNode(_) => false,
-            NodeEnum::SplitterNode(_) => outlet < 2,
+            // The effluent leaves the model at the splitter where ds_2 has no link
+            NodeEnum::SplitterNode(_) => outlet == 0,
             // ds_2 carries the return flow, and only when there is a share to return
             NodeEnum::FieldNode(n) => outlet == 0 || (outlet == 1 && n.return_fraction > 0.0),
             // ds_1 spills. ds_2 to ds_4 release to an order, which needs a
