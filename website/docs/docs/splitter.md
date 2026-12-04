@@ -58,7 +58,7 @@ In a regulated zone (see [Ordering](ordering.md)) nodes on either outlet may pla
 
 Ordered water takes time to arrive from the supply storage. The splitter holds each effluent order for that travel time, and reports the order that falls due today as `ds_2_order_due`. When the water arrives, the effluent receives the table flow or the order due, whichever is larger, up to the upstream flow:
 
-`ds2=min(max(f(usflow),ds_2_order_due),usflow)`
+`effluent=min(max(f(usflow),ds_2_order_due),usflow)`
 
 `ds1=usflow−ds2`
 

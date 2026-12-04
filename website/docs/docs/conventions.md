@@ -42,7 +42,7 @@ Which node types have outlets above `ds_1`, and what they send down them:
 | Node | Outlet | Water |
 | --- | --- | --- |
 | [splitter](splitter.md) | `ds_2` | The effluent. The `effluent` result records it with or without the outlet |
-| [storage](storage.md) | `ds_2`, `ds_3`, `ds_4` | Releases to orders, and forced releases. The `force_release` result records the release asked for, with or without the outlet |
+| [storage](storage.md) | `ds_2`, `ds_3`, `ds_4` | Releases to orders, and forced releases. The `ds_N_force_release` result records the release asked for, with or without the outlet |
 | [field](field.md) | `ds_2` | The runoff the farm catches. The `return_flow` result records it with or without the outlet |
 | [regulated user](regulated-user.md), [unregulated user](unregulated-user.md) | `ds_2`, `ds_3`, `ds_4` | Water ordered by the node below, and on `ds_2` the user's own take |
 
