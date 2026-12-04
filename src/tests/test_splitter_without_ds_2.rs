@@ -101,6 +101,7 @@ fn test_without_ds_2_there_is_no_ds_2_result() {
     let mut model = IniModelIO::read_model_string(&ini).expect("model should load");
     let error = model.configure().expect_err("a reference to an outlet that is not there");
     assert!(error.contains("has no output 'ds_2'"), "{error}");
+    assert!(error.contains("exists only where it has a link"), "the error says why: {error}");
 }
 
 #[test]

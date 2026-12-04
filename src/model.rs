@@ -557,8 +557,8 @@ impl Model {
                         "Unknown node '{}' in reference '{}'. Nodes are declared in [node.*] sections.",
                         node_name, name),
                     Some(i) => format!(
-                        "Node '{}' has no output '{}' (in reference '{}').",
-                        self.nodes[i].get_name(), output, name),
+                        "Node '{}' has no output '{}' (in reference '{}').{}",
+                        self.nodes[i].get_name(), output, name, Self::missing_outlet_hint(output)),
                 });
             }
             if name_lower.starts_with("var.") {
@@ -567,6 +567,18 @@ impl Model {
             }
         }
         Ok(())
+    }
+
+    /// What to add to "has no output" when the output is one of an outlet above ds_1:
+    /// the likeliest cause is that the outlet has no link (ADR-0026 §2). Empty otherwise.
+    fn missing_outlet_hint(output: &str) -> String {
+        let outlet = output.get(..4).unwrap_or("");
+        match outlet {
+            "ds_2" | "ds_3" | "ds_4" if output.len() == 4 || output[4..].starts_with('_') => format!(
+                " An outlet above ds_1 exists only where it has a link, such as '{outlet} = some_node'. \
+                 Link it to a blackhole to keep its results without changing where the water goes."),
+            _ => String::new(),
+        }
     }
 
     /// Every `data.*` series must resolve to an actual input column. Internal
