@@ -174,8 +174,8 @@ public final class PixieFileWriter {
     }
 
     /**
-     * Flushes what was written. The file needs no closing record: it is valid after any
-     * whole record, so it is the caller that knows, and says, whether everything was written.
+     * Flushes what was written. The file needs no closing record, because it is valid after
+     * any whole record. The caller reports whether everything was written.
      */
     public void finish() throws IOException {
         out.flush();

@@ -137,7 +137,7 @@ class PixieFileRefusalTest {
         assertEquals(3 * DAY, file.series().get(2).startSeconds().getAsLong());
     }
 
-    // ----- Files that are not Pixie, or not finished -----
+    // ----- Files that are not Pixie -----
 
     @Test
     void filesThatAreNotPixieAreRefusedByWhatTheyAre() {
@@ -291,9 +291,9 @@ class PixieFileRefusalTest {
     }
 
     /**
-     * A file is valid after any whole record. Cut anywhere else it is refused. Cut after a
-     * whole record it reads as the records it holds: the writer, not the file, is what knows
-     * whether everything was written.
+     * A file is valid after the header or any whole record. Cut anywhere else it is refused.
+     * Cut after a whole record it reads as the records it holds. The format cannot tell that
+     * file from a finished one.
      */
     @Test
     void aFileCutShortIsRefusedUnlessItEndsOnAWholeRecord() throws IOException {
@@ -331,9 +331,12 @@ class PixieFileRefusalTest {
             }
             PixieFile file = PixieFile.open(write("cut.pxy", cut));
             assertEquals(holds[0], file.series().size(), "series after " + length + " bytes");
-            if (holds[0] == 2) {
-                assertArrayEquals(Arrays.copyOf(a, holds[1]), file.readValues(0), "a after " + length + " bytes");
-                assertArrayEquals(Arrays.copyOf(b, holds[1]), file.readValues(1), "b after " + length + " bytes");
+            double[][] full = {a, b};
+            String[] names = {"a", "b"};
+            for (int index = 0; index < holds[0]; index++) {
+                assertEquals(names[index], file.series().get(index).name());
+                assertArrayEquals(Arrays.copyOf(full[index], holds[1]), file.readValues(index),
+                    names[index] + " after " + length + " bytes");
             }
         }
     }

@@ -6,9 +6,9 @@ import com.kalix.ide.io.pixie.PixieFileWriter;
 import com.kalix.ide.utils.TimeFormatUtil;
 
 import java.io.BufferedOutputStream;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -17,6 +17,9 @@ import java.util.List;
  * Writes the IDE's series to a Pixie file ({@code .pxy}). The format itself is written by
  * {@link PixieFileWriter}; this class puts {@link TimeSeriesData} into the shape the format
  * holds.
+ *
+ * <p>The file is written beside its name and renamed into place when it is whole
+ * ({@link StagedFile}), so a failed write never leaves part of a file under the name.
  *
  * <p>A Pixie file holds values on one regular step, in whole seconds, from a start for each
  * series. {@code TimeSeriesData} holds a timestamp per point and may have dropped its
@@ -61,9 +64,16 @@ public class PixieWriter {
         for (NamedSeries named : seriesList) {
             series.add(onGrid(named, stepMillis));
         }
-        try (OutputStream out = new BufferedOutputStream(new FileOutputStream(path), 1 << 16)) {
-            PixieFileWriter.writeAll(out, stepMillis / 1000L, series, PixieCodec.DEFAULT);
-        }
+        // A Pixie file has no closing record and is valid after any whole record, so a
+        // write that failed part-way would leave a shorter file that reads without error.
+        // Staged, the file under this name is either the one that was there or all of the
+        // new one.
+        long stepSeconds = stepMillis / 1000L;
+        StagedFile.write(Path.of(path), true, staged -> {
+            OutputStream out = new BufferedOutputStream(staged, 1 << 16);
+            PixieFileWriter.writeAll(out, stepSeconds, series, PixieCodec.DEFAULT);
+            out.flush();
+        });
     }
 
     /**

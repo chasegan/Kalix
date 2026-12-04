@@ -10,6 +10,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CyclicBarrier;
@@ -197,6 +198,20 @@ class PixieStoreTest {
         assertFalse(store.isOpen(pxt));
         ExecutionException e = assertThrows(ExecutionException.class, () -> await(store.get(key)));
         assertInstanceOf(IllegalArgumentException.class, e.getCause());
+    }
+
+    /** A file with its series defined and no values yet opens as empty series. */
+    @Test
+    void aFileOfDefinitionsAloneOpensAsEmptySeries() throws Exception {
+        File pxt = write("defined", List.of(new NamedSeries("s", daily(10, 1.0))));
+        byte[] bytes = Files.readAllBytes(pxt.toPath());
+        // The header is 20 bytes and the one define record is 1 + 4 + 1 + 4 bytes.
+        Files.write(pxt.toPath(), Arrays.copyOf(bytes, 30));
+
+        PixieSeriesKey key = store.open(pxt).get(0);
+        assertEquals("s", store.info(key).name());
+        assertEquals(0, store.info(key).pointCount());
+        assertEquals(0, await(store.get(key)).getPointCount());
     }
 
     @Test
