@@ -1,6 +1,8 @@
 """Round-trip tests for kalix.read_pixie / kalix.write_pixie."""
 from __future__ import annotations
 
+import warnings
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -180,11 +182,34 @@ def test_simulate_refuses_an_old_pixie_output_name_before_the_run(tmp_path):
 
 
 def test_read_of_a_damaged_file_is_a_valueerror(tmp_path):
-    path = tmp_path / "cut.pxy"
+    path = tmp_path / "damaged.pxy"
     kalix.write_pixie(path, _make_df(50))
-    path.write_bytes(path.read_bytes()[:-1])
-    with pytest.raises(ValueError, match="cut.pxy"):
+    data = bytearray(path.read_bytes())
+    data[-1] ^= 0xFF  # inside a block, whose checksum then does not match
+    path.write_bytes(bytes(data))
+    with pytest.raises(ValueError, match="damaged.pxy"):
         kalix.read_pixie(path)
+
+
+def test_a_file_that_ends_inside_a_record_reads_as_its_whole_records_with_a_warning(tmp_path):
+    df = _make_df(50)
+    path = tmp_path / "cut.pxy"
+    kalix.write_pixie(path, df.iloc[:30])
+    whole = len(path.read_bytes())
+    kalix.write_pixie(path, df.iloc[30:40], append=True)
+    path.write_bytes(path.read_bytes()[:-5])  # the append was stopped five bytes short
+    part = len(path.read_bytes()) - whole
+
+    with pytest.warns(UserWarning, match=f"ends inside a record. Its last {part} bytes"):
+        back = kalix.read_pixie(path)
+    pd.testing.assert_frame_equal(back, df.iloc[:30], check_freq=False)
+
+    # An append removes the part record, says so, and continues from the last whole record.
+    with pytest.warns(UserWarning, match=f"Its last {part} bytes were part of that record, and were removed"):
+        kalix.write_pixie(path, df.iloc[30:], append=True)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        pd.testing.assert_frame_equal(kalix.read_pixie(path), df, check_freq=False)
 
 
 def test_pre1970_timestamps(tmp_path):

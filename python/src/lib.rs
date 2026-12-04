@@ -86,6 +86,12 @@ fn pixie_write_err_to_py(path: &str, e: PixieError) -> PyErr {
     }
 }
 
+/// Warns that a Pixie file ended inside a record, which a writer leaves when
+/// it is stopped part-way.
+fn warn_of_a_part_record(py: Python<'_>, message: String) -> PyResult<()> {
+    PyErr::warn_bound(py, &py.get_type_bound::<pyo3::exceptions::PyUserWarning>(), &message, 1)
+}
+
 /// Names a Pixie codec, or `None` for the default.
 fn codec_from_name(name: Option<&str>) -> PyResult<Option<Codec>> {
     name.map(|name| Codec::parse(name).map_err(PyValueError::new_err)).transpose()
@@ -127,7 +133,17 @@ fn _read_pixie_raw<'py>(
     if oldpixie::is_old_pixie_path(path) {
         return Err(PyValueError::new_err(old_pair_read_refusal(path)));
     }
-    let series_list = pixie::read_all_series(path).map_err(pixie_read_err_to_py)?;
+    let file = pixie::PixieFile::open(path).map_err(pixie_read_err_to_py)?;
+    if file.incomplete_bytes() > 0 {
+        warn_of_a_part_record(
+            py,
+            format!(
+                "'{path}' ends inside a record. Its last {} bytes are part of that record and are not read",
+                file.incomplete_bytes()
+            ),
+        )?;
+    }
+    let series_list = file.read_all().map_err(pixie_read_err_to_py)?;
 
     if series_list.is_empty() {
         return Err(PyValueError::new_err("No series in file"));
@@ -217,6 +233,7 @@ fn _read_pixie_raw<'py>(
 #[pyfunction]
 #[pyo3(signature = (path, series_names, timestamps_unix_seconds, values_per_series, codec=None, append=false))]
 fn _write_pixie_raw(
+    py: Python<'_>,
     path: &str,
     series_names: Vec<String>,
     timestamps_unix_seconds: PyReadonlyArray1<i64>,
@@ -290,12 +307,22 @@ fn _write_pixie_raw(
     }
 
     let refs: Vec<&Timeseries> = series_vec.iter().collect();
-    let written = if append {
+    let removed = if append {
         pixie::append_file(path, &refs, codec)
     } else {
-        pixie::write_file(path, &refs, codec)
-    };
-    written.map_err(|e| pixie_write_err_to_py(path, e))
+        pixie::write_file(path, &refs, codec).map(|()| 0)
+    }
+    .map_err(|e| pixie_write_err_to_py(path, e))?;
+    if removed > 0 {
+        warn_of_a_part_record(
+            py,
+            format!(
+                "'{path}' ended inside a record. Its last {removed} bytes were part of that record, \
+                 and were removed before the rows were appended"
+            ),
+        )?;
+    }
+    Ok(())
 }
 
 /// Run a simulation from an INI model file and write optional outputs to disk.
