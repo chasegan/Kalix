@@ -159,29 +159,13 @@ impl<W: Write> PixieWriter<W> {
     }
 }
 
-/// Suffix of the sibling file that [`write_file`] writes before renaming it
-/// into place.
-pub(crate) const STAGING_SUFFIX: &str = ".kalix_tmp";
-
 /// Writes `series` to a new Pixie file at `path`, replacing any file there.
 ///
 /// Every series must have the same step size. Series that share a start and a
 /// length are written side by side in the same chunks. Error messages do not
 /// name `path`; the caller knows which file it asked for.
-///
-/// The file is written beside `path` and renamed into place when it is whole.
-/// A Pixie file has no closing record and is valid after any whole record, so
-/// a write that failed part-way would otherwise leave a shorter file that
-/// reads without error. With the rename, a file under `path` is either the
-/// one that was there before or all of the new one.
 pub fn write_file(path: &str, series: &[&Timeseries], codec: Codec) -> Result<(), PixieError> {
-    let staging = format!("{path}{STAGING_SUFFIX}");
-    let written = write_file_in_chunks_of(&staging, series, codec, TARGET_CHUNK_BYTES)
-        .and_then(|()| std::fs::rename(&staging, path).map_err(io_error));
-    if written.is_err() {
-        let _ = std::fs::remove_file(&staging);
-    }
-    written
+    write_file_in_chunks_of(path, series, codec, TARGET_CHUNK_BYTES)
 }
 
 /// [`write_file`], with the chunk size target given so tests can ask for small chunks.

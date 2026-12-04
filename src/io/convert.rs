@@ -67,8 +67,7 @@ pub fn detect_ts_format(path: &str) -> Result<TsFileFormat, String> {
 /// Suffix for the sibling file a conversion writes before renaming into
 /// place. Keeps a failed write from ever destroying an existing output — the
 /// original (which may be the input) is only touched by the final rename.
-/// The Pixie writer stages its own file the same way.
-const TMP_SUFFIX: &str = pixie::STAGING_SUFFIX;
+const TMP_SUFFIX: &str = ".kalix_tmp";
 
 /// Converts one timeseries file to another format (or re-encodes within a
 /// format). The input is read completely first, and the output is written to
@@ -110,6 +109,9 @@ pub fn convert_ts_file(
     let n_points = series.iter().map(|s| s.values.len()).sum();
     let refs: Vec<&Timeseries> = series.iter().collect();
 
+    // The temp name's extension says nothing true about the format, so the
+    // format, the compression and the zip entry name all come from `output`.
+    let tmp = format!("{output}{TMP_SUFFIX}");
     let written = match output_format {
         TsFileFormat::Csv => {
             // CSV shares one time column across every series; a Pixie file can
@@ -127,23 +129,16 @@ pub fn convert_ts_file(
                     s.name, series[0].name
                 ));
             }
-            // The temp name's extension says nothing true about the format,
-            // so the compression and the zip entry name come from `output`.
-            let tmp = format!("{output}{TMP_SUFFIX}");
-            csv_io::write_ts_opts(&tmp, refs, output)
-                .map_err(String::from)
-                .and_then(|()| fs::rename(&tmp, output).map_err(|e| e.to_string()))
-                .inspect_err(|_| {
-                    let _ = fs::remove_file(&tmp);
-                })
+            csv_io::write_ts_opts(&tmp, refs, output).map_err(String::from)
         }
-        // The Pixie writer stages its file and renames it into place itself.
-        TsFileFormat::Pixie => {
-            pixie::write_file(output, &refs, codec.unwrap_or(Codec::DEFAULT)).map_err(String::from)
-        }
+        TsFileFormat::Pixie => pixie::write_file(&tmp, &refs, codec.unwrap_or(Codec::DEFAULT))
+            .map_err(String::from),
         TsFileFormat::OldPixie => unreachable!("refused above"),
     };
-    written.map_err(|e| format!("writing '{output}': {e}"))?;
+    written.and_then(|()| fs::rename(&tmp, output).map_err(|e| e.to_string())).map_err(|e| {
+        let _ = fs::remove_file(&tmp);
+        format!("writing '{output}': {e}")
+    })?;
 
     Ok(ConvertSummary { n_series, n_points, outputs: vec![output.to_string()] })
 }

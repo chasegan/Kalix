@@ -216,30 +216,6 @@ fn one_series_is_read_by_name() {
     assert!(missing.contains("no series named 'c'"), "{missing}");
 }
 
-/// A whole-file write that fails part-way leaves the file that was there, and
-/// no part of the new one. Here the first group of series is written and the
-/// second cannot be: its end is past the range of a timestamp.
-#[test]
-fn a_failed_whole_file_write_leaves_the_earlier_file_and_nothing_else() {
-    let good = series("good", START_2020, DAY, wave(50, 1.0));
-    let file = Scratch::new("staged.pxy");
-    write_file(&file.0, &[&good], Codec::DEFAULT).unwrap();
-    let before = fs::read(&file.0).unwrap();
-
-    let impossible = series("impossible", i64::MAX - 10, DAY, vec![1.0, 2.0]);
-    let failed = write_file(&file.0, &[&good, &impossible], Codec::DEFAULT).err().unwrap().to_string();
-    assert!(failed.contains("beyond the range of a timestamp"), "{failed}");
-
-    assert_eq!(fs::read(&file.0).unwrap(), before, "the earlier file is untouched");
-    assert!(fs::metadata(format!("{}{}", file.0, STAGING_SUFFIX)).is_err(), "no staging file is left");
-
-    // With no earlier file, a failed write leaves nothing under the name.
-    let fresh = Scratch::new("staged_fresh.pxy");
-    assert!(write_file(&fresh.0, &[&good, &impossible], Codec::DEFAULT).is_err());
-    assert!(fs::metadata(&fresh.0).is_err());
-    assert!(fs::metadata(format!("{}{}", fresh.0, STAGING_SUFFIX)).is_err());
-}
-
 // ----- Appending -----
 
 #[test]
