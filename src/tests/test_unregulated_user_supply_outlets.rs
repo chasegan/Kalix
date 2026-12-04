@@ -94,6 +94,14 @@ fn run(ini: &str) -> Model {
     model
 }
 
+/// True where nothing was recorded under this name
+fn no_result(model: &mut Model, name: &str) -> bool {
+    match model.data_cache.get_series_idx(name, false) {
+        Some(idx) => model.data_cache.series[idx].values.is_empty(),
+        None => true,
+    }
+}
+
 fn mass_balance(model: &Model) -> std::collections::HashMap<String, f64> {
     model.get_mass_balance_data().into_iter().map(|(name, _, v)| (name, v)).collect()
 }
@@ -142,8 +150,9 @@ fn test_the_users_own_take_leaves_the_model_at_the_user_where_ds_2_has_no_link()
 fn test_dsflow_leaves_out_the_take_of_a_user_with_no_supply_outlets() {
     let ini = format!("[kalix]\nstart = 2020-01-01\nend = 2020-01-10\n\n{}\n\n\
         [node.pump]\ntype = unregulated_user\nloc = 0, 30\ndemand = 3\nds_1 = outlet\n\n\
-        [node.outlet]\ntype = gauge\nloc = 0, 60\n\n[outputs]\nnode.pump.ds_1\nnode.pump.dsflow\n", unregulated_river("100"));
+        [node.outlet]\ntype = gauge\nloc = 0, 60\n\n[outputs]\nnode.pump.ds_1\nnode.pump.ds_2\nnode.pump.dsflow\n", unregulated_river("100"));
     let mut model = run(&ini);
+    assert!(no_result(&mut model, "node.pump.ds_2"), "an outlet with no link has no result (ADR-0026 §2)");
     assert_eq!(series(&mut model, "node.pump.ds_1")[0], 97.0);
     assert_eq!(series(&mut model, "node.pump.dsflow")[0], 97.0, "the take leaves the model at the user, down no outlet");
     assert_eq!(mass_balance(&model)["pump"], -3.0, "and the take leaves the model at the user");
