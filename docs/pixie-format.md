@@ -51,9 +51,7 @@ writer reopens a file to extend it yet.
 A file that stops inside a record is refused. A file that was cut off between
 two records reads as the records it holds, and the format cannot tell it from
 a finished file. The software that writes a file reports whether the write
-finished. The Kalix writers that write a whole file write it under another
-name and rename it when it is whole, so a failed write leaves no part of a
-file under the name asked for.
+finished. A write that failed may leave such a file under the name asked for.
 
 Tags 1 and 2 are the only tags. Tag 3 was an end record in an unreleased
 version of the format and is not used again.

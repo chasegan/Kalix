@@ -125,13 +125,13 @@ time, be read from its own bytes, and change codec without changing shape.
        refused.
     2. The software that writes a file reports whether the write finished.
        The CLI exits with an error, the Python package raises, and the IDE
-       shows the failure.
-    3. A writer of a whole file writes it under another name and renames it
-       when it is whole. A failed write then leaves the earlier file, or no
-       file, under the name asked for. This holds for `kalix simulate -o`,
-       `save_results`, `kalix convert`, the Python package and the IDE. It
-       will not hold for a file that is written a chunk at a time during a
-       run, which is a decision for that feature.
+       shows the failure. A write that failed may leave a shorter file
+       under the name asked for, and that file reads without error.
+    3. The writers do not write under another name and rename. That was
+       built and then removed, because the report in part 2 is judged
+       enough and the rename could not cover a file written a chunk at a
+       time during a run. `kalix convert` keeps its own rename, which it
+       needs to convert a file onto itself.
     4. An end record that marked a finished file was built and then
        removed. It had to be removed again before a file could be extended.
        A file could not be read while it was being written. An interrupted
