@@ -1,8 +1,8 @@
 package com.kalix.ide.renderers;
 
+import com.kalix.ide.icons.ThemedIcon;
 import com.kalix.ide.managers.OutputsTreeBuilder;
 import org.kordamp.ikonli.fontawesome6.FontAwesomeSolid;
-import org.kordamp.ikonli.swing.FontIcon;
 
 import javax.swing.Icon;
 import javax.swing.JTree;
@@ -47,31 +47,31 @@ public class OutputsTreeCellRenderer extends CheckboxTreeCellRenderer {
     private Icon getIconForVariable(String variableName) {
         // Water flow variables
         if (variableName.equals("dsflow") || variableName.equals("usflow") || variableName.matches("ds_\\d+")) {
-            return FontIcon.of(FontAwesomeSolid.WATER, TREE_ICON_SIZE);
+            return ThemedIcon.of(FontAwesomeSolid.WATER, TREE_ICON_SIZE);
         }
         // Storage/volume variables
         else if (variableName.equals("storage") || variableName.equals("volume")) {
-            return FontIcon.of(FontAwesomeSolid.GLASS_WHISKEY, TREE_ICON_SIZE);
+            return ThemedIcon.of(FontAwesomeSolid.GLASS_WHISKEY, TREE_ICON_SIZE);
         }
         // Runoff depth
         else if (variableName.equals("runoff_depth")) {
-            return FontIcon.of(FontAwesomeSolid.TINT, TREE_ICON_SIZE);
+            return ThemedIcon.of(FontAwesomeSolid.TINT, TREE_ICON_SIZE);
         }
         // Demand
         else if (variableName.equals("demand")) {
-            return FontIcon.of(FontAwesomeSolid.ARROW_CIRCLE_LEFT, TREE_ICON_SIZE);
+            return ThemedIcon.of(FontAwesomeSolid.ARROW_CIRCLE_LEFT, TREE_ICON_SIZE);
         }
         // Diversion
         else if (variableName.equals("diversion")) {
-            return FontIcon.of(FontAwesomeSolid.ARROW_ALT_CIRCLE_LEFT, TREE_ICON_SIZE);
+            return ThemedIcon.of(FontAwesomeSolid.ARROW_ALT_CIRCLE_LEFT, TREE_ICON_SIZE);
         }
         // Inflow and runoff volume
         else if (variableName.equals("inflow") || variableName.equals("runoff_volume")) {
-            return FontIcon.of(FontAwesomeSolid.ARROW_ALT_CIRCLE_RIGHT, TREE_ICON_SIZE);
+            return ThemedIcon.of(FontAwesomeSolid.ARROW_ALT_CIRCLE_RIGHT, TREE_ICON_SIZE);
         }
         // Default icon for any other leaf nodes
         else {
-            return FontIcon.of(FontAwesomeSolid.WAVE_SQUARE, TREE_ICON_SIZE);
+            return ThemedIcon.of(FontAwesomeSolid.WAVE_SQUARE, TREE_ICON_SIZE);
         }
     }
 }
