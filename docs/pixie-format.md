@@ -53,8 +53,22 @@ holds is extended, and a series whose name the file does not hold gets a
 `define` record after the records already there. Nothing in the file is
 replaced. Values that overlap what a series holds are refused, and so are
 values that would leave a gap after it. A name that the file holds twice is
-refused, because the series to extend is not known. If the write fails, the
-file is cut back to the length it had.
+refused, because the series to extend is not known.
+
+A refused append leaves the file as it was. If the write fails part-way, the
+file is cut back to the length it had. If there was no file, one is written,
+and it is removed if the write fails. A process that is killed part-way
+through an append leaves a file that ends inside a record. Both readers
+refuse that file whole, and it reads again once it is cut back to the end of
+its last whole record.
+
+One writer appends to a file at a time. Nothing locks the file. An append
+refuses a file whose length changed between reading its records and writing
+to it, which catches some overlapping writers and not all.
+
+A file whose step size is 0 was written from one value for each series. It
+cannot be extended, because its header holds the step and a second value
+needs one.
 
 A file that stops inside a record is refused. A file that was cut off between
 two records reads as the records it holds, and the format cannot tell it from
@@ -237,6 +251,15 @@ A reader that only walks the records, as `kalix list` does, does not find
 damage inside a block.
 
 ## Limits of the Kalix readers
+
+The Python package's `read_pixie` puts every series of a file in one
+DataFrame, on one index from the earliest start to the latest end. A series
+is NaN where the file holds no value for it, so a value the file does not
+hold and a NaN it does hold read the same. `read_pixie` refuses a file whose
+series do not start on the same steps as each other. It refuses a file with
+no step size whose series are at different times. It refuses a file whose
+frame would hold more than 8 times the values the file holds, when that is
+more than 5,000,000.
 
 The engine's reader holds every limit stated above and no others. The IDE's
 reader also refuses the following, because of what its series can hold.

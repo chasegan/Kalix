@@ -133,7 +133,12 @@ A column whose name the file holds extends that series. Its first row must be
 the step after the last value in the file, so rows that overlap the file or
 leave a gap raise `ValueError` and the file is left as it was. A column whose
 name the file does not hold is added as a new series. If there is no file,
-it is written.
+it is written. Write at least two rows first, because a file written from one
+row has no timestep and cannot be extended. Only one process may append to a
+file at a time.
+
+`read_pixie` puts every series on one index, from the earliest start to the
+latest end. A series is NaN where the file holds no value for it.
 
 `write_pixie` prefers a tz-aware `DatetimeIndex`, but will try to coerce other
 inputs (emitting a `UserWarning` when it does):

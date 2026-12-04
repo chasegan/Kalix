@@ -35,7 +35,18 @@ def read_pixie(path: PathLike) -> pd.DataFrame:
         when the timestamps carry a time of day (the engine's CSV heading
         rule); columns are series names with float64 values. The index runs
         from the earliest start to the latest end of the series, and a series
-        is NaN where the file holds no value for it.
+        is NaN where the file holds no value for it. A value the file does
+        not hold and a NaN it does hold look the same in the frame.
+
+    Raises
+    ------
+    ValueError
+        The file is damaged or is not a Pixie file. Also raised when the
+        series cannot share one index: a series starts off the steps of the
+        earliest one, or the series are so far apart in time that the frame
+        would be nearly all NaN.
+    OSError
+        The file could not be opened or read.
     """
     timestamps_sec, series_dict = _read_pixie_raw(str(path))
     return build_time_indexed_df(timestamps_sec, series_dict)
@@ -155,8 +166,13 @@ def write_pixie(
         row must be the step after the last value the file holds. A column
         whose name the file does not hold is added as a new series. Rows that
         overlap what the file holds are refused, and so are rows that would
-        leave a gap. ``df`` must be on the file's timestep. One row is on any
-        timestep.
+        leave a gap. ``df`` must be on the file's timestep. A ``df`` of one
+        row shows no timestep, so it is accepted on any.
+
+        A file that was first written from one row has no timestep and cannot
+        be extended. Write the first two rows together.
+
+        Only one process may append to a file at a time.
 
         The codec applies to the values being added, and may differ from the
         codec of the values the file holds.
@@ -167,7 +183,8 @@ def write_pixie(
         ``df`` cannot be written as asked. With ``append``, the file is left
         as it was.
     OSError
-        The filesystem refused.
+        The file could not be written. With ``append``, the file is cut back
+        to the length it had.
     """
     df = _coerce_to_datetime_index(df)
     if df.empty:

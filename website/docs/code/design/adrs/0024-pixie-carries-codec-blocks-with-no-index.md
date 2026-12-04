@@ -150,6 +150,24 @@ time, be read from its own bytes, and change codec without changing shape.
 12. **`get_result` sends a series as one block of a codec.** The reply names
     the codec and gives the start, the step and the count, so files and the
     STDIO protocol share one set of codecs.
+13. **A file is appended to by name, and it is only ever extended.** The
+    engine's `pixie::append_file` adds whole series to a file, and the
+    Python package reaches it with `write_pixie(..., append=True)`.
+    1. A series whose name the file holds extends that series. A series
+       whose name the file does not hold is added. A reader still knows a
+       series by its number (§3). The name is used here because it is what
+       the caller has, and a second series of the same name over later
+       dates is not a case anyone has met.
+    2. Nothing a file holds is replaced. Values that overlap what a series
+       holds are refused, and so are values that would leave a gap after
+       it. A caller who wants a gap writes NaN.
+    3. A name that the file holds twice is refused, because the series to
+       extend is not known.
+    4. A refused append leaves the file as it was. A write that fails
+       part-way cuts the file back to the length it had. A process that is
+       killed part-way leaves a file that ends inside a record, which is
+       refused whole until it is cut back to its last whole record.
+    5. One writer appends at a time. Nothing locks the file.
 
 ### Consequences
 
@@ -220,10 +238,10 @@ new.pxy` brings an old pair into the format.
 ## Enforcement
 
 - **Structural**: §1 to §3, §4.2, §4.4, §8 and the refusals of §9 are the
-  format, which both readers enforce. §9.3 is held by `pixie::write_file`
-  in the engine and `StagedFile` in the IDE, and pinned by
-  `a_failed_whole_file_write_leaves_the_earlier_file_and_nothing_else`. A file has one step because its header holds one,
-  and both writers refuse series on different steps. The engine's tests in `src/io/pixie/tests.rs` and the IDE's
+  format, which both readers enforce. A file has one step because its
+  header holds one, and both writers refuse series on different steps. §13
+  is held by `pixie::append_file` and pinned by the tests named `append_…`
+  in `src/io/pixie/tests.rs`. The engine's tests in `src/io/pixie/tests.rs` and the IDE's
   `PixieFileRefusalTest` hold the two readers to the same refusals, on
   files built by hand from the format page. §4.1 is pinned by round-trip
   tests on bit patterns for every codec in both stacks. For §7 and the
