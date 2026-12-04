@@ -89,7 +89,8 @@ fn pixie_write_err_to_py(path: &str, e: PixieError) -> PyErr {
 /// Warns that a Pixie file ended inside a record, which a writer leaves when
 /// it is stopped part-way.
 fn warn_of_a_part_record(py: Python<'_>, message: String) -> PyResult<()> {
-    PyErr::warn_bound(py, &py.get_type_bound::<pyo3::exceptions::PyUserWarning>(), &message, 1)
+    // Level 2 is the caller of the `kalix` function, not the function itself.
+    PyErr::warn_bound(py, &py.get_type_bound::<pyo3::exceptions::PyUserWarning>(), &message, 2)
 }
 
 /// Names a Pixie codec, or `None` for the default.
@@ -113,12 +114,16 @@ fn old_pair_read_refusal(path: &str) -> String {
 #[pyfunction]
 #[pyo3(signature = (input_path, output_path, codec=None))]
 fn _convert_file_raw(
+    py: Python<'_>,
     input_path: &str,
     output_path: &str,
     codec: Option<&str>,
 ) -> PyResult<(usize, usize, Vec<String>)> {
     let summary = kalix::io::convert::convert_ts_file(input_path, output_path, codec_from_name(codec)?)
         .map_err(PyValueError::new_err)?;
+    if let Some(note) = summary.incomplete_note(input_path) {
+        warn_of_a_part_record(py, note)?;
+    }
     Ok((summary.n_series, summary.n_points, summary.outputs))
 }
 
@@ -179,11 +184,11 @@ fn _read_pixie_raw<'py>(
             // Series far apart in time would ask for a frame that is nearly all
             // NaN. The frame holds a value for every series at every step.
             let cells = rows * series_list.len() as i128;
-            let limit = held.saturating_mul(8).max(5_000_000);
+            let limit = held.saturating_mul(8).max(50_000_000);
             if cells > limit as i128 {
                 return Err(PyValueError::new_err(format!(
-                    "'{path}' holds {held} values, and one DataFrame of its {} series over {rows} steps \
-                     would hold {cells}, which is too sparse to read as one DataFrame",
+                    "'{path}' is too sparse to read as one DataFrame. It holds {held} values, \
+                     and a frame of its {} series over {rows} steps would hold {cells} values",
                     series_list.len()
                 )));
             }
@@ -233,7 +238,6 @@ fn _read_pixie_raw<'py>(
 #[pyfunction]
 #[pyo3(signature = (path, series_names, timestamps_unix_seconds, values_per_series, codec=None, append=false))]
 fn _write_pixie_raw(
-    py: Python<'_>,
     path: &str,
     series_names: Vec<String>,
     timestamps_unix_seconds: PyReadonlyArray1<i64>,
@@ -307,22 +311,12 @@ fn _write_pixie_raw(
     }
 
     let refs: Vec<&Timeseries> = series_vec.iter().collect();
-    let removed = if append {
+    let written = if append {
         pixie::append_file(path, &refs, codec)
     } else {
-        pixie::write_file(path, &refs, codec).map(|()| 0)
-    }
-    .map_err(|e| pixie_write_err_to_py(path, e))?;
-    if removed > 0 {
-        warn_of_a_part_record(
-            py,
-            format!(
-                "'{path}' ended inside a record. Its last {removed} bytes were part of that record, \
-                 and were removed before the rows were appended"
-            ),
-        )?;
-    }
-    Ok(())
+        pixie::write_file(path, &refs, codec)
+    };
+    written.map_err(|e| pixie_write_err_to_py(path, e))
 }
 
 /// Run a simulation from an INI model file and write optional outputs to disk.

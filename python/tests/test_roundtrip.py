@@ -1,6 +1,8 @@
 """Round-trip tests for kalix.read_pixie / kalix.write_pixie."""
 from __future__ import annotations
 
+import subprocess
+import sys
 import warnings
 
 import numpy as np
@@ -204,12 +206,56 @@ def test_a_file_that_ends_inside_a_record_reads_as_its_whole_records_with_a_warn
         back = kalix.read_pixie(path)
     pd.testing.assert_frame_equal(back, df.iloc[:30], check_freq=False)
 
-    # An append removes the part record, says so, and continues from the last whole record.
-    with pytest.warns(UserWarning, match=f"Its last {part} bytes were part of that record, and were removed"):
+    # An append does not cut the part record off. The file is left as it is.
+    cut = path.read_bytes()
+    with pytest.raises(ValueError, match=f"the file ends inside a record, and its last {part} bytes"):
         kalix.write_pixie(path, df.iloc[30:], append=True)
+    assert path.read_bytes() == cut
+
+    # convert writes the whole records to a whole file and says what it left out.
+    with pytest.warns(UserWarning, match=f"Its last {part} bytes are part of that record and were not converted"):
+        kalix.convert(path, path)
+    kalix.write_pixie(path, df.iloc[30:], append=True)
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         pd.testing.assert_frame_equal(kalix.read_pixie(path), df, check_freq=False)
+
+
+def test_an_ordinary_file_of_one_long_and_many_short_series_reads(tmp_path):
+    """One gauge of 135 years and 120 gauges of 10 years is a frame of 6 million values."""
+    day = 86400
+    names = ["long"] + [f"g{i}" for i in range(120)]
+    chunks = [(0, {0: [1.0] * 49308})] + [(45000 * day, {i: [2.0] * 3652}) for i in range(1, 121)]
+    path = tmp_path / "gauges.pxy"
+    _build_pxy(path, day, names, chunks)
+    df = kalix.read_pixie(path)
+    assert df.shape == (49308, 121)
+    assert df["g7"].count() == 3652
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="needs a file size limit")
+def test_an_append_that_fails_part_way_cuts_the_file_back(tmp_path):
+    """The write is stopped by a file size limit, in another process so the limit ends with it."""
+    path = tmp_path / "limited.pxy"
+    kalix.write_pixie(path, _make_df(100))
+    before = path.read_bytes()
+    script = (
+        "import resource, signal, sys\n"
+        "import numpy as np, pandas as pd, kalix\n"
+        "signal.signal(signal.SIGXFSZ, signal.SIG_IGN)\n"
+        "path, size = sys.argv[1], int(sys.argv[2])\n"
+        "idx = pd.date_range('2020-01-05 04:00', periods=200000, freq='h', tz='UTC')\n"
+        "rng = np.random.default_rng(1)\n"
+        "df = pd.DataFrame({'flow': rng.random(200000), 'level': rng.random(200000)}, index=idx)\n"
+        "resource.setrlimit(resource.RLIMIT_FSIZE, (size + 40000, resource.RLIM_INFINITY))\n"
+        "try:\n"
+        "    kalix.write_pixie(path, df, codec='raw', append=True)\n"
+        "except OSError:\n"
+        "    sys.exit(7)\n"
+    )
+    done = subprocess.run([sys.executable, "-c", script, str(path), str(len(before))], check=False)
+    assert done.returncode == 7, "the append should fail with an OSError"
+    assert path.read_bytes() == before
 
 
 def test_pre1970_timestamps(tmp_path):
@@ -283,7 +329,7 @@ def test_read_refuses_series_that_cannot_share_an_index(tmp_path):
 
     sparse = tmp_path / "sparse.pxy"
     _build_pxy(sparse, 1, ["a", "b"], [(0, {0: [1.0]}), (10**10, {1: [4.0]})])
-    with pytest.raises(ValueError, match="too sparse to read as one DataFrame"):
+    with pytest.raises(ValueError, match="is too sparse to read as one DataFrame. It holds 2 values"):
         kalix.read_pixie(sparse)
 
     # Many series make the frame wide, so the limit is on its cells and not its rows.
@@ -291,7 +337,7 @@ def test_read_refuses_series_that_cannot_share_an_index(tmp_path):
     names = [f"s{i}" for i in range(60)]
     chunks = [(i, {i: [1.0]}) for i in range(59)] + [(1_000_000, {59: [1.0]})]
     _build_pxy(wide, 1, names, chunks)
-    with pytest.raises(ValueError, match="holds 60 values, and one DataFrame of its 60 series over 1000001 steps"):
+    with pytest.raises(ValueError, match="It holds 60 values, and a frame of its 60 series over 1000001 steps would hold 60000060 values"):
         kalix.read_pixie(wide)
 
     no_step = tmp_path / "no_step.pxy"
