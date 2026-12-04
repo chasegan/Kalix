@@ -77,6 +77,61 @@ def test_roundtrip_under_each_codec(tmp_path, codec):
     pd.testing.assert_frame_equal(df, kalix.read_pixie(path), check_freq=False)
 
 
+def test_append_extends_the_columns_the_file_holds(tmp_path):
+    df = _make_df(60)
+    path = tmp_path / "grow.pxy"
+    kalix.write_pixie(path, df.iloc[:40], append=True)  # no file yet: it is written
+    # The columns are matched by name, in whatever order they are given.
+    kalix.write_pixie(path, df.iloc[40:][["level", "flow"]], codec="px1", append=True)
+    pd.testing.assert_frame_equal(kalix.read_pixie(path), df, check_freq=False)
+
+
+def test_append_adds_a_column_the_file_does_not_hold(tmp_path):
+    df = _make_df(60)
+    path = tmp_path / "wider.pxy"
+    kalix.write_pixie(path, df[["flow"]])
+    kalix.write_pixie(path, df[["level"]], append=True)
+    pd.testing.assert_frame_equal(kalix.read_pixie(path), df, check_freq=False)
+
+
+def test_append_a_row_at_a_time(tmp_path):
+    df = _make_df(12)
+    path = tmp_path / "rows.pxy"
+    kalix.write_pixie(path, df.iloc[:2])
+    for row in range(2, 12):
+        kalix.write_pixie(path, df.iloc[row:row + 1], append=True)
+    pd.testing.assert_frame_equal(kalix.read_pixie(path), df, check_freq=False)
+
+
+def test_append_replaces_nothing_and_leaves_no_gap(tmp_path):
+    df = _make_df(30)
+    path = tmp_path / "fixed.pxy"
+    kalix.write_pixie(path, df.iloc[:20])
+    before = path.read_bytes()
+
+    with pytest.raises(ValueError, match="no value in it is replaced"):
+        kalix.write_pixie(path, df.iloc[19:], append=True)
+    with pytest.raises(ValueError, match="leaves a gap. They must start at 2020-01-01T20:00:00"):
+        kalix.write_pixie(path, df.iloc[21:], append=True)
+    daily = pd.DataFrame(
+        {"other": [1.0, 2.0]}, index=pd.date_range("2020-01-01", periods=2, freq="D", tz="UTC")
+    )
+    with pytest.raises(ValueError, match="the file has a step of 3600s"):
+        kalix.write_pixie(path, daily, append=True)
+    assert path.read_bytes() == before
+
+    # Without append, the same call replaces the file.
+    kalix.write_pixie(path, df.iloc[19:])
+    assert len(kalix.read_pixie(path)) == 11
+
+
+def test_append_refuses_a_name_the_file_holds_twice(tmp_path):
+    path = tmp_path / "twins.pxy"
+    _build_pxy(path, 3600, ["twin", "twin"], [])
+    with pytest.raises(ValueError, match="more than one series named 'twin'"):
+        kalix.write_pixie(path, _make_df(3).rename(columns={"flow": "twin"}), append=True)
+
+
 def test_write_rejects_an_unknown_codec(tmp_path):
     with pytest.raises(ValueError, match="unknown codec 'gorilla'"):
         kalix.write_pixie(tmp_path / "test.pxy", _make_df(5), codec="gorilla")

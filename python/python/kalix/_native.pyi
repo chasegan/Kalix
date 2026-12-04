@@ -14,6 +14,7 @@ def _write_pixie_raw(
     timestamps_unix_seconds: NDArray[np.int64],
     values_per_series: list[NDArray[np.float64]],
     codec: str | None = None,
+    append: bool = False,
 ) -> None: ...
 def _convert_file_raw(
     input_path: str,

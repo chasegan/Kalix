@@ -176,14 +176,17 @@ fn _read_pixie_raw<'py>(
 /// - `series_names`: list of column names, one per array in `values_per_series`.
 /// - `values_per_series`: list of 1-D numpy arrays (float64), same length as timestamps.
 /// - `codec`: the codec's name, or `None` for the default.
+/// - `append`: add to the file at `path` and replace nothing in it. Without
+///   it, a file at `path` is replaced.
 #[pyfunction]
-#[pyo3(signature = (path, series_names, timestamps_unix_seconds, values_per_series, codec=None))]
+#[pyo3(signature = (path, series_names, timestamps_unix_seconds, values_per_series, codec=None, append=false))]
 fn _write_pixie_raw(
     path: &str,
     series_names: Vec<String>,
     timestamps_unix_seconds: PyReadonlyArray1<i64>,
     values_per_series: Vec<PyReadonlyArray1<f64>>,
     codec: Option<&str>,
+    append: bool,
 ) -> PyResult<()> {
     let codec = codec_from_name(codec)?.unwrap_or(Codec::DEFAULT);
     if oldpixie::is_old_pixie_path(path) {
@@ -251,7 +254,12 @@ fn _write_pixie_raw(
     }
 
     let refs: Vec<&Timeseries> = series_vec.iter().collect();
-    pixie::write_file(path, &refs, codec).map_err(|e| pixie_write_err_to_py(path, e))
+    let written = if append {
+        pixie::append_file(path, &refs, codec)
+    } else {
+        pixie::write_file(path, &refs, codec)
+    };
+    written.map_err(|e| pixie_write_err_to_py(path, e))
 }
 
 /// Run a simulation from an INI model file and write optional outputs to disk.

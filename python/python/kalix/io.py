@@ -117,10 +117,12 @@ def write_pixie(
     path: PathLike,
     df: pd.DataFrame,
     codec: Optional[str] = None,
+    append: bool = False,
 ) -> None:
     """Write a pandas DataFrame to a Pixie file (``.pxy``).
 
-    Values are stored bit for bit, whichever codec is used.
+    Values are stored bit for bit, whichever codec is used. A file already at
+    ``path`` is replaced, unless ``append`` is given.
 
     Parameters
     ----------
@@ -145,6 +147,27 @@ def write_pixie(
     codec
         How the values are compressed: ``"lz4s"`` (the default), ``"px1"`` or
         ``"raw"``. The codecs differ in file size and speed only.
+    append
+        Add ``df`` to the file at ``path`` and replace nothing in it. If
+        there is no file at ``path``, it is written.
+
+        A column whose name the file holds extends that series, and its first
+        row must be the step after the last value the file holds. A column
+        whose name the file does not hold is added as a new series. Rows that
+        overlap what the file holds are refused, and so are rows that would
+        leave a gap. ``df`` must be on the file's timestep. One row is on any
+        timestep.
+
+        The codec applies to the values being added, and may differ from the
+        codec of the values the file holds.
+
+    Raises
+    ------
+    ValueError
+        ``df`` cannot be written as asked. With ``append``, the file is left
+        as it was.
+    OSError
+        The filesystem refused.
     """
     df = _coerce_to_datetime_index(df)
     if df.empty:
@@ -168,6 +191,7 @@ def write_pixie(
         timestamps_sec,
         values_per_series,
         codec,
+        append,
     )
 
 
