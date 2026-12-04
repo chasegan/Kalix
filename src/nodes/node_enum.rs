@@ -57,6 +57,8 @@ macro_rules! dispatch {
 /// The outlets a node can have: ds_1 to ds_4. The model tells each node which of
 /// these have a link (`set_linked_outlets`).
 pub const MAX_OUTLETS: u8 = 4;
+/// ds_2 in an array indexed by outlet: outlets are zero-based.
+const DS_2: usize = 1;
 
 impl NodeEnum {
     /// Tells the node which of its outlets have a link. The model calls this before the
@@ -68,8 +70,8 @@ impl NodeEnum {
         match self {
             NodeEnum::UnregulatedUserNode(n) => n.set_supply_outlets(linked),
             NodeEnum::RegulatedUserNode(n) => n.set_supply_outlets(linked),
-            NodeEnum::SplitterNode(n) => n.ds_2_linked = linked[1],
-            NodeEnum::FieldNode(n) => n.ds_2_linked = linked[1],
+            NodeEnum::SplitterNode(n) => n.ds_2_linked = linked[DS_2],
+            NodeEnum::FieldNode(n) => n.ds_2_linked = linked[DS_2],
             NodeEnum::StorageNode(n) => n.outlet_linked = linked,
             NodeEnum::BlackholeNode(_) |
             NodeEnum::ConfluenceNode(_) |
