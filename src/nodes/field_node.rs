@@ -317,6 +317,9 @@ pub struct FieldNode {
     usflow: f64,
     dsflow_primary: f64,
     dsflow_return: f64,
+    /// Whether ds_2 has a link. Set by the model before initialise(). Without one the
+    /// field has no ds_2 (ADR-0026 §2), and the runoff the farm catches leaves the model here.
+    pub ds_2_linked: bool,
 
     // Recorders
     recorder_idx_fallow_depletion: Option<usize>,
@@ -687,7 +690,8 @@ impl Node for FieldNode {
         self.recorder_idx_return_flow = recorder(data_cache, &self.name, "return_flow");
         self.recorder_idx_dsflow = recorder(data_cache, &self.name, "dsflow");
         self.recorder_idx_ds_1 = recorder(data_cache, &self.name, "ds_1");
-        self.recorder_idx_ds_2 = recorder(data_cache, &self.name, "ds_2");
+        // The ds_2 result is there only where ds_2 is (ADR-0026 §2)
+        self.recorder_idx_ds_2 = if self.ds_2_linked { recorder(data_cache, &self.name, "ds_2") } else { None };
         // Per slot: crop_N followed by each of CROP_SLOT_OUTPUTS
         for (i, slot) in self.slots.iter_mut().enumerate() {
             for (j, suffix) in CROP_SLOT_OUTPUTS.iter().enumerate() {
@@ -844,9 +848,11 @@ impl Node for FieldNode {
         // through an inflow node above it (`inflow = node.<field>.return_flow[-1, 0]`). internal_mbal is
         // emitted minus received, as on a storage: rain, evapotranspiration, escape and the
         // change in water held all show through it.
+        // Where ds_2 has no link there is no ds_2, and the return flow leaves the model here
+        // (ADR-0026 §3). The return_flow result records it either way.
         let return_flow = excess * self.return_fraction;
         self.dsflow_primary = bypass + excess - return_flow;
-        self.dsflow_return = return_flow;
+        self.dsflow_return = if self.ds_2_linked { return_flow } else { 0.0 };
         self.internal_mbal += self.dsflow_primary + self.dsflow_return - self.usflow;
 
         // Record results. Depletion is as it stands at the end of the step, as a storage's
@@ -917,7 +923,7 @@ impl Node for FieldNode {
             data_cache.add_value_at_index(idx, return_flow);
         }
         if let Some(idx) = self.recorder_idx_dsflow {
-            data_cache.add_value_at_index(idx, self.dsflow_primary + self.dsflow_return); //Total dsflow, both outlets
+            data_cache.add_value_at_index(idx, self.dsflow_primary + self.dsflow_return); //Total dsflow, the outlets that exist
         }
         if let Some(idx) = self.recorder_idx_ds_1 {
             data_cache.add_value_at_index(idx, self.dsflow_primary);

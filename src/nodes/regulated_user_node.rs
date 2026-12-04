@@ -97,8 +97,8 @@ pub struct RegulatedUserNode {
     recorder_ids_ds_1: Option<usize>,
     recorder_idx_ds_1_order: Option<usize>,
 
-    // Supply outlets (ds_2 to ds_4): one entry per outlet that has a link, added as the model
-    // is read (add_supply_outlet) and reset in initialise(). Empty for most users.
+    // Supply outlets (ds_2 to ds_4): one entry per outlet that has a link, set by the model
+    // before initialise() (set_supply_outlets) and reset in initialise(). Empty for most users.
     //
     // These two are declared last, with nothing above them moved, on measurement: see the
     // speed note in the commit that added supply outlets (ADR-0004 §3.4).
@@ -128,9 +128,15 @@ impl RegulatedUserNode {
         }
     }
 
-    /// Give the user a supply outlet. `outlet` is zero-based: ds_2 is 1.
-    pub fn add_supply_outlet(&mut self, outlet: u8) {
-        self.supply_outlets.push(SupplyOutlet { outlet, ..Default::default() });
+    /// Give the user a supply outlet for each of ds_2 to ds_4 that has a link. `linked` is
+    /// indexed by outlet, zero-based: ds_2 is 1. The model calls this before initialise().
+    pub fn set_supply_outlets(&mut self, linked: [bool; MAX_DS_LINKS]) {
+        self.supply_outlets.clear();
+        for outlet in DS_2_OUTLET..MAX_DS_LINKS as u8 {
+            if linked[outlet as usize] {
+                self.supply_outlets.push(SupplyOutlet { outlet, ..Default::default() });
+            }
+        }
     }
 
     /// The order this node places: its own order plus the orders accepted from its supply

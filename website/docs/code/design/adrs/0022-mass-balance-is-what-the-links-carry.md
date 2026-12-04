@@ -170,3 +170,18 @@ cheapest nodes and the most links.
   water at an outlet when their input is negative, and no node is meant to.
   [ADR-0023](0023-negative-inputs-add-no-water.md) records that, and the
   run-time check that was measured and left out.
+- *2026-12-04* — §4 is narrowed to `ds_1`.
+  [ADR-0026](0026-outlets-above-ds-1-exist-only-where-defined.md) decides
+  that `ds_2` and above exist only where the model file defines them, and
+  that a node counts for itself the water it would have sent down one that
+  is not there. So only `ds_1` can hold water without a link. The question
+  is now `NodeEnum::can_strand_water_at_ds_1`, still one exhaustive match
+  with no wildcard arm, and an outfall is a node and no longer a node and an
+  outlet. The other clauses stand. Under Enforcement, the storage and
+  field tests no longer bear on the match, which no longer answers for
+  their outlets above `ds_1`; they hold ADR-0026 §3. A splitter's effluent, a storage's forced
+  release and a field's return flow with no link were outfalls; each node's
+  mass balance is the same figure, now exact where it was a difference of
+  two run totals. A model of 100 gauges with no link below them measured
+  −2.3% to −1.7% against `main`, by minimum of 30 interleaved runs over
+  three sessions on an Apple M5.

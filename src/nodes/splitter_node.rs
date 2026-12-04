@@ -7,6 +7,7 @@ use crate::numerical::fifo_buffer::FifoBuffer;
 use crate::numerical::table_discontinuous::TableDiscontinuous;
 
 const MAX_DS_LINKS: usize = 5;
+const NO_RECORDER: u32 = u32::MAX;
 
 /// Outlet indices are zero-based: ds_1 (the main channel) is 0, ds_2 (the effluent) is 1.
 pub const DS_1_OUTLET: u8 = 0;
@@ -43,6 +44,20 @@ pub struct SplitterNode {
     recorder_idx_ds_2: Option<usize>,
     recorder_idx_ds_2_order: Option<usize>,
     recorder_idx_ds_2_order_due: Option<usize>,
+    /// The effluent result's series, or NO_RECORDER. A u32 and not the Option<usize> the
+    /// other recorders are, on measurement: with an Option<usize> here 60 splitters ran 5%
+    /// slower, and with this they run as on main, with usflow and the two outlet flows at
+    /// the offsets they had. Why the first form cost that was not established
+    /// (ADR-0004 §3.4).
+    recorder_idx_effluent: u32,
+    /// Whether the effluent needs anything done with it at the end of the flow phase: it
+    /// is recorded, as ds_2 or as effluent, or ds_2 has no link and it leaves the model
+    /// here. One test a step covers all three. Set in initialise().
+    accounts_for_effluent: bool,
+
+    /// Whether ds_2 has a link. Set by the model before initialise(). Without one the
+    /// node has no ds_2 (ADR-0026 §2), and the effluent leaves the model here.
+    pub ds_2_linked: bool,
 }
 
 impl SplitterNode {
@@ -51,7 +66,27 @@ impl SplitterNode {
     pub fn new() -> Self {
         Self {
             name: "".to_string(),
+            recorder_idx_effluent: NO_RECORDER,
             ..Default::default()
+        }
+    }
+}
+
+impl SplitterNode {
+    /// Counts the effluent as leaving the model here where ds_2 has no link, and records
+    /// it under each of its two names that was asked for. Out of line, so that a splitter
+    /// with a link on ds_2 and neither result pays one test for all of it, as it did for
+    /// the ds_2 result alone (ADR-0004 §3.1).
+    #[inline(never)]
+    fn account_for_effluent(&mut self, data_cache: &mut DataCache) {
+        if !self.ds_2_linked {
+            self.internal_mbal -= self.ds_2_flow;
+        }
+        if let Some(idx) = self.recorder_idx_ds_2 {
+            data_cache.add_value_at_index(idx, self.ds_2_flow);
+        }
+        if self.recorder_idx_effluent != NO_RECORDER {
+            data_cache.add_value_at_index(self.recorder_idx_effluent as usize, self.ds_2_flow);
         }
     }
 }
@@ -157,9 +192,24 @@ impl Node for SplitterNode {
         self.recorder_idx_dsflow = recorder(data_cache, &self.name, "dsflow");
         self.recorder_idx_ds_1 = recorder(data_cache, &self.name, "ds_1");
         self.recorder_idx_ds_1_order = recorder(data_cache, &self.name, "ds_1_order");
-        self.recorder_idx_ds_2 = recorder(data_cache, &self.name, "ds_2");
-        self.recorder_idx_ds_2_order = recorder(data_cache, &self.name, "ds_2_order");
-        self.recorder_idx_ds_2_order_due = recorder(data_cache, &self.name, "ds_2_order_due");
+        self.recorder_idx_effluent = match recorder(data_cache, &self.name, "effluent") {
+            None => NO_RECORDER,
+            Some(idx) => match u32::try_from(idx) {
+                Ok(idx) if idx != NO_RECORDER => idx,
+                _ => return Err(format!("Error in node '{}'. Too many series to record 'effluent'.", self.name)),
+            },
+        };
+        // The ds_2 results are there only where ds_2 is (ADR-0026 §2)
+        if self.ds_2_linked {
+            self.recorder_idx_ds_2 = recorder(data_cache, &self.name, "ds_2");
+            self.recorder_idx_ds_2_order = recorder(data_cache, &self.name, "ds_2_order");
+            self.recorder_idx_ds_2_order_due = recorder(data_cache, &self.name, "ds_2_order_due");
+        } else {
+            self.recorder_idx_ds_2 = None;
+            self.recorder_idx_ds_2_order = None;
+            self.recorder_idx_ds_2_order_due = None;
+        }
+        self.accounts_for_effluent = !self.ds_2_linked || self.recorder_idx_ds_2.is_some() || self.recorder_idx_effluent != NO_RECORDER;
 
         // Return
         Ok(())
@@ -241,18 +291,18 @@ impl Node for SplitterNode {
         self.ds_2_flow = table_flow.max(self.ds_2_order_due).min(self.usflow);
         self.ds_1_flow = self.usflow - self.ds_2_flow;
 
-        // Update mass balance
-        // self.internal_mbal = 0.0; // This is always zero for Splitter nodes. The water on ds_2 is not lost in this node.
-
+        // Mass balance and total dsflow. With a link on ds_2 the effluent goes down it:
+        // nothing is lost here, and the total down the outlets is what arrived. Without
+        // one there is no ds_2, and the effluent leaves the model here (ADR-0026 §3, §4).
         // Record results
         if let Some(idx) = self.recorder_idx_dsflow {
-            data_cache.add_value_at_index(idx, self.usflow); //Total dsflow is same as usflow
+            data_cache.add_value_at_index(idx, if self.ds_2_linked { self.usflow } else { self.ds_1_flow });
         }
         if let Some(idx) = self.recorder_idx_ds_1 {
             data_cache.add_value_at_index(idx, self.ds_1_flow);
         }
-        if let Some(idx) = self.recorder_idx_ds_2 {
-            data_cache.add_value_at_index(idx, self.ds_2_flow);
+        if self.accounts_for_effluent {
+            self.account_for_effluent(data_cache);
         }
 
         // Reset upstream inflow for next timestep

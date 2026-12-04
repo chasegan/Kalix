@@ -48,14 +48,14 @@ pub struct Transfer {
     pub to_inlet: u8,
 }
 
-/// An outlet that can hold water and has no link. Water a node puts there
-/// leaves the model, and `volume` is how much has done so this run [ML]. The
-/// mass balance report takes it off the node's own figure.
+/// A node whose ds_1 has no link. Water the node puts there leaves the model,
+/// and `volume` is how much has done so this run [ML]. The mass balance report
+/// takes it off the node's own figure. Only ds_1 can be one: ds_2 and above
+/// exist only where they have a link (ADR-0026 §2).
 #[derive(Debug, Clone, Copy)]
 pub struct Outfall {
     pub volume: f64,
     pub node: u32,
-    pub outlet: u8,
 }
 
 /// One entry in the flow phase of a model with flow-phase var blocks: the
@@ -557,8 +557,8 @@ impl Model {
                         "Unknown node '{}' in reference '{}'. Nodes are declared in [node.*] sections.",
                         node_name, name),
                     Some(i) => format!(
-                        "Node '{}' has no output '{}' (in reference '{}').",
-                        self.nodes[i].get_name(), output, name),
+                        "Node '{}' has no output '{}' (in reference '{}').{}",
+                        self.nodes[i].get_name(), output, name, self.missing_outlet_hint(i, output)),
                 });
             }
             if name_lower.starts_with("var.") {
@@ -567,6 +567,31 @@ impl Model {
             }
         }
         Ok(())
+    }
+
+    /// What to add to "has no output" where the cause is that the outlet has no link: the
+    /// output is one of ds_2 to ds_4, the node is of a type that has such outlets, and this
+    /// one has no link (ADR-0026 §2). Empty otherwise.
+    fn missing_outlet_hint(&self, node_idx: usize, output: &str) -> String {
+        let outlet: u8 = match output.get(..4) {
+            Some("ds_2") => 1,
+            Some("ds_3") => 2,
+            Some("ds_4") => 3,
+            _ => return String::new(),
+        };
+        if !(output.len() == 4 || output[4..].starts_with('_')) {
+            return String::new();
+        }
+        let has_such_outlets = matches!(self.nodes[node_idx],
+            NodeEnum::SplitterNode(_) | NodeEnum::StorageNode(_) | NodeEnum::FieldNode(_) |
+            NodeEnum::RegulatedUserNode(_) | NodeEnum::UnregulatedUserNode(_));
+        let linked = self.outgoing_links[node_idx].iter().any(|&link_idx| self.links[link_idx].from_outlet == outlet);
+        if !has_such_outlets || linked {
+            return String::new();
+        }
+        let outlet = &output[..4];
+        format!(" An outlet above ds_1 exists only where it has a link, such as '{outlet} = some_node'. \
+                 Link it to a blackhole to keep its results without changing where the water goes.")
     }
 
     /// Every `data.*` series must resolve to an actual input column. Internal
@@ -1255,7 +1280,7 @@ impl Model {
         // the total, for the mass balance report. Whatever is there is
         // counted, with no test: the node counted it the same way.
         for outfall in &mut self.outfalls {
-            outfall.volume += self.nodes[outfall.node as usize].remove_dsflow(outfall.outlet);
+            outfall.volume += self.nodes[outfall.node as usize].remove_dsflow_primary();
         }
 
         // Accounting recorders
@@ -1436,12 +1461,12 @@ impl Model {
 
         // Execution order according to node index. Each node's links are laid
         // out behind the previous node's, in the order they were added, so the
-        // flow phase reads them in one pass. An outlet that can hold water and
-        // has no link is an outfall, so every such outlet is in one list or
+        // flow phase reads them in one pass. A ds_1 that can hold water and
+        // has no link is an outfall, so every such ds_1 is in one list or
         // the other, unless its node has no links at all. This runs at the start of every run, which is also what
         // zeroes the outfalls' volumes.
         for node_idx in 0..self.nodes.len() {
-            let mut linked = [false; MAX_OUTLETS as usize];
+            let mut ds_1_linked = false;
             for &link_idx in &self.outgoing_links[node_idx] {
                 let link = &self.links[link_idx];
                 self.transfers.push(Transfer {
@@ -1449,8 +1474,8 @@ impl Model {
                     from_outlet: link.from_outlet,
                     to_inlet: link.to_inlet,
                 });
-                if let Some(is_linked) = linked.get_mut(link.from_outlet as usize) {
-                    *is_linked = true;
+                if link.from_outlet == 0 {
+                    ds_1_linked = true;
                 }
             }
             // A node with no link in or out needs no outfalls. Everything it
@@ -1460,10 +1485,8 @@ impl Model {
             if self.outgoing_links[node_idx].is_empty() && self.incoming_links[node_idx].is_empty() {
                 self.linkless_nodes.push(node_idx as u32);
             } else {
-                for outlet in 0..MAX_OUTLETS {
-                    if !linked[outlet as usize] && self.nodes[node_idx].can_strand_water(outlet) {
-                        self.outfalls.push(Outfall { volume: 0.0, node: node_idx as u32, outlet });
-                    }
+                if !ds_1_linked && self.nodes[node_idx].can_strand_water_at_ds_1() {
+                    self.outfalls.push(Outfall { volume: 0.0, node: node_idx as u32 });
                 }
             }
             self.execution_order.push(FlowStep {
@@ -1485,6 +1508,15 @@ impl Model {
         self.outfalls.clear();
         self.linkless_nodes.clear();
         for i in 0..self.nodes.len() {
+            // Each node is told which of its outlets have a link before it initialises:
+            // ds_2 and above exist only where they do (ADR-0026 §2).
+            let mut linked = [false; MAX_OUTLETS as usize];
+            for &link_idx in &self.outgoing_links[i] {
+                if let Some(is_linked) = linked.get_mut(self.links[link_idx].from_outlet as usize) {
+                    *is_linked = true;
+                }
+            }
+            self.nodes[i].set_linked_outlets(linked);
             self.nodes[i].initialise(&mut self.data_cache, &mut self.account_manager)?
         }
         Ok(())

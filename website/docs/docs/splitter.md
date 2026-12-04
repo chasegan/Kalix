@@ -29,25 +29,26 @@ ds_2 = node_on_breakout
 | loc (compulsory) | The location of the node in cartesian coordinates.  Example: `loc = 20, 30` |
 | table (optional) | Splitter table defines the relationship between the upstream flow and the flow sent to the secondary (effluent) outlet: a two-column table of upstream flow and effluent flow, laid out across lines however you like (see [Tables](conventions.md#tables)). If omitted, the splitter sends nothing down the effluent except what is ordered (see [A splitter with no table](#a-splitter-with-no-table)). Example: `table = 0, 0, 1000, 0, 2000, 500, 1e8, 1e7` |
 | ds\_1 (optional) | Name of the downstream node on the primary outlet (the main channel). Example: `ds_1 = next_river_node` |
-| ds\_2 (optional) | Name of the downstream node on the secondary outlet (the effluent). Example: `ds_2 = node_on_breakout` |
+| ds\_2 (optional) | Name of the downstream node on the secondary outlet (the effluent). Without a link the splitter has no `ds_2`, and the effluent leaves the model at the splitter. Example: `ds_2 = node_on_breakout` |
 
 ## Results associated with this node
 
 | Result | Description |
 | --- | --- |
-| dsflow | Total downstream flow (ds\_1 + ds\_2) [ML] |
+| dsflow | Total downstream flow [ML]: `ds_1 + ds_2` where `ds_2` has a link, and `ds_1` where it has none |
 | usflow | Upstream flow [ML] |
 | ds\_1 | Downstream flow on link ds\_1 [ML] |
 | ds\_1\_order | Order on link ds\_1 [ML] |
-| ds\_2 | Downstream flow on link ds\_2 [ML] |
+| ds\_2 | Downstream flow on link ds\_2 [ML]. The `ds_2` results are recorded only where `ds_2` has a link |
+| effluent | The flow the splitter takes off the main channel [ML]. It is recorded with or without a link on `ds_2`, and equals `ds_2` where there is one |
 | ds\_2\_order | Order on link ds\_2 [ML] |
 | ds\_2\_order\_due | The order previously placed on link ds\_2 which is due to be delivered today [ML] |
 
 ## How the node works
 
-The flow on the secondary link is determined by interpolating the provided splitter table against the upstream flow. Above the last row of the table, the last segment is extended. This volume is sent to ds\_2, and the remainder of the flow is sent to ds\_1.
+The flow on the secondary link is determined by interpolating the provided splitter table against the upstream flow. Above the last row of the table, the last segment is extended. This volume is the effluent. It is sent to ds\_2 where ds\_2 has a link, and the remainder of the flow is sent to ds\_1.
 
-`ds2=f(usflow)`
+`effluent=f(usflow)`
 
 `ds1=usflow−ds2`
 
@@ -57,7 +58,7 @@ In a regulated zone (see [Ordering](ordering.md)) nodes on either outlet may pla
 
 Ordered water takes time to arrive from the supply storage. The splitter holds each effluent order for that travel time, and reports the order that falls due today as `ds_2_order_due`. When the water arrives, the effluent receives the table flow or the order due, whichever is larger, up to the upstream flow:
 
-`ds2=min(max(f(usflow),ds_2_order_due),usflow)`
+`effluent=min(max(f(usflow),ds_2_order_due),usflow)`
 
 `ds1=usflow−ds2`
 

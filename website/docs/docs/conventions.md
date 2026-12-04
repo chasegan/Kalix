@@ -26,6 +26,26 @@ Node names are defined as part of the node declaration. Node naming follows the 
 
 A model with a node name that breaks these rules is refused when the engine loads it, with an error naming the line.
 
+## Outlets
+
+A node sends water down its outlets, `ds_1` to `ds_4`. A line such as `ds_2 = some_node` gives the outlet a link to the node below it.
+
+- Every node has `ds_1`. Its result can always be recorded, and it always counts in `dsflow`. If `ds_1` has no link, the water at it leaves the model there.
+- `ds_2` and above exist only where they have a link. Without one, the node has no result for that outlet.
+- Water that a node would send down an outlet it does not have leaves the model at the node. It shows in the node's mass balance.
+- `dsflow` is the sum of the outlets the node has.
+
+For example, a [splitter](splitter.md) with no link on `ds_2` still takes its effluent off the main channel. That water leaves the model at the splitter, and the splitter's `dsflow` equals its `ds_1`. To carry the water on, or to record it as `ds_2`, give the outlet a link, even if only to a [blackhole](blackhole.md).
+
+Which node types have outlets above `ds_1`, and what they send down them:
+
+| Node | Outlet | Water |
+| --- | --- | --- |
+| [splitter](splitter.md) | `ds_2` | The effluent. The `effluent` result records it with or without the outlet |
+| [storage](storage.md) | `ds_2`, `ds_3`, `ds_4` | Releases to orders, and forced releases. The `ds_N_force_release` result records the release asked for, with or without the outlet |
+| [field](field.md) | `ds_2` | The runoff the farm catches. The `return_flow` result records it with or without the outlet |
+| [regulated user](regulated-user.md), [unregulated user](unregulated-user.md) | `ds_2`, `ds_3`, `ds_4` | Water ordered by the node below, and on `ds_2` the user's own take |
+
 ## Tables
 
 Tables in Kalix are typically embedded in the model file itself. Tables are represented by a list of elements, although you can format across multiple lines for readability. Here is a dimensions table for a simple 100ML waterhole:

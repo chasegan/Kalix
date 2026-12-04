@@ -174,6 +174,8 @@ mod test_negative_flow;
 
 // Unregulated user: supply outlets (ds_2 to ds_4)
 mod test_unregulated_user_supply_outlets;
+mod test_splitter_without_ds_2;
+mod test_storage_without_an_outlet;
 
 // Regulated user: supply outlets (ds_2 to ds_4)
 mod test_regulated_user_supply_outlets;

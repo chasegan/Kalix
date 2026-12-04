@@ -236,6 +236,12 @@ pub struct StorageNode {
     exists_configured: bool,
     forced_level_configured: bool,
     exists_bool: bool,
+    /// Which outlets have a link, indexed by outlet. Set by the model before initialise().
+    /// ds_2 to ds_4 exist only where they have one (ADR-0026 §2).
+    pub outlet_linked: [bool; MAX_DS_LINKS],
+    /// A forced release is set on an outlet that has no link, so there is water each step
+    /// that leaves the model here and not down an outlet. Set in initialise().
+    releases_to_no_outlet: bool,
     sid_adjustment_volume: f64,
     is_forcing_level: bool,
     was_forcing_level: bool,
@@ -1187,6 +1193,22 @@ impl StorageNode {
     }
 }
 
+impl StorageNode {
+    /// Takes the water released through outlets with no link out of the outlet flows and
+    /// their total: it has left the model here. Out of line, so that the flow phase of a
+    /// storage with no such release holds one test and a call (ADR-0004 §3.1).
+    #[cold]
+    #[inline(never)]
+    fn drop_releases_to_no_outlet(&mut self) {
+        for i in 1..MAX_DS_LINKS {
+            if !self.outlet_linked[i] {
+                self.ds_flows[i] = 0.0;
+            }
+        }
+        self.dsflow = self.ds_flows.iter().sum();
+    }
+}
+
 impl Node for StorageNode {
 
     fn initialise(&mut self, data_cache: &mut DataCache, _account_manager: &mut AccountManager) -> Result<(),String> {
@@ -1411,14 +1433,31 @@ impl Node for StorageNode {
         self.recorder_idx_orders_en_route = recorder(data_cache, &self.name, "orders_en_route");
         self.recorder_idx_sid_flux = recorder(data_cache, &self.name, "sid_flux");
         self.recorder_idx_adjustment_volume = recorder(data_cache, &self.name, "adjustment_volume");
+        self.releases_to_no_outlet = false;
         for i in 0..MAX_DS_LINKS {
             let n = i + 1;
-            self.recorder_idx_ds[i] = recorder(data_cache, &self.name, &format!("ds_{n}"));
-            self.recorder_idx_ds_order[i] = recorder(data_cache, &self.name, &format!("ds_{n}_order"));
-            self.recorder_idx_ds_order_due[i] = recorder(data_cache, &self.name, &format!("ds_{n}_order_due"));
-            self.recorder_idx_ds_outlet[i] = recorder(data_cache, &self.name, &format!("ds_{n}_outlet"));
-            self.recorder_idx_ds_spill[i] = recorder(data_cache, &self.name, &format!("ds_{n}_spill"));
+            // ds_1 is always there. ds_2 to ds_4 are there, with their results, only where
+            // they have a link (ADR-0026 §1, §2).
+            let exists = i == 0 || self.outlet_linked[i];
+            if exists {
+                self.recorder_idx_ds[i] = recorder(data_cache, &self.name, &format!("ds_{n}"));
+                self.recorder_idx_ds_order[i] = recorder(data_cache, &self.name, &format!("ds_{n}_order"));
+                self.recorder_idx_ds_order_due[i] = recorder(data_cache, &self.name, &format!("ds_{n}_order_due"));
+                self.recorder_idx_ds_outlet[i] = recorder(data_cache, &self.name, &format!("ds_{n}_outlet"));
+                self.recorder_idx_ds_spill[i] = recorder(data_cache, &self.name, &format!("ds_{n}_spill"));
+            } else {
+                self.recorder_idx_ds[i] = None;
+                self.recorder_idx_ds_order[i] = None;
+                self.recorder_idx_ds_order_due[i] = None;
+                self.recorder_idx_ds_outlet[i] = None;
+                self.recorder_idx_ds_spill[i] = None;
+            }
+            // The forced release is a property the modeller wrote, and is recorded as
+            // given whether or not its outlet has a link
             self.recorder_idx_ds_force_release[i] = recorder(data_cache, &self.name, &format!("ds_{n}_force_release"));
+            if !exists && self.has_forced_release(i as u8) {
+                self.releases_to_no_outlet = true;
+            }
         }
 
         self.recorder_idx_exists = recorder(data_cache, &self.name, "exists");
@@ -1598,6 +1637,13 @@ impl Node for StorageNode {
             self.rain_vol = rain_mm * area_km2;
             self.evap_vol = evap_mm * area_km2;
             self.seep_vol = seep_mm * area_km2;
+        }
+
+        // A forced release through an outlet with no link has left the storage, and there is
+        // no outlet for it to be at: it leaves the model here (ADR-0026 §3). Few storages
+        // have one, so the test is decided at setup.
+        if self.releases_to_no_outlet {
+            self.drop_releases_to_no_outlet();
         }
 
         // Update mass balance

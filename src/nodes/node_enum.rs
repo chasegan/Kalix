@@ -54,29 +54,53 @@ macro_rules! dispatch {
     };
 }
 
-/// The outlets the model asks each node about when it looks for outlets with
-/// no link: ds_1 to ds_4. No node type puts water at an outlet beyond these.
+/// The outlets a node can have: ds_1 to ds_4. The model tells each node which of
+/// these have a link (`set_linked_outlets`).
 pub const MAX_OUTLETS: u8 = 4;
+/// ds_2 in an array indexed by outlet: outlets are zero-based.
+const DS_2: usize = 1;
 
 impl NodeEnum {
-    /// Whether this node can put water at an outlet that has no link. The
-    /// model asks at setup, for each outlet without a link: water left there
-    /// leaves the model, and is counted against the node's mass balance. The
-    /// answer can differ between a node's outlets, so the question takes the
-    /// outlet (0 is ds_1). Every variant answers, with no wildcard arm
-    /// (ADR-0008 §2 and §3).
-    pub fn can_strand_water(&self, outlet: u8) -> bool {
+    /// Tells the node which of its outlets have a link. The model calls this before the
+    /// node initialises. ds_2 and above exist only where they have a link (ADR-0026 §2),
+    /// so a node type with more than one outlet keeps the answer; a node type with ds_1
+    /// alone has nothing to keep. Every variant answers, with no wildcard arm
+    /// (ADR-0008 §2).
+    pub fn set_linked_outlets(&mut self, linked: [bool; MAX_OUTLETS as usize]) {
+        match self {
+            NodeEnum::UnregulatedUserNode(n) => n.set_supply_outlets(linked),
+            NodeEnum::RegulatedUserNode(n) => n.set_supply_outlets(linked),
+            NodeEnum::SplitterNode(n) => n.ds_2_linked = linked[DS_2],
+            NodeEnum::FieldNode(n) => n.ds_2_linked = linked[DS_2],
+            NodeEnum::StorageNode(n) => n.outlet_linked = linked,
+            NodeEnum::BlackholeNode(_) |
+            NodeEnum::ConfluenceNode(_) |
+            NodeEnum::GaugeNode(_) |
+            NodeEnum::LossNode(_) |
+            NodeEnum::Gr4jNode(_) |
+            NodeEnum::InflowNode(_) |
+            NodeEnum::RoutingNode(_) |
+            NodeEnum::RoutingNodeReachLosses(_) |
+            NodeEnum::SacramentoNode(_) |
+            NodeEnum::OrderControlNode(_) |
+            NodeEnum::AwbmNode(_) |
+            NodeEnum::SurmNode(_) |
+            NodeEnum::Gr4jsgNode(_) => {}
+        }
+    }
+
+    /// Whether this node can put water at ds_1 when ds_1 has no link. The model asks at
+    /// setup: water left there leaves the model, and is counted against the node's mass
+    /// balance. Only ds_1 is asked about. ds_2 and above exist only where they have a link
+    /// (ADR-0026 §2), and a node counts for itself the water it would have sent down one
+    /// that is not there (§3). Every variant answers, with no wildcard arm (ADR-0008 §2).
+    pub fn can_strand_water_at_ds_1(&self) -> bool {
         match self {
             // Nothing leaves a blackhole
             NodeEnum::BlackholeNode(_) => false,
-            NodeEnum::SplitterNode(_) => outlet < 2,
-            // ds_2 carries the return flow, and only when there is a share to return
-            NodeEnum::FieldNode(n) => outlet == 0 || (outlet == 1 && n.return_fraction > 0.0),
-            // ds_1 spills. ds_2 to ds_4 release to an order, which needs a
-            // link, or to a forced release, which does not.
-            NodeEnum::StorageNode(n) => outlet == 0 || n.has_forced_release(outlet),
-            // A user's supply outlets (ds_2 to ds_4) exist only where they are linked. Its own
-            // take, where ds_2 has no link, is counted by the user itself (ADR-0026 §3).
+            NodeEnum::SplitterNode(_) |
+            NodeEnum::FieldNode(_) |
+            NodeEnum::StorageNode(_) |
             NodeEnum::UnregulatedUserNode(_) |
             NodeEnum::RegulatedUserNode(_) |
             NodeEnum::ConfluenceNode(_) |
@@ -90,7 +114,7 @@ impl NodeEnum {
             NodeEnum::OrderControlNode(_) |
             NodeEnum::AwbmNode(_) |
             NodeEnum::SurmNode(_) |
-            NodeEnum::Gr4jsgNode(_) => outlet == 0,
+            NodeEnum::Gr4jsgNode(_) => true,
         }
     }
 
