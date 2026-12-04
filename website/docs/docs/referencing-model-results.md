@@ -40,7 +40,7 @@ All node outputs are accessible in this way. Some common ones are:
 | --- | --- |
 | `usflow` | Upstream flow (flow entering the node) |
 | `dsflow` | Downstream flow (flow leaving the node) |
-| `ds_1` | Downstream flow on link 1 (alias for dsflow) |
+| `ds_1` | Downstream flow on link 1. On a node with one outlet this equals `dsflow` |
 | `inflow` | Inflow to the node |
 | `volume` | Storage volume |
 | `loss` | Losses (e.g., seepage, evaporation) |

@@ -6,6 +6,7 @@ use crate::hydrology::accounts::account_tree::AccountTree;
 use crate::misc::location::Location;
 
 const MAX_DS_LINKS: usize = 4;
+const DS_2_OUTLET: u8 = 1; // Outlets are zero-based: ds_2 is 1
 
 /// An outlet that the user supplies water down: ds_2, ds_3 or ds_4. A node on it (a field,
 /// say) places its orders with the user, which is the supply at the top of that node's
@@ -192,6 +193,7 @@ impl Node for UnregulatedUserNode {
 
         // Supply outlets: reset every run. Kept in outlet order whatever order the model file
         // gives them in, because that is the order they are served in when water runs short.
+        // It also puts ds_2 first where it has a link, which is where the flow phase looks for it.
         self.supply_outlets.sort_by_key(|supply_outlet| supply_outlet.outlet);
         self.has_supply_outlets = !self.supply_outlets.is_empty();
         for i in 0..self.supply_outlets.len() {
@@ -386,9 +388,11 @@ impl UnregulatedUserNode {
         }
 
         // The diversion is the whole metered take: the user's own, worked out above, and what
-        // goes down the supply outlets. It is the user's water, so all of it is debited to the
+        // the supply outlets ordered. It is the user's water, so all of it is debited to the
         // accounts and counted against the annual cap.
+        let mut own_take = 0.0;
         if SUPPLY_OUTLETS {
+            own_take = self.diversion;
             self.diversion += outlet_take;
         }
 
@@ -408,10 +412,21 @@ impl UnregulatedUserNode {
         // Update the annual diversion
         if let Some(_) = self.annual_cap { self.annual_diversion += self.diversion; }
 
-        // Extract the water and update internal_mbal. What goes down the supply outlets stays in the
-        // model; what the user keeps for its own use leaves it here.
+        // Extract the water and update internal_mbal. The user's own take goes down ds_2 with
+        // what that outlet ordered, and stays in the model on that link. Where ds_2 has no
+        // link the own take leaves the model here.
         self.dsflow_primary = self.usflow - self.diversion;
-        self.internal_mbal -= if SUPPLY_OUTLETS { self.diversion - outlet_take } else { self.diversion };
+        if SUPPLY_OUTLETS {
+            let ds_2 = &mut self.supply_outlets[0]; // The outlets are sorted, so ds_2 is first if it has a link
+            if ds_2.outlet == DS_2_OUTLET {
+                ds_2.flow += own_take;
+                outlet_take += own_take;
+            } else {
+                self.internal_mbal -= own_take;
+            }
+        } else {
+            self.internal_mbal -= self.diversion;
+        }
 
         // Record results
         if let Some(idx) = self.recorder_idx_order {

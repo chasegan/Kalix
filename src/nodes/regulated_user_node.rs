@@ -7,6 +7,7 @@ use crate::misc::location::Location;
 use crate::numerical::fifo_buffer::FifoBuffer;
 
 const MAX_DS_LINKS: usize = 4;
+const DS_2_OUTLET: u8 = 1; // Outlets are zero-based: ds_2 is 1
 
 /// An outlet that the user supplies water down: ds_2, ds_3 or ds_4. A node on it (a field,
 /// say) places its orders with the user. The user adds them to its own order, and when the
@@ -272,7 +273,8 @@ impl Node for RegulatedUserNode {
         // Supply outlets: reset every run, with zero-length order buffers that the ordering
         // system (which initialises after the nodes) sizes from the travel time. Kept in
         // outlet order whatever order the model file gives them in, because that is the
-        // order they are served in when water or account balance runs short.
+        // order they are served in when water or account balance runs short. It also puts
+        // ds_2 first where it has a link, which is where the flow phase looks for it.
         self.supply_outlets.sort_by_key(|supply_outlet| supply_outlet.outlet);
         for i in 0..self.supply_outlets.len() {
             let outlet = self.supply_outlets[i].outlet;
@@ -560,10 +562,22 @@ impl RegulatedUserNode {
         }
         self.diversion = diversion_regulated + diversion_opportunistic;
 
-        // Extract the water and update internal_mbal. What goes down the supply outlets stays in the
-        // model; what the user keeps for its own use leaves it here.
+        // Extract the water and update internal_mbal. The user's own take goes down ds_2 with
+        // what that outlet was due, and stays in the model on that link. Where ds_2 has no
+        // link the own take leaves the model here.
         self.dsflow_primary = self.usflow - self.diversion;
-        self.internal_mbal -= if SUPPLY_OUTLETS { self.diversion - outlet_take } else { self.diversion };
+        if SUPPLY_OUTLETS {
+            let own_take = own_regulated + diversion_opportunistic;
+            let ds_2 = &mut self.supply_outlets[0]; // The outlets are sorted, so ds_2 is first if it has a link
+            if ds_2.outlet == DS_2_OUTLET {
+                ds_2.flow += own_take;
+                outlet_take += own_take;
+            } else {
+                self.internal_mbal -= own_take;
+            }
+        } else {
+            self.internal_mbal -= self.diversion;
+        }
 
         // Record results
         if let Some(idx) = self.recorder_idx_diversion {

@@ -30,7 +30,7 @@ ds_1 = my_other_node
 | order\_accounts (optional) | Names of order-authorisation accounts (debit-on-order), comma-separated in order of use. They extend the order cap beyond what the regular `accounts` can cover, and the excess portion of each approved order is debited from them immediately at order time. They are invisible to the flow phase. See "Order accounts" below. Example: `order_accounts = wy_bridge` |
 | order\_factor (optional) | Factor applied to this node's order as it is sent upstream. The network sees `order_factor × order`, while `order`, `order_due` and the delivery are unchanged. A number; default 1. See [Order factor](#order-factor). Example: `order_factor = 1.1` |
 | ds\_1 (optional) | Name of the downstream node on the river. This property defines a downstream link: what the user does not divert flows down it.  Example: `ds_1 = my_other_node` |
-| ds\_2, ds\_3, ds\_4 (optional) | Supply outlets. The node on a supply outlet places its orders with this user, and the user diverts that water and sends it down the outlet. See [Supply outlets](#supply-outlets). Example: `ds_2 = my_field` |
+| ds\_2, ds\_3, ds\_4 (optional) | Supply outlets. The node on a supply outlet places its orders with this user, and the user diverts that water and sends it down the outlet. `ds_2` also carries the water the user diverts for itself. See [Supply outlets](#supply-outlets). Example: `ds_2 = my_field` |
 
 ## Results associated with this node
 
@@ -40,7 +40,7 @@ ds_1 = my_other_node
 | usflow | Upstream flow [ML] |
 | ds\_1 | Downstream flow on link ds\_1 [ML] |
 | ds\_1\_order | Order on link ds\_1 [ML] |
-| ds\_2, ds\_3, ds\_4 | Flow sent down the supply outlet [ML] |
+| ds\_2, ds\_3, ds\_4 | Flow sent down the supply outlet [ML]. On `ds_2` this includes the user's own take. It is recorded only for an outlet that has a link |
 | ds\_2\_order (and 3, 4) | The order arriving on the supply outlet today, as it arrived [ML] |
 | ds\_2\_order\_due (and 3, 4) | The order accepted from the supply outlet earlier, which is due to be delivered today [ML] |
 | order | The order placed today [ML] |
@@ -67,7 +67,7 @@ Flow available for diversion is limited by the specified pump capacity.
 
 `diversion=min(usflow,demand)`
 
-`dsflow=usflow−diversion`
+`ds_1=usflow−diversion`
 
 #### Opportunistic demand
 
@@ -237,7 +237,24 @@ When the user cannot divert everything that is due — the flow is short, or the
 
 Everything that limits or meters the take applies to the whole diversion, the supply outlets' share included: `pump`, the accounts' balance, and the debit to the accounts. It is the user's water. Water that the node below returns to the river is not credited back.
 
-For the mass balance, only what the user keeps for itself leaves the model at the user; the water sent down a supply outlet is still in the model, on that link. What the user keeps is `diversion − ds_2 − ds_3 − ds_4`, and `usflow = ds_1 + diversion`. If `ds_1` has no link, the water there leaves the model at the user as well.
+#### The user's own take goes down ds_2
+
+The water the user diverts for itself goes down `ds_2`, when `ds_2` has a link. This is the take that meets its `order` and its `opportunistic_demand`. It is added to the order due on `ds_2`, so `ds_2` carries both. To keep the two apart, put the node that orders on `ds_3`. Link `ds_2` to a node that orders nothing, such as a [gauge](gauge.md), to carry the user's take on into the model:
+
+```ini
+[node.farm_pump]
+type = regulated_user
+loc = 20, 30
+order = 20
+ds_1 = river_below
+ds_2 = farm_gauge
+```
+
+The node on `ds_2` did not order the user's own take. A [storage](storage.md) there that holds a `target_level` orders up to its target without counting it. It then rises past the target by the user's own take on every step.
+
+If `ds_2` has no link, the user's own take leaves the model at the user. It goes down no outlet, so it is not part of `dsflow` and there is no `ds_2` result. `ds_3` and `ds_4` carry only what was ordered on them.
+
+For the mass balance, the water sent down an outlet is still in the model, on that link. With a link on `ds_2` the whole diversion stays in the model, and `dsflow = usflow`. The user's mass balance is then zero when `ds_1` has a link too. Without a link on `ds_2`, the user's own take leaves the model at the user. That take is `diversion − ds_3 − ds_4`. In both cases `usflow = ds_1 + diversion`. If `ds_1` has no link, the water there leaves the model at the user as well.
 
 ## References
 
