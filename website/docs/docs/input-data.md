@@ -200,7 +200,7 @@ Series are referenced by the sanitised file name, so `climate.pxy` gives `data.c
 
 - No precision is lost. Every value is stored at full 64-bit precision and is returned bit for bit, including special values like NaN.
 
-- Damage is detected. Every part of the file carries a checksum. A file that was cut short while being written is refused, and a damaged series is refused when it is read.
+- Damage is detected. Every part of the file carries a checksum, and a damaged series is refused when it is read.
 
 **Disadvantages**
 

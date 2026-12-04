@@ -34,8 +34,8 @@ Three things were wrong with that shape.
 
 - Manifesto §2.2 — nothing is hidden from the modeller. The text index was
   the readable half of a Pixie dataset.
-- Manifesto §2.3 — a damaged or unfinished file must fail in a way that can
-  be traced, and values must come back as they went in.
+- Manifesto §2.3 — a damaged file must fail in a way that can be traced,
+  and values must come back as they went in.
 - Manifesto §2.4 — once results are written during a run, the cost of a
   write is part of the run.
 - Manifesto §2.6 — the format is implemented twice, in the engine and the
@@ -56,9 +56,8 @@ Chosen option: **3**, because it is the only one that lets a file grow in
 time, be read from its own bytes, and change codec without changing shape.
 
 1. **A Pixie file is one binary file, named `.pxy`.** It is a header and
-   then a sequence of records. A `define` record names a series, a `chunk`
-   record holds values, and an `end` record closes the file. The byte-level
-   reference is `docs/pixie-format.md`.
+   then a sequence of records. A `define` record names a series and a `chunk`
+   record holds values. The byte-level reference is `docs/pixie-format.md`.
 2. **A reader walks the records. There is no index, in the file or beside
    it.** Each record gives its own length, so a reader finds every series
    and every block by reading record headers only. Nothing can go stale,
@@ -114,12 +113,17 @@ time, be read from its own bytes, and change codec without changing shape.
 8. **Every series in a file has the same step size.** Series may start and
    end at different times. The old pair gave each series its own step.
    CSV could not hold that, and the lead knows of no model that used it.
-9. **Every record and every block carries a CRC-32, and a complete file
-   ends with an end record.** A file cut short and a file with no end record are
-   refused when their records are walked, and so is a record with a bad
-   checksum. A block with a bad checksum is refused when its series is read. Without the end record a run
-   stopped between two chunks would leave a file that reads as a shorter
-   result.
+9. **Every record and every block carries a CRC-32, and there is no closing
+   record.** A record with a bad checksum, and a file that stops inside a
+   record, are refused when the records are walked. A block with a bad
+   checksum is refused when its series is read. A file is valid after any
+   whole record. So a file cut off between two records reads as a shorter
+   result, and the format cannot tell it from a finished one. An end record
+   that marked a finished file was built and then removed. The CLI, the
+   Python package and the IDE already report whether a write finished, and
+   plain CSV has the same gap. The end record also had to be removed before a
+   file could be extended, made a file unreadable while it was being
+   written, and made the whole of an interrupted run unreadable.
 10. **The text index is dropped, and `kalix list` and the IDE show what a
     file holds.** The index made a Pixie dataset readable in a text editor,
     and that is lost. It is dropped because the index was the format's weak
@@ -138,12 +142,16 @@ time, be read from its own bytes, and change codec without changing shape.
 ### Consequences
 
 - ✅ A file can take results a chunk at a time during a run.
-- ✅ A file is read from its own bytes, and an unfinished or damaged file is
-  refused.
+- ✅ A file is read from its own bytes, and a damaged file is refused.
+- ✅ A file is extended by appending records, and can be read while it is
+  being written.
 - ✅ At full precision, result files are half the size or less on the
   regulated models.
 - ✅ The default codec can change, and a codec can be added, without a new
   format.
+- ❌ A file cut off between two records reads as a shorter result with no
+  error. This is accepted because the software that writes the file reports
+  whether it finished, as it does for CSV.
 - ❌ A Pixie file cannot be read or edited in a text editor. This is
   accepted because the listing shows the contents and the index was the
   fragile part.
