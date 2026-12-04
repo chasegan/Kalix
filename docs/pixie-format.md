@@ -45,8 +45,16 @@ Records follow the header until the end of the file. Each record starts with
 a one-byte tag. A reader refuses a tag it does not know.
 
 There is no closing record. A file is valid after the header or after any
-whole record, so a file is extended by appending records to it. No Kalix
-writer reopens a file to extend it yet.
+whole record, so a file is extended by appending records to it.
+
+The engine's `pixie::append_file` extends a file, and the Python package's
+`write_pixie` reaches it with `append=True`. A series whose name the file
+holds is extended, and a series whose name the file does not hold gets a
+`define` record after the records already there. Nothing in the file is
+replaced. Values that overlap what a series holds are refused, and so are
+values that would leave a gap after it. A name that the file holds twice is
+refused, because the series to extend is not known. If the write fails, the
+file is cut back to the length it had.
 
 A file that stops inside a record is refused. A file that was cut off between
 two records reads as the records it holds, and the format cannot tell it from

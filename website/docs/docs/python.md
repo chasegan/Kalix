@@ -37,6 +37,6 @@ kalix.convert("flows.csv", "flows.pxy")
 kalix.convert("flows.csv", "flows.pxy", codec="px1")   # choose the codec
 ```
 
-It returns the list of files written. To work with Pixie data in memory instead, `kalix.read_pixie()` and `kalix.write_pixie()` move whole pandas DataFrames in and out of the format.
+It returns the list of files written. To work with Pixie data in memory instead, `kalix.read_pixie()` and `kalix.write_pixie()` move whole pandas DataFrames in and out of the format. `kalix.write_pixie(path, df, append=True)` adds to a file and replaces nothing in it. A column the file already holds is extended, and its rows must start at the step after the last one in the file.
 
 For a full walkthrough, see [Running from Python](../tutorials/05-python.md).
