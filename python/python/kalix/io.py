@@ -38,6 +38,12 @@ def read_pixie(path: PathLike) -> pd.DataFrame:
         is NaN where the file holds no value for it. A value the file does
         not hold and a NaN it does hold look the same in the frame.
 
+    Warns
+    -----
+    UserWarning
+        The file ends inside a record, which a writer leaves when it is
+        stopped part-way. The whole records before it are read.
+
     Raises
     ------
     ValueError
@@ -173,6 +179,9 @@ def write_pixie(
         be extended. Write the first two rows together.
 
         Only one process may append to a file at a time.
+
+        A file that ends inside a record has that part record removed before
+        the rows are appended, with a ``UserWarning``.
 
         The codec applies to the values being added, and may differ from the
         codec of the values the file holds.

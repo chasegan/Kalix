@@ -58,9 +58,9 @@ refused, because the series to extend is not known.
 A refused append leaves the file as it was. If the write fails part-way, the
 file is cut back to the length it had. If there was no file, one is written,
 and it is removed if the write fails. A process that is killed part-way
-through an append leaves a file that ends inside a record. Both readers
-refuse that file whole, and it reads again once it is cut back to the end of
-its last whole record.
+through an append leaves a file that ends inside a record. That file reads as
+its whole records, as described below. The next append cuts the part record
+off before it writes, and reports the bytes it removed.
 
 One writer appends to a file at a time. Nothing locks the file. An append
 refuses a file whose length changed between reading its records and writing
@@ -70,10 +70,23 @@ A file whose step size is 0 was written from one value for each series. It
 cannot be extended, because its header holds the step and a second value
 needs one.
 
-A file that stops inside a record is refused. A file that was cut off between
-two records reads as the records it holds, and the format cannot tell it from
-a finished file. The software that writes a file reports whether the write
-finished. A write that failed may leave such a file under the name asked for.
+A file that was cut off between two records reads as the records it holds,
+and the format cannot tell it from a finished file. The software that writes
+a file reports whether the write finished. A write that failed may leave such
+a file under the name asked for.
+
+A file that stops inside a record was cut off while that record was being
+written. A reader reads the whole records before it and leaves the part
+record out. The reader counts the bytes of the part record, so the software
+that reads the file can say that it is incomplete. `kalix list` prints the
+count, the Python package warns, and the IDE writes it to its log. A file
+that stops inside its header is refused.
+
+A reader cannot tell a part record from a whole record whose length was
+damaged. If a damaged length makes a record seem to run past the end of the
+file, the file reads as the whole records before that record, and everything
+after is counted as the part record. A large count on a file that no writer
+was stopped on is the sign of this.
 
 Tags 1 and 2 are the only tags. Tag 3 was an end record in an unreleased
 version of the format and is not used again.
@@ -235,7 +248,7 @@ When it walks the records, a reader refuses the file in the following cases.
   known.
 - The checksum of the header or of a record does not match.
 - A record's tag is not known.
-- The file ends inside a record or a block.
+- The file ends inside its header.
 - A series name is not valid UTF-8.
 - A chunk breaks one of the rules above, or a series holds more than one
   value when the step size is 0.

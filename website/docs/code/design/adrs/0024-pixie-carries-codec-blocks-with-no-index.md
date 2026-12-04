@@ -114,9 +114,8 @@ time, be read from its own bytes, and change codec without changing shape.
    end at different times. The old pair gave each series its own step.
    CSV could not hold that, and the lead knows of no model that used it.
 9. **Every record and every block carries a CRC-32, and there is no closing
-   record.** A record with a bad checksum, and a file that stops inside a
-   record, are refused when the records are walked. A block with a bad
-   checksum is refused when its series is read.
+   record.** A record with a bad checksum is refused when the records are
+   walked. A block with a bad checksum is refused when its series is read.
     1. A file is valid after the header or after any whole record. A file
        cut off between two records therefore reads as a shorter result, and
        the format cannot tell it from a finished one. This gives up part of
@@ -132,7 +131,14 @@ time, be read from its own bytes, and change codec without changing shape.
        enough and the rename could not cover a file written a chunk at a
        time during a run. `kalix convert` keeps its own rename, which it
        needs to convert a file onto itself.
-    4. An end record that marked a finished file was built and then
+    4. A file that stops inside a record reads as the whole records before
+       it. This is what a writer leaves when it is stopped part-way, and a
+       reader that refused the file would lose everything written before.
+       The reader counts the bytes of the part record and the software
+       says so. The cost is that a record whose length is damaged can look
+       like a part record. The file then reads as shorter, with a count,
+       where it would have been refused.
+    5. An end record that marked a finished file was built and then
        removed. It had to be removed again before a file could be extended.
        A file could not be read while it was being written. An interrupted
        run left a file that could not be read at all.
@@ -165,8 +171,8 @@ time, be read from its own bytes, and change codec without changing shape.
        extend is not known.
     4. A refused append leaves the file as it was. A write that fails
        part-way cuts the file back to the length it had. A process that is
-       killed part-way leaves a file that ends inside a record, which is
-       refused whole until it is cut back to its last whole record.
+       killed part-way leaves a file that ends inside a record (§9.4), and
+       the next append cuts that part record off before it writes.
     5. One writer appends at a time. Nothing locks the file.
 
 ### Consequences
@@ -181,8 +187,10 @@ time, be read from its own bytes, and change codec without changing shape.
   format.
 - ❌ A file cut off between two records reads as a shorter result with no
   error, which gives up part of Manifesto §2.3. This is accepted because
-  the software that writes the file reports whether it finished, and a
-  whole-file write leaves no part of a file behind when it fails (§9.3).
+  the software that writes the file reports whether it finished (§9.2).
+- ❌ A record with a damaged length can read as a file cut short, with
+  the records after it left out and counted, where a strict reader would
+  refuse the file (§9.4).
 - ❌ A Pixie file cannot be read or edited in a text editor. This is
   accepted because the listing shows the contents and the index was the
   fragile part.
