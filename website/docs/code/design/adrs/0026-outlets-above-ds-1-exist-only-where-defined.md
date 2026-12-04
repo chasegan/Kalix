@@ -18,7 +18,7 @@ types answered differently: where water goes when an outlet has no link,
 what `dsflow` counts, and which `ds_N` results exist.
 
 A splitter, a storage and a field put water at `ds_2` and above with or
-without a link, record it, and count it in `dsflow`. A user's `ds_2` to
+without a link, recorded it, and counted it in `dsflow`. A user's `ds_2` to
 `ds_4` existed only where linked. A modeller could not tell from the model
 file which rule a node followed.
 
@@ -36,7 +36,7 @@ file which rule a node followed.
 ## Considered options
 
 1. **Every outlet a node type has always exists.** A user would put its own
-   take at `ds_2` with or without a link, as a splitter does its effluent,
+   take at `ds_2` with or without a link, as a splitter did its effluent,
    and the model would sweep it as an outfall.
 2. **A user's `dsflow` is always its `usflow`**, with the take leaving at the
    user where `ds_2` has no link.
@@ -71,9 +71,10 @@ one meaning, and a node pays for an outlet only where it has one.
 7. **Every node type with an outlet above `ds_1` follows this rule**: the
    users, the splitter, the storage and the field. A splitter's effluent, a
    storage's forced release and a field's return flow leave the model at the
-   node where the outlet is not defined. Each has a result that records the
-   water with or without the outlet: `effluent`, `ds_N_force_release` and
-   `return_flow`.
+   node where the outlet is not defined. `effluent` and `return_flow` record
+   that water with or without the outlet. A storage's `ds_N_force_release`
+   records the release asked for, and nothing records what was released
+   through an outlet that is not there.
 8. **Rejected: a user's `dsflow` that is always its `usflow`** (option 2). It
    was built. It does not depend on which outlets are defined, but it counts
    water that is at no outlet, which no other node's `dsflow` does, and it
@@ -82,7 +83,6 @@ one meaning, and a node pays for an outlet only where it has one.
    result for an outlet that §2 says is not there. Two forms were built with
    option 2 and dropped with it: a recorder index on the node, tested every
    step, and an outlet entry made only where the result is asked for.
-
 10. **The model tells each node which of its outlets have a link**, before
     the node initialises, in one exhaustive match
     (`NodeEnum::set_linked_outlets`), in the manner of
@@ -97,8 +97,7 @@ one meaning, and a node pays for an outlet only where it has one.
 
 - ✅ A modeller can define `ds_2` on a user and carry its take on into the
   model.
-- ✅ A model with no `ds_2` on a user is unchanged. All 40 regression models
-  verify without a change to a mass balance report.
+- ✅ A model with no `ds_2` on a user is unchanged.
 - ✅ The order and flow phases of a user with no supply outlets are
   instruction for instruction those of `main`, by disassembly with field
   offsets kept: both phases of the regulated user on the plain accounts list
@@ -116,32 +115,36 @@ one meaning, and a node pays for an outlet only where it has one.
   defined. The 2026-12-04 amendment to
   [ADR-0023](0023-negative-inputs-add-no-water.md) records the guards that
   were built against it and left out.
-- ✅ A node's mass balance is the same figure as before in every case. Water
-  bound for an outlet that is not defined was swept from the outlet and is
-  now counted in the node. All 40 regression models verify without a change
-  to a mass balance report.
+- ✅ A node's mass balance is the same figure as before. Water bound for an
+  outlet that is not defined was swept from the outlet and is now counted in
+  the node, so a storage or field with such water is exact where it was a
+  difference of two run totals, and can differ in its last digits. The
+  regression suite verifies without a change to a mass balance report.
 - ✅ Speed of the splitter, storage, field and sweep changes together
   against the commit before them, by minimum of 30 interleaved runs over
-  three sessions on an Apple M5. 60 splitters in a chain with links on
-  `ds_2`, −1.3% to −0.4%; the same with no links, −10.1% to −9.8%; 100
-  gauges with no link below them, −2.3% to −1.7%. The thirteen speed tests
-  were within 0.6% of their controls. The highest were test 4, +0.3% to
-  +1.3% where the control read −0.2% to +0.7%, and test 10, +0.6% to +1.3%
-  where it read −0.5% to +0.6%; both have ten storages. No speed model has a
-  field with a `return_fraction` or a storage that forces a release through
-  an outlet with no link.
-- ❌ A new eight-byte field on the splitter moved its hot fields across a
-  cache line and cost 5% on 60 splitters, with a flow phase three
-  instructions shorter. The splitter's `effluent` recorder is a `u32` for
-  that reason (ADR-0004 §3.4).
+  three sessions on an Apple M5, with that commit against itself in
+  brackets. 60 splitters in a chain with links on `ds_2`, −0.3% to −0.1%
+  (−0.4% to +0.2%); the same with no links, −9.9% to −9.6%; 100 gauges with
+  no link below them, −1.9% to −1.7% (−0.5% to +0.1%). Of the thirteen speed
+  tests, the two with the most storages read highest: test 4, +0.2% to +1.0%
+  (−0.1% to +0.7%), and test 10, +0.2% to +0.6% (−0.7% to +0.1%). A storage
+  makes one more test each step, and test 10 shows it. No speed
+  model has a field with a `return_fraction` or a storage that forces a
+  release through an outlet with no link, and the two splitter models and
+  the gauge model are not in the speed suite.
+- ❌ The splitter's `effluent` recorder is a `u32` where the other recorders
+  are an `Option<usize>`. With an `Option<usize>` the 60 linked splitters
+  measured +5%, with a flow phase three instructions shorter than before.
+  With the `u32` the splitter's hot fields sit at the offsets they had. The
+  cause was not established (ADR-0004 §3.4).
 - ❌ A model that records or reads `ds_2` to `ds_4` on a splitter, a storage
   or a field with no line for that outlet loses the result. An `[outputs]`
   entry records nothing, and a reference in an expression is refused when
   the model is configured. The linter flags both. No model in the
   repository does this.
 - ❌ The `dsflow` of a splitter, storage or field that sends water to an
-  outlet it does not define falls by that water. Two fields in regression
-  model `39_field` are in this position, and nothing reads their `dsflow`.
+  outlet it does not define falls by that water. No model in the repository
+  is in this position.
 - ❌ A model with a node on a user's `ds_2`, where the user also diverts for
   itself, changes: that node now receives the user's own take as well. To
   keep the two apart, the node moves to `ds_3`.
@@ -202,8 +205,8 @@ model at the user, `dsflow` is `usflow − 20`, and the mass balance is −20.
   `src/tests/test_field_soil.rs`. The IDE's linter flags an output of an
   outlet that is not defined (`OutputOfMissingOutletLintTest`).
 - **Advisory** — §1, §6, §8 and §9, held by review. Nothing stops a new node
-  type putting water at an outlet above `ds_1` that has no link; no sweep
-  would find it, and the report's `TOTAL` would not show it.
+  type putting water at an outlet above `ds_1` that has no link. No sweep
+  would find it, and it would show only in the report's `TOTAL`.
 
 ## Links and references
 
