@@ -283,9 +283,6 @@ public final class PixieFile {
         } catch (ArithmeticException e) {
             throw walk.invalid(recordStart, "a chunk ends beyond the range of a timestamp");
         }
-        if (start < EARLIEST_SECONDS || end > LATEST_SECONDS) {
-            throw walk.invalid(recordStart, "a chunk's dates are beyond what the IDE can show");
-        }
 
         // The blocks follow the table. This is checked before the table is taken up,
         // so a chunk the file ends inside adds nothing to a series.
@@ -295,6 +292,11 @@ public final class PixieFile {
         }
         if (blocksLength > walk.fileLength - walk.offset) {
             throw walk.endsInside(recordStart);
+        }
+        // The IDE's own limit comes after the check above, so a chunk the file ends
+        // inside is left out here as it is by the engine.
+        if (start < EARLIEST_SECONDS || end > LATEST_SECONDS) {
+            throw walk.invalid(recordStart, "a chunk's dates are beyond what the IDE can show");
         }
 
         long blockOffset = walk.offset;

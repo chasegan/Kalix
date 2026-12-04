@@ -340,7 +340,12 @@ class PixieFileRefusalTest {
             double[][] full = {a, b};
             String[] names = {"a", "b"};
             for (int index = 0; index < holds[0]; index++) {
-                assertEquals(names[index], file.series().get(index).name());
+                PixieFile.Series one = file.series().get(index);
+                assertEquals(names[index], one.name());
+                // A chunk the file ends inside gives a series neither a start nor values.
+                assertEquals(holds[1], one.length(), names[index] + " length after " + length + " bytes");
+                assertEquals(holds[1] > 0, one.startSeconds().isPresent(),
+                    names[index] + " start after " + length + " bytes");
                 assertArrayEquals(Arrays.copyOf(full[index], holds[1]), file.readValues(index),
                     names[index] + " after " + length + " bytes");
             }

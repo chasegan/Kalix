@@ -611,6 +611,10 @@ fn a_file_cut_short_reads_as_its_whole_records() {
             assert_eq!(one.name, name);
             assert_eq!(one.values, full[..steps], "values after {len} bytes");
         }
+        // A chunk the file ends inside gives a series neither a start nor values.
+        for entry in opened.series() {
+            assert_eq!((entry.len(), entry.start().is_some()), (steps, steps > 0), "after {len} bytes");
+        }
     }
 }
 
