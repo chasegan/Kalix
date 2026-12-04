@@ -185,4 +185,25 @@ class FlowVizStateTest {
             assertFalse(BASE.differsInDataViewFrom(same), same.toString());
         }
     }
+
+    /** The Stats page computes from the values, so the plot type and the drawing settings leave it be. */
+    @Test
+    void theStatsChangeWithTheirInputsOnly() {
+        for (FlowVizState changed : List.of(
+                BASE.withVisibleSeries(List.of(A)),
+                BASE.withAggregation(AggregationPeriod.DAILY, AggregationMethod.SUM),
+                BASE.withAggregation(AggregationPeriod.ORIGINAL, AggregationMethod.MEAN),
+                BASE.withMaskMode(MaskMode.EACH),
+                BASE.withSeasonalMaskMode(SUMMER))) {
+            assertTrue(BASE.differsInStatsFrom(changed), changed.toString());
+        }
+        for (FlowVizState same : List.of(
+                BASE.withPlotType(PlotType.CUMULATIVE),
+                BASE.withAxisTitles(AxisTitles.NONE.with(Axis.Y, "Flow")),
+                BASE.withYAxisScale(YAxisScale.LOG),
+                BASE.withLineShape(LineShape.STEPPED),
+                BASE.withSeriesOnRightAxis(A, true))) {
+            assertFalse(BASE.differsInStatsFrom(same), same.toString());
+        }
+    }
 }

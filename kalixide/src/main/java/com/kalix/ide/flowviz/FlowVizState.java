@@ -262,6 +262,18 @@ public final class FlowVizState {
     }
 
     /**
+     * True when the two differ in what the Stats page computes from: the series, their
+     * aggregation and the masks. The plot type is not among them; stats are of the values.
+     */
+    public boolean differsInStatsFrom(FlowVizState other) {
+        return !Objects.equals(visibleSeries, other.visibleSeries)
+            || aggregationPeriod != other.aggregationPeriod
+            || aggregationMethod != other.aggregationMethod
+            || !Objects.equals(maskMode, other.maskMode)
+            || !Objects.equals(seasonalMaskMode, other.seasonalMaskMode);
+    }
+
+    /**
      * True when the two differ in what the Data page shows: the display set, which
      * {@link FlowVizModel#display()} builds from the series, their aggregation, the masks
      * and the plot type. Keep it in step with that method's key.
