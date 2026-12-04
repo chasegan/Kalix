@@ -70,9 +70,7 @@ impl NodeEnum {
             NodeEnum::RegulatedUserNode(n) => n.set_supply_outlets(linked),
             NodeEnum::SplitterNode(n) => n.ds_2_linked = linked[1],
             NodeEnum::FieldNode(n) => n.ds_2_linked = linked[1],
-            // This puts water at ds_2 and above with or without a link, until it follows
-            // ADR-0026 (§7)
-            NodeEnum::StorageNode(_) => {}
+            NodeEnum::StorageNode(n) => n.outlet_linked = linked,
             NodeEnum::BlackholeNode(_) |
             NodeEnum::ConfluenceNode(_) |
             NodeEnum::GaugeNode(_) |
@@ -103,9 +101,9 @@ impl NodeEnum {
             NodeEnum::SplitterNode(_) => outlet == 0,
             // The return flow leaves the model at the field where ds_2 has no link
             NodeEnum::FieldNode(_) => outlet == 0,
-            // ds_1 spills. ds_2 to ds_4 release to an order, which needs a
-            // link, or to a forced release, which does not.
-            NodeEnum::StorageNode(n) => outlet == 0 || n.has_forced_release(outlet),
+            // A forced release through ds_2 to ds_4 leaves the model at the storage where
+            // the outlet has no link
+            NodeEnum::StorageNode(_) => outlet == 0,
             // A user's supply outlets (ds_2 to ds_4) exist only where they are linked. Its own
             // take, where ds_2 has no link, is counted by the user itself (ADR-0026 §3).
             NodeEnum::UnregulatedUserNode(_) |

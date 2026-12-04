@@ -29,6 +29,9 @@ const TWO_WAY_DIMS: &str = "0,  0,    0, 0, \
 
 fn storage(dims: &str, outlets: &[(usize, f64)]) -> StorageNode {
     let mut n = StorageNode::new();
+    // The node is stepped on its own here, with no model to tell it its links. The tests
+    // release through all four outlets, so all four are taken to have one (ADR-0026 §2).
+    n.outlet_linked = [true; 4];
     n.name = "test_storage".to_string();
     n.dimensions = Table::from_csv_string(dims, 4, false).unwrap();
     for &(i_outlet, mol_level) in outlets {
