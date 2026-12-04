@@ -23,6 +23,8 @@ public class ValidationUtils {
     private static final Pattern INI_VERSION_PATTERN = Pattern.compile("^\\d+\\.\\d+\\.\\d+$");
     // node.<name>.<property> - used to pick apart output/node references
     private static final Pattern NODE_PROPERTY_REFERENCE_PATTERN = Pattern.compile("^node\\.([\\w_]+)\\.([\\w_]+)$");
+    // An entry the engine records by name: name segments joined by dots
+    private static final Pattern DOTTED_OUTPUT_PATTERN = Pattern.compile("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+");
     // var.<block>.<key> - a series written by a [var.*] block, recordable in [outputs]
     private static final Pattern VAR_OUTPUT_REFERENCE_PATTERN = Pattern.compile("^var\\.([\\w_]+)\\.([\\w_]+)$");
     /** {@code ds_2}, {@code ds_3_order}: the outlet, and what follows it. */
@@ -169,6 +171,17 @@ public class ValidationUtils {
             // ras.<name>.fired) are recordable in [outputs] like node outputs.
             if (outputRef.startsWith("acc.") || outputRef.startsWith("ras.")) {
                 validateAccountingOutputReference(written, line, model, result, rule);
+                continue;
+            }
+
+            // Input series are recordable, and the engine accepts and ignores a const. entry:
+            // only their layout is checked here, as the engine does (it resolves data. at load)
+            if (outputRef.startsWith("data.") || outputRef.startsWith("const.")) {
+                if (!DOTTED_OUTPUT_PATTERN.matcher(outputRef).matches()) {
+                    result.addIssue(line, "Invalid output reference format: " + written
+                            + " (each part is letters, digits and '_', separated by dots)",
+                        rule.getSeverity(), "invalid_output_reference");
+                }
                 continue;
             }
 
