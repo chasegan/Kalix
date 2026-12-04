@@ -31,7 +31,7 @@ ds_1 = my_other_node
 | demand\_carryover (optional) | Turn on/off demand carryover. This behaviour is off be default. Set this to “true” if you want the user to carryover unmet demands to the following timestep.  Example:  `demand_carryover = true` And if you want the carryover to reset each year, then also specify the month when that should happen. Example:  `demand_carryover = true, 7` |
 | accounts (optional) | Names of the [accounts](accounts.md) this user draws on, comma-separated in order of use, or a [combination](accounts.md#combining-accounts) of them with `|`, `&` and parentheses. Availability is capped by what the accounts make available and diversions are debited from them, so an [allocation system](allocation-systems.md) can constrain the user. Examples: `accounts = harvest_licence`; `accounts = harvest_licence & daily_limit` |
 | ds\_1 (optional) | Name of the downstream node on the river. This property defines a downstream link: what the user does not divert flows down it.  Example: `ds_1 = my_other_node` |
-| ds\_2, ds\_3, ds\_4 (optional) | Supply outlets. The node on a supply outlet places its orders with this user, and the user diverts that water and sends it down the outlet. See [Supply outlets](#supply-outlets). Example: `ds_2 = my_field` |
+| ds\_2, ds\_3, ds\_4 (optional) | Supply outlets. The node on a supply outlet places its orders with this user, and the user diverts that water and sends it down the outlet. `ds_2` also carries the water the user diverts for itself. See [Supply outlets](#supply-outlets). Example: `ds_2 = my_field` |
 
 ## Results associated with this node
 
@@ -41,7 +41,7 @@ ds_1 = my_other_node
 | usflow | Upstream flow [ML] |
 | ds\_1 | Downstream flow on link ds\_1 [ML] |
 | ds\_1\_order | Order on link ds\_1 [ML] |
-| ds\_2, ds\_3, ds\_4 | Flow sent down the supply outlet [ML] |
+| ds\_2, ds\_3, ds\_4 | Flow sent down the supply outlet [ML]. On `ds_2` this includes the user's own take. Recorded for an outlet that has a link |
 | ds\_2\_order (and 3, 4) | The order arriving on the supply outlet today [ML] |
 | order | Zero (0) for unregulated users |
 | order\_due | Zero (0) for unregulated users |
@@ -100,7 +100,7 @@ included.
 
 `diversion=min(usflow,demand)`
 
-`dsflow=usflow−diversion`
+`ds_1=usflow−diversion`
 
 #### Supply outlets
 
@@ -135,7 +135,21 @@ Everything that limits or meters the take applies to the whole diversion, the su
 
 Orders on the supply outlets take no part in `demand_carryover`, which carries over the user's own unmet demand alone. A node that orders to meet a deficit, as a field does, orders that deficit again the next day; carrying it over as well would deliver it twice.
 
-For the mass balance, only what the user keeps for itself leaves the model at the user; the water sent down a supply outlet is still in the model, on that link. What the user keeps is `diversion − ds_2 − ds_3 − ds_4`, and `usflow = ds_1 + diversion`. If `ds_1` has no link, the water there leaves the model at the user as well.
+#### The user's own take goes down ds_2
+
+The water the user diverts for itself goes down `ds_2`, when `ds_2` has a link. This is the take that meets its `demand`. It is added to whatever the node on `ds_2` ordered, so `ds_2` carries both. Link `ds_2` to a node that orders nothing, such as a [gauge](gauge.md), to carry the user's take on into the model:
+
+```ini
+[node.farm_pump]
+type = unregulated_user
+demand = 20
+ds_1 = river_below
+ds_2 = farm_gauge
+```
+
+If `ds_2` has no link, the user's own take leaves the model at the user. It goes down no outlet, so it is not part of `dsflow` and there is no `ds_2` result. `ds_3` and `ds_4` carry only what was ordered on them.
+
+For the mass balance, the water sent down an outlet is still in the model, on that link. With `ds_2` linked the whole diversion is: `dsflow = usflow`, and the user's mass balance is zero. Without it, the user's own take leaves the model at the user. That take is `diversion − ds_3 − ds_4`. In both cases `usflow = ds_1 + diversion`. If `ds_1` has no link, the water there leaves the model at the user as well.
 
 ## References
 
