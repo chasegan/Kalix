@@ -61,7 +61,7 @@ class PixieStoreTest {
         // Damage one byte inside the only block. Its checksum is in the chunk record,
         // which is intact, so the damage shows only when the block is read.
         byte[] bytes = Files.readAllBytes(pxt.toPath());
-        bytes[bytes.length - 12] ^= 0x10; // the block ends where the 9-byte end record starts
+        bytes[bytes.length - 3] ^= 0x10; // the file ends with the block
         Files.write(pxt.toPath(), bytes);
 
         List<PixieSeriesKey> keys = store.open(pxt);

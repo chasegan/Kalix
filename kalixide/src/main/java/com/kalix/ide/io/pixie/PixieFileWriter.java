@@ -10,7 +10,7 @@ import java.util.List;
 
 /**
  * Writes one Pixie file ({@code .pxy}): the header on creation, then {@code define} and
- * {@code chunk} records as they are given, then the end record on {@link #finish}.
+ * {@code chunk} records as they are given. {@link #finish} flushes what was written.
  *
  * <p>The format is {@code docs/pixie-format.md}; the engine's writer is
  * {@code src/io/pixie/writer.rs}, and the two produce the same bytes for the same calls.
@@ -173,12 +173,11 @@ public final class PixieFileWriter {
         writer.finish();
     }
 
-    /** Writes the end record and flushes. A file is complete only after this. */
+    /**
+     * Flushes what was written. The file needs no closing record: it is valid after any
+     * whole record, so it is the caller that knows, and says, whether everything was written.
+     */
     public void finish() throws IOException {
-        ByteBuffer record = littleEndian(9);
-        record.put((byte) PixieFormat.TAG_END).putInt(nextStart.size());
-        record.putInt(PixieFormat.crc32(record.array(), 0, 5));
-        out.write(record.array());
         out.flush();
     }
 }

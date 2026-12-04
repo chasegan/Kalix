@@ -186,34 +186,17 @@ public final class PixieFile {
             }
 
             List<Series> series = new ArrayList<>();
-            boolean ended = false;
+            // The records run to the end of the file. A file that stops after a whole
+            // record is valid, so one that was cut off there reads as the records it
+            // holds. A file that stops inside a record is refused.
             while (walk.offset < fileLength) {
                 long recordStart = walk.offset;
-                if (ended) {
-                    throw walk.invalid(recordStart, "there are bytes after the end record");
-                }
                 int tag = walk.take(1, recordStart).get(0) & 0xFF;
                 switch (tag) {
                     case PixieFormat.TAG_DEFINE -> series.add(readDefine(walk, recordStart));
                     case PixieFormat.TAG_CHUNK -> readChunk(walk, recordStart, series, stepSeconds);
-                    case PixieFormat.TAG_END -> {
-                        ByteBuffer rest = walk.take(8, recordStart);
-                        byte[] checked = {(byte) tag, rest.get(0), rest.get(1), rest.get(2), rest.get(3)};
-                        if (PixieFormat.crc32(checked, 0, 5) != rest.getInt(4)) {
-                            throw walk.invalid(recordStart, "the end record's checksum does not match");
-                        }
-                        long count = rest.getInt(0) & 0xFFFFFFFFL;
-                        if (count != series.size()) {
-                            throw walk.invalid(recordStart,
-                                "the end record counts " + count + " series where " + series.size() + " are defined");
-                        }
-                        ended = true;
-                    }
                     default -> throw walk.invalid(recordStart, "unknown record tag " + tag);
                 }
-            }
-            if (!ended) {
-                throw walk.invalid(fileLength, "the file has no end record, so it was not finished being written");
             }
             return new PixieFile(file, stepSeconds, series);
         }
