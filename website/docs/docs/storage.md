@@ -41,7 +41,7 @@ ds_1 = my_other_node
 | pond\_demand (optional) | Optional on-pond demand [ML]. Example: `pond_demand = 15.0 * data.patterns_csv.by_name.amenities` |
 | dimensions (compulsory) | A tabulated list of values: level (m), volume (ML), area (km2), spill (ML/timestep). See [Table parameters](parameter-types.md) to find out more about how table parameter types work in Kalix. Example: `dimensions = 90, 0, 0, 0, 91, 100, 1, 0, 91.1, 101, 1, 1e8, 92, 102, 1, 1e8` |
 | ds\_1\_outlet, ds\_2\_outlet, ds\_3\_outlet, ds\_4\_outlet (optional) | The outlet capacity on the corresponding link (ds\_1, ds\_2, etc) as a function of level. Three forms. A minimum operating level (MOL) alone: `ds_1_outlet = 81.1` — capacity is zero at or below 81.1 m and unlimited above it. A MOL and a capacity [ML/timestep]: `ds_1_outlet = 81.1, 120` — zero at or below, 120 above. A rating table of level, capacity pairs: `ds_2_outlet = 80, 0, 81, 0, 81.5, 100, 82, 100` — capacity interpolates linearly in level between points and holds flat beyond the ends; a repeated level is a step. Levels must lie within the dimensions table's level range, and capacities must be non-decreasing. Notes: (1) Orders on ds\_1 may be partly or fully met by unregulated spills. (2) There are no spills on the other links. (3) An undefined outlet is unlimited. |
-| ds\_1\_force\_release, ds\_2\_force\_release, ds\_3\_force\_release, ds\_4\_force\_release (optional) | Forces the release through the corresponding outlet [ML/timestep], overriding the order-driven release. The forced release is still limited by the outlet's capacity curve and the water available, and spill counts toward the forced amount on ds\_1 as it does toward an order. A forced release through `ds_2`, `ds_3` or `ds_4` where that outlet has no link leaves the model at the storage. Example: `ds_1_force_release = data.ops_csv.by_name.release` |
+| ds\_1\_force\_release, ds\_2\_force\_release, ds\_3\_force\_release, ds\_4\_force\_release (optional) | Forces the release through the corresponding outlet [ML/timestep], overriding the order-driven release. The forced release is still limited by the outlet's capacity curve and the water available, and spill counts toward the forced amount on ds\_1 as it does toward an order. A forced release through `ds_2`, `ds_3` or `ds_4` where that outlet has no link leaves the model at the storage. The `force_release` result records the release asked for. To record what was released, give the outlet a link. Example: `ds_1_force_release = data.ops_csv.by_name.release` |
 | exists (optional) | Whether the storage exists this timestep: 0 or NaN means it does not; any other value means it does. A storage that does not exist ignores its outlets and passes inflows straight through ds\_1, and on the timestep it stops existing any stored water also drains out through ds\_1. It still propagates orders as it otherwise would. Default is that the storage always exists. Example: `exists = if(sim.year < 1985, 0, 1)` |
 | forced\_level (optional) | Level [m] to pin the storage to at the end of the timestep. Its main use is storage inflow derivation (SID): supply observed levels, and the water the model must create or destroy to reach them is reported as `adjustment_volume`. On a timestep where it evaluates to a finite number the storage is not simulated: spill, area and outlet capacity are read at the forced level, releases are met subject to outlet capacity (not to the water available), and the difference is the adjustment. NaN means not forced on this timestep. Ordering is unchanged and evaluates against the forced level. Example: `forced_level = data.obs_csv.by_name.level` |
 | ds\_1 (optional) | Name of the downstream node. This property defines a downstream link. Inflow nodes may only have 1 downstream link.  Example: `ds_1 = my_other_node` |
@@ -51,7 +51,7 @@ ds_1 = my_other_node
 
 | Result | Description |
 | --- | --- |
-| dsflow | Downstream flow [ML], the total down the outlets that exist |
+| dsflow | Downstream flow [ML], the total down `ds_1` and the other outlets that have a link |
 | usflow | Upstream flow [ML] |
 | rain | Input rainfall [mm] |
 | evap | Input evapotranspiration [mm] |
@@ -61,7 +61,7 @@ ds_1 = my_other_node
 | seep\_vol | Seepage volume [ML] |
 | pond\_demand | On-pond demand [ML]. |
 | pond\_diversion | Diversion associated with the pond demand [ML] |
-| ds\_1, ds\_2, etc | Downstream flow [ML] on link ds\_1 (outlet + spill), ds\_2 (outlet), and so on. The results of `ds_2`, `ds_3` and `ds_4` are recorded only where the outlet has a link, except the `force_release` result, which records what was written |
+| ds\_1, ds\_2, etc | Downstream flow [ML] on link ds\_1 (outlet + spill), ds\_2 (outlet), and so on. The results of `ds_2`, `ds_3` and `ds_4` are recorded only where the outlet has a link, except the `force_release` result, which records the release asked for |
 | ds\_1\_order | Order on link ds\_1 [ML] (also available for other links) |
 | ds\_1\_order\_due | Order due for release today on link ds\_1 [ML], after order travel time (also available for other links) |
 | ds\_1\_force\_release | Forced release requested on link ds\_1 [ML], as supplied by `ds_1_force_release` before capacity and availability limits (the released flow is in ds\_1\_outlet); NaN when no forced release is configured (also available for other links) |

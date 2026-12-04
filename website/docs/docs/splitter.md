@@ -29,7 +29,7 @@ ds_2 = node_on_breakout
 | loc (compulsory) | The location of the node in cartesian coordinates.  Example: `loc = 20, 30` |
 | table (optional) | Splitter table defines the relationship between the upstream flow and the flow sent to the secondary (effluent) outlet: a two-column table of upstream flow and effluent flow, laid out across lines however you like (see [Tables](conventions.md#tables)). If omitted, the splitter sends nothing down the effluent except what is ordered (see [A splitter with no table](#a-splitter-with-no-table)). Example: `table = 0, 0, 1000, 0, 2000, 500, 1e8, 1e7` |
 | ds\_1 (optional) | Name of the downstream node on the primary outlet (the main channel). Example: `ds_1 = next_river_node` |
-| ds\_2 (optional) | Name of the downstream node on the secondary outlet (the effluent). Without it the splitter has no `ds_2`, and the effluent leaves the model at the splitter. Example: `ds_2 = node_on_breakout` |
+| ds\_2 (optional) | Name of the downstream node on the secondary outlet (the effluent). Without a link the splitter has no `ds_2`, and the effluent leaves the model at the splitter. Example: `ds_2 = node_on_breakout` |
 
 ## Results associated with this node
 
@@ -46,9 +46,9 @@ ds_2 = node_on_breakout
 
 ## How the node works
 
-The flow on the secondary link is determined by interpolating the provided splitter table against the upstream flow. Above the last row of the table, the last segment is extended. This volume is sent to ds\_2, and the remainder of the flow is sent to ds\_1.
+The flow on the secondary link is determined by interpolating the provided splitter table against the upstream flow. Above the last row of the table, the last segment is extended. This volume is the effluent. It is sent to ds\_2 where ds\_2 has a link, and the remainder of the flow is sent to ds\_1.
 
-`ds2=f(usflow)`
+`effluent=f(usflow)`
 
 `ds1=usflow−ds2`
 

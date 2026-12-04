@@ -72,7 +72,7 @@ Run a simulation. Alias: `sim`.
 :   Report performance-profiling figures to the console.
 
 `-m`, `--mass-balance <MASS_BALANCE>`
-:   File to save the mass-balance report to. The report gives one value per node, in ML per timestep. A node's value is the water its downstream links carried away, less the water its upstream links brought, as a mean over the run. A positive value means the node added water to the network, and a negative value means it removed water. Water at an outlet with no link has left the network at that node, and no link carried it. A gauge with no downstream link therefore reads minus its inflow. A catchment with no downstream link reads zero, because the runoff it made never entered the network.
+:   File to save the mass-balance report to. The report gives one value per node, in ML per timestep. A node's value is the water its downstream links carried away, less the water its upstream links brought, as a mean over the run. A positive value means the node added water to the network, and a negative value means it removed water. Water at a `ds_1` with no link has left the network at that node, and no link carried it. Water bound for a `ds_2` or above with no link leaves at the node too, and counts in the same value. A gauge with no downstream link therefore reads minus its inflow. A catchment with no downstream link reads zero, because the runoff it made never entered the network.
 
 `-v`, `--verify-mass-balance <VERIFY_MASS_BALANCE>`
 :   Existing mass-balance report to verify against — checks that nothing has changed. The report sees a node only through its links. A catchment with no downstream link reads zero whatever its runoff, so link it to a gauge if the check is to cover it.
