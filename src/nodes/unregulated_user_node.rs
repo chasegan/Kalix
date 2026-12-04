@@ -193,6 +193,7 @@ impl Node for UnregulatedUserNode {
 
         // Supply outlets: reset every run. Kept in outlet order whatever order the model file
         // gives them in, because that is the order they are served in when water runs short.
+        // It also puts ds_2 first where it has a link, which is where the flow phase looks for it.
         self.supply_outlets.sort_by_key(|supply_outlet| supply_outlet.outlet);
         self.has_supply_outlets = !self.supply_outlets.is_empty();
         for i in 0..self.supply_outlets.len() {
@@ -387,7 +388,7 @@ impl UnregulatedUserNode {
         }
 
         // The diversion is the whole metered take: the user's own, worked out above, and what
-        // goes down the supply outlets. It is the user's water, so all of it is debited to the
+        // the supply outlets ordered. It is the user's water, so all of it is debited to the
         // accounts and counted against the annual cap.
         let mut own_take = 0.0;
         if SUPPLY_OUTLETS {
@@ -416,7 +417,7 @@ impl UnregulatedUserNode {
         // link the own take leaves the model here.
         self.dsflow_primary = self.usflow - self.diversion;
         if SUPPLY_OUTLETS {
-            let ds_2 = &mut self.supply_outlets[0];
+            let ds_2 = &mut self.supply_outlets[0]; // The outlets are sorted, so ds_2 is first if it has a link
             if ds_2.outlet == DS_2_OUTLET {
                 ds_2.flow += own_take;
                 outlet_take += own_take;

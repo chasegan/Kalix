@@ -75,7 +75,8 @@ impl NodeEnum {
             // ds_1 spills. ds_2 to ds_4 release to an order, which needs a
             // link, or to a forced release, which does not.
             NodeEnum::StorageNode(n) => outlet == 0 || n.has_forced_release(outlet),
-            // A user's supply outlets (ds_2 to ds_4) exist only where they are linked
+            // A user's supply outlets (ds_2 to ds_4) exist only where they are linked. Its own
+            // take, where ds_2 has no link, is counted by the user itself (ADR-0026 §2).
             NodeEnum::UnregulatedUserNode(_) |
             NodeEnum::RegulatedUserNode(_) |
             NodeEnum::ConfluenceNode(_) |

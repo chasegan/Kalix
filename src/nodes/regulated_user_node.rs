@@ -273,7 +273,8 @@ impl Node for RegulatedUserNode {
         // Supply outlets: reset every run, with zero-length order buffers that the ordering
         // system (which initialises after the nodes) sizes from the travel time. Kept in
         // outlet order whatever order the model file gives them in, because that is the
-        // order they are served in when water or account balance runs short.
+        // order they are served in when water or account balance runs short. It also puts
+        // ds_2 first where it has a link, which is where the flow phase looks for it.
         self.supply_outlets.sort_by_key(|supply_outlet| supply_outlet.outlet);
         for i in 0..self.supply_outlets.len() {
             let outlet = self.supply_outlets[i].outlet;
@@ -567,7 +568,7 @@ impl RegulatedUserNode {
         self.dsflow_primary = self.usflow - self.diversion;
         if SUPPLY_OUTLETS {
             let own_take = own_regulated + diversion_opportunistic;
-            let ds_2 = &mut self.supply_outlets[0];
+            let ds_2 = &mut self.supply_outlets[0]; // The outlets are sorted, so ds_2 is first if it has a link
             if ds_2.outlet == DS_2_OUTLET {
                 ds_2.flow += own_take;
                 outlet_take += own_take;
