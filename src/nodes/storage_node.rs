@@ -1193,6 +1193,22 @@ impl StorageNode {
     }
 }
 
+impl StorageNode {
+    /// Takes the water released through outlets with no link out of the outlet flows and
+    /// their total: it has left the model here. Out of line, so that the flow phase of a
+    /// storage with no such release holds one test and a call (ADR-0004 §3.1).
+    #[cold]
+    #[inline(never)]
+    fn drop_releases_to_no_outlet(&mut self) {
+        for i in 1..MAX_DS_LINKS {
+            if !self.outlet_linked[i] {
+                self.ds_flows[i] = 0.0;
+            }
+        }
+        self.dsflow = self.ds_flows.iter().sum();
+    }
+}
+
 impl Node for StorageNode {
 
     fn initialise(&mut self, data_cache: &mut DataCache, _account_manager: &mut AccountManager) -> Result<(),String> {
@@ -1627,12 +1643,7 @@ impl Node for StorageNode {
         // no outlet for it to be at: it leaves the model here (ADR-0026 §3). Few storages
         // have one, so the test is decided at setup.
         if self.releases_to_no_outlet {
-            for i in 1..MAX_DS_LINKS {
-                if !self.outlet_linked[i] {
-                    self.ds_flows[i] = 0.0;
-                }
-            }
-            self.dsflow = self.ds_flows.iter().sum();
+            self.drop_releases_to_no_outlet();
         }
 
         // Update mass balance
