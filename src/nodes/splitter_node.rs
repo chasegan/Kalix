@@ -45,8 +45,9 @@ pub struct SplitterNode {
     recorder_idx_ds_2_order: Option<usize>,
     recorder_idx_ds_2_order_due: Option<usize>,
     /// The effluent result's series, or NO_RECORDER. A u32 and not the Option<usize> the
-    /// other recorders are, on measurement: an eight-byte field here moved usflow and the
-    /// two outlet flows across a cache line, and 60 splitters ran 5% slower for it
+    /// other recorders are, on measurement: with an Option<usize> here 60 splitters ran 5%
+    /// slower, and with this they run as on main, with usflow and the two outlet flows at
+    /// the offsets they had. Why the first form cost that was not established
     /// (ADR-0004 §3.4).
     recorder_idx_effluent: u32,
     /// Whether the effluent needs anything done with it at the end of the flow phase: it
@@ -65,6 +66,7 @@ impl SplitterNode {
     pub fn new() -> Self {
         Self {
             name: "".to_string(),
+            recorder_idx_effluent: NO_RECORDER,
             ..Default::default()
         }
     }
@@ -190,7 +192,13 @@ impl Node for SplitterNode {
         self.recorder_idx_dsflow = recorder(data_cache, &self.name, "dsflow");
         self.recorder_idx_ds_1 = recorder(data_cache, &self.name, "ds_1");
         self.recorder_idx_ds_1_order = recorder(data_cache, &self.name, "ds_1_order");
-        self.recorder_idx_effluent = recorder(data_cache, &self.name, "effluent").map_or(NO_RECORDER, |idx| idx as u32);
+        self.recorder_idx_effluent = match recorder(data_cache, &self.name, "effluent") {
+            None => NO_RECORDER,
+            Some(idx) => match u32::try_from(idx) {
+                Ok(idx) if idx != NO_RECORDER => idx,
+                _ => return Err(format!("Error in node '{}'. Too many series to record 'effluent'.", self.name)),
+            },
+        };
         // The ds_2 results are there only where ds_2 is (ADR-0026 §2)
         if self.ds_2_linked {
             self.recorder_idx_ds_2 = recorder(data_cache, &self.name, "ds_2");
