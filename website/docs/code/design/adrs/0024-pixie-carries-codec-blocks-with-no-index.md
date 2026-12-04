@@ -116,14 +116,26 @@ time, be read from its own bytes, and change codec without changing shape.
 9. **Every record and every block carries a CRC-32, and there is no closing
    record.** A record with a bad checksum, and a file that stops inside a
    record, are refused when the records are walked. A block with a bad
-   checksum is refused when its series is read. A file is valid after any
-   whole record. So a file cut off between two records reads as a shorter
-   result, and the format cannot tell it from a finished one. An end record
-   that marked a finished file was built and then removed. The CLI, the
-   Python package and the IDE already report whether a write finished, and
-   plain CSV has the same gap. The end record also had to be removed before a
-   file could be extended, made a file unreadable while it was being
-   written, and made the whole of an interrupted run unreadable.
+   checksum is refused when its series is read.
+    1. A file is valid after the header or after any whole record. A file
+       cut off between two records therefore reads as a shorter result, and
+       the format cannot tell it from a finished one. This gives up part of
+       Manifesto §2.3 at the level of the format. Plain CSV has the same
+       gap. The compressed CSV forms do not, since a cut-short `.csv.gz` is
+       refused.
+    2. The software that writes a file reports whether the write finished.
+       The CLI exits with an error, the Python package raises, and the IDE
+       shows the failure.
+    3. A writer of a whole file writes it under another name and renames it
+       when it is whole. A failed write then leaves the earlier file, or no
+       file, under the name asked for. This holds for `kalix simulate -o`,
+       `save_results`, `kalix convert`, the Python package and the IDE. It
+       will not hold for a file that is written a chunk at a time during a
+       run, which is a decision for that feature.
+    4. An end record that marked a finished file was built and then
+       removed. It had to be removed again before a file could be extended.
+       A file could not be read while it was being written. An interrupted
+       run left a file that could not be read at all.
 10. **The text index is dropped, and `kalix list` and the IDE show what a
     file holds.** The index made a Pixie dataset readable in a text editor,
     and that is lost. It is dropped because the index was the format's weak
@@ -143,15 +155,16 @@ time, be read from its own bytes, and change codec without changing shape.
 
 - ✅ A file can take results a chunk at a time during a run.
 - ✅ A file is read from its own bytes, and a damaged file is refused.
-- ✅ A file is extended by appending records, and can be read while it is
-  being written.
+- ✅ A file is extended by appending records, and can be read after any
+  whole record that has reached the disk.
 - ✅ At full precision, result files are half the size or less on the
   regulated models.
 - ✅ The default codec can change, and a codec can be added, without a new
   format.
 - ❌ A file cut off between two records reads as a shorter result with no
-  error. This is accepted because the software that writes the file reports
-  whether it finished, as it does for CSV.
+  error, which gives up part of Manifesto §2.3. This is accepted because
+  the software that writes the file reports whether it finished, and a
+  whole-file write leaves no part of a file behind when it fails (§9.3).
 - ❌ A Pixie file cannot be read or edited in a text editor. This is
   accepted because the listing shows the contents and the index was the
   fragile part.
@@ -206,8 +219,10 @@ new.pxy` brings an old pair into the format.
 
 ## Enforcement
 
-- **Structural**: §1 to §3, §4.2, §4.4, §8 and §9 are the format, which
-  both readers enforce. A file has one step because its header holds one,
+- **Structural**: §1 to §3, §4.2, §4.4, §8 and the refusals of §9 are the
+  format, which both readers enforce. §9.3 is held by `pixie::write_file`
+  in the engine and `StagedFile` in the IDE, and pinned by
+  `a_failed_whole_file_write_leaves_the_earlier_file_and_nothing_else`. A file has one step because its header holds one,
   and both writers refuse series on different steps. The engine's tests in `src/io/pixie/tests.rs` and the IDE's
   `PixieFileRefusalTest` hold the two readers to the same refusals, on
   files built by hand from the format page. §4.1 is pinned by round-trip
@@ -219,7 +234,10 @@ new.pxy` brings an old pair into the format.
   `src/io/oldpixie.rs`. §12 is pinned by
   `get_result_names_its_codec_and_carries_the_time_axis`, which also pins
   the default codec of §5.
-- **Advisory**: §4.3 and §6 are held by review. §10 is the absence of an
+- **Advisory**: §4.3 and §6 are held by review. §9.2 is held by each entry
+  point reporting its own failures. The Run Manager's Save Results does not
+  wait for the engine's reply, so its report of a failure is the weakest of
+  these. §10 is the absence of an
   index, held by this record. The figures in §5 and §7 were measured once,
   in memory, on one machine, with a benchmark that is not in the
   repository. The sizes can be reproduced from `kalix list`.

@@ -206,6 +206,8 @@ Series are referenced by the sanitised file name, so `climate.pxy` gives `data.c
 
 - You cannot see the data in a text editor. `kalix list` and the IDE show what a file holds.
 
+- A Pixie file does not mark its own end. Kalix writes a file under another name and renames it when it is whole, so a failed write leaves no part of a file behind. A file that some other tool cut off between two of its records reads as a shorter result. A cut-short `.csv.gz` is refused.
+
 **File listing**
 
 `kalix list results.pxy` prints one line per series.

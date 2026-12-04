@@ -44,12 +44,19 @@ value.
 Records follow the header until the end of the file. Each record starts with
 a one-byte tag. A reader refuses a tag it does not know.
 
-There is no closing record. A file is valid after any whole record, so a file
-is extended by appending records to it. No Kalix writer reopens a file to
-extend it yet. A file that stops inside a record is
-refused. A file that was cut off between two records reads as the records it
-holds, and the format cannot tell it from a finished file. The software that
-writes a file is what reports whether the write finished.
+There is no closing record. A file is valid after the header or after any
+whole record, so a file is extended by appending records to it. No Kalix
+writer reopens a file to extend it yet.
+
+A file that stops inside a record is refused. A file that was cut off between
+two records reads as the records it holds, and the format cannot tell it from
+a finished file. The software that writes a file reports whether the write
+finished. The Kalix writers that write a whole file write it under another
+name and rename it when it is whole, so a failed write leaves no part of a
+file under the name asked for.
+
+Tags 1 and 2 are the only tags. Tag 3 was an end record in an unreleased
+version of the format and is not used again.
 
 ### Define record (tag 1)
 
@@ -209,7 +216,6 @@ When it walks the records, a reader refuses the file in the following cases.
 - The checksum of the header or of a record does not match.
 - A record's tag is not known.
 - The file ends inside a record or a block.
-- There are bytes after the last record that are not a record.
 - A series name is not valid UTF-8.
 - A chunk breaks one of the rules above, or a series holds more than one
   value when the step size is 0.
