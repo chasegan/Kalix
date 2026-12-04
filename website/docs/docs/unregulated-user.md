@@ -41,7 +41,7 @@ ds_1 = my_other_node
 | usflow | Upstream flow [ML] |
 | ds\_1 | Downstream flow on link ds\_1 [ML] |
 | ds\_1\_order | Order on link ds\_1 [ML] |
-| ds\_2, ds\_3, ds\_4 | Flow sent down the supply outlet [ML]. On `ds_2` this includes the user's own take. Recorded for an outlet that has a link |
+| ds\_2, ds\_3, ds\_4 | Flow sent down the supply outlet [ML]. On `ds_2` this includes the user's own take. It is recorded only for an outlet that has a link |
 | ds\_2\_order (and 3, 4) | The order arriving on the supply outlet today [ML] |
 | order | Zero (0) for unregulated users |
 | order\_due | Zero (0) for unregulated users |
@@ -137,21 +137,22 @@ Orders on the supply outlets take no part in `demand_carryover`, which carries o
 
 #### The user's own take goes down ds_2
 
-The water the user diverts for itself goes down `ds_2`, when `ds_2` has a link. This is the take that meets its `demand`. It is added to whatever the node on `ds_2` ordered, so `ds_2` carries both. Link `ds_2` to a node that orders nothing, such as a [gauge](gauge.md), to carry the user's take on into the model:
+The water the user diverts for itself goes down `ds_2`, when `ds_2` has a link. This is the take that meets its `demand`. It is added to the order due on `ds_2`, so `ds_2` carries both. To keep the two apart, put the node that orders on `ds_3`. Link `ds_2` to a node that orders nothing, such as a [gauge](gauge.md), to carry the user's take on into the model:
 
 ```ini
 [node.farm_pump]
 type = unregulated_user
+loc = 20, 30
 demand = 20
 ds_1 = river_below
 ds_2 = farm_gauge
 ```
 
-The node on `ds_2` did not order the user's own take. A [storage](storage.md) there that holds a `target_level` orders up to its target without counting it, and so fills past the target.
+The node on `ds_2` did not order the user's own take. A [storage](storage.md) there that holds a `target_level` orders up to its target without counting it. It then rises past the target by the user's own take on every step.
 
 If `ds_2` has no link, the user's own take leaves the model at the user. It goes down no outlet, so it is not part of `dsflow` and there is no `ds_2` result. `ds_3` and `ds_4` carry only what was ordered on them.
 
-For the mass balance, the water sent down an outlet is still in the model, on that link. With `ds_2` linked the whole diversion is: `dsflow = usflow`, and the user's mass balance is zero. Without it, the user's own take leaves the model at the user. That take is `diversion − ds_3 − ds_4`. In both cases `usflow = ds_1 + diversion`. If `ds_1` has no link, the water there leaves the model at the user as well.
+For the mass balance, the water sent down an outlet is still in the model, on that link. With a link on `ds_2` the whole diversion stays in the model, and `dsflow = usflow`. The user's mass balance is then zero when `ds_1` has a link too. Without a link on `ds_2`, the user's own take leaves the model at the user. That take is `diversion − ds_3 − ds_4`. In both cases `usflow = ds_1 + diversion`. If `ds_1` has no link, the water there leaves the model at the user as well.
 
 ## References
 
