@@ -147,7 +147,7 @@ in a dry spell. A model that calibrates to diversions keeps doing so through
 | crop\_N\_viable\_area (optional) | An expression, read every day the crop is in the ground, in the order phase: the area becomes `min(area, value)` [km²], and what leaves goes back to the fallow with its water. Zero is death. Omitted, the built-in rule applies: a crop whose stress coefficient is 0.05 or below at the start of the day dies, and its area returns to the fallow. Writing any expression replaces that rule entirely. A negative or non-numeric value stops the run. |
 | crop\_N\_kc\_multiplier (optional) | An expression, read every day the crop is in the ground when planting runs, that scales the crop's `kcb` in the evapotranspiration step and nowhere else: `et = (ks × kcb × kc_multiplier + ke) × evap`. The surface's `ke` fills in what a thinner canopy leaves, so on a wet surface the day's coefficient still reaches `kc_max`. Interception reads `evap` as it is. For a skip-row planting, a climate adjustment to the tabled curve, or a stress the field does not model. It scales water use, not area: a single-skip cotton crop uses well over two thirds of a solid one, because the canopy spreads into the skip and the skip's soil still evaporates; take the number from the published curves for the configuration. Omitted, 1. Zero is allowed; a negative or non-numeric value stops the run. Example: `crop_1_kc_multiplier = if(this.crop_1_days < 60, 0.8, 0.9)` |
 | ds\_1 (optional) | Name of the downstream node on the river: `bypass` and the river's share of the runoff drain down it. Example: `ds_1 = river` |
-| ds\_2 (optional) | Name of the node the caught runoff (`return_flow`) drains to: a blackhole when it is pumped back to the farm storage through an inflow node, a tailwater dam, or a drain. Example: `ds_2 = drain` |
+| ds\_2 (optional) | Name of the node the caught runoff (`return_flow`) drains to: a blackhole when it is pumped back to the farm storage through an inflow node, a tailwater dam, or a drain. Without it the field has no `ds_2`, and the caught runoff leaves the model at the field. Example: `ds_2 = drain` |
 
 ## Results associated with this node
 
@@ -181,10 +181,10 @@ in a dry spell. A model that calibrates to diversions keeps doing so through
 | supply | The water the field takes from what arrives [ML] |
 | escape | The share of `supply` that does not reach the soil [ML], which leaves the model here |
 | bypass | The water that arrives and is not taken [ML], passed down `ds_1` whole: the irrigator would have refused it at the pump |
-| return\_flow | The runoff the farm catches [ML]: `return_fraction × excess`, on `ds_2` |
-| dsflow | Downstream flow [ML], both outlets: `bypass + excess` |
+| return\_flow | The runoff the farm catches [ML]: `return_fraction × excess`. It goes down `ds_2` where `ds_2` has a link |
+| dsflow | Downstream flow [ML], the total down the outlets: `bypass + excess` where `ds_2` has a link, and that less `return_flow` where it has none |
 | ds\_1 | Flow on link ds\_1 [ML]: `bypass + excess − return_flow` |
-| ds\_2 | Flow on link ds\_2 [ML]: `return_flow` |
+| ds\_2 | Flow on link ds\_2 [ML]: `return_flow`. It is recorded only where `ds_2` has a link |
 | area | The declared `area` (a static property) |
 | efficiency | The declared `efficiency` (a static property) |
 
@@ -368,7 +368,7 @@ running off a bucket that irrigation has just filled. Effective rainfall is `rai
 volume[t] − volume[t−1] = rain_vol − intercepted × area + supply − escape − et_vol − excess
 ```
 
-with `usflow = supply + bypass`, `ds_1 = bypass + excess − return_flow` and `ds_2 = return_flow`.
+with `usflow = supply + bypass`, `ds_1 = bypass + excess − return_flow` and, where `ds_2` has a link, `ds_2 = return_flow`.
 `volume` is the water the whole profile holds over the whole field, every partition's
 bucket and every layer, so the identity holds through planting, harvest and abandonment, which
 move land and its water between partitions but nothing in or out of the field. Nothing leaves
