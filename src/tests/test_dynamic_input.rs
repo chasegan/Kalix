@@ -6,6 +6,7 @@
 use crate::model_inputs::DynamicInput;
 use crate::model_inputs::dynamic_input::{FoldOp, OptimizedExpressionNode};
 use crate::data_management::data_cache::DataCache;
+use crate::numerical::opt::optimisable_component::OptimisableComponent;
 use crate::timeseries::Timeseries;
 use crate::tid::utils::wrap_to_u64;
 
@@ -469,7 +470,9 @@ fn test_dynamic_input_unassigned_constant_registers() {
     // Validation should now pass
     assert!(data_cache.constants.assert_all_constants_have_assigned_values().is_ok());
 
-    // And the expression should evaluate correctly
+    // And the expression should evaluate correctly, once its run-constant
+    // value is recomputed (Model::run does this at every run start)
+    data_cache.refresh_hoisted();
     assert_eq!(input.get_value(&mut data_cache), 50.0); // 5.0 * 10
 }
 
@@ -1590,6 +1593,111 @@ fn test_literal_if_keeps_taken_branch_and_all_reads() {
     // Folded to a literal with nothing left to validate: a plain Constant.
     let input = DynamicInput::from_string("if(1, 5, sim.month)", &mut data_cache, true, None).unwrap();
     assert!(matches!(input, DynamicInput::Constant { value, .. } if value == 5.0), "{:?}", input);
+}
+
+/// A multi-node subtree of constants is computed once into an arena slot;
+/// a lone constant read, and anything that reads the run, stays in the tree.
+#[test]
+fn test_run_constant_subtrees_are_hoisted() {
+    let mut data_cache = cache_with_x(&[3.0]);
+    data_cache.constants.set_value("const.a", 7.5);
+    let input = DynamicInput::from_string("(const.a - 5.5)^2 + data.x * const.a", &mut data_cache, true, None).unwrap();
+    match &input {
+        DynamicInput::Function { optimised_ast: OptimizedExpressionNode::BinaryOp { left, right, .. }, .. } => {
+            assert!(matches!(**left, OptimizedExpressionNode::Local { .. }), "{:?}", left);
+            assert!(matches!(**right, OptimizedExpressionNode::BinaryOp { .. }), "{:?}", right);
+        }
+        other => panic!("expected a Function sum, got {:?}", other),
+    }
+    assert_eq!(input.get_value(&mut data_cache), (7.5f64 - 5.5).powf(2.0) + 3.0 * 7.5);
+
+    // Re-initialising the cache discards the hoisted list with the arena
+    // slots it points into.
+    assert!(!data_cache.hoisted.is_empty());
+    let mut fresh = data_cache.clone();
+    fresh.initialize(wrap_to_u64(1577836800));
+    assert!(fresh.hoisted.is_empty() && fresh.expr_state.f.is_empty());
+
+    // Hoisting a plain function does not make it stateful.
+    let whole = DynamicInput::from_string("const.a * 2 + const.a", &mut data_cache, true, None).unwrap();
+    assert!(matches!(whole, DynamicInput::Function { optimised_ast: OptimizedExpressionNode::Local { .. }, .. }),
+        "{:?}", whole);
+}
+
+/// Static properties are fixed for the run, so subtrees over them hoist too.
+#[test]
+fn test_static_property_subtree_is_hoisted() {
+    let mut data_cache = cache_with_x(&[3.0]);
+    data_cache.static_properties.set_value("node.c.area", 50.0);
+    let input = DynamicInput::from_string("node.c.area * 0.5 + data.x", &mut data_cache, true, None).unwrap();
+    assert!(matches!(&input, DynamicInput::Function { optimised_ast: OptimizedExpressionNode::BinaryOp { left, .. }, .. }
+        if matches!(**left, OptimizedExpressionNode::Local { .. })), "{:?}", input);
+    assert_eq!(input.get_value(&mut data_cache), 28.0);
+}
+
+/// `set_param` recomputes hoisted subtrees, so the new constant is seen
+/// without a run.
+#[test]
+fn test_set_param_refreshes_hoisted_subtrees() {
+    let mut data_cache = cache_with_x(&[3.0]);
+    data_cache.constants.set_value("const.a", 3.0);
+    let input = DynamicInput::from_string("(const.a - 1) * 2 + data.x", &mut data_cache, true, None).unwrap();
+    assert!(!data_cache.hoisted.is_empty());
+    assert_eq!(input.get_value(&mut data_cache), 7.0);
+    data_cache.set_param("const.a", 6.0).unwrap();
+    assert_eq!(input.get_value(&mut data_cache), 13.0);
+}
+
+/// `set_param` recomputes only the hoisted subtrees that read the constant,
+/// and leaves the cache current.
+#[test]
+fn test_set_param_refreshes_only_readers() {
+    let mut data_cache = cache_with_x(&[3.0]);
+    data_cache.constants.set_value("const.a", 1.0);
+    data_cache.constants.set_value("const.b", 2.0);
+    let with_a = DynamicInput::from_string("(const.a + 1) * 2 + data.x", &mut data_cache, true, None).unwrap();
+    let _with_b = DynamicInput::from_string("(const.b + 1) * 2 + data.x", &mut data_cache, true, None).unwrap();
+    // A sentinel in b's slot survives a's refresh only if b is not recomputed.
+    let b_slot = data_cache.hoisted[1].0;
+    data_cache.expr_state.f[b_slot] = -99.0;
+    data_cache.set_param("const.a", 4.0).unwrap();
+    assert_eq!(data_cache.expr_state.f[b_slot], -99.0);
+    assert!(data_cache.hoisted_is_current());
+    assert_eq!(with_a.get_value(&mut data_cache), 13.0);
+}
+
+/// A direct write leaves hoisted values stale until the next refresh: a
+/// set_param, a later lowering, or a run start. Debug builds refuse to
+/// evaluate in between.
+#[test]
+fn test_direct_constant_write_marks_hoisted_stale() {
+    let mut data_cache = cache_with_x(&[3.0]);
+    data_cache.constants.set_value("const.a", 1.0);
+    let first = DynamicInput::from_string("(const.a + 1) * 2 + data.x", &mut data_cache, true, None).unwrap();
+    data_cache.constants.set_value("const.a", 5.0);
+    assert!(!data_cache.hoisted_is_current());
+
+    // Lowering another expression brings every hoisted value up to date.
+    let _second = DynamicInput::from_string("const.a * 3 + data.x", &mut data_cache, true, None).unwrap();
+    assert!(data_cache.hoisted_is_current());
+    assert_eq!(first.get_value(&mut data_cache), 15.0);
+
+    // A stale set_param refreshes everything, not only the constant's readers.
+    data_cache.constants.set_value("const.a", 2.0);
+    data_cache.set_param("const.b", 0.0).unwrap();
+    assert!(data_cache.hoisted_is_current());
+    assert_eq!(first.get_value(&mut data_cache), 9.0);
+}
+
+#[cfg(debug_assertions)]
+#[test]
+#[should_panic(expected = "hoisted expression values are stale")]
+fn test_stale_hoisted_value_panics_in_debug() {
+    let mut data_cache = cache_with_x(&[3.0]);
+    data_cache.constants.set_value("const.a", 1.0);
+    let input = DynamicInput::from_string("(const.a + 1) * 2 + data.x", &mut data_cache, true, None).unwrap();
+    data_cache.constants.set_value("const.a", 5.0);
+    input.get_value(&mut data_cache);
 }
 
 /// Unknown function names must be rejected at model load, not at runtime.

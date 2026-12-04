@@ -506,6 +506,20 @@ fn test_exact_2d_lookup_is_not_folded() {
     }
 }
 
+/// Exact 2D lookups are not hoisted either, even with run-constant keys.
+#[test]
+fn test_exact_2d_lookup_is_not_hoisted() {
+    let mut data_cache = cache_with_tables();
+    data_cache.constants.set_value("const.col", 99.0);
+    let input = DynamicInput::from_string(
+        "if(data.stage > -1000, 1, table.grid(const.col, 0))", &mut data_cache, true, None)
+        .expect("an unreachable missing column must not fail at load");
+    assert!(data_cache.hoisted.is_empty());
+    data_cache.refresh_hoisted();
+    data_cache.set_current_step(0);
+    assert_eq!(input.get_value(&mut data_cache), 1.0);
+}
+
 #[test]
 fn test_expression_table_errors() {
     let mut data_cache = cache_with_tables();

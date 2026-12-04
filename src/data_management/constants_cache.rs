@@ -15,6 +15,10 @@ pub struct ConstantsCache {
 
     // Dictionary to quickly look up the idx (row) in the above vectors if you only know the name
     name_idx_map: HashMap<String, usize>,
+
+    /// Bumped by every value write, so DataCache can tell whether its hoisted
+    /// expression values were computed from the current values.
+    version: u64,
 }
 
 impl ConstantsCache {
@@ -79,6 +83,7 @@ impl ConstantsCache {
         let idx = self.add_if_needed_and_get_idx(name);
         self.value[idx] = value;
         self.is_assigned[idx] = true;
+        self.version += 1;
         idx
     }
 
@@ -87,6 +92,12 @@ impl ConstantsCache {
     pub fn set_value_by_idx(&mut self, idx: usize, value: f64) {
         self.value[idx] = value;
         self.is_assigned[idx] = true;
+        self.version += 1;
+    }
+
+    /// Count of value writes so far; changes whenever any value may have.
+    pub fn version(&self) -> u64 {
+        self.version
     }
 
     /// Get the number of constants

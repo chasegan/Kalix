@@ -620,6 +620,37 @@ impl OptimizedExpressionNode {
         }
     }
 
+    /// Every `const.*` index the subtree reads, in every branch.
+    pub fn for_each_constant_ref(&self, f: &mut impl FnMut(usize)) {
+        match self {
+            N::ConstantReference { cache_index } => f(*cache_index),
+            N::BinaryOp { left, right, .. } => {
+                left.for_each_constant_ref(f);
+                right.for_each_constant_ref(f);
+            }
+            N::UnaryOp { operand, .. } => operand.for_each_constant_ref(f),
+            N::Func1 { arg, .. } | N::Lookup1D { arg, .. } | N::CalendarAt { arg, .. } =>
+                arg.for_each_constant_ref(f),
+            N::Func2 { a, b, .. } => {
+                a.for_each_constant_ref(f);
+                b.for_each_constant_ref(f);
+            }
+            N::If { cond, then_branch, else_branch } => {
+                cond.for_each_constant_ref(f);
+                then_branch.for_each_constant_ref(f);
+                else_branch.for_each_constant_ref(f);
+            }
+            N::Fold { args, .. } => args.iter().for_each(|a| a.for_each_constant_ref(f)),
+            N::Lookup2D { col_key, row_key, .. } | N::Lookup2DBilinear { col_key, row_key, .. } => {
+                col_key.for_each_constant_ref(f);
+                row_key.for_each_constant_ref(f);
+            }
+            N::Constant { .. } | N::StaticPropertyReference { .. } | N::DataCacheReference { .. }
+            | N::DataCacheReferenceWithOffset { .. } | N::SimContext { .. } | N::Local { .. }
+            | N::MovingWindow { .. } | N::StateSlot { .. } => {}
+        }
+    }
+
     /// Transform an ExpressionNode to an OptimizedExpressionNode by resolving variables to indices.
     ///
     /// `locals` maps program-local names (lowercased) to their absolute arena
@@ -1898,6 +1929,12 @@ impl DynamicInput {
         if !data_cache.needs_calendar_flags && uses_calendar_flags(&optimised_ast) {
             data_cache.needs_calendar_flags = true;
         }
+        let optimised_ast = hoist_run_constants(optimised_ast, data_cache);
+        // Values set since earlier hoisting (e.g. [const] after the nodes) reach
+        // every hoisted value now, not only at the first run.
+        if !data_cache.hoisted_is_current() {
+            data_cache.refresh_hoisted();
+        }
         if let (OptimizedExpressionNode::Constant { value }, true) = (&optimised_ast, reads.is_empty()) {
             return DynamicInput::Constant { value: *value, original: expression };
         }
@@ -2290,6 +2327,9 @@ impl DynamicInput {
                 if data_cache.current_step == 0 {
                     validate_read_list(reads, data_cache);
                 }
+                debug_assert!(data_cache.hoisted_is_current(),
+                    "hoisted expression values are stale: a constant was written \
+                     directly; call DataCache::refresh_hoisted or use set_param");
                 optimised_ast.evaluate(data_cache)
             }
             DynamicInput::Program { program, .. } => Self::get_value_program(program, data_cache),
@@ -2458,6 +2498,81 @@ fn folds_to_constant(n: &OptimizedExpressionNode) -> bool {
         N::Constant { .. } | N::DataCacheReference { .. } | N::DataCacheReferenceWithOffset { .. }
         | N::ConstantReference { .. } | N::StaticPropertyReference { .. } | N::SimContext { .. }
         | N::Local { .. } | N::MovingWindow { .. } | N::StateSlot { .. } => false,
+    }
+}
+
+/// Replace each maximal run-constant subtree (see `is_run_constant`) that is
+/// more than a single read with a `Local` arena slot. `DataCache::refresh_hoisted`
+/// recomputes the slots at every run start, as constants may change between
+/// runs; the value computed here serves callers that evaluate without a run.
+fn hoist_run_constants(
+    node: OptimizedExpressionNode,
+    data_cache: &mut DataCache,
+) -> OptimizedExpressionNode {
+    let single_read = matches!(node,
+        N::Constant { .. } | N::ConstantReference { .. } | N::StaticPropertyReference { .. });
+    if !single_read && is_run_constant(&node) {
+        let value = node.evaluate(data_cache);
+        let slot = data_cache.expr_state.alloc_f(&[value]);
+        data_cache.push_hoisted(slot, node);
+        return N::Local { slot };
+    }
+    let mut hoist = |b: Box<N>| Box::new(hoist_run_constants(*b, data_cache));
+    match node {
+        N::BinaryOp { left, op, right } => {
+            let left = hoist(left);
+            N::BinaryOp { left, op, right: hoist(right) }
+        }
+        N::UnaryOp { op, operand } => N::UnaryOp { op, operand: hoist(operand) },
+        N::Func1 { f, arg } => N::Func1 { f, arg: hoist(arg) },
+        N::Func2 { f, a, b } => {
+            let a = hoist(a);
+            N::Func2 { f, a, b: hoist(b) }
+        }
+        N::If { cond, then_branch, else_branch } => {
+            let cond = hoist(cond);
+            let then_branch = hoist(then_branch);
+            N::If { cond, then_branch, else_branch: hoist(else_branch) }
+        }
+        N::CalendarAt { kind, arg } => N::CalendarAt { kind, arg: hoist(arg) },
+        N::Lookup1D { table, arg } => N::Lookup1D { table, arg: hoist(arg) },
+        N::Lookup2D { table, col_key, row_key } => {
+            let col_key = hoist(col_key);
+            N::Lookup2D { table, col_key, row_key: hoist(row_key) }
+        }
+        N::Lookup2DBilinear { table, col_key, row_key } => {
+            let col_key = hoist(col_key);
+            N::Lookup2DBilinear { table, col_key, row_key: hoist(row_key) }
+        }
+        N::Fold { op, args } =>
+            N::Fold { op, args: args.into_iter().map(|a| hoist_run_constants(a, data_cache)).collect() },
+        leaf @ (N::Constant { .. } | N::DataCacheReference { .. } | N::DataCacheReferenceWithOffset { .. }
+            | N::ConstantReference { .. } | N::StaticPropertyReference { .. } | N::SimContext { .. }
+            | N::Local { .. }) => leaf,
+        // Not expected in a plain Function; left untouched if ever present.
+        stateful @ (N::MovingWindow { .. } | N::StateSlot { .. }) => stateful,
+    }
+}
+
+/// Fixed for the whole run: reads only literals, const.* and static
+/// properties, through pure operations. Exact 2D lookups are refused, as for
+/// folding: a subtree the run never evaluates must not panic at run start.
+fn is_run_constant(n: &OptimizedExpressionNode) -> bool {
+    match n {
+        N::Constant { .. } | N::ConstantReference { .. } | N::StaticPropertyReference { .. } => true,
+        N::BinaryOp { left, right, .. } => is_run_constant(left) && is_run_constant(right),
+        N::UnaryOp { operand, .. } => is_run_constant(operand),
+        N::Func1 { arg, .. } => is_run_constant(arg),
+        N::Func2 { a, b, .. } => is_run_constant(a) && is_run_constant(b),
+        N::If { cond, then_branch, else_branch } =>
+            is_run_constant(cond) && is_run_constant(then_branch) && is_run_constant(else_branch),
+        N::Fold { args, .. } => args.iter().all(is_run_constant),
+        N::Lookup1D { arg, .. } => is_run_constant(arg),
+        N::Lookup2DBilinear { col_key, row_key, .. } =>
+            is_run_constant(col_key) && is_run_constant(row_key),
+        N::Lookup2D { .. } | N::CalendarAt { .. } | N::SimContext { .. } | N::Local { .. }
+        | N::DataCacheReference { .. } | N::DataCacheReferenceWithOffset { .. }
+        | N::MovingWindow { .. } | N::StateSlot { .. } => false,
     }
 }
 

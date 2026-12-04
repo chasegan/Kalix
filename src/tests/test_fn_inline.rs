@@ -20,6 +20,7 @@
 //!   C. Composition (fn inside moving_*/if, in-model assert, round-trip).
 
 use crate::model_inputs::DynamicInput;
+use crate::model_inputs::dynamic_input::OptimizedExpressionNode;
 use crate::data_management::data_cache::DataCache;
 use crate::timeseries::Timeseries;
 use crate::tid::utils::wrap_to_u64;
@@ -143,6 +144,23 @@ fn test_unwrapped_function_reads_include_untaken_branch() {
         DynamicInput::Function { reads, .. } => assert_eq!(&*reads, &[y]),
         other => panic!("fn.ghost() should unwrap to a Function, got {:?}", other),
     }
+}
+
+/// A2c. A zero-argument function body made of constants is hoisted like a
+/// pasted expression, and follows a constant change after a refresh.
+#[test]
+fn test_unwrapped_function_constant_body_is_hoisted() {
+    let mut dc = cache_with_x(&[4.0]);
+    dc.constants.set_value("const.a", 2.0);
+    dc.fns.parse_and_insert("k()", "const.a * 3 + 1").unwrap();
+    let input = DynamicInput::from_string("fn.k() + data.x", &mut dc, true, None)
+        .expect("fn.k() + data.x should lower");
+    assert!(matches!(&input, DynamicInput::Function { optimised_ast: OptimizedExpressionNode::BinaryOp { left, .. }, .. }
+        if matches!(**left, OptimizedExpressionNode::Local { .. })), "{:?}", input);
+    assert_eq!(input.get_value(&mut dc), 11.0);
+    dc.constants.set_value("const.a", 5.0);
+    dc.refresh_hoisted();
+    assert_eq!(input.get_value(&mut dc), 20.0);
 }
 
 /// A3. Hygiene: a block-body function's local `m` cannot collide with the
