@@ -7,7 +7,7 @@ use std::io::{BufWriter, Write};
 
 use super::{
     crc32, Codec, PixieError, MAGIC, MAX_CHUNK_STEPS, TABLE_ENTRY_LEN, TAG_CHUNK, TAG_DEFINE,
-    TAG_END, VERSION,
+    VERSION,
 };
 use crate::tid::utils::wrap_to_i64;
 use crate::timeseries::Timeseries;
@@ -23,7 +23,7 @@ fn io_error(error: std::io::Error) -> PixieError {
 }
 
 /// Writes one Pixie file: the header on creation, then `define` and `chunk`
-/// records as they are given, then the end record on [`finish`](Self::finish).
+/// records as they are given. [`finish`](Self::finish) flushes what was written.
 pub struct PixieWriter<W: Write> {
     out: W,
     step_size: u64,
@@ -150,13 +150,10 @@ impl<W: Write> PixieWriter<W> {
         Ok(())
     }
 
-    /// Writes the end record and flushes. A file is complete only after this.
+    /// Flushes what was written and returns the output. The file needs no
+    /// closing record, because it is valid after any whole record. The
+    /// caller reports whether everything was written.
     pub fn finish(mut self) -> Result<W, PixieError> {
-        let mut record = Vec::with_capacity(super::END_LEN);
-        record.push(TAG_END);
-        record.extend_from_slice(&(self.next_start.len() as u32).to_le_bytes());
-        record.extend_from_slice(&crc32(&[&record]).to_le_bytes());
-        self.out.write_all(&record).map_err(io_error)?;
         self.out.flush().map_err(io_error)?;
         Ok(self.out)
     }

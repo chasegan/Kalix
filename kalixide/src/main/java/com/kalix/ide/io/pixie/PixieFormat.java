@@ -19,7 +19,6 @@ public final class PixieFormat {
 
     static final int TAG_DEFINE = 1;
     static final int TAG_CHUNK = 2;
-    static final int TAG_END = 3;
 
     /** Bytes of a chunk record before its block table: tag, start, step count, block count. */
     static final int CHUNK_FIXED_LENGTH = 17;

@@ -6,8 +6,8 @@ use std::fs::File;
 use std::io::{BufReader, Read, Seek, SeekFrom};
 
 use super::{
-    crc32, Codec, PixieError, CHUNK_FIXED_LEN, END_LEN, HEADER_LEN, MAGIC, MAX_CHUNK_STEPS,
-    TABLE_ENTRY_LEN, TAG_CHUNK, TAG_DEFINE, TAG_END, VERSION,
+    crc32, Codec, PixieError, CHUNK_FIXED_LEN, HEADER_LEN, MAGIC, MAX_CHUNK_STEPS,
+    TABLE_ENTRY_LEN, TAG_CHUNK, TAG_DEFINE, VERSION,
 };
 use crate::tid::utils::{u64_to_date_string_for_step_size, wrap_to_u64};
 use crate::timeseries::Timeseries;
@@ -150,12 +150,11 @@ impl PixieFile {
         let step_size = u64::from_le_bytes(header[8..16].try_into().unwrap());
 
         let mut series: Vec<SeriesEntry> = Vec::new();
-        let mut ended = false;
+        // The records run to the end of the file. A file that stops after a
+        // whole record is valid, so one that was cut off there reads as the
+        // records it holds. A file that stops inside a record is refused.
         while walk.offset < file_len {
             let record_start = walk.offset;
-            if ended {
-                return walk.invalid(record_start, "there are bytes after the end record");
-            }
             let mut tag = [0u8; 1];
             walk.take(&mut tag, record_start)?;
             match tag[0] {
@@ -272,29 +271,8 @@ impl PixieFile {
                         .map_err(|e| PixieError::Io(format!("Reading '{path}': {e}")))?;
                     walk.offset = block_offset;
                 }
-                TAG_END => {
-                    let mut rest = [0u8; END_LEN - 1];
-                    walk.take(&mut rest, record_start)?;
-                    if crc32(&[&tag, &rest[..4]]) != u32_at(&rest, 4) {
-                        return walk.invalid(record_start, "the end record's checksum does not match");
-                    }
-                    let count = u32_at(&rest, 0) as usize;
-                    if count != series.len() {
-                        return walk.invalid(
-                            record_start,
-                            format!("the end record counts {count} series where {} are defined", series.len()),
-                        );
-                    }
-                    ended = true;
-                }
                 other => return walk.invalid(record_start, format!("unknown record tag {other}")),
             }
-        }
-        if !ended {
-            return walk.invalid(
-                file_len,
-                "the file has no end record, so it was not finished being written",
-            );
         }
         Ok(PixieFile { path: path.to_string(), step_size, series })
     }

@@ -200,11 +200,13 @@ Series are referenced by the sanitised file name, so `climate.pxy` gives `data.c
 
 - No precision is lost. Every value is stored at full 64-bit precision and is returned bit for bit, including special values like NaN.
 
-- Damage is detected. Every part of the file carries a checksum. A file that was cut short while being written is refused, and a damaged series is refused when it is read.
+- Damage is detected. Every part of the file carries a checksum, and a damaged series is refused when it is read.
 
 **Disadvantages**
 
 - You cannot see the data in a text editor. `kalix list` and the IDE show what a file holds.
+
+- A Pixie file does not mark its own end. A file that was cut off between two of its records reads as a shorter result. Kalix reports a write that fails, and the file that the failed write leaves behind should be deleted. A cut-short `.csv.gz` is refused.
 
 **File listing**
 

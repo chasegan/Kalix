@@ -94,12 +94,6 @@ fn chunk_bytes(start: i64, steps: u32, blocks: &[(u32, u8, Vec<u8>)]) -> Vec<u8>
     bytes
 }
 
-fn end_bytes(series_count: u32) -> Vec<u8> {
-    let mut bytes = vec![3u8];
-    bytes.extend_from_slice(&series_count.to_le_bytes());
-    with_crc(bytes)
-}
-
 fn raw_block(values: &[f64]) -> Vec<u8> {
     values.iter().flat_map(|v| v.to_le_bytes()).collect()
 }
@@ -160,7 +154,6 @@ fn the_writer_matches_the_documented_layout() {
         2,
         &[(0, 0, raw_block(&a.values)), (1, 0, raw_block(&b.values))],
     ));
-    expected.extend(end_bytes(2));
     assert_eq!(fs::read(&file.0).unwrap(), expected);
 }
 
@@ -298,7 +291,6 @@ fn an_unknown_step_allows_one_value_per_series() {
     let mut bytes = header_bytes(0);
     bytes.extend(define_bytes("x"));
     bytes.extend(chunk_bytes(0, 2, &[(0, 0, raw_block(&[1.0, 2.0]))]));
-    bytes.extend(end_bytes(1));
     assert!(refusal("step0_two.pxy", &bytes).contains("step size is unknown"));
 }
 
@@ -322,13 +314,43 @@ fn small_file(codec: Codec) -> Vec<u8> {
     fs::read(&file.0).unwrap()
 }
 
+/// A file is valid after the header or any whole record. Cut anywhere else it
+/// is refused. Cut after a whole record it reads as the records it holds. The
+/// format cannot tell that file from a finished one.
 #[test]
-fn a_file_cut_short_anywhere_is_refused() {
-    let bytes = small_file(Codec::Lz4s);
-    for len in 0..bytes.len() {
-        let file = Scratch::new("cut.pxy");
-        fs::write(&file.0, &bytes[..len]).unwrap();
-        assert!(read_all_series(&file.0).is_err(), "accepted the first {len} of {} bytes", bytes.len());
+fn a_file_cut_short_is_refused_unless_it_ends_on_a_whole_record() {
+    let a = wave(300, 80_000.0);
+    let b = wave(300, 1.0);
+    // The file length after each record, with the series and steps it then holds.
+    let mut bytes = header_bytes(DAY);
+    let mut whole: Vec<(usize, usize, usize)> = vec![(bytes.len(), 0, 0)];
+    for (count, name) in ["a", "b"].iter().enumerate() {
+        bytes.extend(define_bytes(name));
+        whole.push((bytes.len(), count + 1, 0));
+    }
+    for from in (0..300).step_by(100) {
+        let start = START_2020 + (from as u64 * DAY) as i64;
+        bytes.extend(chunk_bytes(
+            start,
+            100,
+            &[(0, 0, raw_block(&a[from..from + 100])), (1, 0, raw_block(&b[from..from + 100]))],
+        ));
+        whole.push((bytes.len(), 2, from + 100));
+    }
+
+    for len in 0..=bytes.len() {
+        let read = open_bytes("cut.pxy", &bytes[..len]);
+        match whole.iter().find(|(end, _, _)| *end == len) {
+            None => assert!(read.is_err(), "accepted the first {len} of {} bytes", bytes.len()),
+            Some(&(_, series, steps)) => {
+                let read = read.unwrap_or_else(|e| panic!("refused {len} bytes, a whole number of records: {e}"));
+                assert_eq!(read.len(), series, "series after {len} bytes");
+                for ((one, full), name) in read.iter().zip([&a, &b]).zip(["a", "b"]) {
+                    assert_eq!(one.name, name);
+                    assert_eq!(one.values, full[..steps], "values after {len} bytes");
+                }
+            }
+        }
     }
 }
 
@@ -347,18 +369,18 @@ fn a_changed_byte_anywhere_is_refused() {
 }
 
 #[test]
-fn a_file_that_was_not_finished_is_refused() {
+fn bytes_after_the_last_record_are_refused() {
     let mut bytes = header_bytes(DAY);
     bytes.extend(define_bytes("a"));
     bytes.extend(chunk_bytes(0, 1, &[(0, 0, raw_block(&[1.0]))]));
-    let message = refusal("unfinished.pxy", &bytes);
-    assert!(message.contains("no end record"), "{message}");
+    assert_eq!(open_bytes("whole.pxy", &bytes).unwrap()[0].values, vec![1.0]);
 
-    bytes.extend(end_bytes(1));
-    assert_eq!(open_bytes("finished.pxy", &bytes).unwrap()[0].values, vec![1.0]);
-
+    // A zero byte is not a record tag, and neither is the 3 of the end record
+    // that an unreleased version of the format wrote.
     bytes.push(0);
-    assert!(refusal("trailing.pxy", &bytes).contains("after the end record"));
+    assert!(refusal("trailing.pxy", &bytes).contains("unknown record tag 0"));
+    *bytes.last_mut().unwrap() = 3;
+    assert!(refusal("old_end.pxy", &bytes).contains("unknown record tag 3"));
 }
 
 #[test]
@@ -389,7 +411,6 @@ fn chunks_that_break_the_rules_are_refused() {
         for chunk in chunks {
             bytes.extend(chunk);
         }
-        bytes.extend(end_bytes(2));
         bytes
     };
     let one = || raw_block(&[1.0]);
@@ -418,13 +439,7 @@ fn chunks_that_break_the_rules_are_refused() {
     let mut early = header_bytes(DAY);
     early.extend(chunk_bytes(0, 1, &[(0, 0, one())]));
     early.extend(define_bytes("a"));
-    early.extend(end_bytes(1));
     assert!(refusal("rule_early.pxy", &early).contains("0 series defined"));
-
-    let mut miscounted = header_bytes(DAY);
-    miscounted.extend(define_bytes("a"));
-    miscounted.extend(end_bytes(2));
-    assert!(refusal("rule_count.pxy", &miscounted).contains("counts 2 series"));
 }
 
 #[test]
@@ -434,7 +449,6 @@ fn a_series_name_that_is_not_utf8_is_refused() {
     define.extend_from_slice(&2u32.to_le_bytes());
     define.extend_from_slice(&[0xC3, 0x28]); // an invalid two-byte sequence
     bytes.extend(with_crc(define));
-    bytes.extend(end_bytes(1));
     assert!(refusal("bad_name.pxy", &bytes).contains("not valid UTF-8"));
 }
 
@@ -448,7 +462,6 @@ fn a_file_that_claims_far_more_values_than_it_holds_is_refused_cheaply() {
     for chunk in 0..2000i64 {
         bytes.extend(chunk_bytes(chunk * steps as i64, steps, &[(0, 9, vec![])]));
     }
-    bytes.extend(end_bytes(1));
     let message = refusal("bomb.pxy", &bytes);
     assert!(message.contains("codec 9"), "{message}");
 }
@@ -459,7 +472,6 @@ fn an_unknown_codec_stops_only_the_series_that_uses_it() {
     bytes.extend(define_bytes("known"));
     bytes.extend(define_bytes("future"));
     bytes.extend(chunk_bytes(0, 2, &[(0, 0, raw_block(&[1.0, 2.0])), (1, 9, vec![1, 2, 3])]));
-    bytes.extend(end_bytes(2));
     let file = Scratch::new("codec9.pxy");
     fs::write(&file.0, &bytes).unwrap();
 
@@ -478,7 +490,6 @@ fn a_block_that_does_not_hold_its_steps_is_refused() {
         let mut bytes = header_bytes(DAY);
         bytes.extend(define_bytes("a"));
         bytes.extend(chunk_bytes(0, 2, &[(0, 0, raw_block(&values))]));
-        bytes.extend(end_bytes(1));
         let message = refusal("wrong_block.pxy", &bytes);
         assert!(message.contains("'a'") && message.contains(expected), "{message}");
     }

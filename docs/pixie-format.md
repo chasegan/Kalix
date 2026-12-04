@@ -42,8 +42,19 @@ value.
 ## Records
 
 Records follow the header until the end of the file. Each record starts with
-a one-byte tag. A reader refuses a tag it does not know. The last record is an
-end record.
+a one-byte tag. A reader refuses a tag it does not know.
+
+There is no closing record. A file is valid after the header or after any
+whole record, so a file is extended by appending records to it. No Kalix
+writer reopens a file to extend it yet.
+
+A file that stops inside a record is refused. A file that was cut off between
+two records reads as the records it holds, and the format cannot tell it from
+a finished file. The software that writes a file reports whether the write
+finished. A write that failed may leave such a file under the name asked for.
+
+Tags 1 and 2 are the only tags. Tag 3 was an end record in an unreleased
+version of the format and is not used again.
 
 ### Define record (tag 1)
 
@@ -97,24 +108,6 @@ The following rules apply to chunks.
 A series is the concatenation of its blocks. A series may start and end at
 different times from the other series in the file. A series with no blocks is
 empty.
-
-### End record (tag 3)
-
-An end record closes the file. It is the last record, and a complete file has
-one.
-
-| Size | Field |
-| --- | --- |
-| 1 | Tag, the value 3. |
-| 4 | Number of series defined in the file, unsigned. |
-| 4 | CRC-32 of the tag and the series count. |
-
-A writer adds the end record when it has written everything. A file without
-one was not finished.
-
-The layout allows a finished file to be extended. A writer would remove the
-end record, append its records, and write a new end record. No Kalix writer
-does this yet.
 
 ## Codecs
 
@@ -221,8 +214,6 @@ When it walks the records, a reader refuses the file in the following cases.
 - The checksum of the header or of a record does not match.
 - A record's tag is not known.
 - The file ends inside a record or a block.
-- The file has no end record, or has bytes after it.
-- The end record's series count is not the number of series defined.
 - A series name is not valid UTF-8.
 - A chunk breaks one of the rules above, or a series holds more than one
   value when the step size is 0.
@@ -236,9 +227,6 @@ When it reads a series, a reader refuses that series in the following cases.
 
 A reader that only walks the records, as `kalix list` does, does not find
 damage inside a block.
-
-A file that was not finished is not read up to its last complete chunk. A
-result that is cut short is refused, as a cut-short `.csv.gz` is.
 
 ## Limits of the Kalix readers
 

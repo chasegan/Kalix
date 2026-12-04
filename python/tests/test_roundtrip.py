@@ -53,7 +53,6 @@ def _build_pxy(path, step, names, chunks):
             table += struct.pack("<IBII", number, 0, len(block), zlib.crc32(block))
             data += block
         out += with_crc(b"\x02" + struct.pack("<qII", start, steps, len(blocks)) + table) + data
-    out += with_crc(b"\x03" + struct.pack("<I", len(names)))
     path.write_bytes(out)
 
 

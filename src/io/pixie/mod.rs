@@ -3,8 +3,8 @@
 //! `docs/pixie-format.md`.
 //!
 //! A file is a header and then a sequence of records. `define` records name
-//! the series, `chunk` records hold their values in blocks, and an `end`
-//! record closes the file. A reader walks the records and needs no index.
+//! the series and `chunk` records hold their values in blocks. A reader walks
+//! the records to the end of the file and needs no index.
 
 mod codec;
 mod lz4;
@@ -32,14 +32,11 @@ const HEADER_LEN: usize = 20;
 
 const TAG_DEFINE: u8 = 1;
 const TAG_CHUNK: u8 = 2;
-const TAG_END: u8 = 3;
 
 /// Bytes of a chunk record before its block table: tag, start, step count, block count.
 const CHUNK_FIXED_LEN: usize = 17;
 /// Bytes of one block table entry: series number, codec id, length, CRC-32.
 const TABLE_ENTRY_LEN: usize = 13;
-/// Bytes of an end record: tag, series count, CRC-32.
-const END_LEN: usize = 9;
 
 /// The most steps one chunk may hold. It bounds what a reader allocates for a block.
 pub const MAX_CHUNK_STEPS: usize = 1 << 24;
