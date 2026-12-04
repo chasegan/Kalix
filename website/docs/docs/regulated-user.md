@@ -249,6 +249,8 @@ ds_1 = river_below
 ds_2 = farm_gauge
 ```
 
+The node on `ds_2` did not order the user's own take. A [storage](storage.md) there that holds a `target_level` orders up to its target without counting it, and so fills past the target.
+
 If `ds_2` has no link, the user's own take leaves the model at the user. It goes down no outlet, so it is not part of `dsflow` and there is no `ds_2` result. `ds_3` and `ds_4` carry only what was ordered on them.
 
 For the mass balance, the water sent down an outlet is still in the model, on that link. With `ds_2` linked the whole diversion is: `dsflow = usflow`, and the user's mass balance is zero. Without it, the user's own take leaves the model at the user. That take is `diversion − ds_3 − ds_4`. In both cases `usflow = ds_1 + diversion`. If `ds_1` has no link, the water there leaves the model at the user as well.
