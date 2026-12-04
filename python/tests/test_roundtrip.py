@@ -103,6 +103,19 @@ def test_append_a_row_at_a_time(tmp_path):
     pd.testing.assert_frame_equal(kalix.read_pixie(path), df, check_freq=False)
 
 
+def test_a_file_written_from_one_row_cannot_be_extended_and_the_refusal_says_why(tmp_path):
+    df = _make_df(3)
+    path = tmp_path / "one_row.pxy"
+    kalix.write_pixie(path, df.iloc[:1], append=True)
+    for more in (df.iloc[1:2], df.iloc[1:3]):
+        with pytest.raises(ValueError, match="Write it again from two or more values to give it one"):
+            kalix.write_pixie(path, more, append=True)
+    # Two rows show the step, and the file is then extended a row at a time.
+    kalix.write_pixie(path, df.iloc[:2])
+    kalix.write_pixie(path, df.iloc[2:3], append=True)
+    pd.testing.assert_frame_equal(kalix.read_pixie(path), df, check_freq=False)
+
+
 def test_append_replaces_nothing_and_leaves_no_gap(tmp_path):
     df = _make_df(30)
     path = tmp_path / "fixed.pxy"
@@ -247,6 +260,14 @@ def test_read_refuses_series_that_cannot_share_an_index(tmp_path):
     _build_pxy(sparse, 1, ["a", "b"], [(0, {0: [1.0]}), (10**10, {1: [4.0]})])
     with pytest.raises(ValueError, match="too sparse to read as one DataFrame"):
         kalix.read_pixie(sparse)
+
+    # Many series make the frame wide, so the limit is on its cells and not its rows.
+    wide = tmp_path / "wide.pxy"
+    names = [f"s{i}" for i in range(60)]
+    chunks = [(i, {i: [1.0]}) for i in range(59)] + [(1_000_000, {59: [1.0]})]
+    _build_pxy(wide, 1, names, chunks)
+    with pytest.raises(ValueError, match="holds 60 values, and one DataFrame of its 60 series over 1000001 steps"):
+        kalix.read_pixie(wide)
 
     no_step = tmp_path / "no_step.pxy"
     _build_pxy(no_step, 0, ["a", "b"], [(0, {0: [1.0]}), (day, {1: [4.0]})])

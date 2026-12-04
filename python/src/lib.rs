@@ -160,11 +160,15 @@ fn _read_pixie_raw<'py>(
             let end = with_values().map(end_of).max().unwrap_or(first as i128);
             let rows = (end - first as i128) / step as i128;
             let held: usize = with_values().map(|s| s.values.len()).sum();
-            // Series far apart in time would ask for rows that are nearly all NaN.
+            // Series far apart in time would ask for a frame that is nearly all
+            // NaN. The frame holds a value for every series at every step.
+            let cells = rows * series_list.len() as i128;
             let limit = held.saturating_mul(8).max(5_000_000);
-            if rows > limit as i128 {
+            if cells > limit as i128 {
                 return Err(PyValueError::new_err(format!(
-                    "'{path}' holds {held} values over {rows} steps, which is too sparse to read as one DataFrame"
+                    "'{path}' holds {held} values, and one DataFrame of its {} series over {rows} steps \
+                     would hold {cells}, which is too sparse to read as one DataFrame",
+                    series_list.len()
                 )));
             }
             if let Some(off) =
