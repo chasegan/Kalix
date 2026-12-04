@@ -48,14 +48,14 @@ pub struct Transfer {
     pub to_inlet: u8,
 }
 
-/// An outlet that can hold water and has no link. Water a node puts there
-/// leaves the model, and `volume` is how much has done so this run [ML]. The
-/// mass balance report takes it off the node's own figure.
+/// A node whose ds_1 has no link. Water the node puts there leaves the model,
+/// and `volume` is how much has done so this run [ML]. The mass balance report
+/// takes it off the node's own figure. Only ds_1 can be one: ds_2 and above
+/// exist only where they have a link (ADR-0026 §2).
 #[derive(Debug, Clone, Copy)]
 pub struct Outfall {
     pub volume: f64,
     pub node: u32,
-    pub outlet: u8,
 }
 
 /// One entry in the flow phase of a model with flow-phase var blocks: the
@@ -1255,7 +1255,7 @@ impl Model {
         // the total, for the mass balance report. Whatever is there is
         // counted, with no test: the node counted it the same way.
         for outfall in &mut self.outfalls {
-            outfall.volume += self.nodes[outfall.node as usize].remove_dsflow(outfall.outlet);
+            outfall.volume += self.nodes[outfall.node as usize].remove_dsflow_primary();
         }
 
         // Accounting recorders
@@ -1436,12 +1436,12 @@ impl Model {
 
         // Execution order according to node index. Each node's links are laid
         // out behind the previous node's, in the order they were added, so the
-        // flow phase reads them in one pass. An outlet that can hold water and
-        // has no link is an outfall, so every such outlet is in one list or
+        // flow phase reads them in one pass. A ds_1 that can hold water and
+        // has no link is an outfall, so every such ds_1 is in one list or
         // the other, unless its node has no links at all. This runs at the start of every run, which is also what
         // zeroes the outfalls' volumes.
         for node_idx in 0..self.nodes.len() {
-            let mut linked = [false; MAX_OUTLETS as usize];
+            let mut ds_1_linked = false;
             for &link_idx in &self.outgoing_links[node_idx] {
                 let link = &self.links[link_idx];
                 self.transfers.push(Transfer {
@@ -1449,8 +1449,8 @@ impl Model {
                     from_outlet: link.from_outlet,
                     to_inlet: link.to_inlet,
                 });
-                if let Some(is_linked) = linked.get_mut(link.from_outlet as usize) {
-                    *is_linked = true;
+                if link.from_outlet == 0 {
+                    ds_1_linked = true;
                 }
             }
             // A node with no link in or out needs no outfalls. Everything it
@@ -1460,10 +1460,8 @@ impl Model {
             if self.outgoing_links[node_idx].is_empty() && self.incoming_links[node_idx].is_empty() {
                 self.linkless_nodes.push(node_idx as u32);
             } else {
-                for outlet in 0..MAX_OUTLETS {
-                    if !linked[outlet as usize] && self.nodes[node_idx].can_strand_water(outlet) {
-                        self.outfalls.push(Outfall { volume: 0.0, node: node_idx as u32, outlet });
-                    }
+                if !ds_1_linked && self.nodes[node_idx].can_strand_water_at_ds_1() {
+                    self.outfalls.push(Outfall { volume: 0.0, node: node_idx as u32 });
                 }
             }
             self.execution_order.push(FlowStep {

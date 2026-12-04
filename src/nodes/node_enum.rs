@@ -54,8 +54,8 @@ macro_rules! dispatch {
     };
 }
 
-/// The outlets the model asks each node about when it looks for outlets with
-/// no link: ds_1 to ds_4. No node type puts water at an outlet beyond these.
+/// The outlets a node can have: ds_1 to ds_4. The model tells each node which of
+/// these have a link (`set_linked_outlets`).
 pub const MAX_OUTLETS: u8 = 4;
 
 impl NodeEnum {
@@ -87,25 +87,18 @@ impl NodeEnum {
         }
     }
 
-    /// Whether this node can put water at an outlet that has no link. The
-    /// model asks at setup, for each outlet without a link: water left there
-    /// leaves the model, and is counted against the node's mass balance. The
-    /// answer can differ between a node's outlets, so the question takes the
-    /// outlet (0 is ds_1). Every variant answers, with no wildcard arm
-    /// (ADR-0008 §2 and §3).
-    pub fn can_strand_water(&self, outlet: u8) -> bool {
+    /// Whether this node can put water at ds_1 when ds_1 has no link. The model asks at
+    /// setup: water left there leaves the model, and is counted against the node's mass
+    /// balance. Only ds_1 is asked about. ds_2 and above exist only where they have a link
+    /// (ADR-0026 §2), and a node counts for itself the water it would have sent down one
+    /// that is not there (§3). Every variant answers, with no wildcard arm (ADR-0008 §2).
+    pub fn can_strand_water_at_ds_1(&self) -> bool {
         match self {
             // Nothing leaves a blackhole
             NodeEnum::BlackholeNode(_) => false,
-            // The effluent leaves the model at the splitter where ds_2 has no link
-            NodeEnum::SplitterNode(_) => outlet == 0,
-            // The return flow leaves the model at the field where ds_2 has no link
-            NodeEnum::FieldNode(_) => outlet == 0,
-            // A forced release through ds_2 to ds_4 leaves the model at the storage where
-            // the outlet has no link
-            NodeEnum::StorageNode(_) => outlet == 0,
-            // A user's supply outlets (ds_2 to ds_4) exist only where they are linked. Its own
-            // take, where ds_2 has no link, is counted by the user itself (ADR-0026 §3).
+            NodeEnum::SplitterNode(_) |
+            NodeEnum::FieldNode(_) |
+            NodeEnum::StorageNode(_) |
             NodeEnum::UnregulatedUserNode(_) |
             NodeEnum::RegulatedUserNode(_) |
             NodeEnum::ConfluenceNode(_) |
@@ -119,7 +112,7 @@ impl NodeEnum {
             NodeEnum::OrderControlNode(_) |
             NodeEnum::AwbmNode(_) |
             NodeEnum::SurmNode(_) |
-            NodeEnum::Gr4jsgNode(_) => outlet == 0,
+            NodeEnum::Gr4jsgNode(_) => true,
         }
     }
 
