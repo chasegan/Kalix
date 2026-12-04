@@ -15,6 +15,7 @@ mod writer;
 pub use codec::Codec;
 pub use reader::{read_all_series, read_series, PixieFile, SeriesEntry};
 pub use writer::{write_file, PixieWriter};
+pub(crate) use writer::STAGING_SUFFIX;
 
 use crate::io::error::KalixIoError;
 

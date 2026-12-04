@@ -216,6 +216,30 @@ fn one_series_is_read_by_name() {
     assert!(missing.contains("no series named 'c'"), "{missing}");
 }
 
+/// A whole-file write that fails part-way leaves the file that was there, and
+/// no part of the new one. Here the first group of series is written and the
+/// second cannot be: its end is past the range of a timestamp.
+#[test]
+fn a_failed_whole_file_write_leaves_the_earlier_file_and_nothing_else() {
+    let good = series("good", START_2020, DAY, wave(50, 1.0));
+    let file = Scratch::new("staged.pxy");
+    write_file(&file.0, &[&good], Codec::DEFAULT).unwrap();
+    let before = fs::read(&file.0).unwrap();
+
+    let impossible = series("impossible", i64::MAX - 10, DAY, vec![1.0, 2.0]);
+    let failed = write_file(&file.0, &[&good, &impossible], Codec::DEFAULT).err().unwrap().to_string();
+    assert!(failed.contains("beyond the range of a timestamp"), "{failed}");
+
+    assert_eq!(fs::read(&file.0).unwrap(), before, "the earlier file is untouched");
+    assert!(fs::metadata(format!("{}{}", file.0, STAGING_SUFFIX)).is_err(), "no staging file is left");
+
+    // With no earlier file, a failed write leaves nothing under the name.
+    let fresh = Scratch::new("staged_fresh.pxy");
+    assert!(write_file(&fresh.0, &[&good, &impossible], Codec::DEFAULT).is_err());
+    assert!(fs::metadata(&fresh.0).is_err());
+    assert!(fs::metadata(format!("{}{}", fresh.0, STAGING_SUFFIX)).is_err());
+}
+
 // ----- Appending -----
 
 #[test]
@@ -314,9 +338,9 @@ fn small_file(codec: Codec) -> Vec<u8> {
     fs::read(&file.0).unwrap()
 }
 
-/// A file is valid after any whole record. Cut anywhere else it is refused.
-/// Cut after a whole record it reads as the records it holds: the writer, not
-/// the file, is what knows whether everything was written.
+/// A file is valid after the header or any whole record. Cut anywhere else it
+/// is refused. Cut after a whole record it reads as the records it holds. The
+/// format cannot tell that file from a finished one.
 #[test]
 fn a_file_cut_short_is_refused_unless_it_ends_on_a_whole_record() {
     let a = wave(300, 80_000.0);
@@ -345,7 +369,8 @@ fn a_file_cut_short_is_refused_unless_it_ends_on_a_whole_record() {
             Some(&(_, series, steps)) => {
                 let read = read.unwrap_or_else(|e| panic!("refused {len} bytes, a whole number of records: {e}"));
                 assert_eq!(read.len(), series, "series after {len} bytes");
-                for (one, full) in read.iter().zip([&a, &b]) {
+                for ((one, full), name) in read.iter().zip([&a, &b]).zip(["a", "b"]) {
+                    assert_eq!(one.name, name);
                     assert_eq!(one.values, full[..steps], "values after {len} bytes");
                 }
             }
