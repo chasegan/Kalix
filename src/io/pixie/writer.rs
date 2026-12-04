@@ -1,15 +1,16 @@
 //! Writing Pixie files. [`PixieWriter`] writes record by record, so a caller
 //! can append chunks as values become available. [`write_file`] writes whole
-//! series in one call.
+//! series in one call, and [`append_file`] adds whole series to a file that
+//! exists.
 
-use std::fs::File;
-use std::io::{BufWriter, Write};
+use std::fs::{File, OpenOptions};
+use std::io::{BufWriter, Seek, SeekFrom, Write};
 
 use super::{
-    crc32, Codec, PixieError, MAGIC, MAX_CHUNK_STEPS, TABLE_ENTRY_LEN, TAG_CHUNK, TAG_DEFINE,
-    VERSION,
+    crc32, Codec, PixieError, PixieFile, MAGIC, MAX_CHUNK_STEPS, TABLE_ENTRY_LEN, TAG_CHUNK,
+    TAG_DEFINE, VERSION,
 };
-use crate::tid::utils::wrap_to_i64;
+use crate::tid::utils::{u64_to_date_string_for_step_size, wrap_to_i64, wrap_to_u64};
 use crate::timeseries::Timeseries;
 
 /// The uncompressed size [`write_file`] aims to keep a chunk under, so that
@@ -45,6 +46,18 @@ impl<W: Write> PixieWriter<W> {
         header.extend_from_slice(&crc32(&[&header]).to_le_bytes());
         out.write_all(&header).map_err(io_error)?;
         Ok(PixieWriter { out, step_size, next_start: Vec::new(), blocks: Vec::new() })
+    }
+
+    /// Continues the file that `file` was walked from. `out` must be at the
+    /// end of that file. No header is written, and the series the file holds
+    /// keep their numbers and continue from where they end.
+    pub fn resume(out: W, file: &PixieFile) -> Self {
+        PixieWriter {
+            out,
+            step_size: file.step_size(),
+            next_start: file.next_starts(),
+            blocks: Vec::new(),
+        }
     }
 
     /// Adds a series and returns its number.
@@ -193,29 +206,49 @@ pub(super) fn write_file_in_chunks_of(
 
     let file = File::create(path).map_err(io_error)?;
     let mut writer = PixieWriter::new(BufWriter::new(file), step_size)?;
+    let mut numbers = Vec::with_capacity(series.len());
     for one in series {
-        writer.define(&one.name)?;
+        numbers.push(writer.define(&one.name)?);
     }
+    write_chunks(&mut writer, series, &numbers, codec, target_chunk_bytes)?;
+    writer.finish()?;
+    Ok(())
+}
 
-    // Series that share a start and a length go in the same chunks. Groups are
-    // written in the order their first series appears.
+/// Writes the values of `series` as chunks. `numbers` gives each one's series
+/// number in the file.
+///
+/// Series that share a start and a length go in the same chunks. Groups are
+/// written in the order their first series appears.
+fn write_chunks<W: Write>(
+    writer: &mut PixieWriter<W>,
+    series: &[&Timeseries],
+    numbers: &[u32],
+    codec: Codec,
+    target_chunk_bytes: usize,
+) -> Result<(), PixieError> {
     let mut written = vec![false; series.len()];
     for first in 0..series.len() {
         if written[first] || series[first].values.is_empty() {
             continue;
         }
         let (start, len) = (series[first].start_timestamp, series[first].values.len());
-        let group: Vec<usize> = (first..series.len())
+        let mut group: Vec<usize> = (first..series.len())
             .filter(|&i| series[i].start_timestamp == start && series[i].values.len() == len)
             .collect();
+        // A chunk lists its series in increasing order of their numbers.
+        group.sort_by_key(|&i| numbers[i]);
         let chunk_steps = (target_chunk_bytes / (8 * group.len()))
             .clamp(MIN_CHUNK_STEPS, MAX_CHUNK_STEPS);
+        let start = wrap_to_i64(start);
         let mut from = 0;
         while from < len {
             let to = (from + chunk_steps).min(len);
             let blocks: Vec<(u32, &[f64])> =
-                group.iter().map(|&i| (i as u32, &series[i].values[from..to])).collect();
-            let chunk_start = wrap_to_i64(series[first].timestamp_at(from));
+                group.iter().map(|&i| (numbers[i], &series[i].values[from..to])).collect();
+            let chunk_start: i64 = (start as i128 + from as i128 * writer.step_size as i128)
+                .try_into()
+                .map_err(|_| PixieError::Format("cannot write chunk: its start is beyond the range of a timestamp".into()))?;
             writer.write_chunk(chunk_start, &blocks, codec)?;
             from = to;
         }
@@ -223,6 +256,135 @@ pub(super) fn write_file_in_chunks_of(
             written[i] = true;
         }
     }
+    Ok(())
+}
+
+/// Adds `series` to the Pixie file at `path`. If there is no file at `path`,
+/// this is [`write_file`].
+///
+/// A series whose name the file holds extends that series, and its values
+/// must start at the step after the last one the file holds. A series whose
+/// name the file does not hold is added as a new series. Nothing the file
+/// holds is replaced: values that would overlap what is there are refused,
+/// and so are values that would leave a gap.
+///
+/// Every series must be on the file's step. A series of one value with no
+/// step size of its own takes the file's.
+///
+/// Everything that can be checked is checked before a byte is written. If
+/// the write then fails, the file is cut back to the length it had.
+pub fn append_file(path: &str, series: &[&Timeseries], codec: Codec) -> Result<(), PixieError> {
+    if matches!(std::fs::metadata(path), Err(e) if e.kind() == std::io::ErrorKind::NotFound) {
+        return write_file(path, series, codec);
+    }
+    let file = PixieFile::open(path)?;
+    let numbers = numbers_to_append(&file, series)?;
+
+    let mut out = OpenOptions::new().write(true).open(path).map_err(io_error)?;
+    let original_len = out.seek(SeekFrom::End(0)).map_err(io_error)?;
+    let to_cut_back = out.try_clone().map_err(io_error)?;
+    let writer = PixieWriter::resume(BufWriter::new(out), &file);
+    let appended = append_records(writer, series, numbers, codec);
+    if appended.is_err() {
+        let _ = to_cut_back.set_len(original_len);
+    }
+    appended
+}
+
+/// Defines the series that have no number yet, then writes every series' values.
+fn append_records(
+    mut writer: PixieWriter<BufWriter<File>>,
+    series: &[&Timeseries],
+    numbers: Vec<Option<u32>>,
+    codec: Codec,
+) -> Result<(), PixieError> {
+    let mut defined = Vec::with_capacity(series.len());
+    for (one, number) in series.iter().zip(numbers) {
+        defined.push(match number {
+            Some(number) => number,
+            None => writer.define(&one.name)?,
+        });
+    }
+    write_chunks(&mut writer, series, &defined, codec, TARGET_CHUNK_BYTES)?;
     writer.finish()?;
     Ok(())
+}
+
+/// For each of `series`, the number of the series in `file` that it extends,
+/// or `None` if the file has no series of that name. Refuses anything that
+/// cannot be appended.
+fn numbers_to_append(file: &PixieFile, series: &[&Timeseries]) -> Result<Vec<Option<u32>>, PixieError> {
+    fn refuse<T>(what: String) -> Result<T, PixieError> {
+        Err(PixieError::Format(format!("cannot append: {what}")))
+    }
+    let step = file.step_size();
+    let step_text = |step: u64| match step {
+        0 => "an unknown step size".to_string(),
+        seconds => format!("a step of {seconds}s"),
+    };
+    let date = |timestamp: i64| u64_to_date_string_for_step_size(wrap_to_u64(timestamp), step);
+
+    let mut numbers = Vec::with_capacity(series.len());
+    for (i, one) in series.iter().enumerate() {
+        if series[..i].iter().any(|earlier| earlier.name == one.name) {
+            return refuse(format!("series '{}' is given twice", one.name));
+        }
+        // One value shows no step, so it can go on any.
+        let shows_no_step = one.step_size == 0 && one.values.len() <= 1;
+        if one.step_size != step && !shows_no_step {
+            return refuse(format!(
+                "the file has {}, and series '{}' has {}",
+                step_text(step),
+                one.name,
+                step_text(one.step_size)
+            ));
+        }
+        if step == 0 && one.values.len() > 1 {
+            return refuse(format!(
+                "series '{}' has {} values, and the file has an unknown step size",
+                one.name,
+                one.values.len()
+            ));
+        }
+
+        let mut named = file.series().iter().enumerate().filter(|(_, entry)| entry.name() == one.name);
+        let Some((number, entry)) = named.next() else {
+            numbers.push(None);
+            continue;
+        };
+        if named.next().is_some() {
+            return refuse(format!(
+                "the file has more than one series named '{}', so the one to extend is not known",
+                one.name
+            ));
+        }
+        if let (Some(end), false) = (entry.end(step), one.values.is_empty()) {
+            let start = wrap_to_i64(one.start_timestamp);
+            if step == 0 {
+                return refuse(format!(
+                    "series '{}' already has a value, and the file has an unknown step size",
+                    one.name
+                ));
+            }
+            // `end` is the step after the last value, so the last value is one step before it.
+            let last = date(end - step as i64);
+            if start < end {
+                return refuse(format!(
+                    "series '{}' has values to {last} and the values to append start at {}.                      A Pixie file is only extended, and no value in it is replaced",
+                    one.name,
+                    date(start)
+                ));
+            }
+            if start > end {
+                return refuse(format!(
+                    "series '{}' has values to {last} and the values to append start at {},                      which leaves a gap. They must start at {}",
+                    one.name,
+                    date(start),
+                    date(end)
+                ));
+            }
+        }
+        numbers.push(Some(number as u32));
+    }
+    Ok(numbers)
 }

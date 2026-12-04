@@ -52,6 +52,14 @@ impl SeriesEntry {
         self.len == 0
     }
 
+    /// The timestamp one step after the last value, on a step of `step_size`
+    /// seconds, or `None` if the series is empty. A chunk that extends the
+    /// series starts here.
+    pub fn end(&self, step_size: u64) -> Option<i64> {
+        // Each chunk's end was checked to be a timestamp when the records were walked.
+        self.start.map(|start| start + self.len as i64 * step_size as i64)
+    }
+
     /// Bytes the series' blocks take in the file.
     pub fn stored_bytes(&self) -> u64 {
         self.blocks.iter().map(|block| block.length as u64).sum()
@@ -280,6 +288,12 @@ impl PixieFile {
     /// The step size of every series in the file, in seconds. 0 means unknown.
     pub fn step_size(&self) -> u64 {
         self.step_size
+    }
+
+    /// For each series, the timestamp its next chunk must start at, or `None`
+    /// while it is empty.
+    pub(super) fn next_starts(&self) -> Vec<Option<i64>> {
+        self.series.iter().map(|entry| entry.end(self.step_size)).collect()
     }
 
     /// The series, in the order they are defined.

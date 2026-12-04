@@ -14,7 +14,7 @@ mod writer;
 
 pub use codec::Codec;
 pub use reader::{read_all_series, read_series, PixieFile, SeriesEntry};
-pub use writer::{write_file, PixieWriter};
+pub use writer::{append_file, write_file, PixieWriter};
 
 use crate::io::error::KalixIoError;
 
