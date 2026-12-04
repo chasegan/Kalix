@@ -993,23 +993,29 @@ public class PlotInteractionManager {
      * ranges dialog on this axis' row, so it carries the ellipsis (2.4); copy and paste act
      * at once; "Rename…" follows the clipboard as a modify command (1, block 6) and opens the
      * title dialog, as double-clicking the title does; the value axes close with their
-     * auto-range setting, the checkbox after the commands (6).
+     * auto-range setting, the checkbox after the commands (6). Each block is divided from the
+     * next (1), and the X axis, having no setting, ends on "Rename…" with no divider after it.
      *
      * @param hasY2            whether the plot has a right axis, which decides the Y axes' names
      * @param clipboardHasText whether there is anything for "Paste range" to read
      */
     private JMenu buildAxisMenu(Axis axis, boolean hasY2, boolean clipboardHasText) {
         JMenu menu = new JMenu(axis.label(hasY2));
+
+        // Primary (ADR-0002 §1, block 1)
         JMenuItem fit = new JMenuItem("Fit to data");
         fit.addActionListener(e -> fitAxis(axis));
         menu.add(fit);
+        menu.addSeparator();
 
+        // Context-specific (block 2)
         JMenuItem set = new JMenuItem("Set range…");
         set.addActionListener(e -> showSetAxesDialog(axis));
         menu.add(set);
+        menu.addSeparator();
 
-        // Copy and paste go through AxisLimitCodec -- the same codec the Set axis ranges dialog
-        // uses -- so the clipboard always carries the axis' own units.
+        // Clipboard (block 3). Copy and paste go through AxisLimitCodec -- the same codec the
+        // Set axis ranges dialog uses -- so the clipboard always carries the axis' own units.
         JMenuItem copy = new JMenuItem("Copy range");
         copy.addActionListener(e -> copyAxisRange(axis));
         menu.add(copy);
@@ -1017,12 +1023,16 @@ public class PlotInteractionManager {
         paste.addActionListener(e -> pasteAxisRange(axis));
         paste.setEnabled(clipboardHasText);
         menu.add(paste);
+        menu.addSeparator();
 
+        // Modify (block 6)
         JMenuItem rename = new JMenuItem("Rename…");
         rename.addActionListener(e -> renameAxisTitle(axis));
         menu.add(rename);
 
+        // View / state (block 8), on the value axes only
         if (axis.isValueAxis()) {
+            menu.addSeparator();
             JCheckBoxMenuItem autoRange = new JCheckBoxMenuItem("Auto-range");
             autoRange.setSelected(isAutoRange(axis));
             autoRange.addActionListener(
