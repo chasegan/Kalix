@@ -363,12 +363,8 @@ fn test_a_combination_is_committed_the_whole_order() {
 #[test]
 fn test_each_outlet_gets_what_the_outlets_before_it_left() {
     let head = "[acc.licences]\naccounts = name, size, initial,\n           licence, 1000, 20,\n\n[ras.cut]\ntargets = acc.licences\ntrigger = every_step\naction = debit(4)";
-    let second_field = "ds_3 = channel2\n\n[node.channel2]\ntype = routing\nloc = 20, 40\nlag = 0\nds_1 = paddock2\n\n\
-        [node.paddock2]\ntype = field\narea = 1\navailable_water = 1000\ntew = 20\nrew = 8\ninitial_depletion = 1000\n\
-        fallow = bare\ncrop_1 = thirsty\ncrop_1_plant = 1\ncrop_1_viable_area = this.area\nloc = 20, 50\n\
-        crop_1_order = 5\nds_1 = outlet\n";
     let mut model = run(&rig(head, 2, 0, "order = 0\naccounts = licence", "5")
-        .replace("ds_2 = channel\n", &format!("ds_2 = channel\n{second_field}"))
+        .replace("ds_2 = channel\n", &format!("ds_2 = channel\n{SECOND_FIELD}"))
         .replace("[outputs]", "[outputs]\nnode.pump.ds_3"));
     assert_eq!(series(&mut model, "node.dam.ds_1_order")[0], 10.0);
     assert_eq!(series(&mut model, "node.pump.ds_2")[2], 5.0);
@@ -486,4 +482,52 @@ node.paddock.supply
     assert_eq!(series(&mut model, "node.pump.ds_2")[..3], [0.0, 0.0, 510.0]);
     assert_eq!(series(&mut model, "node.ofs.usflow")[2], 510.0);
     assert_eq!(series(&mut model, "node.ofs.volume")[2], 1480.0, "980 + 510 - 10");
+}
+
+/// The same field again, on ds_3
+const SECOND_FIELD: &str = "ds_3 = channel2\n\n[node.channel2]\ntype = routing\nloc = 20, 40\nlag = 0\nds_1 = paddock2\n\n\
+    [node.paddock2]\ntype = field\narea = 1\navailable_water = 1000\ntew = 20\nrew = 8\ninitial_depletion = 1000\n\
+    fallow = bare\ncrop_1 = thirsty\ncrop_1_plant = 1\ncrop_1_viable_area = this.area\nloc = 20, 50\n\
+    crop_1_order = 5\nds_1 = outlet\n";
+
+#[test]
+fn test_accounts_cap_the_own_take_that_goes_down_ds_2() {
+    // 6 ML in the account, 8 wanted: the field's 5 is accepted in full and the user's own 3 is cut to 1.
+    // Both go down ds_2.
+    let head = "[acc.licences]\naccounts = name, size, initial,\n           licence, 1000, 6,";
+    let mut model = run(&rig(head, 0, 0, "order = 3\naccounts = licence", "5")
+        .replace("[outputs]", "[outputs]\nacc.licence.closing_balance"));
+    assert_eq!(series(&mut model, "node.pump.diversion")[0], 6.0);
+    assert_eq!(series(&mut model, "node.pump.ds_2")[0], 6.0, "the field's 5 and the 1 the account left for the user");
+    assert_eq!(series(&mut model, "node.pump.ds_1")[0], 0.0);
+    assert_eq!(series(&mut model, "acc.licence.closing_balance")[0], 0.0);
+    assert_eq!(mass_balance(&model)["pump"], 0.0);
+}
+
+#[test]
+fn test_the_own_take_goes_down_ds_2_and_not_ds_3() {
+    let mut model = run(&rig("", 0, 0, "order = 3", "5")
+        .replace("ds_2 = channel\n", &format!("ds_2 = channel\n{SECOND_FIELD}"))
+        .replace("[outputs]", "[outputs]\nnode.pump.ds_3"));
+    let t = 1;
+    assert_eq!(series(&mut model, "node.pump.diversion")[t], 13.0);
+    assert_eq!(series(&mut model, "node.pump.ds_2")[t], 8.0, "what ds_2 ordered and the user's own 3");
+    assert_eq!(series(&mut model, "node.pump.ds_3")[t], 5.0, "what ds_3 ordered and no more");
+    assert_eq!(series(&mut model, "node.pump.dsflow")[t], 13.0);
+    let mbal = mass_balance(&model);
+    assert_eq!(mbal["pump"], 0.0);
+    assert_eq!(mbal.values().sum::<f64>(), 0.0, "the model balances");
+}
+
+#[test]
+fn test_ds_2_linked_and_ds_1_not() {
+    // The user orders 1.5 times what it takes, and has no link on ds_1: the 4 it lets pass
+    // leaves the model at the user, and the 8 it takes goes down ds_2.
+    let mut model = run(&rig("", 0, 0, "order = 3\norder_factor = 1.5", "5").replace("ds_1 = outlet\nds_2 = channel", "ds_2 = channel"));
+    let t = 1;
+    assert_eq!(series(&mut model, "node.pump.usflow")[t], 12.0);
+    assert_eq!(series(&mut model, "node.pump.ds_2")[t], 8.0);
+    assert_eq!(series(&mut model, "node.pump.ds_1")[t], 4.0);
+    assert_eq!(series(&mut model, "node.pump.dsflow")[t], 12.0, "ds_1 is there with or without a link");
+    assert_eq!(mass_balance(&model)["pump"], -4.0);
 }

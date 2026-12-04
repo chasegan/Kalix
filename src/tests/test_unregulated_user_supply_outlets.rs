@@ -302,3 +302,32 @@ fn test_supply_outlet_round_trips() {
     let reloaded = IniModelIO::read_model_string(&rendered).expect("canonical render should re-load");
     assert_eq!(IniModelIO::model_to_string(&reloaded), rendered);
 }
+
+/// The same field again, on ds_3
+const SECOND_FIELD: &str = "ds_3 = channel2\n\n[node.channel2]\ntype = routing\nloc = 20, 40\nlag = 0\nds_1 = paddock2\n\n\
+    [node.paddock2]\ntype = field\narea = 1\navailable_water = 1000\ntew = 20\nrew = 8\ninitial_depletion = 1000\n\
+    fallow = bare\ncrop_1 = thirsty\ncrop_1_plant = 1\ncrop_1_viable_area = this.area\nloc = 20, 50\n\
+    crop_1_order = 5\nds_1 = outlet\n";
+
+#[test]
+fn test_the_own_take_goes_down_ds_2_and_not_ds_3() {
+    let mut model = run(&rig("", &unregulated_river("100"), 0, "demand = 3", "5")
+        .replace("ds_2 = channel\n", &format!("ds_2 = channel\n{SECOND_FIELD}"))
+        .replace("[outputs]", "[outputs]\nnode.pump.ds_3"));
+    assert_eq!(series(&mut model, "node.pump.diversion")[0], 13.0);
+    assert_eq!(series(&mut model, "node.pump.ds_2")[0], 8.0, "what ds_2 ordered and the user's own 3");
+    assert_eq!(series(&mut model, "node.pump.ds_3")[0], 5.0, "what ds_3 ordered and no more");
+    assert_eq!(series(&mut model, "node.pump.dsflow")[0], 100.0);
+    assert_eq!(mass_balance(&model)["pump"], 0.0);
+}
+
+#[test]
+fn test_ds_2_linked_and_ds_1_not() {
+    // No link on ds_1: the 92 the user lets pass leaves the model at the user, and the 8 it
+    // takes goes down ds_2.
+    let mut model = run(&rig("", &unregulated_river("100"), 0, "demand = 3", "5").replace("ds_1 = outlet\nds_2 = channel", "ds_2 = channel"));
+    assert_eq!(series(&mut model, "node.pump.ds_2")[0], 8.0);
+    assert_eq!(series(&mut model, "node.pump.ds_1")[0], 92.0);
+    assert_eq!(series(&mut model, "node.pump.dsflow")[0], 100.0, "ds_1 is there with or without a link");
+    assert_eq!(mass_balance(&model)["pump"], -92.0);
+}
