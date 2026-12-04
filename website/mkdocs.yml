@@ -234,6 +234,7 @@ nav:
               - "0023 Negative inputs add no water": code/design/adrs/0023-negative-inputs-add-no-water.md
               - "0024 Pixie carries codec blocks, with no index": code/design/adrs/0024-pixie-carries-codec-blocks-with-no-index.md
               - "0025 Build a context menu when it is shown": code/design/adrs/0025-build-a-context-menu-when-it-is-shown.md
+              - "0026 ds_2 and above exist only where defined": code/design/adrs/0026-outlets-above-ds-1-exist-only-where-defined.md
           - Website:
               - code/design/website/index.md
   # Contact (docs/contact.md) runs inside the Material theme but hides both
