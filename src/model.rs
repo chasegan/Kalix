@@ -558,7 +558,7 @@ impl Model {
                         node_name, name),
                     Some(i) => format!(
                         "Node '{}' has no output '{}' (in reference '{}').{}",
-                        self.nodes[i].get_name(), output, name, Self::missing_outlet_hint(output)),
+                        self.nodes[i].get_name(), output, name, self.missing_outlet_hint(i, output)),
                 });
             }
             if name_lower.starts_with("var.") {
@@ -569,16 +569,29 @@ impl Model {
         Ok(())
     }
 
-    /// What to add to "has no output" when the output is one of an outlet above ds_1:
-    /// the likeliest cause is that the outlet has no link (ADR-0026 §2). Empty otherwise.
-    fn missing_outlet_hint(output: &str) -> String {
-        let outlet = output.get(..4).unwrap_or("");
-        match outlet {
-            "ds_2" | "ds_3" | "ds_4" if output.len() == 4 || output[4..].starts_with('_') => format!(
-                " An outlet above ds_1 exists only where it has a link, such as '{outlet} = some_node'. \
-                 Link it to a blackhole to keep its results without changing where the water goes."),
-            _ => String::new(),
+    /// What to add to "has no output" where the cause is that the outlet has no link: the
+    /// output is one of ds_2 to ds_4, the node is of a type that has such outlets, and this
+    /// one has no link (ADR-0026 §2). Empty otherwise.
+    fn missing_outlet_hint(&self, node_idx: usize, output: &str) -> String {
+        let outlet: u8 = match output.get(..4) {
+            Some("ds_2") => 1,
+            Some("ds_3") => 2,
+            Some("ds_4") => 3,
+            _ => return String::new(),
+        };
+        if !(output.len() == 4 || output[4..].starts_with('_')) {
+            return String::new();
         }
+        let has_such_outlets = matches!(self.nodes[node_idx],
+            NodeEnum::SplitterNode(_) | NodeEnum::StorageNode(_) | NodeEnum::FieldNode(_) |
+            NodeEnum::RegulatedUserNode(_) | NodeEnum::UnregulatedUserNode(_));
+        let linked = self.outgoing_links[node_idx].iter().any(|&link_idx| self.links[link_idx].from_outlet == outlet);
+        if !has_such_outlets || linked {
+            return String::new();
+        }
+        let outlet = &output[..4];
+        format!(" An outlet above ds_1 exists only where it has a link, such as '{outlet} = some_node'. \
+                 Link it to a blackhole to keep its results without changing where the water goes.")
     }
 
     /// Every `data.*` series must resolve to an actual input column. Internal

@@ -1,5 +1,5 @@
 // Tests for a splitter whose ds_2 has no link. ds_2 and above exist only
-// where the model file defines them (ADR-0026 §2): without the line the
+// where they have a link (ADR-0026 §2): without one the
 // splitter has no ds_2, the effluent leaves the model at the splitter, and
 // dsflow is the water on ds_1. The effluent result records the flow the
 // splitter takes off the main channel either way.
@@ -102,6 +102,11 @@ fn test_without_ds_2_there_is_no_ds_2_result() {
     let error = model.configure().expect_err("a reference to an outlet that is not there");
     assert!(error.contains("has no output 'ds_2'"), "{error}");
     assert!(error.contains("exists only where it has a link"), "the error says why: {error}");
+    // A node type with no ds_2 at all gets no such advice
+    let ini = rig("", "").replace("[node.below]\ntype = gauge", "[node.below]\ntype = inflow\ninflow = node.river.ds_2[-1, 0]");
+    let mut model = IniModelIO::read_model_string(&ini).expect("model should load");
+    let error = model.configure().expect_err("an inflow node has no ds_2");
+    assert!(error.contains("has no output 'ds_2'") && !error.contains("has a link"), "{error}");
 }
 
 #[test]
