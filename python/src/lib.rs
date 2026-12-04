@@ -86,6 +86,13 @@ fn pixie_write_err_to_py(path: &str, e: PixieError) -> PyErr {
     }
 }
 
+/// Warns that a Pixie file ended inside a record, which a writer leaves when
+/// it is stopped part-way.
+fn warn_of_a_part_record(py: Python<'_>, message: String) -> PyResult<()> {
+    // Level 2 is the caller of the `kalix` function, not the function itself.
+    PyErr::warn_bound(py, &py.get_type_bound::<pyo3::exceptions::PyUserWarning>(), &message, 2)
+}
+
 /// Names a Pixie codec, or `None` for the default.
 fn codec_from_name(name: Option<&str>) -> PyResult<Option<Codec>> {
     name.map(|name| Codec::parse(name).map_err(PyValueError::new_err)).transpose()
@@ -107,12 +114,16 @@ fn old_pair_read_refusal(path: &str) -> String {
 #[pyfunction]
 #[pyo3(signature = (input_path, output_path, codec=None))]
 fn _convert_file_raw(
+    py: Python<'_>,
     input_path: &str,
     output_path: &str,
     codec: Option<&str>,
 ) -> PyResult<(usize, usize, Vec<String>)> {
     let summary = kalix::io::convert::convert_ts_file(input_path, output_path, codec_from_name(codec)?)
         .map_err(PyValueError::new_err)?;
+    if let Some(note) = summary.incomplete_note(input_path) {
+        warn_of_a_part_record(py, note)?;
+    }
     Ok((summary.n_series, summary.n_points, summary.outputs))
 }
 
@@ -127,43 +138,89 @@ fn _read_pixie_raw<'py>(
     if oldpixie::is_old_pixie_path(path) {
         return Err(PyValueError::new_err(old_pair_read_refusal(path)));
     }
-    let series_list = pixie::read_all_series(path).map_err(pixie_read_err_to_py)?;
+    let file = pixie::PixieFile::open(path).map_err(pixie_read_err_to_py)?;
+    if file.incomplete_bytes() > 0 {
+        warn_of_a_part_record(
+            py,
+            format!(
+                "'{path}' ends inside a record. Its last {} bytes are part of that record and are not read",
+                file.incomplete_bytes()
+            ),
+        )?;
+    }
+    let series_list = file.read_all().map_err(pixie_read_err_to_py)?;
 
     if series_list.is_empty() {
         return Err(PyValueError::new_err("No series in file"));
     }
 
-    // One DataFrame has one set of timestamps, so series with values must share
-    // it; a mismatch is refused rather than shown misaligned. An empty series has
-    // no timestamps of its own and becomes a column of NaN on the others'.
-    let mut timestamps: Vec<i64> = Vec::new();
-    if let Some(first) = series_list.iter().find(|s| !s.values.is_empty()) {
-        for s in series_list.iter().filter(|s| !s.values.is_empty()) {
-            if s.start_timestamp != first.start_timestamp
-                || s.step_size != first.step_size
-                || s.values.len() != first.values.len()
-            {
+    // One DataFrame has one set of timestamps. It runs from the earliest start
+    // to the latest end of the series, and a series is NaN where it has no
+    // value. An empty series is NaN throughout.
+    let with_values = || series_list.iter().filter(|s| !s.values.is_empty());
+    let end_of = |s: &Timeseries| {
+        wrap_to_i64(s.start_timestamp) as i128 + s.values.len() as i128 * s.step_size as i128
+    };
+    let first = with_values().map(|s| wrap_to_i64(s.start_timestamp)).min();
+    let step = series_list[0].step_size;
+    let rows: usize = match first {
+        None => 0,
+        // With no step size each series has one value. They share a row only
+        // if they share its timestamp.
+        Some(first) if step == 0 => {
+            if let Some(other) = with_values().find(|s| wrap_to_i64(s.start_timestamp) != first) {
                 return Err(PyValueError::new_err(format!(
-                    "Series '{}' and '{}' do not have the same timestamps; one DataFrame holds one set",
-                    first.name, s.name
+                    "'{path}' has no step size and series '{}' is at another time than the first, \
+                     so one DataFrame cannot hold them",
+                    other.name
                 )));
             }
+            1
         }
-        // Reconstruct timestamps as signed Unix seconds.
-        timestamps.reserve(first.values.len());
-        for i in 0..first.values.len() {
-            let wrapped = first
-                .start_timestamp
-                .wrapping_add((i as u64).wrapping_mul(first.step_size));
-            timestamps.push(wrap_to_i64(wrapped));
+        Some(first) => {
+            let end = with_values().map(end_of).max().unwrap_or(first as i128);
+            let rows = (end - first as i128) / step as i128;
+            let held: usize = with_values().map(|s| s.values.len()).sum();
+            // Series far apart in time would ask for a frame that is nearly all
+            // NaN. The frame holds a value for every series at every step.
+            let cells = rows * series_list.len() as i128;
+            let limit = held.saturating_mul(8).max(50_000_000);
+            if cells > limit as i128 {
+                return Err(PyValueError::new_err(format!(
+                    "'{path}' is too sparse to read as one DataFrame. It holds {held} values, \
+                     and a frame of its {} series over {rows} steps would hold {cells} values",
+                    series_list.len()
+                )));
+            }
+            if let Some(off) =
+                with_values().find(|s| (wrap_to_i64(s.start_timestamp) as i128 - first as i128) % step as i128 != 0)
+            {
+                return Err(PyValueError::new_err(format!(
+                    "'{path}': series '{}' is not on the same steps as the earliest series, \
+                     so one DataFrame cannot hold them",
+                    off.name
+                )));
+            }
+            rows as usize
         }
-    }
-    let n = timestamps.len();
+    };
+    let first = first.unwrap_or(0);
+    let timestamps: Vec<i64> = (0..rows).map(|i| (first as i128 + i as i128 * step as i128) as i64).collect();
     let ts_array = timestamps.into_pyarray_bound(py);
 
     let dict = PyDict::new_bound(py);
     for s in series_list {
-        let values = if s.values.is_empty() { vec![f64::NAN; n] } else { s.values };
+        let values = if s.values.len() == rows {
+            s.values
+        } else {
+            let mut filled = vec![f64::NAN; rows];
+            if !s.values.is_empty() {
+                // `rows` fits the file's span, so this row number is within it.
+                let at = ((wrap_to_i64(s.start_timestamp) as i128 - first as i128) / step.max(1) as i128) as usize;
+                filled[at..at + s.values.len()].copy_from_slice(&s.values);
+            }
+            filled
+        };
         dict.set_item(s.name, values.into_pyarray_bound(py))?;
     }
 
@@ -176,14 +233,17 @@ fn _read_pixie_raw<'py>(
 /// - `series_names`: list of column names, one per array in `values_per_series`.
 /// - `values_per_series`: list of 1-D numpy arrays (float64), same length as timestamps.
 /// - `codec`: the codec's name, or `None` for the default.
+/// - `append`: add to the file at `path` and replace nothing in it. Without
+///   it, a file at `path` is replaced.
 #[pyfunction]
-#[pyo3(signature = (path, series_names, timestamps_unix_seconds, values_per_series, codec=None))]
+#[pyo3(signature = (path, series_names, timestamps_unix_seconds, values_per_series, codec=None, append=false))]
 fn _write_pixie_raw(
     path: &str,
     series_names: Vec<String>,
     timestamps_unix_seconds: PyReadonlyArray1<i64>,
     values_per_series: Vec<PyReadonlyArray1<f64>>,
     codec: Option<&str>,
+    append: bool,
 ) -> PyResult<()> {
     let codec = codec_from_name(codec)?.unwrap_or(Codec::DEFAULT);
     if oldpixie::is_old_pixie_path(path) {
@@ -251,7 +311,12 @@ fn _write_pixie_raw(
     }
 
     let refs: Vec<&Timeseries> = series_vec.iter().collect();
-    pixie::write_file(path, &refs, codec).map_err(|e| pixie_write_err_to_py(path, e))
+    let written = if append {
+        pixie::append_file(path, &refs, codec)
+    } else {
+        pixie::write_file(path, &refs, codec)
+    };
+    written.map_err(|e| pixie_write_err_to_py(path, e))
 }
 
 /// Run a simulation from an INI model file and write optional outputs to disk.

@@ -354,8 +354,19 @@ mod tests {
         let path = write_pixie_fixture("ini_pixie_errors");
         let ini = model_with_data_line(&path.display().to_string());
 
-        let mut bytes = std::fs::read(&path).unwrap();
-        bytes.truncate(bytes.len() - 1);
+        // A file that ends inside a record is not run on, though a reader shows what it holds.
+        let whole = std::fs::read(&path).unwrap();
+        std::fs::write(&path, &whole[..whole.len() - 1]).unwrap();
+        match IniModelIO::read_model_string(&ini) {
+            Err(KalixIoError::Parse(msg)) => {
+                assert!(msg.contains("climate.pxy") && msg.contains("ends inside a record"), "{msg}")
+            }
+            other => panic!("expected KalixIoError::Parse, got {:?}", other.map(|_| ())),
+        }
+
+        // The last byte is in a block, so its checksum no longer matches.
+        let mut bytes = whole;
+        *bytes.last_mut().unwrap() ^= 0xFF;
         std::fs::write(&path, &bytes).unwrap();
         match IniModelIO::read_model_string(&ini) {
             Err(KalixIoError::Parse(msg)) => assert!(msg.contains("climate.pxy"), "{msg}"),

@@ -121,6 +121,30 @@ A Pixie file is named `.pxy`. `write_pixie` takes an optional `codec`
 unchanged. An old Pixie pair (`.pxt` and `.pxb`) is not read by `read_pixie`.
 `kalix.convert("old.pxt", "new.pxy")` brings one into the current format.
 
+`write_pixie` replaces a file that is already there. With `append=True` it
+adds to the file and replaces nothing in it:
+
+```python
+kalix.write_pixie("out.pxy", first_year)
+kalix.write_pixie("out.pxy", second_year, append=True)
+```
+
+A column whose name the file holds extends that series. Its first row must be
+the step after the last value in the file, so rows that overlap the file or
+leave a gap raise `ValueError` and the file is left as it was. A column whose
+name the file does not hold is added as a new series. If there is no file,
+it is written. Write at least two rows first, because a file written from one
+row has no timestep and cannot be extended. Only one process may append to a
+file at a time.
+
+`read_pixie` puts every series on one index, from the earliest start to the
+latest end. A series is NaN where the file holds no value for it.
+
+A writer that is stopped part-way leaves a file that ends inside a record.
+`read_pixie` reads what the file holds before that record and warns. An
+append to such a file is refused. `kalix.convert(path, path)` writes what it
+holds to a whole file, which can then be appended to.
+
 `write_pixie` prefers a tz-aware `DatetimeIndex`, but will try to coerce other
 inputs (emitting a `UserWarning` when it does):
 

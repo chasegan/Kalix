@@ -1,6 +1,10 @@
 """Round-trip tests for kalix.read_pixie / kalix.write_pixie."""
 from __future__ import annotations
 
+import subprocess
+import sys
+import warnings
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -77,6 +81,74 @@ def test_roundtrip_under_each_codec(tmp_path, codec):
     pd.testing.assert_frame_equal(df, kalix.read_pixie(path), check_freq=False)
 
 
+def test_append_extends_the_columns_the_file_holds(tmp_path):
+    df = _make_df(60)
+    path = tmp_path / "grow.pxy"
+    kalix.write_pixie(path, df.iloc[:40], append=True)  # no file yet: it is written
+    # The columns are matched by name, in whatever order they are given.
+    kalix.write_pixie(path, df.iloc[40:][["level", "flow"]], codec="px1", append=True)
+    pd.testing.assert_frame_equal(kalix.read_pixie(path), df, check_freq=False)
+
+
+def test_append_adds_a_column_the_file_does_not_hold(tmp_path):
+    df = _make_df(60)
+    path = tmp_path / "wider.pxy"
+    kalix.write_pixie(path, df[["flow"]])
+    kalix.write_pixie(path, df[["level"]], append=True)
+    pd.testing.assert_frame_equal(kalix.read_pixie(path), df, check_freq=False)
+
+
+def test_append_a_row_at_a_time(tmp_path):
+    df = _make_df(12)
+    path = tmp_path / "rows.pxy"
+    kalix.write_pixie(path, df.iloc[:2])
+    for row in range(2, 12):
+        kalix.write_pixie(path, df.iloc[row:row + 1], append=True)
+    pd.testing.assert_frame_equal(kalix.read_pixie(path), df, check_freq=False)
+
+
+def test_a_file_written_from_one_row_cannot_be_extended_and_the_refusal_says_why(tmp_path):
+    df = _make_df(3)
+    path = tmp_path / "one_row.pxy"
+    kalix.write_pixie(path, df.iloc[:1], append=True)
+    for more in (df.iloc[1:2], df.iloc[1:3]):
+        with pytest.raises(ValueError, match="Write it again from two or more values to give it one"):
+            kalix.write_pixie(path, more, append=True)
+    # Two rows show the step, and the file is then extended a row at a time.
+    kalix.write_pixie(path, df.iloc[:2])
+    kalix.write_pixie(path, df.iloc[2:3], append=True)
+    pd.testing.assert_frame_equal(kalix.read_pixie(path), df, check_freq=False)
+
+
+def test_append_replaces_nothing_and_leaves_no_gap(tmp_path):
+    df = _make_df(30)
+    path = tmp_path / "fixed.pxy"
+    kalix.write_pixie(path, df.iloc[:20])
+    before = path.read_bytes()
+
+    with pytest.raises(ValueError, match="2020-01-01T19:00:00. A Pixie file is only extended, and no value in it is replaced"):
+        kalix.write_pixie(path, df.iloc[19:], append=True)
+    with pytest.raises(ValueError, match="2020-01-01T21:00:00, which leaves a gap. They must start at 2020-01-01T20:00:00"):
+        kalix.write_pixie(path, df.iloc[21:], append=True)
+    daily = pd.DataFrame(
+        {"other": [1.0, 2.0]}, index=pd.date_range("2020-01-01", periods=2, freq="D", tz="UTC")
+    )
+    with pytest.raises(ValueError, match="the file has a step of 3600s"):
+        kalix.write_pixie(path, daily, append=True)
+    assert path.read_bytes() == before
+
+    # Without append, the same call replaces the file.
+    kalix.write_pixie(path, df.iloc[19:])
+    assert len(kalix.read_pixie(path)) == 11
+
+
+def test_append_refuses_a_name_the_file_holds_twice(tmp_path):
+    path = tmp_path / "twins.pxy"
+    _build_pxy(path, 3600, ["twin", "twin"], [])
+    with pytest.raises(ValueError, match="more than one series named 'twin'"):
+        kalix.write_pixie(path, _make_df(3).rename(columns={"flow": "twin"}), append=True)
+
+
 def test_write_rejects_an_unknown_codec(tmp_path):
     with pytest.raises(ValueError, match="unknown codec 'gorilla'"):
         kalix.write_pixie(tmp_path / "test.pxy", _make_df(5), codec="gorilla")
@@ -112,11 +184,78 @@ def test_simulate_refuses_an_old_pixie_output_name_before_the_run(tmp_path):
 
 
 def test_read_of_a_damaged_file_is_a_valueerror(tmp_path):
-    path = tmp_path / "cut.pxy"
+    path = tmp_path / "damaged.pxy"
     kalix.write_pixie(path, _make_df(50))
-    path.write_bytes(path.read_bytes()[:-1])
-    with pytest.raises(ValueError, match="cut.pxy"):
+    data = bytearray(path.read_bytes())
+    data[-1] ^= 0xFF  # inside a block, whose checksum then does not match
+    path.write_bytes(bytes(data))
+    with pytest.raises(ValueError, match="damaged.pxy"):
         kalix.read_pixie(path)
+
+
+def test_a_file_that_ends_inside_a_record_reads_as_its_whole_records_with_a_warning(tmp_path):
+    df = _make_df(50)
+    path = tmp_path / "cut.pxy"
+    kalix.write_pixie(path, df.iloc[:30])
+    whole = len(path.read_bytes())
+    kalix.write_pixie(path, df.iloc[30:40], append=True)
+    path.write_bytes(path.read_bytes()[:-5])  # the append was stopped five bytes short
+    part = len(path.read_bytes()) - whole
+
+    with pytest.warns(UserWarning, match=f"ends inside a record. Its last {part} bytes"):
+        back = kalix.read_pixie(path)
+    pd.testing.assert_frame_equal(back, df.iloc[:30], check_freq=False)
+
+    # An append does not cut the part record off. The file is left as it is.
+    cut = path.read_bytes()
+    with pytest.raises(ValueError, match=f"the file ends inside a record, and its last {part} bytes"):
+        kalix.write_pixie(path, df.iloc[30:], append=True)
+    assert path.read_bytes() == cut
+
+    # convert writes the whole records to a whole file and says what it left out.
+    with pytest.warns(UserWarning, match=f"Its last {part} bytes are part of that record and were not converted"):
+        kalix.convert(path, path)
+    kalix.write_pixie(path, df.iloc[30:], append=True)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        pd.testing.assert_frame_equal(kalix.read_pixie(path), df, check_freq=False)
+
+
+def test_an_ordinary_file_of_one_long_and_many_short_series_reads(tmp_path):
+    """One gauge of 135 years and 120 gauges of 10 years is a frame of 6 million values."""
+    day = 86400
+    names = ["long"] + [f"g{i}" for i in range(120)]
+    chunks = [(0, {0: [1.0] * 49308})] + [(45000 * day, {i: [2.0] * 3652}) for i in range(1, 121)]
+    path = tmp_path / "gauges.pxy"
+    _build_pxy(path, day, names, chunks)
+    df = kalix.read_pixie(path)
+    assert df.shape == (49308, 121)
+    assert df["g7"].count() == 3652
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="needs a file size limit")
+def test_an_append_that_fails_part_way_cuts_the_file_back(tmp_path):
+    """The write is stopped by a file size limit, in another process so the limit ends with it."""
+    path = tmp_path / "limited.pxy"
+    kalix.write_pixie(path, _make_df(100))
+    before = path.read_bytes()
+    script = (
+        "import resource, signal, sys\n"
+        "import numpy as np, pandas as pd, kalix\n"
+        "signal.signal(signal.SIGXFSZ, signal.SIG_IGN)\n"
+        "path, size = sys.argv[1], int(sys.argv[2])\n"
+        "idx = pd.date_range('2020-01-05 04:00', periods=200000, freq='h', tz='UTC')\n"
+        "rng = np.random.default_rng(1)\n"
+        "df = pd.DataFrame({'flow': rng.random(200000), 'level': rng.random(200000)}, index=idx)\n"
+        "resource.setrlimit(resource.RLIMIT_FSIZE, (size + 40000, resource.RLIM_INFINITY))\n"
+        "try:\n"
+        "    kalix.write_pixie(path, df, codec='raw', append=True)\n"
+        "except OSError:\n"
+        "    sys.exit(7)\n"
+    )
+    done = subprocess.run([sys.executable, "-c", script, str(path), str(len(before))], check=False)
+    assert done.returncode == 7, "the append should fail with an OSError"
+    assert path.read_bytes() == before
 
 
 def test_pre1970_timestamps(tmp_path):
@@ -167,16 +306,56 @@ def test_empty_series_is_a_nan_column(tmp_path):
     assert df.index[0] == pd.Timestamp("2020-01-01", tz="UTC")
 
 
-def test_series_with_values_on_different_timestamps_are_refused(tmp_path):
-    """Two full series that start on different days cannot share one index; refused, not misaligned."""
+def test_series_over_different_dates_share_an_index_with_nan_where_one_has_no_value(tmp_path):
     path = tmp_path / "starts.pxy"
-    _build_pxy(path, 86400, ["a", "b"], [
+    day = 86400
+    _build_pxy(path, day, ["a", "b", "empty"], [
         (1577836800, {0: [1.0, 2.0, 3.0]}),
-        (1577836800 + 86400, {1: [4.0, 5.0, 6.0]}),
+        (1577836800 + day, {1: [4.0, 5.0, 6.0]}),
     ])
+    df = kalix.read_pixie(path)
+    assert list(df.index) == list(pd.date_range("2020-01-01", periods=4, freq="D", tz="UTC"))
+    np.testing.assert_array_equal(df["a"].to_numpy(), [1.0, 2.0, 3.0, np.nan])
+    np.testing.assert_array_equal(df["b"].to_numpy(), [np.nan, 4.0, 5.0, 6.0])
+    assert df["empty"].isna().all()
 
-    with pytest.raises(ValueError, match="do not have the same timestamps"):
-        kalix.read_pixie(path)
+
+def test_read_refuses_series_that_cannot_share_an_index(tmp_path):
+    day = 86400
+    off = tmp_path / "off.pxy"
+    _build_pxy(off, day, ["a", "b"], [(0, {0: [1.0, 2.0]}), (3600, {1: [4.0, 5.0]})])
+    with pytest.raises(ValueError, match="series 'b' is not on the same steps as the earliest series, so one DataFrame cannot hold them"):
+        kalix.read_pixie(off)
+
+    sparse = tmp_path / "sparse.pxy"
+    _build_pxy(sparse, 1, ["a", "b"], [(0, {0: [1.0]}), (10**10, {1: [4.0]})])
+    with pytest.raises(ValueError, match="is too sparse to read as one DataFrame. It holds 2 values"):
+        kalix.read_pixie(sparse)
+
+    # Many series make the frame wide, so the limit is on its cells and not its rows.
+    wide = tmp_path / "wide.pxy"
+    names = [f"s{i}" for i in range(60)]
+    chunks = [(i, {i: [1.0]}) for i in range(59)] + [(1_000_000, {59: [1.0]})]
+    _build_pxy(wide, 1, names, chunks)
+    with pytest.raises(ValueError, match="It holds 60 values, and a frame of its 60 series over 1000001 steps would hold 60000060 values"):
+        kalix.read_pixie(wide)
+
+    no_step = tmp_path / "no_step.pxy"
+    _build_pxy(no_step, 0, ["a", "b"], [(0, {0: [1.0]}), (day, {1: [4.0]})])
+    with pytest.raises(ValueError, match="has no step size and series 'b' is at another time than the first, so one DataFrame cannot hold them"):
+        kalix.read_pixie(no_step)
+
+
+def test_append_of_a_later_column_reads_back_with_nan_before_it(tmp_path):
+    df = _make_df(60)
+    path = tmp_path / "later.pxy"
+    kalix.write_pixie(path, df.iloc[:40])
+    later = df.iloc[40:].assign(extra=np.arange(20.0))
+    kalix.write_pixie(path, later, append=True)
+    back = kalix.read_pixie(path)
+    pd.testing.assert_frame_equal(back[["flow", "level"]], df, check_freq=False)
+    assert back["extra"].iloc[:40].isna().all()
+    np.testing.assert_array_equal(back["extra"].iloc[40:].to_numpy(), np.arange(20.0))
 
 
 def test_nan_preserved(tmp_path):

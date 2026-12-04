@@ -4,6 +4,9 @@ import com.kalix.ide.flowviz.data.TimeSeriesData;
 import com.kalix.ide.io.pixie.PixieFile;
 import com.kalix.ide.io.pixie.PixieFormat;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.io.File;
 import java.io.IOException;
 import java.lang.ref.SoftReference;
@@ -47,6 +50,8 @@ import java.util.concurrent.Executors;
  * callers hop to the EDT themselves.
  */
 public final class PixieStore {
+
+    private static final Logger logger = LoggerFactory.getLogger(PixieStore.class);
 
     /** A request against a file that has changed on disk since {@link #open}. */
     public static final class StaleFileException extends IOException {
@@ -195,6 +200,10 @@ public final class PixieStore {
         // mid-read fails the next stamp check instead of being trusted.
         Stamp stamp = Stamp.of(file);
         PixieFile records = PixieFile.open(file);
+        if (records.incompleteBytes() > 0) {
+            logger.warn("{} ends inside a record. Its last {} bytes are part of that record and are not read.",
+                file, records.incompleteBytes());
+        }
         List<PixieReader.SeriesInfo> series = List.copyOf(PixieReader.seriesInfo(records));
         synchronized (this) {
             // A concurrent open of the same bytes may have installed an entry while we

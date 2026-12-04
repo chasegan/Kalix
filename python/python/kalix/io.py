@@ -33,9 +33,27 @@ def read_pixie(path: PathLike) -> pd.DataFrame:
     DataFrame
         Index is a UTC ``DatetimeIndex`` named ``"date"``, or ``"datetime"``
         when the timestamps carry a time of day (the engine's CSV heading
-        rule); columns are series names with float64 values. Series with
-        values must have the same timestamps, else ``ValueError``; an empty
-        series is a column of NaN.
+        rule); columns are series names with float64 values. The index runs
+        from the earliest start to the latest end of the series, and a series
+        is NaN where the file holds no value for it. A value the file does
+        not hold and a NaN it does hold look the same in the frame.
+
+    Warns
+    -----
+    UserWarning
+        The file ends inside a record, which a writer leaves when it is
+        stopped part-way. The whole records before it are read.
+
+    Raises
+    ------
+    ValueError
+        The file is damaged or is not a Pixie file. This is also raised when
+        the series cannot share one index. That is the case when a series
+        starts off the steps of the earliest one. It is also the case when
+        the frame would hold more than 8 times the values the file holds and
+        more than 50 million values.
+    OSError
+        The file could not be opened or read.
     """
     timestamps_sec, series_dict = _read_pixie_raw(str(path))
     return build_time_indexed_df(timestamps_sec, series_dict)
@@ -117,10 +135,12 @@ def write_pixie(
     path: PathLike,
     df: pd.DataFrame,
     codec: Optional[str] = None,
+    append: bool = False,
 ) -> None:
     """Write a pandas DataFrame to a Pixie file (``.pxy``).
 
-    Values are stored bit for bit, whichever codec is used.
+    Values are stored bit for bit, whichever codec is used. A file already at
+    ``path`` is replaced, unless ``append`` is given.
 
     Parameters
     ----------
@@ -145,6 +165,38 @@ def write_pixie(
     codec
         How the values are compressed: ``"lz4s"`` (the default), ``"px1"`` or
         ``"raw"``. The codecs differ in file size and speed only.
+    append
+        Add ``df`` to the file at ``path`` and replace nothing in it. If
+        there is no file at ``path``, it is written.
+
+        A column whose name the file holds extends that series, and its first
+        row must be the step after the last value the file holds. A column
+        whose name the file does not hold is added as a new series. Rows that
+        overlap what the file holds are refused, and so are rows that would
+        leave a gap. ``df`` must be on the file's timestep. A ``df`` of one
+        row shows no timestep, so it is accepted on any. A new column is not
+        checked against the times of the others, and ``read_pixie`` refuses
+        a file whose series start off each other's steps.
+
+        A file that was first written from one row has no timestep and cannot
+        be extended. Write the first two rows together.
+
+        Only one process may append to a file at a time.
+
+        A file that ends inside a record is refused and left as it is.
+        ``kalix.convert(path, path)`` writes what it holds to a whole file.
+
+        The codec applies to the values being added, and may differ from the
+        codec of the values the file holds.
+
+    Raises
+    ------
+    ValueError
+        ``df`` cannot be written as asked. With ``append``, the file is left
+        as it was.
+    OSError
+        The file could not be written. With ``append``, the file is cut back
+        to the length it had, and a file that was not there is removed.
     """
     df = _coerce_to_datetime_index(df)
     if df.empty:
@@ -168,6 +220,7 @@ def write_pixie(
         timestamps_sec,
         values_per_series,
         codec,
+        append,
     )
 
 
@@ -209,6 +262,12 @@ def convert(
         failed write. ``.res.csv`` is refused by name (the engine has no
         reader or writer for it — Source result files are handled on the IDE
         side only).
+
+    Warns
+    -----
+    UserWarning
+        A Pixie input ends inside a record, which a writer leaves when it is
+        stopped part-way. The whole records before it are converted.
     """
     _n_series, _n_points, outputs = _convert_file_raw(str(input_path), str(output_path), codec)
     return list(outputs)

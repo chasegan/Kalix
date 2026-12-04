@@ -206,7 +206,7 @@ Series are referenced by the sanitised file name, so `climate.pxy` gives `data.c
 
 - You cannot see the data in a text editor. `kalix list` and the IDE show what a file holds.
 
-- A Pixie file does not mark its own end. A file that was cut off between two of its records reads as a shorter result. Kalix reports a write that fails, and the file that the failed write leaves behind should be deleted. A cut-short `.csv.gz` is refused.
+- A Pixie file does not mark its own end. A file that was cut off reads as a shorter result. If it was cut off part-way through a record, `kalix list` says so. Kalix reports a write that fails, and the file that the failed write leaves behind should be deleted. A cut-short `.csv.gz` is refused.
 
 **File listing**
 
