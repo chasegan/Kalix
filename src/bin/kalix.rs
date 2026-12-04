@@ -593,10 +593,15 @@ fn main() {
                 })
             });
             match kalix::io::convert::convert_ts_file(&input_file, &output_file, codec) {
-                Ok(summary) => println!(
-                    "Converted {} series ({} points): {} -> {}",
-                    summary.n_series, summary.n_points, input_file, summary.outputs.join(" + ")
-                ),
+                Ok(summary) => {
+                    println!(
+                        "Converted {} series ({} points): {} -> {}",
+                        summary.n_series, summary.n_points, input_file, summary.outputs.join(" + ")
+                    );
+                    if let Some(note) = summary.incomplete_note(&input_file) {
+                        eprintln!("Warning: {note}.");
+                    }
+                }
                 Err(e) => {
                     eprintln!("Error: {}", e);
                     std::process::exit(1);

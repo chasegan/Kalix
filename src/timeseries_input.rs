@@ -154,7 +154,18 @@ impl TimeseriesInput {
     /// conversion to run. Read as CSV it would fail on its first row instead.
     fn read_source(file_path: &str) -> Result<Vec<Timeseries>, KalixIoError> {
         if pixie::is_pixie_path(file_path) {
-            return pixie::read_all_series(file_path).map_err(KalixIoError::from);
+            let file = pixie::PixieFile::open(file_path)?;
+            // A reader shows what such a file holds. A model is not run on it,
+            // because data that stops early would go unnoticed.
+            if file.incomplete_bytes() > 0 {
+                return Err(KalixIoError::Parse(format!(
+                    "'{file_path}' ends inside a record, so the write that made it did not finish. \
+                     Its last {} bytes are part of that record. \
+                     kalix list shows what it holds, and kalix convert writes that to a whole file",
+                    file.incomplete_bytes()
+                )));
+            }
+            return file.read_all().map_err(KalixIoError::from);
         }
         if oldpixie::is_old_pixie_path(file_path) {
             return Err(KalixIoError::Parse(oldpixie::read_refusal(file_path)));
