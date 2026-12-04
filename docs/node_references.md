@@ -24,7 +24,7 @@ Most nodes produce a subset of these outputs:
 | Variable | Description |
 |----------|-------------|
 | `usflow` | Upstream flow (flow entering the node) |
-| `dsflow` | Downstream flow (flow leaving the node) |
+| `dsflow` | Downstream flow: the total down the node's outlets |
 | `ds_1` | Downstream flow on link 1. On a node with one outlet this equals `dsflow` |
 | `inflow` | Inflow to the node |
 | `volume` | Storage volume |
