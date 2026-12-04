@@ -3,11 +3,12 @@
 //! series in one call, and [`append_file`] adds whole series to a file that
 //! exists.
 
+use std::collections::{HashMap, HashSet};
 use std::fs::{File, OpenOptions};
 use std::io::{BufWriter, Seek, SeekFrom, Write};
 
 use super::{
-    crc32, Codec, PixieError, PixieFile, MAGIC, MAX_CHUNK_STEPS, TABLE_ENTRY_LEN, TAG_CHUNK,
+    crc32, Codec, PixieError, PixieFile, SeriesEntry, MAGIC, MAX_CHUNK_STEPS, TABLE_ENTRY_LEN, TAG_CHUNK,
     TAG_DEFINE, VERSION,
 };
 use crate::tid::utils::{u64_to_date_string_for_step_size, wrap_to_i64, wrap_to_u64};
@@ -260,7 +261,7 @@ fn write_chunks<W: Write>(
 }
 
 /// Adds `series` to the Pixie file at `path`. If there is no file at `path`,
-/// this is [`write_file`].
+/// one is written, and it takes its step from the first series that shows one.
 ///
 /// A series whose name the file holds extends that series, and its values
 /// must start at the step after the last one the file holds. A series whose
@@ -271,14 +272,23 @@ fn write_chunks<W: Write>(
 /// Every series must be on the file's step. A series of one value with no
 /// step size of its own takes the file's.
 ///
-/// Everything that can be checked is checked before a byte is written. If
-/// the write then fails, the file is cut back to the length it had.
+/// The names, steps and dates are checked before a byte is written. If the
+/// write then fails, the file is cut back to the length it had, and a file
+/// that was not there is removed.
 pub fn append_file(path: &str, series: &[&Timeseries], codec: Codec) -> Result<(), PixieError> {
     if matches!(std::fs::metadata(path), Err(e) if e.kind() == std::io::ErrorKind::NotFound) {
-        return write_file(path, series, codec);
+        let step = series.iter().find(|one| shows_a_step(one)).map_or(0, |one| one.step_size);
+        let numbers = numbers_to_append(step, &[], series)?;
+        let out = OpenOptions::new().write(true).create_new(true).open(path).map_err(io_error)?;
+        let written = PixieWriter::new(BufWriter::new(out), step)
+            .and_then(|writer| append_records(writer, series, numbers, codec));
+        if written.is_err() {
+            let _ = std::fs::remove_file(path);
+        }
+        return written;
     }
     let file = PixieFile::open(path)?;
-    let numbers = numbers_to_append(&file, series)?;
+    let numbers = numbers_to_append(file.step_size(), file.series(), series)?;
 
     let mut out = OpenOptions::new().write(true).open(path).map_err(io_error)?;
     let original_len = out.seek(SeekFrom::End(0)).map_err(io_error)?;
@@ -310,28 +320,42 @@ fn append_records(
     Ok(())
 }
 
-/// For each of `series`, the number of the series in `file` that it extends,
-/// or `None` if the file has no series of that name. Refuses anything that
-/// cannot be appended.
-fn numbers_to_append(file: &PixieFile, series: &[&Timeseries]) -> Result<Vec<Option<u32>>, PixieError> {
+/// One value shows no step, so a series of one value with no step size can go
+/// on any step.
+fn shows_a_step(one: &Timeseries) -> bool {
+    one.step_size != 0 || one.values.len() > 1
+}
+
+/// For each of `series`, the number of the series it extends in a file that
+/// holds `held` on `step` seconds, or `None` if the file has no series of
+/// that name. Refuses anything that cannot be appended.
+fn numbers_to_append(
+    step: u64,
+    held: &[SeriesEntry],
+    series: &[&Timeseries],
+) -> Result<Vec<Option<u32>>, PixieError> {
     fn refuse<T>(what: String) -> Result<T, PixieError> {
         Err(PixieError::Format(format!("cannot append: {what}")))
     }
-    let step = file.step_size();
     let step_text = |step: u64| match step {
         0 => "an unknown step size".to_string(),
         seconds => format!("a step of {seconds}s"),
     };
     let date = |timestamp: i64| u64_to_date_string_for_step_size(wrap_to_u64(timestamp), step);
 
+    // For each name the file holds, the first series of that name and whether there is another.
+    let mut by_name: HashMap<&str, (usize, bool)> = HashMap::with_capacity(held.len());
+    for (number, entry) in held.iter().enumerate() {
+        by_name.entry(entry.name()).and_modify(|found| found.1 = true).or_insert((number, false));
+    }
+    let mut given: HashSet<&str> = HashSet::with_capacity(series.len());
+
     let mut numbers = Vec::with_capacity(series.len());
-    for (i, one) in series.iter().enumerate() {
-        if series[..i].iter().any(|earlier| earlier.name == one.name) {
+    for one in series {
+        if !given.insert(one.name.as_str()) {
             return refuse(format!("series '{}' is given twice", one.name));
         }
-        // One value shows no step, so it can go on any.
-        let shows_no_step = one.step_size == 0 && one.values.len() <= 1;
-        if one.step_size != step && !shows_no_step {
+        if one.step_size != step && shows_a_step(one) {
             return refuse(format!(
                 "the file has {}, and series '{}' has {}",
                 step_text(step),
@@ -347,12 +371,12 @@ fn numbers_to_append(file: &PixieFile, series: &[&Timeseries]) -> Result<Vec<Opt
             ));
         }
 
-        let mut named = file.series().iter().enumerate().filter(|(_, entry)| entry.name() == one.name);
-        let Some((number, entry)) = named.next() else {
+        let Some(&(number, twice)) = by_name.get(one.name.as_str()) else {
             numbers.push(None);
             continue;
         };
-        if named.next().is_some() {
+        let entry = &held[number];
+        if twice {
             return refuse(format!(
                 "the file has more than one series named '{}', so the one to extend is not known",
                 one.name

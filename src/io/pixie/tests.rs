@@ -321,6 +321,29 @@ fn append_to_a_file_that_does_not_exist_writes_it() {
 }
 
 #[test]
+fn append_to_a_file_that_does_not_exist_follows_the_rules_of_append() {
+    let file = Scratch::new("append_new_rules.pxy");
+    let refused = |given: &[&Timeseries]| {
+        let message = append_file(&file.0, given, Codec::DEFAULT).err().expect("refused").to_string();
+        assert!(fs::metadata(&file.0).is_err(), "a file was left: {message}");
+        message
+    };
+    let twice = refused(&[&series("b", day(0), DAY, vec![1.0]), &series("b", day(1), DAY, vec![2.0])]);
+    assert_eq!(twice, "cannot append: series 'b' is given twice");
+    let steps = refused(&[&series("a", day(0), DAY, vec![1.0, 2.0]), &series("b", day(0), 3600, vec![1.0, 2.0])]);
+    assert_eq!(steps, "cannot append: the file has a step of 86400s, and series 'b' has a step of 3600s");
+    // The write fails after 'ok' is written: the file that was not there is removed.
+    let failed = refused(&[&series("ok", day(0), DAY, vec![1.0]), &series("x", i64::MAX - 10, DAY, vec![1.0, 2.0])]);
+    assert!(failed.contains("beyond the range of a timestamp"), "{failed}");
+
+    // A value with no step takes the step of the first series that shows one, wherever it is given.
+    append_file(&file.0, &[&series("one", day(4), 0, vec![9.0]), &series("a", day(0), DAY, vec![1.0, 2.0])], Codec::DEFAULT).unwrap();
+    assert_eq!(PixieFile::open(&file.0).unwrap().step_size(), DAY);
+    append_file(&file.0, &[&series("one", day(5), DAY, vec![10.0, 11.0])], Codec::DEFAULT).unwrap();
+    assert_same(&read_all_series(&file.0).unwrap()[0], &series("one", day(4), DAY, vec![9.0, 10.0, 11.0]));
+}
+
+#[test]
 fn appending_a_step_at_a_time_gives_the_whole_series() {
     let values = wave(30, 2.0);
     let file = Scratch::new("append_steps.pxy");
