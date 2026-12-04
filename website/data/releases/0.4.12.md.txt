@@ -12,6 +12,7 @@ pip: "pip install kalix==0.4.12"
 - New! Pixie is redesigned as a single `.pxy` file with new codecs. **Breaking:** an old `.pxt`/`.pxb` pair must be converted with `kalix convert old.pxt new.pxy`. See [Pixie files](https://kalix.org/docs/input-data/#pixie-binary-files-pxy).
 - New! Each map has its own toolbar for gridlines and node labels, so two open models can be drawn differently. See [Annotations](https://kalix.org/docs/conventions/#annotations).
 - New! A user's own take goes down `ds_2` when `ds_2` has a link, so it can be carried on into the model. **Breaking:** a node already on a user's `ds_2` now receives the user's own take as well; move it to `ds_3` to keep them apart. See [regulated user](https://kalix.org/docs/regulated-user/#the-users-own-take-goes-down-ds_2).
+- New! `ds_2` and above exist only where a node has a line for them, and a splitter has a new `effluent` result. **Breaking:** a splitter, storage or field no longer records `ds_2` to `ds_4` without that line, and its `dsflow` no longer counts water sent there. See [Outlets](https://kalix.org/docs/conventions/#outlets).
 - Performance! `latch` and the `*_since` functions are about twice as fast.
 - IDE:
     - The linting button has left the main toolbar. Switch linting in `File → Preferences`.
