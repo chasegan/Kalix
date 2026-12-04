@@ -15,8 +15,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.TreeMap;
 import java.util.zip.CRC32;
 
 import org.junit.jupiter.api.Test;
@@ -291,12 +293,12 @@ class PixieFileRefusalTest {
     }
 
     /**
-     * A file is valid after the header or any whole record. Cut anywhere else it is refused.
-     * Cut after a whole record it reads as the records it holds. The format cannot tell that
-     * file from a finished one.
+     * A file is valid after the header or any whole record. Cut anywhere else, it ends
+     * inside a record: the whole records before it are read, and the bytes of the part
+     * record are counted. Only a cut inside the header is refused.
      */
     @Test
-    void aFileCutShortIsRefusedUnlessItEndsOnAWholeRecord() throws IOException {
+    void aFileCutShortReadsAsItsWholeRecords() throws IOException {
         double[] a = new double[300];
         double[] b = new double[300];
         for (int i = 0; i < 300; i++) {
@@ -305,8 +307,9 @@ class PixieFileRefusalTest {
         }
         // The file length after each record, with the series and steps it then holds.
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        Map<Integer, int[]> whole = new HashMap<>();
+        TreeMap<Integer, int[]> whole = new TreeMap<>();
         bytes.writeBytes(header(DAY, 1));
+        int headerLength = bytes.size();
         whole.put(bytes.size(), new int[] {0, 0});
         bytes.writeBytes(define("a"));
         whole.put(bytes.size(), new int[] {1, 0});
@@ -323,13 +326,16 @@ class PixieFileRefusalTest {
         for (int length = 0; length <= all.length; length++) {
             byte[] cut = Arrays.copyOf(all, length);
             int kept = length;
-            int[] holds = whole.get(length);
-            if (holds == null) {
+            if (length < headerLength) {
                 assertThrows(PixieFormatException.class, () -> readAll("cut.pxy", cut),
-                    () -> "accepted the first " + kept + " of " + all.length + " bytes");
+                    () -> "accepted the first " + kept + " bytes, which is not a whole header");
                 continue;
             }
+            // The last whole record at or before the cut.
+            Map.Entry<Integer, int[]> last = whole.floorEntry(length);
+            int[] holds = last.getValue();
             PixieFile file = PixieFile.open(write("cut.pxy", cut));
+            assertEquals(length - last.getKey(), file.incompleteBytes(), "part record after " + length + " bytes");
             assertEquals(holds[0], file.series().size(), "series after " + length + " bytes");
             double[][] full = {a, b};
             String[] names = {"a", "b"};
@@ -341,17 +347,38 @@ class PixieFileRefusalTest {
         }
     }
 
+    /**
+     * A changed byte is refused, with one exception. A change to a length can make a record
+     * seem to run past the end of the file. The file then reads as the whole records before
+     * it, with the rest counted as a part record. No change makes a value read differently.
+     */
     @Test
-    void aChangedByteAnywhereIsRefused() throws IOException {
+    void aChangedByteIsRefusedOrReadsAsTheWholeRecordsBeforeIt() throws IOException {
         for (PixieCodec codec : PixieCodec.values()) {
             byte[] bytes = smallFile(codec);
+            List<double[]> intact = PixieFile.open(write("intact.pxy", bytes)).readAllValues();
+            int readShort = 0;
             for (int at = 0; at < bytes.length; at++) {
                 byte[] damaged = bytes.clone();
                 damaged[at] ^= 0x10;
-                int where = at;
-                assertThrows(PixieFormatException.class, () -> readAll("flip.pxy", damaged),
-                    () -> codec.codecName() + ": accepted a change at byte " + where);
+                PixieFile file;
+                List<double[]> read;
+                try {
+                    file = PixieFile.open(write("flip.pxy", damaged));
+                    read = file.readAllValues();
+                } catch (PixieFormatException refused) {
+                    continue;
+                }
+                String where = codec.codecName() + ": byte " + at;
+                assertTrue(file.incompleteBytes() > 0, where + " was accepted as a whole file");
+                assertTrue(bytes.length - file.incompleteBytes() <= at, where + " is inside a record that was read");
+                for (int index = 0; index < read.size(); index++) {
+                    assertArrayEquals(Arrays.copyOf(intact.get(index), read.get(index).length), read.get(index), where);
+                }
+                readShort++;
             }
+            // Lengths are a small part of the file.
+            assertTrue(readShort * 20 < bytes.length, codec.codecName() + ": " + readShort + " changes read short");
         }
     }
 

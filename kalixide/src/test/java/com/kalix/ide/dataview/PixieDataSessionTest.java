@@ -200,11 +200,13 @@ class PixieDataSessionTest {
     }
 
     @Test
-    void aFileCutShortIsRefused() throws IOException {
-        File pxt = writePixie("cut", List.of(
+    void aDamagedFileIsRefused() throws IOException {
+        File pxt = writePixie("damaged", List.of(
             new NamedSeries("flow", daily(LocalDateTime.of(2020, 1, 1, 0, 0), 1.0))));
+        // The last byte is in a block, so its checksum no longer matches.
         byte[] bytes = java.nio.file.Files.readAllBytes(pxt.toPath());
-        java.nio.file.Files.write(pxt.toPath(), java.util.Arrays.copyOf(bytes, bytes.length - 1));
+        bytes[bytes.length - 1] ^= (byte) 0xFF;
+        java.nio.file.Files.write(pxt.toPath(), bytes);
         PixieDataSession session = openLoaded(pxt, 1000);
         assertTrue(session.refusal().startsWith("Pixie read failed"), session.refusal());
         session.dispose();
