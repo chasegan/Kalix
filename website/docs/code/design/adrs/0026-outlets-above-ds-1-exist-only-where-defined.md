@@ -7,7 +7,7 @@ title: "ADR-0026: ds_2 and above exist only where the model file defines them"
 - **Status**: Proposed
 - **Date**: 2026-12-04
 - **Deciders**: Chas Egan (@chasegan)
-- **Tags**: engine, io
+- **Tags**: engine, io, ide
 
 ## Context and problem statement
 
@@ -68,11 +68,12 @@ one meaning, and a node pays for an outlet only where it has one.
    are unchanged.
 6. **The line in the model file is the switch.** There is no property to
    turn an outlet on or off.
-7. **The users follow this rule now. The splitter, the storage and the field
-   are to follow**, and until each does it behaves as ADR-0022 describes.
-   That work amends ADR-0022 §4, and gives the splitter an `effluent` result
-   so that the flow it takes off the main channel can be recorded without a
-   `ds_2`.
+7. **Every node type with an outlet above `ds_1` follows this rule**: the
+   users, the splitter, the storage and the field. A splitter's effluent, a
+   storage's forced release and a field's return flow leave the model at the
+   node where the outlet is not defined. Each has a result that records the
+   water with or without the outlet: `effluent`, `ds_N_force_release` and
+   `return_flow`.
 8. **Rejected: a user's `dsflow` that is always its `usflow`** (option 2). It
    was built. It does not depend on which outlets are defined, but it counts
    water that is at no outlet, which no other node's `dsflow` does, and it
@@ -81,6 +82,16 @@ one meaning, and a node pays for an outlet only where it has one.
    result for an outlet that §2 says is not there. Two forms were built with
    option 2 and dropped with it: a recorder index on the node, tested every
    step, and an outlet entry made only where the result is asked for.
+
+10. **The model tells each node which of its outlets have a link**, before
+    the node initialises, in one exhaustive match
+    (`NodeEnum::set_linked_outlets`), in the manner of
+    [ADR-0008](0008-ordering-knowledge-in-exhaustive-matches.md) §2. No node
+    learns it from the reader.
+11. **Only `ds_1` is swept for water with nowhere to go.** This narrows
+    [ADR-0022](0022-mass-balance-is-what-the-links-carry.md) §4, which asked
+    each node type about each outlet. Its amendment of 2026-12-04 records
+    that.
 
 ### Consequences
 
@@ -105,6 +116,32 @@ one meaning, and a node pays for an outlet only where it has one.
   defined. The 2026-12-04 amendment to
   [ADR-0023](0023-negative-inputs-add-no-water.md) records the guards that
   were built against it and left out.
+- ✅ A node's mass balance is the same figure as before in every case. Water
+  bound for an outlet that is not defined was swept from the outlet and is
+  now counted in the node. All 40 regression models verify without a change
+  to a mass balance report.
+- ✅ Speed of the splitter, storage, field and sweep changes together
+  against the commit before them, by minimum of 30 interleaved runs over
+  three sessions on an Apple M5. 60 splitters in a chain with links on
+  `ds_2`, −1.3% to −0.4%; the same with no links, −10.1% to −9.8%; 100
+  gauges with no link below them, −2.3% to −1.7%. The thirteen speed tests
+  were within 0.6% of their controls. The highest were test 4, +0.3% to
+  +1.3% where the control read −0.2% to +0.7%, and test 10, +0.6% to +1.3%
+  where it read −0.5% to +0.6%; both have ten storages. No speed model has a
+  field with a `return_fraction` or a storage that forces a release through
+  an outlet with no link.
+- ❌ A new eight-byte field on the splitter moved its hot fields across a
+  cache line and cost 5% on 60 splitters, with a flow phase three
+  instructions shorter. The splitter's `effluent` recorder is a `u32` for
+  that reason (ADR-0004 §3.4).
+- ❌ A model that records or reads `ds_2` to `ds_4` on a splitter, a storage
+  or a field with no line for that outlet loses the result. An `[outputs]`
+  entry records nothing, and a reference in an expression is refused when
+  the model is configured. The linter flags both. No model in the
+  repository does this.
+- ❌ The `dsflow` of a splitter, storage or field that sends water to an
+  outlet it does not define falls by that water. Two fields in regression
+  model `39_field` are in this position, and nothing reads their `dsflow`.
 - ❌ A model with a node on a user's `ds_2`, where the user also diverts for
   itself, changes: that node now receives the user's own take as well. To
   keep the two apart, the node moves to `ds_3`.
@@ -155,10 +192,18 @@ model at the user, `dsflow` is `usflow − 20`, and the mass balance is −20.
 
 ## Enforcement
 
-- **Held by test** — §2 to §5, for the users:
-  `src/tests/test_regulated_user_supply_outlets.rs` and
-  `src/tests/test_unregulated_user_supply_outlets.rs`.
-- **Advisory** — §1 and §6 to §9, held by review.
+- **Structural** — §10 and §11: the two matches are exhaustive, so a new
+  node type does not compile until it has answered.
+- **Held by test** — §2 to §5 and §7:
+  `src/tests/test_regulated_user_supply_outlets.rs`,
+  `src/tests/test_unregulated_user_supply_outlets.rs`,
+  `src/tests/test_splitter_without_ds_2.rs`,
+  `src/tests/test_storage_without_an_outlet.rs` and
+  `src/tests/test_field_soil.rs`. The IDE's linter flags an output of an
+  outlet that is not defined (`OutputOfMissingOutletLintTest`).
+- **Advisory** — §1, §6, §8 and §9, held by review. Nothing stops a new node
+  type putting water at an outlet above `ds_1` that has no link; no sweep
+  would find it, and the report's `TOTAL` would not show it.
 
 ## Links and references
 
@@ -166,8 +211,8 @@ model at the user, `dsflow` is `usflow − 20`, and the mass balance is −20.
 - Related: [ADR-0022](0022-mass-balance-is-what-the-links-carry.md),
   [ADR-0023](0023-negative-inputs-add-no-water.md),
   [ADR-0004](0004-performance-on-the-hot-path.md)
-- Docs: `website/docs/docs/regulated-user.md`,
-  `website/docs/docs/unregulated-user.md`
+- Docs: the Outlets section of `website/docs/docs/conventions.md`, and the
+  pages of the five node types
 
 ## Amendments
 
