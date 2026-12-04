@@ -1,5 +1,6 @@
 use crate::io::csv_io::read_ts;
 use crate::io::ini_model_io::IniModelIO;
+use crate::model::Model;
 use crate::numerical::opt::{DEConfig, DifferentialEvolution, ObjectiveFunction, OptimisationProblem, ParameterMappingConfig};
 
 
@@ -60,4 +61,41 @@ fn test_model_constant_optimisation() {
         print!("{}, ", px)
     }
     println!("]");
+}
+
+/// An expression subtree of constants is recomputed at every run start, so a
+/// constant changed between runs, as the optimiser does, is seen by the next.
+#[test]
+fn test_hoisted_constant_follows_change_between_runs() {
+    let ini = "[kalix]\n\
+        start = 2020-01-01\n\
+        end = 2020-01-03\n\
+        \n\
+        [const]\n\
+        const.a = 3\n\
+        \n\
+        [node.a]\n\
+        loc = 0, 0\n\
+        type = inflow\n\
+        inflow = (const.a - 1) * 2 + sim.step\n\
+        ds_1 = sink\n\
+        \n\
+        [node.sink]\n\
+        loc = 0, 10\n\
+        type = blackhole\n\
+        \n\
+        [outputs]\n\
+        node.a.ds_1\n";
+    let mut model = IniModelIO::read_model_string(ini).expect("model should parse");
+    model.configure().unwrap();
+    // sim.step is not run-constant: it must still count up within each run.
+    let values = |model: &Model| {
+        let idx = model.data_cache.get_existing_series_idx("node.a.ds_1").unwrap();
+        model.data_cache.series[idx].values[..3].to_vec()
+    };
+    model.run().unwrap();
+    assert_eq!(values(&model), [4.0, 5.0, 6.0]);
+    model.data_cache.constants.set_value("const.a", 6.0);
+    model.run().unwrap();
+    assert_eq!(values(&model), [10.0, 11.0, 12.0]);
 }

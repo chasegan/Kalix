@@ -881,6 +881,26 @@ fn test_calendar_flag_in_a_stateful_input_sets_calendar_flags() {
     }
 }
 
+/// The calendar flags are decided on the folded tree: a flag read only in a
+/// branch folding removes leaves them off, written out or inlined from a
+/// function. A written block is not folded, so it keeps them on.
+#[test]
+fn test_calendar_flag_in_a_folded_away_branch_leaves_flags_off() {
+    let lower = |expr: &str| {
+        let mut dc = cache_with_x(&[3.0]);
+        dc.fns.parse_and_insert("dead()", "if(0, sim.new_month, data.x)").unwrap();
+        dc.fns.parse_and_insert("live()", "if(data.x, sim.new_month, 0)").unwrap();
+        DynamicInput::from_string(expr, &mut dc, true, None).unwrap();
+        dc.needs_calendar_flags
+    };
+    for expr in ["if(0, sim.new_month, data.x)", "fn.dead()"] {
+        assert!(!lower(expr), "{}", expr);
+    }
+    for expr in ["if(data.x, sim.new_month, 0)", "fn.live()", "{ if(0, sim.new_month, data.x) }"] {
+        assert!(lower(expr), "{}", expr);
+    }
+}
+
 // ============================================================================
 // D. End-to-end via a full model (mirrors test_programs.rs).
 // ============================================================================
@@ -1032,6 +1052,9 @@ fn test_moving_default_accepts_signed_literal() {
     // is a literal, but not a valid window.
     assert!(DynamicInput::from_string("moving_sum(data.x, -3, 0)", &mut dc, false, None).is_err(),
         "negative window must still be rejected");
+    // Arguments are checked as written: literal folding runs after lowering.
+    assert!(DynamicInput::from_string("moving_sum(data.x, 2 + 3, 0)", &mut dc, false, None).is_err(),
+        "a computed window must still be rejected");
 }
 
 // ============================================================================

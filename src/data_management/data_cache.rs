@@ -1,6 +1,7 @@
 ﻿use rustc_hash::FxHashMap;
 use crate::data_management::constants_cache::ConstantsCache;
 use crate::numerical::lookup_table::TableRegistry;
+use crate::model_inputs::dynamic_input::OptimizedExpressionNode;
 use crate::tid::utils::{u64_to_iso_datetime_string, u64_to_year_month_day_and_seconds};
 use crate::timeseries::Timeseries;
 
@@ -58,11 +59,8 @@ impl ExprStateArena {
     }
 }
 
-// Field order is deliberate: the per-step hot scalars (the series Vec header,
-// current_step, timestamps, calendar flags) sit together at the front so they
-// share cache lines, with the cold registries (name lookup, tables, fns)
-// behind them. Inserting cold registry fields between the hot ones was part
-// of a measured simulation regression (July 2026).
+// Fields are grouped for reading, hot then cold; the order sets no layout.
+// With the default repr, rustc chooses the offsets (per ADR-0004 §3.4).
 #[derive(Default)]
 #[derive(Clone)]
 pub struct DataCache {
@@ -98,7 +96,10 @@ pub struct DataCache {
     /// slots on the heap.
     pub expr_state: ExprStateArena,
 
-    /// Constants cache
+    /// Constants cache. Expression subtrees built only from constants are
+    /// hoisted: a direct write here reaches them at the next run start, or
+    /// after `refresh_hoisted` (`set_param` refreshes them itself). Debug
+    /// builds panic on evaluating a stale hoisted value.
     pub constants: ConstantsCache,
 
     /// Static properties cache - internal index for expression resolution
@@ -129,6 +130,17 @@ pub struct DataCache {
     /// User-defined functions ([fn] section), inlined into expressions at
     /// lowering. Arc-shared defs, so cloning the cache is cheap.
     pub fns: crate::functions::fn_registry::FnRegistry,
+
+    /// Run-constant expression subtrees and the expr_state slot each one's
+    /// value lives in; recomputed at every run start (refresh_hoisted).
+    pub hoisted: Vec<(usize, OptimizedExpressionNode)>,
+
+    /// For each constant index, the `hoisted` entries that read it.
+    hoisted_by_const: FxHashMap<usize, Vec<usize>>,
+
+    /// Constants and static-property versions the hoisted values were
+    /// computed from (see `hoisted_is_current`).
+    hoisted_from: (u64, u64),
 }
 
 
@@ -200,6 +212,8 @@ impl DataCache {
         self.has_writer = vec![];
         self.name_lookup.clear();
         self.expr_state.clear();
+        self.hoisted.clear();
+        self.hoisted_by_const.clear();
 
         // Set up the timing
         self.start_timestamp = start_timestamp;
@@ -265,6 +279,47 @@ impl DataCache {
     pub fn set_current_step(&mut self, value: usize) {
         self.current_step = value;
         self.update_current_timestamp();
+    }
+
+    /// Recompute every hoisted run-constant subtree into its slot. Called at
+    /// run start, after the expression-state reset: constants may have
+    /// changed since the last run (the optimiser sets them between runs).
+    /// A caller that writes `constants` directly (not through `set_param`)
+    /// and evaluates without a run must call this first; debug builds check.
+    pub fn refresh_hoisted(&mut self) {
+        // By index, so a panicking evaluation cannot leave the list taken.
+        for i in 0..self.hoisted.len() {
+            self.refresh_hoisted_entry(i);
+        }
+        self.hoisted_from = self.hoisted_sources();
+    }
+
+    fn refresh_hoisted_entry(&mut self, i: usize) {
+        let value = self.hoisted[i].1.evaluate(self);
+        let slot = self.hoisted[i].0;
+        self.expr_state.f[slot] = value;
+    }
+
+    /// Register a hoisted subtree, whose value is already in `slot`.
+    pub fn push_hoisted(&mut self, slot: usize, node: OptimizedExpressionNode) {
+        let entry = self.hoisted.len();
+        node.for_each_constant_ref(&mut |idx| {
+            let entries = self.hoisted_by_const.entry(idx).or_default();
+            if entries.last() != Some(&entry) {
+                entries.push(entry);
+            }
+        });
+        self.hoisted.push((slot, node));
+    }
+
+    /// Were the hoisted values computed from the constants and static
+    /// properties as they are now?
+    pub fn hoisted_is_current(&self) -> bool {
+        self.hoisted.is_empty() || self.hoisted_from == self.hoisted_sources()
+    }
+
+    fn hoisted_sources(&self) -> (u64, u64) {
+        (self.constants.version(), self.static_properties.version())
     }
 
 
@@ -680,8 +735,20 @@ use crate::numerical::opt::optimisable_component::OptimisableComponent;
 
 impl OptimisableComponent for DataCache {
     fn set_param(&mut self, name: &str, value: f64) -> Result<(), String> {
-        // Set constant value by name
-        self.constants.set_value(name, value);
+        // Keep hoisted subtrees in step: only those reading this constant,
+        // unless something else was already stale.
+        let was_current = self.hoisted_is_current();
+        let idx = self.constants.set_value(name, value);
+        if !was_current {
+            self.refresh_hoisted();
+            return Ok(());
+        }
+        let n = self.hoisted_by_const.get(&idx).map_or(0, Vec::len);
+        for k in 0..n {
+            let entry = self.hoisted_by_const[&idx][k];
+            self.refresh_hoisted_entry(entry);
+        }
+        self.hoisted_from = self.hoisted_sources();
         Ok(())
     }
 

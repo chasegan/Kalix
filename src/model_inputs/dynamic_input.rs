@@ -36,6 +36,8 @@ use crate::functions::operators::{BinaryOperator, UnaryOperator};
 use crate::model_inputs::linear_combination::{detect_linear_combination, equal_weight_u_params, invert_stick_breaking_weights};
 use crate::misc::misc_functions::format_f64;
 use crate::numerical::lookup_table::{LookupTable, LookupTable1D, LookupTable2D, TableRegistry};
+// Short name for the lowered node type in the load-time rewrite passes.
+use self::OptimizedExpressionNode as N;
 
 /// Expand `this.` references in an expression to the full node reference.
 ///
@@ -236,7 +238,8 @@ pub enum OptimizedExpressionNode {
         arg: Box<OptimizedExpressionNode>,
     },
 
-    /// Two-argument built-in (pow, atan2), lowered to a function pointer.
+    /// Two-argument built-in (pow, atan2, infill, two-argument min/max),
+    /// lowered to a function pointer.
     Func2 {
         f: fn(f64, f64) -> f64,
         a: Box<OptimizedExpressionNode>,
@@ -558,6 +561,14 @@ impl OptimizedExpressionNode {
     #[cold]
     #[inline(never)]
     pub fn validate_reads(&self, data_cache: &DataCache) {
+        // The checked read panics with the series name if no value exists
+        // yet; the value itself is discarded.
+        self.for_each_read(&mut |idx| { data_cache.get_current_value(idx); });
+    }
+
+    /// Every zero-offset DataCache reference in the subtree, in every branch,
+    /// in tree order. Defines what step-0 validation checks.
+    pub fn for_each_read(&self, f: &mut impl FnMut(usize)) {
         match self {
             OptimizedExpressionNode::Constant { .. }
             | OptimizedExpressionNode::ConstantReference { .. }
@@ -571,43 +582,72 @@ impl OptimizedExpressionNode {
             | OptimizedExpressionNode::DataCacheReferenceWithOffset { .. } => {}
 
             OptimizedExpressionNode::DataCacheReference { cache_index } => {
-                // The checked read panics with the series name if no value
-                // exists yet; the value itself is discarded.
-                data_cache.get_current_value(*cache_index);
+                f(*cache_index);
             }
 
             OptimizedExpressionNode::BinaryOp { left, right, .. } => {
-                left.validate_reads(data_cache);
-                right.validate_reads(data_cache);
+                left.for_each_read(f);
+                right.for_each_read(f);
             }
             OptimizedExpressionNode::UnaryOp { operand, .. } => {
-                operand.validate_reads(data_cache);
+                operand.for_each_read(f);
             }
-            OptimizedExpressionNode::Func1 { arg, .. } => arg.validate_reads(data_cache),
+            OptimizedExpressionNode::Func1 { arg, .. } => arg.for_each_read(f),
             OptimizedExpressionNode::Func2 { a, b, .. } => {
-                a.validate_reads(data_cache);
-                b.validate_reads(data_cache);
+                a.for_each_read(f);
+                b.for_each_read(f);
             }
             OptimizedExpressionNode::If { cond, then_branch, else_branch } => {
-                cond.validate_reads(data_cache);
-                then_branch.validate_reads(data_cache);
-                else_branch.validate_reads(data_cache);
+                cond.for_each_read(f);
+                then_branch.for_each_read(f);
+                else_branch.for_each_read(f);
             }
             OptimizedExpressionNode::Fold { args, .. } => {
                 for arg in args {
-                    arg.validate_reads(data_cache);
+                    arg.for_each_read(f);
                 }
             }
-            OptimizedExpressionNode::Lookup1D { arg, .. } => arg.validate_reads(data_cache),
+            OptimizedExpressionNode::Lookup1D { arg, .. } => arg.for_each_read(f),
             OptimizedExpressionNode::Lookup2D { col_key, row_key, .. } => {
-                col_key.validate_reads(data_cache);
-                row_key.validate_reads(data_cache);
+                col_key.for_each_read(f);
+                row_key.for_each_read(f);
             }
             OptimizedExpressionNode::Lookup2DBilinear { col_key, row_key, .. } => {
-                col_key.validate_reads(data_cache);
-                row_key.validate_reads(data_cache);
+                col_key.for_each_read(f);
+                row_key.for_each_read(f);
             }
-            OptimizedExpressionNode::CalendarAt { arg, .. } => arg.validate_reads(data_cache),
+            OptimizedExpressionNode::CalendarAt { arg, .. } => arg.for_each_read(f),
+        }
+    }
+
+    /// Every `const.*` index the subtree reads, in every branch.
+    pub fn for_each_constant_ref(&self, f: &mut impl FnMut(usize)) {
+        match self {
+            N::ConstantReference { cache_index } => f(*cache_index),
+            N::BinaryOp { left, right, .. } => {
+                left.for_each_constant_ref(f);
+                right.for_each_constant_ref(f);
+            }
+            N::UnaryOp { operand, .. } => operand.for_each_constant_ref(f),
+            N::Func1 { arg, .. } | N::Lookup1D { arg, .. } | N::CalendarAt { arg, .. } =>
+                arg.for_each_constant_ref(f),
+            N::Func2 { a, b, .. } => {
+                a.for_each_constant_ref(f);
+                b.for_each_constant_ref(f);
+            }
+            N::If { cond, then_branch, else_branch } => {
+                cond.for_each_constant_ref(f);
+                then_branch.for_each_constant_ref(f);
+                else_branch.for_each_constant_ref(f);
+            }
+            N::Fold { args, .. } => args.iter().for_each(|a| a.for_each_constant_ref(f)),
+            N::Lookup2D { col_key, row_key, .. } | N::Lookup2DBilinear { col_key, row_key, .. } => {
+                col_key.for_each_constant_ref(f);
+                row_key.for_each_constant_ref(f);
+            }
+            N::Constant { .. } | N::StaticPropertyReference { .. } | N::DataCacheReference { .. }
+            | N::DataCacheReferenceWithOffset { .. } | N::SimContext { .. } | N::Local { .. }
+            | N::MovingWindow { .. } | N::StateSlot { .. } => {}
         }
     }
 
@@ -1489,7 +1529,11 @@ pub enum DynamicInput {
     /// Function expression (optimised for performance)
     Function {
         expression: String,  // Original expression for error messages and serialization
-        optimised_ast: OptimizedExpressionNode
+        optimised_ast: OptimizedExpressionNode,
+        /// Zero-offset reads of the expression as written, checked on step 0.
+        /// Taken before load-time rewrites, so a reference in a branch they
+        /// remove is still validated.
+        reads: Box<[usize]>,
     },
 
     /// `{ ... }` program block: statements (local assignments, asserts) and a
@@ -1868,6 +1912,32 @@ impl DynamicInput {
         }
     }
 
+    /// Build a plain Function from its lowered tree: the read list is taken
+    /// first, then the load-time rewrites run on the tree.
+    fn plain_function(
+        expression: String,
+        optimised_ast: OptimizedExpressionNode,
+        data_cache: &mut DataCache,
+    ) -> Self {
+        let mut reads = Vec::new();
+        optimised_ast.for_each_read(&mut |idx| reads.push(idx));
+        let optimised_ast = fold_literals(optimised_ast, &DataCache::new());
+        // After folding: a flag read in a branch folding removed costs nothing.
+        if !data_cache.needs_calendar_flags && uses_calendar_flags(&optimised_ast) {
+            data_cache.needs_calendar_flags = true;
+        }
+        let optimised_ast = hoist_run_constants(optimised_ast, data_cache);
+        // Values set since earlier hoisting (e.g. [const] after the nodes) reach
+        // every hoisted value now, not only at the first run.
+        if !data_cache.hoisted_is_current() {
+            data_cache.refresh_hoisted();
+        }
+        if let (OptimizedExpressionNode::Constant { value }, true) = (&optimised_ast, reads.is_empty()) {
+            return DynamicInput::Constant { value: *value, original: expression };
+        }
+        DynamicInput::Function { expression, optimised_ast, reads: reads.into_boxed_slice() }
+    }
+
     /// Lower a parsed plain expression to Function or StatefulFunction.
     /// A tree whose lowering collected stateful calls needs the
     /// once-per-step advance guard; anything else stays a plain Function,
@@ -1886,12 +1956,13 @@ impl DynamicInput {
         let optimised_ast = transform_to_optimised_ast(
             parsed, data_variable_map, constant_variable_map, static_variable_map, 
             expr_state, &mut stateful, tables, self_map)?;
-        if !*needs_calendar_flags
-            && (uses_calendar_flags(&optimised_ast) || stateful_use_calendar_flags(&stateful))
-        {
-            *needs_calendar_flags = true;
-        }
         if !stateful.is_empty() {
+            // A plain function sets the flag in plain_function, after folding.
+            if !*needs_calendar_flags
+                && (uses_calendar_flags(&optimised_ast) || stateful_use_calendar_flags(&stateful))
+            {
+                *needs_calendar_flags = true;
+            }
             let guard = expr_state.alloc_u(&[0]);
             Ok(DynamicInput::StatefulFunction {
                 expression: trimmed.to_string(),
@@ -1900,10 +1971,7 @@ impl DynamicInput {
                 guard,
             })
         } else {
-            Ok(DynamicInput::Function {
-                expression: trimmed.to_string(),
-                optimised_ast,
-            })
+            Ok(Self::plain_function(trimmed.to_string(), optimised_ast, data_cache))
         }
     }
 
@@ -2148,7 +2216,9 @@ impl DynamicInput {
 
         let has_state = stmts_have_state(&stmts) || !result_stateful.is_empty();
 
-        if !*needs_calendar_flags
+        // A statement-free plain result sets the flag in plain_function instead.
+        let becomes_plain = unwrap_empty && stmts.is_empty() && !has_state;
+        if !becomes_plain && !*needs_calendar_flags
             && (stmts_use_calendar_flags(&stmts)
                 || uses_calendar_flags(&result)
                 || stateful_use_calendar_flags(&result_stateful))
@@ -2170,10 +2240,7 @@ impl DynamicInput {
                     guard,
                 }
             } else {
-                DynamicInput::Function {
-                    expression: original.to_string(),
-                    optimised_ast: result,
-                }
+                Self::plain_function(original.to_string(), result, data_cache)
             });
         }
 
@@ -2241,7 +2308,7 @@ impl DynamicInput {
                     .map(|(&idx, &weight)| data_cache.get_current_value(idx) * weight)
                     .sum()
             }
-            DynamicInput::Function { optimised_ast, .. } => {
+            DynamicInput::Function { optimised_ast, reads, .. } => {
                 // First-timestep validation. No flag needed: `current_step == 0`
                 // is the whole condition, which also re-arms validation on every
                 // fresh run (a new run always starts by setting step 0). After
@@ -2250,8 +2317,11 @@ impl DynamicInput {
                 // unconditionally on every step, so their first real read IS the
                 // validation.
                 if data_cache.current_step == 0 {
-                    optimised_ast.validate_reads(data_cache);
+                    validate_read_list(reads, data_cache);
                 }
+                debug_assert!(data_cache.hoisted_is_current(),
+                    "hoisted expression values are stale: a constant was written \
+                     directly; call DataCache::refresh_hoisted or use set_param");
                 optimised_ast.evaluate(data_cache)
             }
             DynamicInput::Program { program, .. } => Self::get_value_program(program, data_cache),
@@ -2352,6 +2422,159 @@ impl DynamicInput {
             DynamicInput::Program { expression, .. } => expression.as_str(),
             DynamicInput::StatefulFunction { expression, .. } => expression.as_str(),
         }
+    }
+}
+
+/// Replace every subtree that combines only literals with its value, and an
+/// `if` with a literal condition with the branch it takes. The value comes from
+/// `evaluate` itself (on `scratch`, which a literal-only subtree never reads),
+/// so it is bit-identical to computing it every step. Plain Function trees
+/// only: they hold no stateful nodes, whose state an untaken branch still
+/// advances.
+fn fold_literals(node: OptimizedExpressionNode, scratch: &DataCache) -> OptimizedExpressionNode {
+    let fold = |b: Box<N>| Box::new(fold_literals(*b, scratch));
+    let node = match node {
+        N::If { cond, then_branch, else_branch } => {
+            let cond = fold(cond);
+            match *cond {
+                N::Constant { value } => {
+                    let taken = if value != 0.0 { then_branch } else { else_branch };
+                    return fold_literals(*taken, scratch);
+                }
+                cond => N::If {
+                    cond: Box::new(cond),
+                    then_branch: fold(then_branch),
+                    else_branch: fold(else_branch),
+                },
+            }
+        }
+        N::BinaryOp { left, op, right } => N::BinaryOp { left: fold(left), op, right: fold(right) },
+        N::UnaryOp { op, operand } => N::UnaryOp { op, operand: fold(operand) },
+        N::Func1 { f, arg } => N::Func1 { f, arg: fold(arg) },
+        N::Func2 { f, a, b } => N::Func2 { f, a: fold(a), b: fold(b) },
+        N::Fold { op, args } =>
+            N::Fold { op, args: args.into_iter().map(|a| fold_literals(a, scratch)).collect() },
+        N::CalendarAt { kind, arg } => N::CalendarAt { kind, arg: fold(arg) },
+        N::Lookup1D { table, arg } => N::Lookup1D { table, arg: fold(arg) },
+        N::Lookup2D { table, col_key, row_key } =>
+            N::Lookup2D { table, col_key: fold(col_key), row_key: fold(row_key) },
+        N::Lookup2DBilinear { table, col_key, row_key } =>
+            N::Lookup2DBilinear { table, col_key: fold(col_key), row_key: fold(row_key) },
+        leaf @ (N::Constant { .. } | N::DataCacheReference { .. } | N::DataCacheReferenceWithOffset { .. }
+            | N::ConstantReference { .. } | N::StaticPropertyReference { .. } | N::SimContext { .. }
+            | N::Local { .. }) => leaf,
+        // Not expected in a plain Function; left untouched if ever present.
+        stateful @ (N::MovingWindow { .. } | N::StateSlot { .. }) => stateful,
+    };
+    if folds_to_constant(&node) {
+        N::Constant { value: node.evaluate(scratch) }
+    } else {
+        node
+    }
+}
+
+/// A pure operation whose operands are all literals. Refuses whatever reads
+/// the run (calendar, state, series) and exact-match 2D lookups, which panic
+/// on a missing column that the run itself might never look up.
+fn folds_to_constant(n: &OptimizedExpressionNode) -> bool {
+    let lit = |n: &N| matches!(n, N::Constant { .. });
+    match n {
+        N::BinaryOp { left, right, .. } => lit(left) && lit(right),
+        N::UnaryOp { operand, .. } => lit(operand),
+        N::Func1 { arg, .. } => lit(arg),
+        N::Func2 { a, b, .. } => lit(a) && lit(b),
+        N::Fold { args, .. } => args.iter().all(lit),
+        N::Lookup1D { arg, .. } => lit(arg),
+        N::Lookup2DBilinear { col_key, row_key, .. } => lit(col_key) && lit(row_key),
+        N::Lookup2D { .. } | N::CalendarAt { .. } | N::If { .. } => false,
+        N::Constant { .. } | N::DataCacheReference { .. } | N::DataCacheReferenceWithOffset { .. }
+        | N::ConstantReference { .. } | N::StaticPropertyReference { .. } | N::SimContext { .. }
+        | N::Local { .. } | N::MovingWindow { .. } | N::StateSlot { .. } => false,
+    }
+}
+
+/// Replace each maximal run-constant subtree (see `is_run_constant`) that is
+/// more than a single read with a `Local` arena slot. `DataCache::refresh_hoisted`
+/// recomputes the slots at every run start, as constants may change between
+/// runs; the value computed here serves callers that evaluate without a run.
+fn hoist_run_constants(
+    node: OptimizedExpressionNode,
+    data_cache: &mut DataCache,
+) -> OptimizedExpressionNode {
+    let single_read = matches!(node,
+        N::Constant { .. } | N::ConstantReference { .. } | N::StaticPropertyReference { .. });
+    if !single_read && is_run_constant(&node) {
+        let value = node.evaluate(data_cache);
+        let slot = data_cache.expr_state.alloc_f(&[value]);
+        data_cache.push_hoisted(slot, node);
+        return N::Local { slot };
+    }
+    let mut hoist = |b: Box<N>| Box::new(hoist_run_constants(*b, data_cache));
+    match node {
+        N::BinaryOp { left, op, right } => {
+            let left = hoist(left);
+            N::BinaryOp { left, op, right: hoist(right) }
+        }
+        N::UnaryOp { op, operand } => N::UnaryOp { op, operand: hoist(operand) },
+        N::Func1 { f, arg } => N::Func1 { f, arg: hoist(arg) },
+        N::Func2 { f, a, b } => {
+            let a = hoist(a);
+            N::Func2 { f, a, b: hoist(b) }
+        }
+        N::If { cond, then_branch, else_branch } => {
+            let cond = hoist(cond);
+            let then_branch = hoist(then_branch);
+            N::If { cond, then_branch, else_branch: hoist(else_branch) }
+        }
+        N::CalendarAt { kind, arg } => N::CalendarAt { kind, arg: hoist(arg) },
+        N::Lookup1D { table, arg } => N::Lookup1D { table, arg: hoist(arg) },
+        N::Lookup2D { table, col_key, row_key } => {
+            let col_key = hoist(col_key);
+            N::Lookup2D { table, col_key, row_key: hoist(row_key) }
+        }
+        N::Lookup2DBilinear { table, col_key, row_key } => {
+            let col_key = hoist(col_key);
+            N::Lookup2DBilinear { table, col_key, row_key: hoist(row_key) }
+        }
+        N::Fold { op, args } =>
+            N::Fold { op, args: args.into_iter().map(|a| hoist_run_constants(a, data_cache)).collect() },
+        leaf @ (N::Constant { .. } | N::DataCacheReference { .. } | N::DataCacheReferenceWithOffset { .. }
+            | N::ConstantReference { .. } | N::StaticPropertyReference { .. } | N::SimContext { .. }
+            | N::Local { .. }) => leaf,
+        // Not expected in a plain Function; left untouched if ever present.
+        stateful @ (N::MovingWindow { .. } | N::StateSlot { .. }) => stateful,
+    }
+}
+
+/// Fixed for the whole run: reads only literals, const.* and static
+/// properties, through pure operations. Exact 2D lookups are refused, as for
+/// folding: a subtree the run never evaluates must not panic at run start.
+fn is_run_constant(n: &OptimizedExpressionNode) -> bool {
+    match n {
+        N::Constant { .. } | N::ConstantReference { .. } | N::StaticPropertyReference { .. } => true,
+        N::BinaryOp { left, right, .. } => is_run_constant(left) && is_run_constant(right),
+        N::UnaryOp { operand, .. } => is_run_constant(operand),
+        N::Func1 { arg, .. } => is_run_constant(arg),
+        N::Func2 { a, b, .. } => is_run_constant(a) && is_run_constant(b),
+        N::If { cond, then_branch, else_branch } =>
+            is_run_constant(cond) && is_run_constant(then_branch) && is_run_constant(else_branch),
+        N::Fold { args, .. } => args.iter().all(is_run_constant),
+        N::Lookup1D { arg, .. } => is_run_constant(arg),
+        N::Lookup2DBilinear { col_key, row_key, .. } =>
+            is_run_constant(col_key) && is_run_constant(row_key),
+        N::Lookup2D { .. } | N::CalendarAt { .. } | N::SimContext { .. } | N::Local { .. }
+        | N::DataCacheReference { .. } | N::DataCacheReferenceWithOffset { .. }
+        | N::MovingWindow { .. } | N::StateSlot { .. } => false,
+    }
+}
+
+/// Step-0 checked read of every series in a Function's read list (see
+/// `OptimizedExpressionNode::validate_reads`).
+#[cold]
+#[inline(never)]
+fn validate_read_list(reads: &[usize], data_cache: &DataCache) {
+    for &idx in reads {
+        data_cache.get_current_value(idx);
     }
 }
 
@@ -2557,6 +2780,13 @@ fn lower_function_call(
             if args.len() < 2 {
                 return arity_err("at least 2", args.len());
             }
+            // Two arguments, the common case, skip the Fold's Vec. Same f64::min/max.
+            if args.len() == 2 {
+                let b = args.pop().unwrap();
+                let a = args.pop().unwrap();
+                let f: fn(f64, f64) -> f64 = if builtin == B::Min { f64::min } else { f64::max };
+                return Ok(OptimizedExpressionNode::Func2 { f, a: Box::new(a), b: Box::new(b) });
+            }
             let op = if builtin == B::Min { FoldOp::Min } else { FoldOp::Max };
             Ok(OptimizedExpressionNode::Fold { op, args })
         }
@@ -2572,14 +2802,14 @@ fn lower_function_call(
                 return arity_err("3", args.len());
             }
             // Lowered as min(max(x, lo), hi); identical semantics to the generic
-            // path, including lo > hi => hi (the outer Min applied last wins) and
-            // NaN suppression (FoldOp::Max/Min use f64::max/min, so a NaN operand
-            // is dropped rather than propagated, matching the min/max builtins).
+            // path, including lo > hi => hi (the outer min applied last wins) and
+            // NaN suppression (f64::max/min drop a NaN operand rather than
+            // propagating it, matching the min/max builtins).
             let hi = args.pop().unwrap();
             let lo = args.pop().unwrap();
             let x = args.pop().unwrap();
-            let inner = OptimizedExpressionNode::Fold { op: FoldOp::Max, args: vec![x, lo] };
-            Ok(OptimizedExpressionNode::Fold { op: FoldOp::Min, args: vec![inner, hi] })
+            let inner = OptimizedExpressionNode::Func2 { f: f64::max, a: Box::new(x), b: Box::new(lo) };
+            Ok(OptimizedExpressionNode::Func2 { f: f64::min, a: Box::new(inner), b: Box::new(hi) })
         }
         // All single-argument built-ins were handled above.
         _ => unreachable!("built-in '{}' not handled in lowering", builtin.name()),

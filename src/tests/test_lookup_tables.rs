@@ -7,6 +7,7 @@
 use crate::data_management::data_cache::DataCache;
 use crate::io::ini_model_io::IniModelIO;
 use crate::model_inputs::DynamicInput;
+use crate::model_inputs::dynamic_input::OptimizedExpressionNode;
 use crate::numerical::lookup_table::LookupTable;
 use crate::timeseries::Timeseries;
 use crate::tid::utils::wrap_to_u64;
@@ -470,18 +471,53 @@ fn test_expression_2d_bilinear_lookup_advances_stateful_arguments() {
 
 #[test]
 fn test_expression_constant_argument_table_lookup() {
-    // No variables at all: must not be folded away by the constant path,
-    // and must still evaluate correctly through the lowered table node.
+    // No variables at all: the generic constant path cannot evaluate a
+    // table, so it lowers, and then folds to the looked-up value at load.
     let mut data_cache = cache_with_tables();
     let input = DynamicInput::from_string("table.rating(5)", &mut data_cache, true, None)
         .expect("constant-argument table lookup should lower");
 
     match input {
-        DynamicInput::Function { .. } => {}
-        _ => panic!("Expected Function variant, not constant folding"),
+        DynamicInput::Constant { value, .. } => assert_eq!(value, 50.0),
+        other => panic!("Expected the lookup folded to a Constant, got {:?}", other),
     }
+}
+
+/// Exact 2D lookups never fold at load: a key with no matching column
+/// panics, and a branch the run never takes must not make the model fail
+/// to load. The bilinear form, which cannot miss, does fold.
+#[test]
+fn test_exact_2d_lookup_is_not_folded() {
+    let mut data_cache = cache_with_tables();
+    let input = DynamicInput::from_string(
+        "if(data.stage > -1000, 1, table.grid(99, 0))", &mut data_cache, true, None)
+        .expect("an unreachable missing column must not fail at load");
     data_cache.set_current_step(0);
-    assert_eq!(input.get_value(&mut data_cache), 50.0);
+    assert_eq!(input.get_value(&mut data_cache), 1.0);
+
+    let exact = DynamicInput::from_string("table.grid(2, 0) + data.stage", &mut data_cache, true, None).unwrap();
+    let bilinear = DynamicInput::from_string("table.grid_bilinear(1.5, 0) + data.stage", &mut data_cache, true, None).unwrap();
+    for (input, folds) in [(exact, false), (bilinear, true)] {
+        match input {
+            DynamicInput::Function { optimised_ast: OptimizedExpressionNode::BinaryOp { left, .. }, .. } =>
+                assert_eq!(matches!(*left, OptimizedExpressionNode::Constant { .. }), folds, "{:?}", left),
+            other => panic!("expected a Function sum, got {:?}", other),
+        }
+    }
+}
+
+/// Exact 2D lookups are not hoisted either, even with run-constant keys.
+#[test]
+fn test_exact_2d_lookup_is_not_hoisted() {
+    let mut data_cache = cache_with_tables();
+    data_cache.constants.set_value("const.col", 99.0);
+    let input = DynamicInput::from_string(
+        "if(data.stage > -1000, 1, table.grid(const.col, 0))", &mut data_cache, true, None)
+        .expect("an unreachable missing column must not fail at load");
+    assert!(data_cache.hoisted.is_empty());
+    data_cache.refresh_hoisted();
+    data_cache.set_current_step(0);
+    assert_eq!(input.get_value(&mut data_cache), 1.0);
 }
 
 #[test]

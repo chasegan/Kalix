@@ -115,6 +115,18 @@ fn test_constant_target_level_matches_the_same_level_evaluated_each_step() {
 }
 
 #[test]
+fn test_literal_arithmetic_target_level_is_converted_once_like_a_number() {
+    // Literal arithmetic folds to a constant at load, so it takes the convert-once path
+    // and must match the plain number to the bit.
+    let mut number = run(&rig(3, "target_level = 1.7"));
+    let mut folded = run(&rig(3, "target_level = 1.2 + 0.5"));
+    assert!(matches!(weir_target_level(&folded), DynamicInput::Constant { value, .. } if *value == 1.7));
+    for name in ["node.weir.order", "node.weir.orders_en_route", "node.weir.volume", "node.weir.target_level"] {
+        assert_eq!(series(&mut number, name), series(&mut folded, name), "{}", name);
+    }
+}
+
+#[test]
 fn test_target_level_from_a_constant_follows_the_constant_between_runs() {
     // A constant reference is converted once per run, so a constant changed between runs
     // (as the optimiser does) must be picked up. 1.5 m orders 1500 - 990 = 510 on day 1;
