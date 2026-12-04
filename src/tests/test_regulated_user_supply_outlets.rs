@@ -2,7 +2,8 @@
 // of them - a field, here - places its orders with the user. The user adds
 // them to its own order before order_factor, places the total into the
 // network, and when the ordered water arrives diverts it and sends the
-// outlet's share down the outlet.
+// outlet's share down the outlet. The user's own take goes down ds_2 as well,
+// with whatever that outlet was due.
 
 use crate::io::ini_model_io::IniModelIO;
 use crate::model::Model;
@@ -94,11 +95,21 @@ node.outlet.usflow
 "#)
 }
 
+/// The same rig with the field on ds_3. The user's own take goes down ds_2, so a field on
+/// ds_2 cannot show which of the two was served first; on ds_3 it can.
+fn on_ds_3(ini: &str) -> String {
+    ini.replace("ds_2 = channel", "ds_3 = channel").replace("node.pump.ds_2", "node.pump.ds_3")
+}
+
 fn run(ini: &str) -> Model {
     let mut model = IniModelIO::read_model_string(ini).expect("model should load");
     model.configure().expect("model should configure");
     model.run().expect("simulation should run");
     model
+}
+
+fn mass_balance(model: &Model) -> std::collections::HashMap<String, f64> {
+    model.get_mass_balance_data().into_iter().map(|(name, _, v)| (name, v)).collect()
 }
 
 fn series(model: &mut Model, name: &str) -> Vec<f64> {
@@ -117,23 +128,115 @@ fn test_outlet_order_joins_the_users_order_and_is_delivered() {
     assert_eq!(series(&mut model, "node.dam.ds_1_order")[t], 8.0, "the network sees the two together");
     assert_eq!(series(&mut model, "node.pump.usflow")[t], 8.0);
     assert_eq!(series(&mut model, "node.pump.diversion")[t], 8.0, "the metered take is the whole diversion");
-    assert_eq!(series(&mut model, "node.pump.ds_2")[t], 5.0, "the field's share goes down the outlet");
-    // The user's own share, diversion less ds_2, leaves the model here: see the mass balance test
+    assert_eq!(series(&mut model, "node.pump.ds_2")[t], 8.0, "the field's 5 and the user's own 3");
     assert_eq!(series(&mut model, "node.pump.ds_1")[t], 0.0);
-    assert_eq!(series(&mut model, "node.pump.dsflow")[t], 5.0, "dsflow is the total down all outlets");
-    assert_eq!(series(&mut model, "node.paddock.supply")[t], 5.0);
+    assert_eq!(series(&mut model, "node.pump.dsflow")[t], 8.0, "dsflow is the total down all outlets");
+    assert_eq!(series(&mut model, "node.paddock.supply")[t], 8.0, "the field receives all of it");
     assert_eq!(series(&mut model, "node.outlet.usflow")[t], 0.0);
 }
 
 #[test]
-fn test_mass_balance_counts_only_the_users_own_use() {
+fn test_the_users_own_take_goes_down_ds_2_and_stays_in_the_model() {
     let model = run(&rig("", 0, 0, "order = 3", "5"));
-    let mbal: std::collections::HashMap<String, f64> = model.get_mass_balance_data().into_iter()
-        .map(|(name, _, v)| (name, v)).collect();
-    // Per timestep: the dam gives up 8, the user keeps 3, the field 5, nothing else moves
+    let mbal = mass_balance(&model);
+    // Per timestep: the dam gives up 8, all of it goes down ds_2 to the field, nothing else moves
+    assert_eq!(mbal["pump"], 0.0, "everything the user takes is on the ds_2 link");
+    assert_eq!(mbal["paddock"], -8.0);
+    assert_eq!(mbal["dam"], 8.0);
+    assert_eq!(mbal.values().sum::<f64>(), 0.0, "the model balances");
+}
+
+#[test]
+fn test_the_users_own_take_leaves_the_model_at_the_user_where_ds_2_has_no_link() {
+    // The field is on ds_3 and nothing is on ds_2
+    let mut model = run(&on_ds_3(&rig("", 0, 0, "order = 3", "5")));
+    let t = 1;
+    assert_eq!(series(&mut model, "node.pump.ds_3")[t], 5.0, "ds_3 carries what it ordered and no more");
+    assert_eq!(series(&mut model, "node.pump.diversion")[t], 8.0);
+    assert_eq!(series(&mut model, "node.pump.dsflow")[t], 5.0, "dsflow is the water at the outlets, and the own take is at none");
+    let mbal = mass_balance(&model);
     assert_eq!(mbal["pump"], -3.0);
     assert_eq!(mbal["paddock"], -5.0);
     assert_eq!(mbal["dam"], 8.0);
+    assert_eq!(mbal.values().sum::<f64>(), 0.0, "the model balances");
+}
+
+#[test]
+fn test_dsflow_leaves_out_the_take_of_a_user_with_no_supply_outlets() {
+    // The rig without the field: nothing is linked to ds_2
+    let ini = rig("", 0, 0, "order = 3", "5");
+    let ini = ini.replace("ds_2 = channel\n", "").replace("ds_1 = paddock", "ds_1 = outlet");
+    let ini: String = ini.lines().filter(|line| !line.starts_with("node.paddock.") && !line.starts_with("node.pump.ds_2")).collect::<Vec<_>>().join("\n");
+    let mut model = run(&ini);
+    let t = 1;
+    assert_eq!(series(&mut model, "node.pump.usflow")[t], 3.0);
+    assert_eq!(series(&mut model, "node.pump.ds_1")[t], 0.0);
+    assert_eq!(series(&mut model, "node.pump.dsflow")[t], 0.0, "the take leaves the model at the user, down no outlet");
+    assert_eq!(mass_balance(&model)["pump"], -3.0, "and the take leaves the model at the user");
+}
+
+#[test]
+fn test_ds_2_carries_the_regulated_and_opportunistic_take_to_a_node_that_orders_nothing() {
+    // dam -> trib -> user -> gauge, with a second gauge on ds_2 to catch what the user takes.
+    // The user orders 3, and takes 2 more from the 10 the tributary brings.
+    let ini = r#"
+[kalix]
+start = 2020-01-01
+end = 2020-01-10
+
+[node.dam]
+type = storage
+loc = 0, 10
+initial_volume = 5000
+dimensions = Level [m], Volume [ML], Area [km2], Spill [ML],
+             0.0      , 0.0        , 0.0       , 0.0,
+             1.0      , 10000.0    , 0.1       , 0.0,
+             2.0      , 20000.0    , 0.1       , 1.0E9,
+ds_1_outlet = 0, 10000
+ds_1 = trib
+
+[node.trib]
+type = inflow
+loc = 0, 20
+inflow = 10
+ds_1 = pump
+
+[node.pump]
+type = regulated_user
+loc = 0, 30
+order = 3
+opportunistic_demand = 2
+ds_1 = outlet
+ds_2 = farm
+
+[node.farm]
+type = gauge
+loc = 10, 40
+
+[node.outlet]
+type = gauge
+loc = 0, 60
+
+[outputs]
+node.pump.usflow
+node.pump.ds_1
+node.pump.ds_2
+node.pump.dsflow
+node.pump.diversion
+node.pump.diversion_opportunistic
+node.farm.usflow
+"#;
+    let mut model = run(ini);
+    let t = 1;
+    assert_eq!(series(&mut model, "node.pump.usflow")[t], 13.0);
+    assert_eq!(series(&mut model, "node.pump.diversion_opportunistic")[t], 2.0);
+    assert_eq!(series(&mut model, "node.pump.diversion")[t], 5.0);
+    assert_eq!(series(&mut model, "node.pump.ds_2")[t], 5.0, "the ordered 3 and the opportunistic 2");
+    assert_eq!(series(&mut model, "node.pump.ds_1")[t], 8.0);
+    assert_eq!(series(&mut model, "node.pump.dsflow")[t], 13.0);
+    assert_eq!(series(&mut model, "node.farm.usflow")[t], 5.0);
+    let mbal = mass_balance(&model);
+    assert_eq!(mbal["pump"], 0.0);
     assert_eq!(mbal.values().sum::<f64>(), 0.0, "the model balances");
 }
 
@@ -157,10 +260,10 @@ fn test_outlet_order_is_held_for_the_users_travel_time() {
 #[test]
 fn test_supply_outlets_are_served_before_the_users_own_use() {
     // 8 is ordered and arrives, but the pump can lift 6: the outlet's 5 is met and the user keeps 1
-    let mut model = run(&rig("", 0, 0, "order = 3\npump = 6", "5"));
+    let mut model = run(&on_ds_3(&rig("", 0, 0, "order = 3\npump = 6", "5")));
     let t = 1;
     assert_eq!(series(&mut model, "node.pump.usflow")[t], 8.0);
-    assert_eq!(series(&mut model, "node.pump.ds_2")[t], 5.0);
+    assert_eq!(series(&mut model, "node.pump.ds_3")[t], 5.0);
     assert_eq!(series(&mut model, "node.pump.diversion")[t], 6.0, "so the user keeps 1");
     assert_eq!(series(&mut model, "node.pump.ds_1")[t], 2.0, "what the pump could not lift stays in the river");
 }
@@ -170,8 +273,8 @@ fn test_order_factor_scales_the_outlet_orders_with_the_users_own() {
     let mut model = run(&rig("", 0, 0, "order = 3\norder_factor = 1.5", "5"));
     let t = 1;
     assert_eq!(series(&mut model, "node.dam.ds_1_order")[t], 12.0, "1.5 x (3 + 5)");
-    assert_eq!(series(&mut model, "node.pump.ds_2")[t], 5.0, "the delivery is the order as placed");
-    assert_eq!(series(&mut model, "node.pump.diversion")[t], 8.0, "the user keeps its 3");
+    assert_eq!(series(&mut model, "node.pump.diversion")[t], 8.0, "the delivery is the order as placed");
+    assert_eq!(series(&mut model, "node.pump.ds_2")[t], 8.0, "the field's 5 and the user's 3");
     assert_eq!(series(&mut model, "node.pump.ds_1")[t], 4.0, "the over-order passes downstream");
 }
 
@@ -179,10 +282,10 @@ fn test_order_factor_scales_the_outlet_orders_with_the_users_own() {
 fn test_account_cap_applies_to_the_whole_order_outlets_first() {
     // 6 ML in the account, 8 wanted: the outlet's 5 is accepted in full and the user's own 3 is cut to 1.
     let head = "[acc.licences]\naccounts = name, size, initial,\n           licence, 1000, 6,";
-    let mut model = run(&rig(head, 0, 0, "order = 3\naccounts = licence", "5").replace("node.outlet.usflow", "node.outlet.usflow\nacc.licence.closing_balance"));
+    let mut model = run(&on_ds_3(&rig(head, 0, 0, "order = 3\naccounts = licence", "5")).replace("node.outlet.usflow", "node.outlet.usflow\nacc.licence.closing_balance"));
     assert_eq!(series(&mut model, "node.dam.ds_1_order")[0], 6.0, "the order is capped by what the user owns");
-    assert_eq!(series(&mut model, "node.pump.ds_2_order")[0], 5.0, "ds_2_order is the order as it arrived");
-    assert_eq!(series(&mut model, "node.pump.ds_2")[0], 5.0);
+    assert_eq!(series(&mut model, "node.pump.ds_3_order")[0], 5.0, "ds_3_order is the order as it arrived");
+    assert_eq!(series(&mut model, "node.pump.ds_3")[0], 5.0);
     assert_eq!(series(&mut model, "node.pump.diversion")[0], 6.0, "so the user keeps 1");
     assert_eq!(series(&mut model, "acc.licence.closing_balance")[0], 0.0, "the whole take is debited, the outlet's share included");
     assert_eq!(series(&mut model, "node.dam.ds_1_order")[1], 0.0, "nothing left to order with");
@@ -192,10 +295,10 @@ fn test_account_cap_applies_to_the_whole_order_outlets_first() {
 fn test_account_cap_is_in_water_under_a_debit_factor() {
     // 12 in the account at factor 2 is 6 of water: the same cut as above, and the 6 charges 12
     let head = "[acc.licences]\naccounts = name, size, initial, debit_factor,\n           licence, 1000, 12, 2,";
-    let mut model = run(&rig(head, 0, 0, "order = 3\naccounts = licence", "5")
+    let mut model = run(&on_ds_3(&rig(head, 0, 0, "order = 3\naccounts = licence", "5"))
         .replace("[outputs]", "[outputs]\nacc.licence.closing_balance\nacc.licence.debits"));
     assert_eq!(series(&mut model, "node.dam.ds_1_order")[0], 6.0, "the order is capped in water");
-    assert_eq!(series(&mut model, "node.pump.ds_2")[0], 5.0, "the outlet first");
+    assert_eq!(series(&mut model, "node.pump.ds_3")[0], 5.0, "the outlet first");
     assert_eq!(series(&mut model, "node.pump.diversion")[0], 6.0);
     assert_eq!(series(&mut model, "acc.licence.debits")[0], 12.0, "the whole take, at the factor");
     assert_eq!(series(&mut model, "acc.licence.closing_balance")[0], 0.0);
@@ -207,10 +310,10 @@ fn test_account_combination_is_in_water_under_a_debit_factor() {
     // licence & cap: the licence's 12 at factor 2 is 6 of water and binds; the cap is charged
     // the same 6 at its factor of 1
     let head = "[acc.licences]\naccounts = name, size, initial, debit_factor,\n           licence, 1000, 12, 2,\n           cap, 1000, 100, 1,";
-    let mut model = run(&rig(head, 0, 0, "order = 3\naccounts = licence & cap", "5")
+    let mut model = run(&on_ds_3(&rig(head, 0, 0, "order = 3\naccounts = licence & cap", "5"))
         .replace("[outputs]", "[outputs]\nacc.licence.debits\nacc.cap.debits"));
     assert_eq!(series(&mut model, "node.dam.ds_1_order")[0], 6.0, "the order is capped in water");
-    assert_eq!(series(&mut model, "node.pump.ds_2")[0], 5.0, "the outlet first");
+    assert_eq!(series(&mut model, "node.pump.ds_3")[0], 5.0, "the outlet first");
     assert_eq!(series(&mut model, "node.pump.diversion")[0], 6.0);
     assert_eq!(series(&mut model, "acc.licence.debits")[0], 12.0);
     assert_eq!(series(&mut model, "acc.cap.debits")[0], 6.0);
