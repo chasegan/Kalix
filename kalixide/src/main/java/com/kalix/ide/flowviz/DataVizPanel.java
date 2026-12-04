@@ -66,7 +66,7 @@ public final class DataVizPanel extends JPanel {
         super(new BorderLayout());
         this.model = model;
         model.addListener((old, now, cause) -> {
-            if (cause != FlowVizModel.Cause.USER || now.differsInPlotFrom(old)) {
+            if (cause != FlowVizModel.Cause.USER || old.differsInDataViewFrom(now)) {
                 refresh();
             }
         });

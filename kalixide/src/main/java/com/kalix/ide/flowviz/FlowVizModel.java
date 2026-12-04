@@ -67,7 +67,10 @@ public class FlowVizModel {
     private DataSet pool;
     private final AggregatedSeriesCache aggregateCache = new AggregatedSeriesCache();
 
-    /** What a display set was built from: the settings it depends on, and its aggregates by identity. */
+    /**
+     * What a display set was built from: the settings it depends on, and its aggregates by
+     * identity. {@link FlowVizState#differsInDataViewFrom} compares the same settings.
+     */
     private record DisplayKey(AggregationPeriod period, AggregationMethod method, PlotType plotType,
                               MaskMode maskMode, SeasonalMaskMode seasonalMaskMode,
                               List<SeriesRef> visibleSeries) {

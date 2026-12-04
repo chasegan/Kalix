@@ -11,6 +11,7 @@ import com.kalix.ide.flowviz.transform.YAxisScale;
 
 import org.junit.jupiter.api.Test;
 
+import java.time.Month;
 import java.util.List;
 import java.util.Set;
 
@@ -158,5 +159,30 @@ class FlowVizStateTest {
         FlowVizState back = s.withSeriesOnRightAxis(A, false);
         assertFalse(back.isRightAxisInUse());
         assertEquals("Storage", back.getAxisTitles().custom(Axis.Y2));
+    }
+
+    private static final FlowVizState BASE = FlowVizState.INITIAL.withVisibleSeries(List.of(A, B));
+    private static final SeasonalMaskMode SUMMER = SeasonalMaskMode.of(Set.of(Month.DECEMBER, Month.JANUARY));
+
+    /** The Data page shows the display set, so it refreshes on exactly what that set is built from. */
+    @Test
+    void theDataViewChangesWithTheDisplaySetOnly() {
+        for (FlowVizState changed : List.of(
+                BASE.withVisibleSeries(List.of(A)),
+                BASE.withAggregation(AggregationPeriod.DAILY, AggregationMethod.SUM),
+                BASE.withAggregation(AggregationPeriod.ORIGINAL, AggregationMethod.MEAN),
+                BASE.withPlotType(PlotType.CUMULATIVE),
+                BASE.withMaskMode(MaskMode.EACH),
+                BASE.withSeasonalMaskMode(SUMMER))) {
+            assertTrue(BASE.differsInDataViewFrom(changed), changed.toString());
+        }
+        for (FlowVizState same : List.of(
+                BASE.withAxisTitles(AxisTitles.NONE.with(Axis.Y, "Flow")),
+                BASE.withYAxisScale(YAxisScale.LOG),
+                BASE.withLineShape(LineShape.STEPPED),
+                BASE.withAutoRangeAll(false),
+                BASE.withSeriesOnRightAxis(A, true))) {
+            assertFalse(BASE.differsInDataViewFrom(same), same.toString());
+        }
     }
 }
