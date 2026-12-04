@@ -68,6 +68,11 @@ class OutputOfMissingOutletLintTest {
     }
 
     @Test
+    void theOutletsLineIsFoundWhateverItsCase() {
+        assertTrue(issues(SPLITTER.formatted("DS_2 = breakout\n", "node.split.ds_2")).isEmpty());
+    }
+
+    @Test
     void ds1AndOutputsThatNameNoOutletAreNeverFlagged() {
         assertTrue(issues(SPLITTER.formatted("", "node.split.ds_1\nnode.split.dsflow\nnode.split.effluent")).isEmpty());
     }

@@ -22,6 +22,8 @@ public class ValidationUtils {
     private static final Pattern NODE_PROPERTY_REFERENCE_PATTERN = Pattern.compile("^node\\.([\\w_]+)\\.([\\w_]+)$");
     // var.<block>.<key> - a series written by a [var.*] block, recordable in [outputs]
     private static final Pattern VAR_OUTPUT_REFERENCE_PATTERN = Pattern.compile("^var\\.([\\w_]+)\\.([\\w_]+)$");
+    /** {@code ds_2}, {@code ds_3_order}: the outlet, and what follows it. */
+    private static final Pattern OUTLET_OUTPUT_PATTERN = Pattern.compile("(ds_[2-9])(?:_(.+))?", Pattern.CASE_INSENSITIVE);
     private static final String DSNODE_PARAM_PREFIX = "ds_";
 
     /**
@@ -196,12 +198,9 @@ public class ValidationUtils {
         }
     }
 
-    /** {@code ds_2}, {@code ds_3_order}: the outlet, and what follows it. */
-    private static final Pattern OUTLET_OUTPUT_PATTERN = Pattern.compile("(ds_[2-9])(?:_(.+))?", Pattern.CASE_INSENSITIVE);
-
     /**
-     * An output of {@code ds_2} or above on a node whose section has no line for that
-     * outlet. Those outlets exist only where the model file defines them, so the engine
+     * An output of {@code ds_2} or above on a node whose section gives that outlet no
+     * link. Those outlets exist only where the model file defines them, so the engine
      * records nothing under the name (ADR-0026 §2). The {@code force_release} output is a
      * property the modeller wrote, and is recorded with or without the outlet.
      *
@@ -219,7 +218,7 @@ public class ValidationUtils {
             }
         }
         return "Node '" + node.getNodeName() + "' has no " + outlet + ", so it has no output '" + outputProperty
-            + "'. An outlet above ds_1 exists only where the node has a line for it, such as '" + outlet + " = some_node'.";
+            + "'. An outlet above ds_1 exists only where it has a link, such as '" + outlet + " = some_node'.";
     }
 
     /**
