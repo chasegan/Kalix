@@ -472,15 +472,33 @@ fn append_to_a_file_with_a_step_too_large_for_64_bit_products_does_not_overflow(
 }
 
 #[test]
-fn append_refuses_a_file_that_is_not_a_whole_pixie_file() {
-    let file = Scratch::new("append_damaged.pxy");
-    write_file(&file.0, &[&series("a", day(0), DAY, wave(10, 1.0))], Codec::DEFAULT).unwrap();
+fn append_to_a_file_that_ends_inside_a_record_cuts_the_part_record_off_first() {
+    let values = wave(40, 1.0);
+    let file = Scratch::new("append_part_record.pxy");
+    write_file(&file.0, &[&series("a", day(0), DAY, values[..10].to_vec())], Codec::DEFAULT).unwrap();
+    let whole = fs::read(&file.0).unwrap();
+    append_file(&file.0, &[&series("a", day(10), DAY, values[10..20].to_vec())], Codec::DEFAULT).unwrap();
+    // The second append was stopped three bytes before its end.
     let mut bytes = fs::read(&file.0).unwrap();
     bytes.truncate(bytes.len() - 3);
     fs::write(&file.0, &bytes).unwrap();
-    let message = append_file(&file.0, &[&series("a", day(10), DAY, vec![1.0])], Codec::DEFAULT).err().unwrap().to_string();
-    assert!(message.contains("the file ends inside"), "{message}");
+    let part = (bytes.len() - whole.len()) as u64;
+
+    let opened = PixieFile::open(&file.0).unwrap();
+    assert_eq!(opened.incomplete_bytes(), part);
+    assert!(opened.listing().contains(&format!("Its last {part} bytes are part of that record and are not read")));
+    assert_same(&opened.read_all().unwrap()[0], &series("a", day(0), DAY, values[..10].to_vec()));
+
+    // A refused append leaves the part record where it is.
+    assert!(append_file(&file.0, &[&series("a", day(20), DAY, vec![1.0])], Codec::DEFAULT).is_err());
     assert_eq!(fs::read(&file.0).unwrap(), bytes);
+
+    // The series continues from its last whole record, and the append says what it removed.
+    let removed = append_file(&file.0, &[&series("a", day(10), DAY, values[10..].to_vec())], Codec::DEFAULT).unwrap();
+    assert_eq!(removed, part);
+    let opened = PixieFile::open(&file.0).unwrap();
+    assert_eq!(opened.incomplete_bytes(), 0);
+    assert_same(&opened.read_all().unwrap()[0], &series("a", day(0), DAY, values));
 }
 
 // ----- An unknown step size -----
@@ -525,15 +543,16 @@ fn small_file(codec: Codec) -> Vec<u8> {
     fs::read(&file.0).unwrap()
 }
 
-/// A file is valid after the header or any whole record. Cut anywhere else it
-/// is refused. Cut after a whole record it reads as the records it holds. The
-/// format cannot tell that file from a finished one.
+/// A file is valid after the header or any whole record. Cut anywhere else,
+/// it ends inside a record: the whole records before it are read, and the
+/// bytes of the part record are counted. Only a cut inside the header is refused.
 #[test]
-fn a_file_cut_short_is_refused_unless_it_ends_on_a_whole_record() {
+fn a_file_cut_short_reads_as_its_whole_records() {
     let a = wave(300, 80_000.0);
     let b = wave(300, 1.0);
     // The file length after each record, with the series and steps it then holds.
     let mut bytes = header_bytes(DAY);
+    let header_len = bytes.len();
     let mut whole: Vec<(usize, usize, usize)> = vec![(bytes.len(), 0, 0)];
     for (count, name) in ["a", "b"].iter().enumerate() {
         bytes.extend(define_bytes(name));
@@ -549,33 +568,55 @@ fn a_file_cut_short_is_refused_unless_it_ends_on_a_whole_record() {
         whole.push((bytes.len(), 2, from + 100));
     }
 
+    let file = Scratch::new("cut.pxy");
     for len in 0..=bytes.len() {
-        let read = open_bytes("cut.pxy", &bytes[..len]);
-        match whole.iter().find(|(end, _, _)| *end == len) {
-            None => assert!(read.is_err(), "accepted the first {len} of {} bytes", bytes.len()),
-            Some(&(_, series, steps)) => {
-                let read = read.unwrap_or_else(|e| panic!("refused {len} bytes, a whole number of records: {e}"));
-                assert_eq!(read.len(), series, "series after {len} bytes");
-                for ((one, full), name) in read.iter().zip([&a, &b]).zip(["a", "b"]) {
-                    assert_eq!(one.name, name);
-                    assert_eq!(one.values, full[..steps], "values after {len} bytes");
-                }
-            }
+        fs::write(&file.0, &bytes[..len]).unwrap();
+        let opened = PixieFile::open(&file.0);
+        if len < header_len {
+            assert!(opened.is_err(), "accepted the first {len} bytes, which is not a whole header");
+            continue;
+        }
+        let opened = opened.unwrap_or_else(|e| panic!("refused the first {len} bytes: {e}"));
+        // The last whole record at or before the cut.
+        let &(end, series, steps) = whole.iter().rev().find(|(end, _, _)| *end <= len).unwrap();
+        assert_eq!(opened.incomplete_bytes(), (len - end) as u64, "part record after {len} bytes");
+        let read = opened.read_all().unwrap();
+        assert_eq!(read.len(), series, "series after {len} bytes");
+        for ((one, full), name) in read.iter().zip([&a, &b]).zip(["a", "b"]) {
+            assert_eq!(one.name, name);
+            assert_eq!(one.values, full[..steps], "values after {len} bytes");
         }
     }
 }
 
+/// A changed byte is refused, with one exception. A change to a length can
+/// make a record seem to run past the end of the file. The file then reads
+/// as the whole records before it, with the rest counted as a part record.
+/// No change makes a value read differently.
 #[test]
-fn a_changed_byte_anywhere_is_refused() {
+fn a_changed_byte_is_refused_or_reads_as_the_whole_records_before_it() {
     for codec in Codec::ALL {
         let bytes = small_file(codec);
         let file = Scratch::new("flip.pxy");
+        fs::write(&file.0, &bytes).unwrap();
+        let intact = read_all_series(&file.0).unwrap();
+        let mut read_short = 0;
         for at in 0..bytes.len() {
             let mut damaged = bytes.clone();
             damaged[at] ^= 0x10;
             fs::write(&file.0, &damaged).unwrap();
-            assert!(read_all_series(&file.0).is_err(), "{}: accepted a change at byte {at}", codec.name());
+            let Ok(opened) = PixieFile::open(&file.0) else { continue };
+            let Ok(read) = opened.read_all() else { continue };
+            assert!(opened.incomplete_bytes() > 0, "{}: accepted a change at byte {at} as a whole file", codec.name());
+            assert!(opened.whole_len() <= at as u64, "{}: byte {at} is inside a record that was read", codec.name());
+            for (one, full) in read.iter().zip(&intact) {
+                assert_eq!(one.name, full.name);
+                assert_eq!(one.values, full.values[..one.values.len()], "{}: byte {at}", codec.name());
+            }
+            read_short += 1;
         }
+        // Lengths are a small part of the file.
+        assert!(read_short * 20 < bytes.len(), "{}: {read_short} of {} changes read short", codec.name(), bytes.len());
     }
 }
 

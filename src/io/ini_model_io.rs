@@ -354,8 +354,9 @@ mod tests {
         let path = write_pixie_fixture("ini_pixie_errors");
         let ini = model_with_data_line(&path.display().to_string());
 
+        // The last byte is in a block, so its checksum no longer matches.
         let mut bytes = std::fs::read(&path).unwrap();
-        bytes.truncate(bytes.len() - 1);
+        *bytes.last_mut().unwrap() ^= 0xFF;
         std::fs::write(&path, &bytes).unwrap();
         match IniModelIO::read_model_string(&ini) {
             Err(KalixIoError::Parse(msg)) => assert!(msg.contains("climate.pxy"), "{msg}"),

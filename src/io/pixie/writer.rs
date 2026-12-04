@@ -275,7 +275,10 @@ fn write_chunks<W: Write>(
 /// The names, steps and dates are checked before a byte is written. If the
 /// write then fails, the file is cut back to the length it had, and a file
 /// that was not there is removed.
-pub fn append_file(path: &str, series: &[&Timeseries], codec: Codec) -> Result<(), PixieError> {
+///
+/// A file that ends inside a record is first cut back to the end of its last
+/// whole record, and the bytes removed are returned. They are otherwise 0.
+pub fn append_file(path: &str, series: &[&Timeseries], codec: Codec) -> Result<u64, PixieError> {
     if matches!(std::fs::metadata(path), Err(e) if e.kind() == std::io::ErrorKind::NotFound) {
         let step = series.iter().find(|one| shows_a_step(one)).map_or(0, |one| one.step_size);
         let numbers = numbers_to_append(step, &[], series)?;
@@ -285,7 +288,7 @@ pub fn append_file(path: &str, series: &[&Timeseries], codec: Codec) -> Result<(
         if written.is_err() {
             let _ = std::fs::remove_file(path);
         }
-        return written;
+        return written.map(|()| 0);
     }
     let file = PixieFile::open(path)?;
     let numbers = numbers_to_append(file.step_size(), file.series(), series)?;
@@ -301,13 +304,20 @@ pub fn append_file(path: &str, series: &[&Timeseries], codec: Codec) -> Result<(
                 .into(),
         ));
     }
+    // The part record at the end is of no use to a reader, and records
+    // written after it could not be reached.
+    let whole_len = file.whole_len();
+    if file.incomplete_bytes() > 0 {
+        out.set_len(whole_len).map_err(io_error)?;
+        out.seek(SeekFrom::Start(whole_len)).map_err(io_error)?;
+    }
     let to_cut_back = out.try_clone().map_err(io_error)?;
     let writer = PixieWriter::resume(BufWriter::new(out), &file);
     let appended = append_records(writer, series, numbers, codec);
     if appended.is_err() {
-        let _ = to_cut_back.set_len(original_len);
+        let _ = to_cut_back.set_len(whole_len);
     }
-    appended
+    appended.map(|()| file.incomplete_bytes())
 }
 
 /// Defines the series that have no number yet, then writes every series' values.
