@@ -1485,6 +1485,15 @@ impl Model {
         self.outfalls.clear();
         self.linkless_nodes.clear();
         for i in 0..self.nodes.len() {
+            // Each node is told which of its outlets have a link before it initialises:
+            // ds_2 and above exist only where they do (ADR-0026 §2).
+            let mut linked = [false; MAX_OUTLETS as usize];
+            for &link_idx in &self.outgoing_links[i] {
+                if let Some(is_linked) = linked.get_mut(self.links[link_idx].from_outlet as usize) {
+                    *is_linked = true;
+                }
+            }
+            self.nodes[i].set_linked_outlets(linked);
             self.nodes[i].initialise(&mut self.data_cache, &mut self.account_manager)?
         }
         Ok(())

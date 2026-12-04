@@ -59,6 +59,36 @@ macro_rules! dispatch {
 pub const MAX_OUTLETS: u8 = 4;
 
 impl NodeEnum {
+    /// Tells the node which of its outlets have a link. The model calls this before the
+    /// node initialises. ds_2 and above exist only where they have a link (ADR-0026 §2),
+    /// so a node type with more than one outlet keeps the answer; a node type with ds_1
+    /// alone has nothing to keep. Every variant answers, with no wildcard arm
+    /// (ADR-0008 §2).
+    pub fn set_linked_outlets(&mut self, linked: [bool; MAX_OUTLETS as usize]) {
+        match self {
+            NodeEnum::UnregulatedUserNode(n) => n.set_supply_outlets(linked),
+            NodeEnum::RegulatedUserNode(n) => n.set_supply_outlets(linked),
+            // These put water at ds_2 and above with or without a link, until each
+            // follows ADR-0026 (§7)
+            NodeEnum::SplitterNode(_) |
+            NodeEnum::StorageNode(_) |
+            NodeEnum::FieldNode(_) => {}
+            NodeEnum::BlackholeNode(_) |
+            NodeEnum::ConfluenceNode(_) |
+            NodeEnum::GaugeNode(_) |
+            NodeEnum::LossNode(_) |
+            NodeEnum::Gr4jNode(_) |
+            NodeEnum::InflowNode(_) |
+            NodeEnum::RoutingNode(_) |
+            NodeEnum::RoutingNodeReachLosses(_) |
+            NodeEnum::SacramentoNode(_) |
+            NodeEnum::OrderControlNode(_) |
+            NodeEnum::AwbmNode(_) |
+            NodeEnum::SurmNode(_) |
+            NodeEnum::Gr4jsgNode(_) => {}
+        }
+    }
+
     /// Whether this node can put water at an outlet that has no link. The
     /// model asks at setup, for each outlet without a link: water left there
     /// leaves the model, and is counted against the node's mass balance. The
