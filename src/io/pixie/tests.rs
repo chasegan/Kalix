@@ -431,6 +431,19 @@ fn append_to_a_file_with_an_unknown_step_adds_series_of_one_value_only() {
 }
 
 #[test]
+fn append_to_a_file_with_a_step_too_large_for_64_bit_products_does_not_overflow() {
+    let step = (1u64 << 62) + 5;
+    let file = Scratch::new("append_huge_step.pxy");
+    write_file(&file.0, &[&series("a", i64::MIN, step, vec![1.0, 2.0, 3.0])], Codec::Raw).unwrap();
+    let opened = PixieFile::open(&file.0).unwrap();
+    assert_eq!(opened.series()[0].end(step), Some((i64::MIN as i128 + 3 * step as i128) as i64));
+    let before = fs::read(&file.0).unwrap();
+    let message = append_file(&file.0, &[&series("a", 0, step, vec![4.0, 5.0])], Codec::Raw).err().unwrap().to_string();
+    assert!(message.contains("no value in it is replaced"), "{message}");
+    assert_eq!(fs::read(&file.0).unwrap(), before);
+}
+
+#[test]
 fn append_refuses_a_file_that_is_not_a_whole_pixie_file() {
     let file = Scratch::new("append_damaged.pxy");
     write_file(&file.0, &[&series("a", day(0), DAY, wave(10, 1.0))], Codec::DEFAULT).unwrap();

@@ -367,7 +367,7 @@ fn numbers_to_append(file: &PixieFile, series: &[&Timeseries]) -> Result<Vec<Opt
                 ));
             }
             // `end` is the step after the last value, so the last value is one step before it.
-            let last = date(end - step as i64);
+            let last = date((end as i128 - step as i128) as i64);
             if start < end {
                 return refuse(format!(
                     "series '{}' has values to {last} and the values to append start at {}. \

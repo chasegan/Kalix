@@ -180,7 +180,7 @@ fn _read_pixie_raw<'py>(
         }
     };
     let first = first.unwrap_or(0);
-    let timestamps: Vec<i64> = (0..rows).map(|i| first + i as i64 * step as i64).collect();
+    let timestamps: Vec<i64> = (0..rows).map(|i| (first as i128 + i as i128 * step as i128) as i64).collect();
     let ts_array = timestamps.into_pyarray_bound(py);
 
     let dict = PyDict::new_bound(py);
@@ -190,7 +190,8 @@ fn _read_pixie_raw<'py>(
         } else {
             let mut filled = vec![f64::NAN; rows];
             if !s.values.is_empty() {
-                let at = ((wrap_to_i64(s.start_timestamp) - first) / step.max(1) as i64) as usize;
+                // `rows` fits the file's span, so this row number is within it.
+                let at = ((wrap_to_i64(s.start_timestamp) as i128 - first as i128) / step.max(1) as i128) as usize;
                 filled[at..at + s.values.len()].copy_from_slice(&s.values);
             }
             filled

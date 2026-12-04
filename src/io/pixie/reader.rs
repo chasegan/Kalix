@@ -56,8 +56,9 @@ impl SeriesEntry {
     /// seconds, or `None` if the series is empty. A chunk that extends the
     /// series starts here.
     pub fn end(&self, step_size: u64) -> Option<i64> {
-        // Each chunk's end was checked to be a timestamp when the records were walked.
-        self.start.map(|start| start + self.len as i64 * step_size as i64)
+        // Each chunk's end was checked to be a timestamp when the records were
+        // walked, so the sum fits. The product alone may not fit 64 bits.
+        self.start.map(|start| (start as i128 + self.len as i128 * step_size as i128) as i64)
     }
 
     /// Bytes the series' blocks take in the file.
