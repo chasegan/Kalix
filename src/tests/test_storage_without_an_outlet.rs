@@ -1,6 +1,6 @@
 // Tests for a storage that forces a release through an outlet with no link.
-// ds_2 and above exist only where the model file defines them (ADR-0026 §2):
-// without the line the storage has no such outlet, the release leaves the
+// ds_2 and above exist only where they have a link (ADR-0026 §2): without
+// one the storage has no such outlet, the release leaves the
 // model at the storage, and dsflow does not count it. The force_release
 // result records what the modeller wrote either way.
 

@@ -10,8 +10,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * ds_2 and above exist only where the model file defines them (ADR-0026 §2), so an
- * output of one that the node has no line for records nothing. The engine drops such
+ * ds_2 and above exist only where they have a link (ADR-0026 §2), so an output of one
+ * that has none records nothing. The engine drops such
  * an [outputs] entry without a word and refuses it in an expression; the linter flags
  * both.
  */
@@ -56,14 +56,14 @@ class OutputOfMissingOutletLintTest {
             """;
 
     @Test
-    void anOutputOfAnOutletTheNodeHasNoLineForIsFlagged() {
+    void anOutputOfAnOutletWithNoLinkIsFlagged() {
         List<ValidationIssue> found = issues(SPLITTER.formatted("", "node.split.ds_2\nnode.split.ds_2_order"));
         assertEquals(2, found.size(), found.toString());
         assertTrue(found.get(0).getMessage().contains("'split' has no ds_2"));
     }
 
     @Test
-    void theSameOutputIsCleanWhereTheOutletIsDefined() {
+    void theSameOutputIsCleanWhereTheOutletHasALink() {
         assertTrue(issues(SPLITTER.formatted("ds_2 = breakout\n", "node.split.ds_2\nnode.split.ds_2_order")).isEmpty());
     }
 
