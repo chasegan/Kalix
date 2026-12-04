@@ -109,9 +109,9 @@ def test_append_replaces_nothing_and_leaves_no_gap(tmp_path):
     kalix.write_pixie(path, df.iloc[:20])
     before = path.read_bytes()
 
-    with pytest.raises(ValueError, match="no value in it is replaced"):
+    with pytest.raises(ValueError, match="2020-01-01T19:00:00. A Pixie file is only extended, and no value in it is replaced"):
         kalix.write_pixie(path, df.iloc[19:], append=True)
-    with pytest.raises(ValueError, match="leaves a gap. They must start at 2020-01-01T20:00:00"):
+    with pytest.raises(ValueError, match="2020-01-01T21:00:00, which leaves a gap. They must start at 2020-01-01T20:00:00"):
         kalix.write_pixie(path, df.iloc[21:], append=True)
     daily = pd.DataFrame(
         {"other": [1.0, 2.0]}, index=pd.date_range("2020-01-01", periods=2, freq="D", tz="UTC")
@@ -240,7 +240,7 @@ def test_read_refuses_series_that_cannot_share_an_index(tmp_path):
     day = 86400
     off = tmp_path / "off.pxy"
     _build_pxy(off, day, ["a", "b"], [(0, {0: [1.0, 2.0]}), (3600, {1: [4.0, 5.0]})])
-    with pytest.raises(ValueError, match="series 'b' is not on the same steps"):
+    with pytest.raises(ValueError, match="series 'b' is not on the same steps as the earliest series, so one DataFrame cannot hold them"):
         kalix.read_pixie(off)
 
     sparse = tmp_path / "sparse.pxy"
@@ -250,7 +250,7 @@ def test_read_refuses_series_that_cannot_share_an_index(tmp_path):
 
     no_step = tmp_path / "no_step.pxy"
     _build_pxy(no_step, 0, ["a", "b"], [(0, {0: [1.0]}), (day, {1: [4.0]})])
-    with pytest.raises(ValueError, match="has no step size and series 'b' is at another time"):
+    with pytest.raises(ValueError, match="has no step size and series 'b' is at another time than the first, so one DataFrame cannot hold them"):
         kalix.read_pixie(no_step)
 
 

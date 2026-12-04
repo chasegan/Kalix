@@ -370,14 +370,16 @@ fn numbers_to_append(file: &PixieFile, series: &[&Timeseries]) -> Result<Vec<Opt
             let last = date(end - step as i64);
             if start < end {
                 return refuse(format!(
-                    "series '{}' has values to {last} and the values to append start at {}.                      A Pixie file is only extended, and no value in it is replaced",
+                    "series '{}' has values to {last} and the values to append start at {}. \
+                     A Pixie file is only extended, and no value in it is replaced",
                     one.name,
                     date(start)
                 ));
             }
             if start > end {
                 return refuse(format!(
-                    "series '{}' has values to {last} and the values to append start at {},                      which leaves a gap. They must start at {}",
+                    "series '{}' has values to {last} and the values to append start at {}, \
+                     which leaves a gap. They must start at {}",
                     one.name,
                     date(start),
                     date(end)

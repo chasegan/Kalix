@@ -149,7 +149,8 @@ fn _read_pixie_raw<'py>(
         Some(first) if step == 0 => {
             if let Some(other) = with_values().find(|s| wrap_to_i64(s.start_timestamp) != first) {
                 return Err(PyValueError::new_err(format!(
-                    "'{path}' has no step size and series '{}' is at another time than the first,                      so one DataFrame cannot hold them",
+                    "'{path}' has no step size and series '{}' is at another time than the first, \
+                     so one DataFrame cannot hold them",
                     other.name
                 )));
             }
@@ -170,7 +171,8 @@ fn _read_pixie_raw<'py>(
                 with_values().find(|s| (wrap_to_i64(s.start_timestamp) as i128 - first as i128) % step as i128 != 0)
             {
                 return Err(PyValueError::new_err(format!(
-                    "'{path}': series '{}' is not on the same steps as the earliest series,                      so one DataFrame cannot hold them",
+                    "'{path}': series '{}' is not on the same steps as the earliest series, \
+                     so one DataFrame cannot hold them",
                     off.name
                 )));
             }

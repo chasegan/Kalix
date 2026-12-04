@@ -349,12 +349,19 @@ fn append_never_replaces_or_leaves_a_gap_and_a_refusal_leaves_the_file_as_it_was
     };
 
     let overlap = refused(&[&series("a", day(9), DAY, vec![1.0, 2.0])]);
-    assert!(overlap.contains("series 'a' has values to 2020-01-10 and the values to append start at 2020-01-10"), "{overlap}");
-    assert!(overlap.contains("no value in it is replaced"), "{overlap}");
+    assert_eq!(
+        overlap,
+        "cannot append: series 'a' has values to 2020-01-10 and the values to append start at 2020-01-10. \
+         A Pixie file is only extended, and no value in it is replaced"
+    );
     let before_start = refused(&[&series("a", day(-5), DAY, vec![1.0])]);
     assert!(before_start.contains("start at 2019-12-27"), "{before_start}");
     let gap = refused(&[&series("a", day(11), DAY, vec![1.0, 2.0])]);
-    assert!(gap.contains("leaves a gap. They must start at 2020-01-11"), "{gap}");
+    assert_eq!(
+        gap,
+        "cannot append: series 'a' has values to 2020-01-10 and the values to append start at 2020-01-12, \
+         which leaves a gap. They must start at 2020-01-11"
+    );
 
     let step = refused(&[&series("b", day(0), 3600, vec![1.0, 2.0])]);
     assert!(step.contains("the file has a step of 86400s, and series 'b' has a step of 3600s"), "{step}");
