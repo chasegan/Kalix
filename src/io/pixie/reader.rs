@@ -89,6 +89,8 @@ pub struct PixieFile {
     path: String,
     step_size: u64,
     series: Vec<SeriesEntry>,
+    /// The length of the file when its records were walked.
+    walked_len: u64,
 }
 
 /// Reads the records of one file in order, tracking the offset for messages.
@@ -283,12 +285,17 @@ impl PixieFile {
                 other => return walk.invalid(record_start, format!("unknown record tag {other}")),
             }
         }
-        Ok(PixieFile { path: path.to_string(), step_size, series })
+        Ok(PixieFile { path: path.to_string(), step_size, series, walked_len: file_len })
     }
 
     /// The step size of every series in the file, in seconds. 0 means unknown.
     pub fn step_size(&self) -> u64 {
         self.step_size
+    }
+
+    /// The length the file had when its records were walked.
+    pub(super) fn walked_len(&self) -> u64 {
+        self.walked_len
     }
 
     /// For each series, the timestamp its next chunk must start at, or `None`

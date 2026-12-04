@@ -448,7 +448,12 @@ fn append_to_a_file_with_an_unknown_step_adds_series_of_one_value_only() {
     assert_eq!(read_all_series(&file.0).unwrap().len(), 2);
     let refused = |one: Timeseries| append_file(&file.0, &[&one], Codec::DEFAULT).err().expect("refused").to_string();
     let second = refused(series("a", day(1), 0, vec![2.0]));
-    assert!(second.contains("already has a value"), "{second}");
+    assert_eq!(
+        second,
+        "cannot append: series 'a' already has a value, and the file has an unknown step size. \
+         A file written from one value for each series has no step size. \
+         Write it again from two or more values to give it one"
+    );
     let stepped = refused(series("c", day(0), DAY, vec![1.0, 2.0]));
     assert!(stepped.contains("the file has an unknown step size, and series 'c' has a step of 86400s"), "{stepped}");
 }

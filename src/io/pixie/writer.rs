@@ -292,6 +292,15 @@ pub fn append_file(path: &str, series: &[&Timeseries], codec: Codec) -> Result<(
 
     let mut out = OpenOptions::new().write(true).open(path).map_err(io_error)?;
     let original_len = out.seek(SeekFrom::End(0)).map_err(io_error)?;
+    // Nothing locks the file. If it changed since it was walked, what was
+    // learned of its series no longer holds.
+    if original_len != file.walked_len() {
+        return Err(PixieError::Io(
+            "the file changed while it was being read, so nothing was appended. \
+             Only one writer can append to a Pixie file at a time"
+                .into(),
+        ));
+    }
     let to_cut_back = out.try_clone().map_err(io_error)?;
     let writer = PixieWriter::resume(BufWriter::new(out), &file);
     let appended = append_records(writer, series, numbers, codec);
@@ -334,9 +343,17 @@ fn numbers_to_append(
     held: &[SeriesEntry],
     series: &[&Timeseries],
 ) -> Result<Vec<Option<u32>>, PixieError> {
-    fn refuse<T>(what: String) -> Result<T, PixieError> {
-        Err(PixieError::Format(format!("cannot append: {what}")))
-    }
+    // A file with no step size was written from single values and cannot be
+    // extended, so its refusals say how to get one that can.
+    let refuse = |what: String| -> Result<Vec<Option<u32>>, PixieError> {
+        let way_out = if step == 0 && !held.is_empty() {
+            ". A file written from one value for each series has no step size. \
+             Write it again from two or more values to give it one"
+        } else {
+            ""
+        };
+        Err(PixieError::Format(format!("cannot append: {what}{way_out}")))
+    };
     let step_text = |step: u64| match step {
         0 => "an unknown step size".to_string(),
         seconds => format!("a step of {seconds}s"),
