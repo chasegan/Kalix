@@ -68,6 +68,15 @@ impl ExprStateArena {
 pub struct DataCache {
     series: Vec<Timeseries>,
     pub current_step: usize,
+
+    /// The furthest back that any expression in the model reads a series, in
+    /// steps, and the furthest forward. An offset is a whole number written in
+    /// the expression, so both are known once the model's expressions are
+    /// built. They only grow: replacing an expression with one that reaches
+    /// less far leaves them as they were, which keeps more than is needed and
+    /// never less.
+    max_lookback: usize,
+    max_lookahead: usize,
     pub start_timestamp: u64,
     pub current_timestamp: u64,
     pub step_size: u64,
@@ -200,6 +209,8 @@ impl DataCache {
         self.has_writer = vec![];
         self.name_lookup.clear();
         self.expr_state.clear();
+        self.max_lookback = 0;
+        self.max_lookahead = 0;
 
         // Set up the timing
         self.start_timestamp = start_timestamp;
@@ -507,6 +518,25 @@ impl DataCache {
         self.name_lookup.entry(name.to_lowercase()).or_insert(idx);
     }
 
+
+    /// Record how far back and how far forward an expression reads, as
+    /// `ExpressionNode::offset_reach` gives it. Called for every expression
+    /// that is built against this cache.
+    pub fn note_offset_reach(&mut self, (back, forward): (usize, usize)) {
+        self.max_lookback = self.max_lookback.max(back);
+        self.max_lookahead = self.max_lookahead.max(forward);
+    }
+
+    /// The furthest back that any expression reads a series, in steps.
+    pub fn max_lookback(&self) -> usize {
+        self.max_lookback
+    }
+
+    /// The furthest forward that any expression reads a series, in steps.
+    /// Only an input can be read forward.
+    pub fn max_lookahead(&self) -> usize {
+        self.max_lookahead
+    }
 
     /// The number of series in the cache.
     pub fn series_count(&self) -> usize {

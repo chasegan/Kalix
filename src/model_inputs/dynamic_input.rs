@@ -1629,6 +1629,9 @@ impl DynamicInput {
         let parsed = parse_function(&working_copy)
             .map_err(|e| format!("Failed to parse expression '{}': {}", trimmed, e))?;
 
+        // The cache keeps as many past steps as the furthest lookback needs.
+        data_cache.note_offset_reach(parsed.get_ast().offset_reach());
+
         // A bare `table.foo` or `fn.foo` (no call parentheses) parses as a
         // variable, and would otherwise silently register a phantom data
         // series. Reject here, before linear-combination detection can
@@ -1953,6 +1956,11 @@ impl DynamicInput {
         self_map: Option<&HashMap<String, usize>>,
     ) -> Result<Self, String> {
         use crate::functions::ast::Stmt;
+
+        // The cache keeps as many past steps as the furthest lookback needs.
+        // This is the program after its function calls are written out in
+        // full, so an offset inside a function body is counted.
+        data_cache.note_offset_reach(program.offset_reach());
 
         // Register external references, partitioned by namespace exactly as
         // the plain-expression path does.

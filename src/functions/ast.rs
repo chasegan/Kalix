@@ -66,6 +66,27 @@ pub struct Program {
 }
 
 impl Program {
+    /// The furthest back and the furthest forward that any reference in the
+    /// program reads, as a pair of step counts. See `ExpressionNode::offset_reach`.
+    pub fn offset_reach(&self) -> (usize, usize) {
+        fn walk(stmts: &[Stmt], reach: &mut (usize, usize)) {
+            for stmt in stmts {
+                match stmt {
+                    Stmt::Assign { expr, .. } | Stmt::Assert { expr, .. } => expr.add_offset_reach(reach),
+                    Stmt::Cond { cond, then_stmts, else_stmts } => {
+                        cond.add_offset_reach(reach);
+                        walk(then_stmts, reach);
+                        walk(else_stmts, reach);
+                    }
+                }
+            }
+        }
+        let mut reach = (0, 0);
+        walk(&self.stmts, &mut reach);
+        self.result.add_offset_reach(&mut reach);
+        reach
+    }
+
     /// All *external* variable names referenced by the program: the union of
     /// every statement's and the result's variables, minus names bound by an
     /// `Assign`. Bare names that remain in this set were used without being
@@ -293,6 +314,42 @@ impl ExpressionNode {
     /// # Returns
     ///
     /// A `HashSet<String>` containing all unique variable names referenced by this subtree.
+    /// The furthest back and the furthest forward that any reference in this
+    /// expression reads, as a pair of step counts. `x[-3, 0] + y[2, 0]` gives
+    /// (3, 2), and an expression with no offsets gives (0, 0).
+    ///
+    /// An offset is a whole number written in the expression, so this is known
+    /// when the model loads. The data cache needs it to know how many past
+    /// steps a run must keep.
+    pub fn offset_reach(&self) -> (usize, usize) {
+        let mut reach = (0, 0);
+        self.add_offset_reach(&mut reach);
+        reach
+    }
+
+    pub(crate) fn add_offset_reach(&self, reach: &mut (usize, usize)) {
+        match self {
+            ExpressionNode::Constant { .. } | ExpressionNode::Variable { .. } => {}
+            ExpressionNode::VariableWithOffset { offset, .. } => {
+                if *offset < 0 {
+                    reach.0 = reach.0.max(offset.unsigned_abs());
+                } else {
+                    reach.1 = reach.1.max(offset.unsigned_abs());
+                }
+            }
+            ExpressionNode::BinaryOp { left, right, .. } => {
+                left.add_offset_reach(reach);
+                right.add_offset_reach(reach);
+            }
+            ExpressionNode::UnaryOp { operand, .. } => operand.add_offset_reach(reach),
+            ExpressionNode::FunctionCall { args, .. } => {
+                for arg in args {
+                    arg.add_offset_reach(reach);
+                }
+            }
+        }
+    }
+
     pub fn get_variables(&self) -> HashSet<String> {
         match self {
             ExpressionNode::Constant { .. } => HashSet::new(),

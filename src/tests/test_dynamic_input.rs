@@ -1102,6 +1102,44 @@ fn a_forward_lookup_is_refused_for_every_computed_series() {
     }
 }
 
+/// The cache learns how far back and how far forward the model's expressions
+/// read as each one is built, whichever way the expression is lowered.
+#[test]
+fn the_cache_counts_the_furthest_lookback_and_lookahead() {
+    let mut data_cache = DataCache::new();
+    assert_eq!((data_cache.max_lookback(), data_cache.max_lookahead()), (0, 0));
+
+    // No offset at all, and a function that keeps its own state.
+    DynamicInput::from_string("data.rain * 2", &mut data_cache, true, None).unwrap();
+    DynamicInput::from_string("moving_sum(data.rain, 365, 0.0)", &mut data_cache, true, None).unwrap();
+    assert_eq!((data_cache.max_lookback(), data_cache.max_lookahead()), (0, 0));
+
+    // A reference on its own.
+    DynamicInput::from_string("data.rain[-2, 0.0]", &mut data_cache, true, None).unwrap();
+    assert_eq!((data_cache.max_lookback(), data_cache.max_lookahead()), (2, 0));
+
+    // A reference inside an expression, and a forward read of an input.
+    DynamicInput::from_string("max(node.dam.storage[-5, 0.0], data.rain[3, 0.0])", &mut data_cache, true, None).unwrap();
+    assert_eq!((data_cache.max_lookback(), data_cache.max_lookahead()), (5, 3));
+
+    // A block, where the offset is in a statement.
+    DynamicInput::from_string("{ a = data.rain[-7, 0.0]; a + 1 }", &mut data_cache, true, None).unwrap();
+    assert_eq!((data_cache.max_lookback(), data_cache.max_lookahead()), (7, 3));
+
+    // A function, where the offset is in the body and not in the call.
+    data_cache.fns.parse_and_insert("last_week(x)", "x + data.rain[-9, 0.0]").unwrap();
+    DynamicInput::from_string("fn.last_week(1)", &mut data_cache, true, None).unwrap();
+    assert_eq!((data_cache.max_lookback(), data_cache.max_lookahead()), (9, 3));
+
+    // A reference to the node's own output, written with `this`.
+    DynamicInput::from_string("this.storage[-11, 0.0]", &mut data_cache, true, Some("node.dam")).unwrap();
+    assert_eq!((data_cache.max_lookback(), data_cache.max_lookahead()), (11, 3));
+
+    // A shorter reach never lowers the count.
+    DynamicInput::from_string("data.rain[-1, 0.0]", &mut data_cache, true, None).unwrap();
+    assert_eq!((data_cache.max_lookback(), data_cache.max_lookahead()), (11, 3));
+}
+
 // ============================================================================
 // Tests for sim.* namespace (simulation context variables)
 // ============================================================================
