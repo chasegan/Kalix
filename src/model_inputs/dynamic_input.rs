@@ -698,9 +698,9 @@ impl OptimizedExpressionNode {
                          (the declared value is fixed for the whole run)", name));
                 }
 
-                // Node outputs and var values cannot look forward - future values
-                // have not been computed
-                if (lower_name.starts_with("node.") || lower_name.starts_with("var.")) && *offset > 0 {
+                // Nothing the run computes can be read forward - future values
+                // have not been computed. Only an input (data.*) can.
+                if is_computed_namespace(&lower_name) && *offset > 0 {
                     return Err(format!("Forward lookup not supported for computed series: {}", name));
                 }
 
@@ -1811,8 +1811,8 @@ impl DynamicInput {
                      (the declared value is fixed for the whole run)", var_name));
             }
 
-            // Node outputs and var values cannot look forward
-            if (lower_var.starts_with("node.") || lower_var.starts_with("var.")) && offset > 0 {
+            // Nothing the run computes can be read forward. Only an input (data.*) can.
+            if is_computed_namespace(&lower_var) && offset > 0 {
                 return Err(format!("Forward lookup not supported for computed series: {}", var_name));
             }
 

@@ -1087,6 +1087,21 @@ fn test_dynamic_input_forward_lookup_rejected_for_node() {
     assert!(result.unwrap_err().contains("Forward lookup not supported"));
 }
 
+/// Account state and RAS series are computed during the run, as node outputs
+/// and vars are, so none of them can be read forward.
+#[test]
+fn a_forward_lookup_is_refused_for_every_computed_series() {
+    for name in ["node.dam.storage", "var.demand", "acc.town.balance", "ras.north.allocation"] {
+        for expression in [format!("{name}[1, 0.0]"), format!("2 * {name}[1, 0.0]")] {
+            let mut data_cache = DataCache::new();
+            data_cache.get_or_add_new_series(name, false);
+            let error = DynamicInput::from_string(&expression, &mut data_cache, true, None)
+                .expect_err(&format!("'{expression}' reads a value the run has not computed"));
+            assert_eq!(error, format!("Forward lookup not supported for computed series: {name}"));
+        }
+    }
+}
+
 // ============================================================================
 // Tests for sim.* namespace (simulation context variables)
 // ============================================================================
