@@ -541,7 +541,7 @@ impl Model {
     /// are checked at load, in the reader.
     fn validate_computed_references(&self) -> Result<(), String> {
         let cache = &self.data_cache;
-        for idx in 0..cache.series.len() {
+        for idx in 0..cache.series_count() {
             if !cache.referenced_by_expression[idx] || cache.has_writer[idx] {
                 continue;
             }
@@ -619,7 +619,7 @@ impl Model {
             HashSet::new()
         };
 
-        for idx in 0..self.data_cache.series.len() {
+        for idx in 0..self.data_cache.series_count() {
             let name = &self.data_cache.series_name[idx];
             if name.starts_with("data.") {
                 let name_lower = name.to_lowercase();
@@ -755,12 +755,8 @@ impl Model {
                                 time_of_day_string(self.configuration.sim_start_timestamp)
                             ));
                         }
-                        self.data_cache.series[idx].values.clear();
-                        self.data_cache.series[idx].start_timestamp =
-                            self.configuration.sim_start_timestamp;
-                        self.data_cache.series[idx].step_size = self.configuration.sim_stepsize;
-
                         // For each simulation timestep, find corresponding input value
+                        let mut values = Vec::with_capacity(sim_steps);
                         for step in 0..sim_steps {
                             let sim_timestamp = self.configuration.sim_start_timestamp
                                 + (step as u64 * self.configuration.sim_stepsize);
@@ -780,8 +776,14 @@ impl Model {
                                 f64::NAN // Before input data starts
                             };
 
-                            self.data_cache.series[idx].push_value(value);
+                            values.push(value);
                         }
+                        self.data_cache.set_series_values(
+                            idx,
+                            self.configuration.sim_start_timestamp,
+                            self.configuration.sim_stepsize,
+                            values,
+                        );
                     }
                 }
             }
@@ -811,10 +813,10 @@ impl Model {
             if let Some(prop_idx) = self.data_cache.static_properties.get_idx(output_name) {
                 let value = self.data_cache.static_properties.get_value(prop_idx);
                 if let Some(series_idx) = self.data_cache.get_existing_series_idx(output_name) {
-                    if self.data_cache.series[series_idx].values.is_empty() {
-                        for _ in 0..sim_nsteps {
-                            self.data_cache.series[series_idx].push_value(value);
-                        }
+                    let series = self.data_cache.series(series_idx);
+                    if series.values.is_empty() {
+                        let (start, step) = (series.start_timestamp, series.step_size);
+                        self.data_cache.set_series_values(series_idx, start, step, vec![value; sim_nsteps]);
                     }
                 }
             }
@@ -1724,7 +1726,7 @@ impl Model {
         match self.data_cache.get_existing_series_idx(name) {
             None => OutputLookup::NotFound,
             Some(idx) => {
-                let ts = &self.data_cache.series[idx];
+                let ts = self.data_cache.series(idx);
                 if ts.values.len() == expected_len {
                     OutputLookup::Populated(ts)
                 } else {

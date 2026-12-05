@@ -426,7 +426,7 @@ impl Optimisable for OptimisationProblem {
         // Compute each term's loss and stash by term name for expression evaluation
         let mut term_values: HashMap<String, f64> = HashMap::with_capacity(self.comparisons.len());
         for (comparison, &sim_idx) in self.comparisons.iter().zip(sim_indices.iter()) {
-            let simulated_ts = &self.model.data_cache.series[sim_idx];
+            let simulated_ts = self.model.data_cache.series(sim_idx);
             let (obs_range, sim_range) = Self::align_ranges(&comparison.observed, simulated_ts)
                 .map_err(|e| format!("In term '{}': {}", comparison.name, e))?;
 

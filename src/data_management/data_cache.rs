@@ -508,6 +508,41 @@ impl DataCache {
     }
 
 
+    /// The number of series in the cache.
+    pub fn series_count(&self) -> usize {
+        self.series.len()
+    }
+
+    /// One whole series, as the cache holds it.
+    ///
+    /// This is for reading results after a run, and for inspecting what was
+    /// loaded. Nothing that runs inside a timestep may use it: a timestep
+    /// reads through `get_current_value` and `get_value_with_offset_or_default`.
+    pub fn series(&self, series_idx: usize) -> &Timeseries {
+        &self.series[series_idx]
+    }
+
+    /// Every whole series, in index order. The same rule as `series` applies.
+    pub fn all_series(&self) -> &[Timeseries] {
+        &self.series
+    }
+
+    /// Replace a whole series with another. The series keeps its place and the
+    /// name it is looked up by.
+    pub fn set_series(&mut self, series_idx: usize, series: Timeseries) {
+        self.series[series_idx] = series;
+    }
+
+    /// Replace the values of a series, and when they start, keeping its name.
+    /// This is how an input is loaded and how an output that is known in full
+    /// before the run is filled.
+    pub fn set_series_values(&mut self, series_idx: usize, start_timestamp: u64, step_size: u64, values: Vec<f64>) {
+        let series = &mut self.series[series_idx];
+        series.start_timestamp = start_timestamp;
+        series.step_size = step_size;
+        series.values = values;
+    }
+
     /// Reserve capacity in every series for a simulation of `n_steps` steps.
     ///
     /// Called once from `Model::configure` when the simulation length becomes

@@ -467,7 +467,7 @@ impl Command for GetResultCommand {
         let series_idx = model.data_cache.get_existing_series_idx(series_name)
             .ok_or_else(|| CommandError::ResultNotFound(format!("Timeseries '{}' not found in model results", series_name)))?;
 
-        let timeseries = &model.data_cache.series[series_idx];
+        let timeseries = model.data_cache.series(series_idx);
         let start_timestamp = tid::utils::u64_to_iso_datetime_string(timeseries.start_timestamp);
 
         let metadata = serde_json::json!({
