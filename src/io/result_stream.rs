@@ -70,11 +70,6 @@ impl ResultStream {
         if steps == 0 {
             return Err("Results cannot be streamed every 0 steps. Give 1 or more".to_string());
         }
-        if steps > MAX_CHUNK_STEPS {
-            return Err(format!(
-                "Results cannot be streamed every {steps} steps. The most is {MAX_CHUNK_STEPS}"
-            ));
-        }
         Ok(ResultStream::new(Box::new(PixieSink { path: path.to_string(), open: None }), steps))
     }
 

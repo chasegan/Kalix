@@ -214,6 +214,14 @@ fn main() {
                 std::process::exit(1);
             }
 
+            // So is a request to stream that cannot be met.
+            if let (Some(steps), Some(f)) = (stream_steps, output_file.as_deref()) {
+                if let Err(s) = kalix::model::Model::check_stream_request(f, steps) {
+                    eprintln!("Error: {}", s);
+                    std::process::exit(1);
+                }
+            }
+
             let total_start = Instant::now();
 
             // Load + configure

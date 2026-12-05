@@ -651,7 +651,7 @@ impl DataCache {
         assert!(steps > 0, "a run cannot hold no steps");
         self.hold_the_whole_run();
         self.steps_released_at_a_time = steps;
-        self.full_at = steps + self.max_lookback;
+        self.full_at = steps.saturating_add(self.max_lookback);
         self.is_held_whole = vec![false; self.series.len()];
         for &idx in &self.known_in_full {
             self.is_held_whole[idx] = true;
@@ -693,10 +693,10 @@ impl DataCache {
     /// Copy into each series that is held whole the steps it needs from the
     /// first step held: as many as a full series, and the furthest lookahead.
     fn fill_from_the_whole_series(&mut self) {
-        let reach = self.full_at + self.max_lookahead;
+        let reach = self.full_at.saturating_add(self.max_lookahead);
         for (idx, whole) in &self.held_whole {
             let from = self.first_step_held.min(whole.len());
-            let to = (self.first_step_held + reach).min(whole.len());
+            let to = self.first_step_held.saturating_add(reach).min(whole.len());
             let values = &mut self.series[*idx].values;
             values.clear();
             values.extend_from_slice(&whole[from..to]);

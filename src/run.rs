@@ -53,11 +53,15 @@ pub fn simulate_from_file(
     if let Some(p) = output_path {
         crate::model::Model::check_output_name(p)?;
     }
-    let mut m = IniModelIO::read_model_file(model_path).map_err(|e| e.to_string())?;
+    // So is a request to stream that cannot be met.
     match (stream_steps, output_path) {
-        (Some(steps), Some(p)) => m.stream_results_to(p, steps)?,
+        (Some(steps), Some(p)) => crate::model::Model::check_stream_request(p, steps)?,
         (Some(_), None) => return Err(STREAMING_NEEDS_AN_OUTPUT_FILE.to_string()),
         (None, _) => {}
+    }
+    let mut m = IniModelIO::read_model_file(model_path).map_err(|e| e.to_string())?;
+    if let (Some(steps), Some(p)) = (stream_steps, output_path) {
+        m.stream_results_to(p, steps)?;
     }
     m.configure()?;
     m.run()?;
@@ -277,6 +281,10 @@ mod tests {
         assert_eq!(simulate_from_file(model, None, None, Some(5)).unwrap_err(), STREAMING_NEEDS_AN_OUTPUT_FILE);
         let csv = std::env::temp_dir().join(format!("kalix_run_streamed_{}.csv", std::process::id()));
         let csv = csv.display().to_string();
+        // The refusal comes before the model is loaded, so it is the same
+        // for a model that does not exist.
+        assert!(simulate_from_file("./no/such/model.ini", Some(&csv), None, Some(5)).unwrap_err()
+            .starts_with("Results are streamed to a Pixie file"));
         assert_eq!(simulate_from_file(model, Some(&csv), None, Some(5)).unwrap_err(), format!(
             "Results are streamed to a Pixie file, and '{csv}' is not named as one. \
              Give the output a name that ends in .pxy"));

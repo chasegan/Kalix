@@ -117,8 +117,8 @@ fn compare_every_regression_model(most_steps: Option<u64>, every: &[usize]) {
 
 /// The first 800 steps of every model, which is long enough to pass the ends
 /// of months and of two years. Writing every step leaves nothing behind each
-/// write but the lookback. 7 is shorter than the windows the models use, and
-/// 400 is longer than a year.
+/// write but the lookback. 7 is an ordinary small number, and 400 is longer than a
+/// year.
 #[test]
 fn a_streamed_run_gives_the_results_of_a_whole_run_for_every_regression_model() {
     compare_every_regression_model(Some(800), &[1, 7, 400]);
@@ -189,6 +189,16 @@ fn a_streamed_file_reads_as_the_file_of_a_whole_run() {
     }
     let file = crate::io::pixie::PixieFile::open(&streamed_file.0).unwrap();
     assert_eq!(file.incomplete_bytes(), 0);
+}
+
+/// The number of steps has no upper limit. A number larger than the run
+/// holds the whole run and writes it at the end.
+#[test]
+fn more_steps_than_the_run_has_writes_the_whole_run_at_its_end() {
+    let (whole, _) = whole_run(Path::new(PICNIC), None);
+    let (streamed, _, _) = streamed_run(Path::new(PICNIC), None, usize::MAX);
+    assert_same(Path::new(PICNIC), usize::MAX, &whole, &streamed);
+    assert_eq!(streamed.writes, [whole[0].1.len()]);
 }
 
 /// A second run of the same model writes the file again from its start.
@@ -295,8 +305,9 @@ fn results_are_streamed_only_to_a_pixie_file_and_every_one_step_or_more() {
          Give the output a name that ends in .pxy");
     assert_eq!(model.stream_results_to("results.pxy", 0).unwrap_err(),
         "Results cannot be streamed every 0 steps. Give 1 or more");
-    assert_eq!(model.stream_results_to("results.pxy", (1 << 24) + 1).unwrap_err(),
-        "Results cannot be streamed every 16777217 steps. The most is 16777216");
+    assert!(Model::check_stream_request("results.pxy", usize::MAX).is_ok());
+    assert!(Model::check_stream_request("results.csv", 100).is_err());
+    assert!(Model::check_stream_request("results.pxb", 100).unwrap_err().contains("no longer writes"));
     assert_eq!(model.results_streamed_to(), None);
 }
 

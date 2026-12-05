@@ -318,9 +318,9 @@ pub struct Model {
     /// Populated: at load time, alongside `ini_document`.
     pub baseline_canonical: Option<IniDocument>,
 
-    /// Cold: asked once a step whether the data cache is full, and used when
-    /// it is. Where the results go as the run goes, for a run that does not
-    /// hold them all until it ends.
+    /// Cold: used between stretches of a run, when the data cache is full.
+    /// Where the results go as the run goes, for a run that does not hold
+    /// them all until it ends.
     ///
     /// Populated: by `stream_results_to()`, before `configure()`. `None` for
     /// every other run.
@@ -832,7 +832,7 @@ impl Model {
         // run, and reserves only those.
         let steps_held = match &self.streaming.0 {
             Some((stream, _)) => (self.configuration.sim_nsteps as usize)
-                .min(stream.steps() + self.data_cache.max_lookback()),
+                .min(stream.steps().saturating_add(self.data_cache.max_lookback())),
             None => self.configuration.sim_nsteps as usize,
         };
         self.data_cache.reserve_all(steps_held);
@@ -883,6 +883,14 @@ impl Model {
         Self::check_output_name(path)?;
         self.stream_results_into(ResultStream::to_pixie_file(path, steps)?);
         Ok(())
+    }
+
+    /// Whether results can be streamed to `path` every `steps` steps. The
+    /// name and the number alone decide this, so a caller checks it before
+    /// it loads a model.
+    pub fn check_stream_request(path: &str, steps: usize) -> Result<(), String> {
+        Self::check_output_name(path)?;
+        ResultStream::to_pixie_file(path, steps).map(|_| ())
     }
 
     /// As `stream_results_to`, with a stream that is already made.
@@ -1011,9 +1019,10 @@ impl Model {
             / self.configuration.sim_stepsize)
             + 1;
 
-        //Run all timesteps. catch_unwind wraps the WHOLE loop, not each step:
-        //one landing pad instead of one per timestep, and no per-step
-        //optimisation barrier. Error reporting is unchanged - the simulation
+        //Run all timesteps. catch_unwind wraps a whole stretch of steps, not
+        //each step: no landing pad per timestep, and no per-step optimisation
+        //barrier. A run that holds its results has one stretch, so one
+        //landing pad. Error reporting is unchanged - the simulation
         //context is thread-local, and data_cache.current_timestamp still holds
         //the failing step's timestamp after the unwind.
         self.data_cache.expr_state.reset(); // expression state to init templates (fresh run)
