@@ -67,16 +67,19 @@ impl ExprStateArena {
 #[derive(Clone)]
 pub struct DataCache {
     series: Vec<Timeseries>,
+
+    /// The number of steps since the start of the run. It is a clock as well
+    /// as a count: moving-window functions and once-a-step guards compare
+    /// against it (ADR-0027 §7). Read it freely, and change it only through
+    /// `set_current_step` and `increment_current_step`.
     pub current_step: usize,
 
-    /// The furthest back that any expression in the model reads a series, in
-    /// steps, and the furthest forward. An offset is a whole number written in
-    /// the expression, so both are known once the model's expressions are
-    /// built. They only grow: replacing an expression with one that reaches
-    /// less far leaves them as they were, which keeps more than is needed and
-    /// never less.
-    max_lookback: usize,
-    max_lookahead: usize,
+    /// Where the current step's value sits in each series. Every read and
+    /// write of a value within a timestep goes by this and not by
+    /// `current_step`. The two are equal while each series holds the whole
+    /// run from its first step.
+    step_in_series: usize,
+
     pub start_timestamp: u64,
     pub current_timestamp: u64,
     pub step_size: u64,
@@ -138,6 +141,15 @@ pub struct DataCache {
     /// User-defined functions ([fn] section), inlined into expressions at
     /// lowering. Arc-shared defs, so cloning the cache is cheap.
     pub fns: crate::functions::fn_registry::FnRegistry,
+
+    /// The furthest back that any expression in the model reads a series, in
+    /// steps, and the furthest forward. An offset is a whole number written in
+    /// the expression, so both are known once the model's expressions are
+    /// built. They only grow: replacing an expression with one that reaches
+    /// less far leaves them as they were, which keeps more than is needed and
+    /// never less.
+    max_lookback: usize,
+    max_lookahead: usize,
 }
 
 
@@ -275,6 +287,7 @@ impl DataCache {
      */
     pub fn set_current_step(&mut self, value: usize) {
         self.current_step = value;
+        self.step_in_series = value;
         self.update_current_timestamp();
     }
 
@@ -398,6 +411,7 @@ impl DataCache {
             // Later on the same day
             let (year, month, day) = (self.timestamp_year, self.timestamp_month, self.timestamp_day);
             self.current_step += 1;
+            self.step_in_series += 1;
             self.current_timestamp += self.step_size;
             self.timestamp_seconds = seconds as u32;
             self.update_calendar_flags(year, month, day);
@@ -405,6 +419,7 @@ impl DataCache {
             // The next day of the same month
             let (year, month, day) = (self.timestamp_year, self.timestamp_month, self.timestamp_day);
             self.current_step += 1;
+            self.step_in_series += 1;
             self.current_timestamp += self.step_size;
             self.timestamp_seconds = (seconds - DAY) as u32;
             self.timestamp_day += 1;
@@ -592,15 +607,15 @@ impl DataCache {
     pub fn add_value_at_index(&mut self, series_idx: usize, value: f64) {
         let series = &mut self.series[series_idx];
         let len = series.len();
-        if len == self.current_step {
+        if len == self.step_in_series {
             // Common case: recording the next step, into preallocated capacity.
             series.push_value(value);
-        } else if len > self.current_step {
+        } else if len > self.step_in_series {
             // Re-recording a step (e.g. a re-run over an existing cache).
-            series.values[self.current_step] = value;
+            series.values[self.step_in_series] = value;
         } else {
             // A writer skipped some steps: pad the gap with NaN.
-            while series.len() < self.current_step {
+            while series.len() < self.step_in_series {
                 series.push_value(f64::NAN);
             }
             series.push_value(value);
@@ -627,7 +642,7 @@ impl DataCache {
     /// reference is illegal. The check is a single always-false-predicted
     /// branch on the hot path; the panic path is compiled cold.
     pub fn get_current_value(&self, series_idx: usize) -> f64 {
-        match self.series[series_idx].values.get(self.current_step) {
+        match self.series[series_idx].values.get(self.step_in_series) {
             Some(&value) => value,
             None => self.unwritten_value_panic(series_idx),
         }
@@ -658,14 +673,14 @@ impl DataCache {
     ///
     /// # Returns
     ///
-    /// The value at (current_step + offset). Returns NaN if the target step is
+    /// The value at the current step plus the offset. Returns NaN if the target step is
     /// outside the available data range.
     ///
     /// # Performance
     ///
     /// Optimised for the hot path with minimal overhead.
     pub fn get_value_with_offset(&self, series_idx: usize, offset: isize) -> f64 {
-        let target_step = self.current_step as isize + offset;
+        let target_step = self.step_in_series as isize + offset;
         if target_step < 0 || target_step as usize >= self.series[series_idx].len() {
             f64::NAN
         } else {
@@ -688,7 +703,7 @@ impl DataCache {
     /// - Direct array access
     #[inline]
     pub fn get_value_with_offset_or_default(&self, series_idx: usize, offset: isize, default_value: f64) -> f64 {
-        let target_step = self.current_step as isize + offset;
+        let target_step = self.step_in_series as isize + offset;
         if target_step < 0 || target_step as usize >= self.series[series_idx].len() {
             default_value
         } else {
