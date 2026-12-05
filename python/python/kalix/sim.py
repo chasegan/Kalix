@@ -17,6 +17,7 @@ def simulate(
     *,
     output_file: PathLike | None = None,
     mass_balance: PathLike | None = None,
+    stream_steps: int | None = None,
 ) -> None:
     """Run a Kalix model from an INI file and write requested outputs to disk.
 
@@ -33,11 +34,19 @@ def simulate(
         ``.csv.zip`` or ``.csv.gz`` for compressed CSV).
     mass_balance
         If given, path to write the mass-balance report to (plain text).
+    stream_steps
+        If given, the results are written to ``output_file`` every this many
+        steps as the run goes, and released from memory. This keeps the
+        memory a large model needs over a long run small. The results are
+        the same as without it. ``output_file`` must be a Pixie file.
 
     Raises
     ------
     ValueError
-        If neither ``output_file`` nor ``mass_balance`` is provided.
+        If neither ``output_file`` nor ``mass_balance`` is provided, or if
+        ``stream_steps`` is given with no ``output_file`` or is less than 1.
+    RuntimeError
+        If ``stream_steps`` is given and ``output_file`` is not a Pixie file.
 
     Notes
     -----
@@ -49,8 +58,14 @@ def simulate(
         raise ValueError(
             "simulate() needs at least one of output_file or mass_balance"
         )
+    if stream_steps is not None:
+        if output_file is None:
+            raise ValueError("simulate() needs an output_file to stream results to")
+        if stream_steps < 1:
+            raise ValueError("stream_steps must be 1 or more")
     _simulate_from_file(
         str(model_file),
         str(output_file) if output_file is not None else None,
         str(mass_balance) if mass_balance is not None else None,
+        stream_steps,
     )

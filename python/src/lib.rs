@@ -40,13 +40,16 @@ fn io_err_to_py(e: KalixIoError) -> PyErr {
 /// of the wrong length is different in kind: the name resolved and the data
 /// behind it contradicts the run that just succeeded, which is engine state
 /// rather than a bad key, so it joins the other precondition failures as
-/// `KalixRuntimeError`.
+/// `KalixRuntimeError`. So does a run that streamed its results and holds
+/// none: the name is good, and the model has nothing behind it.
 fn output_err_to_py(py: Python<'_>, e: OutputLookupError) -> PyErr {
     match e {
         OutputLookupError::Undeclared(_)
         | OutputLookupError::NotFound(_)
         | OutputLookupError::Unpopulated(_) => error::new_kalix_key_error(py, e.to_string()),
-        OutputLookupError::WrongLength { .. } => error::new_kalix_runtime_error(py, e.to_string()),
+        OutputLookupError::WrongLength { .. } | OutputLookupError::Streamed(_) => {
+            error::new_kalix_runtime_error(py, e.to_string())
+        }
     }
 }
 
@@ -322,18 +325,21 @@ fn _write_pixie_raw(
 /// Run a simulation from an INI model file and write optional outputs to disk.
 ///
 /// Output format is inferred from the file extension (`.csv`, `.pxy`, etc.)
-/// by `Model::write_outputs`. The GIL is released during the run so other
-/// Python threads can make progress on long simulations.
+/// by `Model::write_outputs`. With `stream_steps`, the results are written to
+/// a Pixie file every that many steps and released from memory. The GIL is
+/// released during the run so other Python threads can make progress on long
+/// simulations.
 #[pyfunction]
-#[pyo3(signature = (model_path, output_path=None, mass_balance_path=None))]
+#[pyo3(signature = (model_path, output_path=None, mass_balance_path=None, stream_steps=None))]
 fn _simulate_from_file(
     py: Python<'_>,
     model_path: &str,
     output_path: Option<&str>,
     mass_balance_path: Option<&str>,
+    stream_steps: Option<usize>,
 ) -> PyResult<()> {
     py.allow_threads(|| {
-        run::simulate_from_file(model_path, output_path, mass_balance_path)
+        run::simulate_from_file(model_path, output_path, mass_balance_path, stream_steps)
             .map_err(PyRuntimeError::new_err)
     })
 }
