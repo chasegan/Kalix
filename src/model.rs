@@ -947,7 +947,7 @@ impl Model {
         if steps == 0 {
             return Ok(());
         }
-        self.data_cache.fill_skipped_steps();
+        self.data_cache.fill_skipped_steps(steps);
         let values: Vec<Option<&[f64]>> = series.iter()
             .map(|idx| idx.and_then(|idx| self.data_cache.oldest_values(idx, steps)))
             .collect();

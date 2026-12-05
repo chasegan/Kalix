@@ -740,12 +740,13 @@ impl DataCache {
         self.step_in_series
     }
 
-    /// Bring every series that has values up to the whole steps held, by
-    /// giving it a NaN for each step it was not written on. This is what
-    /// `add_value_at_index` does on the next write. A series with no values
-    /// is left with none.
-    pub fn fill_skipped_steps(&mut self) {
-        let steps = self.step_in_series;
+    /// Bring every series that has values up to `steps` values, by giving it
+    /// a NaN for each step it was not written on. These are the steps about
+    /// to be released, and `add_value_at_index` would fill them the same way
+    /// on the series' next write. Steps after them are left alone, so a read
+    /// of one that is not yet written still gives the expression's default.
+    /// A series with no values is left with none.
+    pub fn fill_skipped_steps(&mut self, steps: usize) {
         for series in &mut self.series {
             if !series.values.is_empty() && series.values.len() < steps {
                 series.values.resize(steps, f64::NAN);
