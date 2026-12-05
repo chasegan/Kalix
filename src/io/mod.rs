@@ -4,6 +4,7 @@ pub mod error;
 pub mod ini_model_io;
 pub mod custom_ini_parser;
 pub mod pixie;
+pub mod result_stream;
 pub mod oldpixie;
 pub mod kalix_path;
 pub mod optimisation_config_io;

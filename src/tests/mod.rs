@@ -203,6 +203,7 @@ mod test_splitter_regulated_effluent;
 mod test_rerun_state;
 mod test_output_casing;
 mod test_static_properties;
+mod test_streaming_results;
 mod test_linter_schema;
 
 // Loss node: the optional `rate` expression overriding the loss table

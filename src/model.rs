@@ -4,6 +4,7 @@ use crate::hydrology::allocation_systems::ras::RasSystem;
 use crate::io::csv_io::write_ts;
 use crate::io::custom_ini_parser::IniDocument;
 use crate::io::error::KalixIoError;
+use crate::io::result_stream::ResultStream;
 use crate::io::{oldpixie, pixie};
 use crate::misc::configuration::Configuration;
 use crate::misc::simulation_context::{
@@ -316,6 +317,26 @@ pub struct Model {
     ///
     /// Populated: at load time, alongside `ini_document`.
     pub baseline_canonical: Option<IniDocument>,
+
+    /// Cold: asked once a step whether the data cache is full, and used when
+    /// it is. Where the results go as the run goes, for a run that does not
+    /// hold them all until it ends.
+    ///
+    /// Populated: by `stream_results_to()`, before `configure()`. `None` for
+    /// every other run.
+    streaming: Streaming,
+}
+
+/// The stream that a run writes its results to as it goes, and the data cache
+/// index of each series it writes. A clone of a model does not take the
+/// stream with it, because two runs cannot write one file.
+#[derive(Default)]
+struct Streaming(Option<(ResultStream, Vec<Option<usize>>)>);
+
+impl Clone for Streaming {
+    fn clone(&self) -> Self {
+        Streaming(None)
+    }
 }
 
 /// Outcome of looking a named output up in the data cache, see
@@ -404,6 +425,7 @@ impl Model {
             node_lookup: self.node_lookup.clone(),
             ini_document: None,
             baseline_canonical: None,
+            streaming: Streaming(None),
         }
     }
 
@@ -443,6 +465,7 @@ impl Model {
             node_lookup: self.node_lookup.clone(),
             ini_document: self.ini_document.clone(),
             baseline_canonical: self.baseline_canonical.clone(),
+            streaming: Streaming(None),
         }
     }
 
@@ -704,6 +727,10 @@ impl Model {
         //5) Supports sim period specified by user (done in the same step)
         self.auto_determine_simulation_period()?;
 
+        //5b) A model that was configured to hold part of the run at a time
+        //   goes back to whole series while its inputs are loaded.
+        self.data_cache.hold_the_whole_run();
+
         //6) Load input data into the data_cache, properly aligned with simulation period.
         //   Iterate the input_sources field directly (source -> column) rather than
         //   the input_columns() helper: the inner fill takes &mut self.data_cache, and
@@ -797,8 +824,15 @@ impl Model {
         // per-step recording never reallocates. Capacity only: series lengths
         // remain the computed-this-far watermark that the fail-fast read
         // contract depends on (see DataCache::get_current_value).
-        self.data_cache
-            .reserve_all(self.configuration.sim_nsteps as usize);
+        //
+        // A run that streams its results holds fewer steps than the whole
+        // run, and reserves only those.
+        let steps_held = match &self.streaming.0 {
+            Some((stream, _)) => (self.configuration.sim_nsteps as usize)
+                .min(stream.steps() + self.data_cache.max_lookback()),
+            None => self.configuration.sim_nsteps as usize,
+        };
+        self.data_cache.reserve_all(steps_held);
 
         // Fill any declared output that names a static property (node.*.area,
         // acc.*.size, etc.) rather than a per-step computed series. Nothing
@@ -832,8 +866,92 @@ impl Model {
         //   not that it has values - non-critical data is allowed to have missing values.
         self.validate_data_references(false)?;
 
+        //9) A run that streams its results holds part of the run at a time.
+        //   This comes last, when every input is loaded and the furthest
+        //   lookback is known.
+        if let Some((stream, _)) = &self.streaming.0 {
+            self.data_cache.hold_steps(stream.steps());
+        }
+
         self.configured = true;
         Ok(())
+    }
+
+    /// Write the results to a Pixie file at `path` as the run goes, every
+    /// `steps` steps, and hold no more than that in memory. The results are
+    /// the same as a run that holds them all. Call this before `configure()`.
+    ///
+    /// After such a run the model holds no results, and what reads results
+    /// from the model finds none.
+    pub fn stream_results_to(&mut self, path: &str, steps: usize) -> Result<(), String> {
+        Self::check_output_name(path)?;
+        self.stream_results_into(ResultStream::to_pixie_file(path, steps)?);
+        Ok(())
+    }
+
+    /// As `stream_results_to`, with a stream that is already made.
+    pub(crate) fn stream_results_into(&mut self, stream: ResultStream) {
+        self.streaming = Streaming(Some((stream, Vec::new())));
+        self.configured = false;
+    }
+
+    /// Where the run's results are streamed to, if they are.
+    pub fn results_streamed_to(&self) -> Option<String> {
+        self.streaming.0.as_ref().map(|(stream, _)| stream.describe())
+    }
+
+    /// Start the stream for a run: the series it writes, and the file.
+    fn begin_streaming(&mut self) -> Result<(), String> {
+        let Some((stream, series)) = &mut self.streaming.0 else {
+            // A clone of a streaming model has its cache and not its stream.
+            // It holds the whole run, as any other model does.
+            self.data_cache.hold_the_whole_run();
+            return Ok(());
+        };
+        self.data_cache.rewind_held_steps();
+        *series = self.outputs.iter()
+            .map(|name| self.data_cache.get_existing_series_idx(name))
+            .collect();
+        let names = self.outputs.iter().zip(series.iter())
+            .map(|(name, idx)| match idx {
+                Some(idx) => self.data_cache.series(*idx).name.clone(),
+                None => name.clone(),
+            })
+            .collect();
+        stream.begin(names, self.configuration.sim_start_timestamp, self.configuration.sim_stepsize)
+    }
+
+    /// Write the oldest `steps` whole steps the data cache holds, and let the
+    /// cache release them.
+    fn stream_oldest_steps(&mut self, steps: usize) -> Result<(), String> {
+        let Some((stream, series)) = &mut self.streaming.0 else {
+            return Ok(());
+        };
+        if steps == 0 {
+            return Ok(());
+        }
+        self.data_cache.fill_skipped_steps();
+        let values: Vec<Option<&[f64]>> = series.iter()
+            .map(|idx| idx.and_then(|idx| self.data_cache.oldest_values(idx, steps)))
+            .collect();
+        stream.write(self.data_cache.first_step_held(), &values)?;
+        self.data_cache.release_oldest(steps);
+        Ok(())
+    }
+
+    /// Write every whole step the data cache still holds and finish the
+    /// stream. The cache is left holding no results.
+    fn finish_streaming(&mut self) -> Result<(), String> {
+        if self.streaming.0.is_none() {
+            return Ok(());
+        }
+        let written = self.stream_oldest_steps(self.data_cache.whole_steps_held());
+        let finished = match &mut self.streaming.0 {
+            Some((stream, _)) => stream.finish(),
+            None => Ok(()),
+        };
+        self.data_cache.rewind_held_steps();
+        written.and(finished)
     }
 
     /// Validate a model's shape and its `data.*` references without requiring
@@ -882,7 +1000,9 @@ impl Model {
         //context is thread-local, and data_cache.current_timestamp still holds
         //the failing step's timestamp after the unwind.
         self.data_cache.expr_state.reset(); // expression state to init templates (fresh run)
+        self.begin_streaming()?;
         self.data_cache.set_current_step(0);
+        let mut streaming_failure: Option<String> = None;
         let outcome = catch_unwind(AssertUnwindSafe(|| {
             while self.data_cache.current_timestamp <= self.configuration.sim_end_timestamp {
                 // Check for interrupt at start of each timestep
@@ -901,6 +1021,17 @@ impl Model {
 
                 //Increment time
                 self.data_cache.increment_current_step();
+
+                // A run that streams its results writes the oldest steps when
+                // the cache is full. A run that holds them all is never full,
+                // so this is one comparison a step.
+                if self.data_cache.is_full() {
+                    let steps = self.data_cache.steps_released_at_a_time();
+                    if let Err(message) = self.stream_oldest_steps(steps) {
+                        streaming_failure = Some(message);
+                        return false;
+                    }
+                }
             }
             true // Simulation completed successfully
         }));
@@ -909,9 +1040,18 @@ impl Model {
             Ok(completed) => {
                 // Clear context on completion or interruption
                 clear_context();
+                if let Some(message) = streaming_failure {
+                    let _ = self.finish_streaming();
+                    return Err(message);
+                }
+                // An interrupted run still writes the whole steps it reached.
+                self.finish_streaming()?;
                 Ok(completed)
             }
             Err(panic_info) => {
+                // A failed run writes the whole steps before the one that
+                // failed, so the file shows what led up to it.
+                let _ = self.finish_streaming();
                 let message = format_simulation_error(
                     panic_info,
                     self.data_cache.current_timestamp,
