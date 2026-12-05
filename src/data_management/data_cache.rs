@@ -155,8 +155,7 @@ pub struct DataCache {
 
     /// The value of `step_in_series` at which every series is full, and the
     /// oldest steps must be released before the run goes on. It is 0 while
-    /// each series holds the whole run, and `step_in_series` is never 0 when
-    /// it is compared, so a run that holds everything is never full.
+    /// each series holds the whole run.
     full_at: usize,
 
     /// The number of steps released each time the series fill.
@@ -715,11 +714,24 @@ impl DataCache {
     }
 
     /// Whether every series is full, so that the oldest steps must be
-    /// released before the next step is run. Asked once a step, after the
-    /// step is counted. Always false in a cache that holds the whole run.
-    #[inline(always)]
+    /// released before the next step is run. Always false in a cache that
+    /// holds the whole run.
     pub fn is_full(&self) -> bool {
-        self.step_in_series == self.full_at
+        self.full_at > 0 && self.step_in_series >= self.full_at
+    }
+
+    /// The timestamp of the last step that can be run before the series are
+    /// full. A run steps up to this and then releases the oldest steps. In a
+    /// cache that holds the whole run it is later than any step.
+    pub fn timestamp_of_last_step_before_full(&self) -> u64 {
+        if self.full_at == 0 {
+            return u64::MAX;
+        }
+        let steps_left = self.full_at.saturating_sub(self.step_in_series) as u64;
+        match steps_left {
+            0 => self.current_timestamp.saturating_sub(self.step_size),
+            _ => self.current_timestamp.saturating_add((steps_left - 1).saturating_mul(self.step_size)),
+        }
     }
 
     /// The number of steps to release when the series are full.

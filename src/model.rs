@@ -921,6 +921,14 @@ impl Model {
         stream.begin(names, self.configuration.sim_start_timestamp, self.configuration.sim_stepsize)
     }
 
+    /// Write the steps that a full data cache releases. A run that holds all
+    /// its results never comes here.
+    #[cold]
+    #[inline(never)]
+    fn stream_a_full_cache(&mut self) -> Result<(), String> {
+        self.stream_oldest_steps(self.data_cache.steps_released_at_a_time())
+    }
+
     /// Write the oldest `steps` whole steps the data cache holds, and let the
     /// cache release them.
     fn stream_oldest_steps(&mut self, steps: usize) -> Result<(), String> {
@@ -1002,50 +1010,56 @@ impl Model {
         self.data_cache.expr_state.reset(); // expression state to init templates (fresh run)
         self.begin_streaming()?;
         self.data_cache.set_current_step(0);
-        let mut streaming_failure: Option<String> = None;
-        let outcome = catch_unwind(AssertUnwindSafe(|| {
-            while self.data_cache.current_timestamp <= self.configuration.sim_end_timestamp {
-                // Check for interrupt at start of each timestep
-                if interrupt_check() {
-                    return false; // Simulation was interrupted
+        // The steps are run in stretches. A run that holds all its results
+        // has one stretch, which is the whole run. A run that streams its
+        // results has a stretch for each filling of the cache, and writes
+        // the oldest steps between one stretch and the next. The stretches
+        // are counted out here, outside the loop over the steps, so that
+        // loop is the same whether or not the run streams.
+        let sim_end = self.configuration.sim_end_timestamp;
+        let outcome = loop {
+            let stretch_end = sim_end.min(self.data_cache.timestamp_of_last_step_before_full());
+            let stretch = catch_unwind(AssertUnwindSafe(|| {
+                while self.data_cache.current_timestamp <= stretch_end {
+                    // Check for interrupt at start of each timestep
+                    if interrupt_check() {
+                        return false; // Simulation was interrupted
+                    }
+
+                    // Run the network
+                    self.run_timestep(self.data_cache.current_timestamp);
+
+                    //Report progress if callback provided
+                    if let Some(ref mut callback) = progress_callback {
+                        let step = self.data_cache.current_step as u64;
+                        callback(step, total_steps);
+                    }
+
+                    //Increment time
+                    self.data_cache.increment_current_step();
                 }
-
-                // Run the network
-                self.run_timestep(self.data_cache.current_timestamp);
-
-                //Report progress if callback provided
-                if let Some(ref mut callback) = progress_callback {
-                    let step = self.data_cache.current_step as u64;
-                    callback(step, total_steps);
-                }
-
-                //Increment time
-                self.data_cache.increment_current_step();
-
-                // A run that streams its results writes the oldest steps when
-                // the cache is full. A run that holds them all is never full,
-                // so this is one comparison a step.
-                if self.data_cache.is_full() {
-                    let steps = self.data_cache.steps_released_at_a_time();
-                    if let Err(message) = self.stream_oldest_steps(steps) {
-                        streaming_failure = Some(message);
-                        return false;
+                true // The stretch was run to its end
+            }));
+            match stretch {
+                Ok(true) if self.data_cache.current_timestamp <= sim_end => {
+                    if let Err(message) = self.stream_a_full_cache() {
+                        break Ok(Err(message));
                     }
                 }
+                Ok(completed) => break Ok(Ok(completed)),
+                Err(panic_info) => break Err(panic_info),
             }
-            true // Simulation completed successfully
-        }));
+        };
 
         match outcome {
             Ok(completed) => {
                 // Clear context on completion or interruption
                 clear_context();
-                if let Some(message) = streaming_failure {
-                    let _ = self.finish_streaming();
-                    return Err(message);
-                }
-                // An interrupted run still writes the whole steps it reached.
-                self.finish_streaming()?;
+                // An interrupted run still writes the whole steps it reached,
+                // and so does one whose stream failed, if it can.
+                let finished = self.finish_streaming();
+                let completed = completed?;
+                finished?;
                 Ok(completed)
             }
             Err(panic_info) => {
