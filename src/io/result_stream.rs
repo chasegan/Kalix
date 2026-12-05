@@ -162,6 +162,11 @@ impl PixieSink {
         format!("Could not write file {}: {}", self.path, error)
     }
 
+    fn flush(&mut self) -> Result<(), String> {
+        let flushed = self.open()?.writer.flush();
+        flushed.map_err(|e| self.failed(e))
+    }
+
     fn open(&mut self) -> Result<&mut OpenPixie, String> {
         match self.open {
             Some(ref mut open) => Ok(open),
@@ -175,7 +180,7 @@ impl ResultSink for PixieSink {
         let file = File::create(&self.path).map_err(|e| self.failed(e))?;
         let writer = PixieWriter::new(BufWriter::new(file), step_size).map_err(|e| self.failed(e))?;
         self.open = Some(OpenPixie { writer, start: wrap_to_i64(start), step_size });
-        Ok(())
+        self.flush()
     }
 
     fn define(&mut self, name: &str) -> Result<u32, String> {
@@ -190,7 +195,11 @@ impl ResultSink for PixieSink {
             Ok(start) => open.writer.write_chunk(start, blocks, Codec::DEFAULT).map_err(|e| e.to_string()),
             Err(_) => Err("a step is beyond the range of a timestamp".to_string()),
         };
-        written.map_err(|e| self.failed(e))
+        written.map_err(|e| self.failed(e))?;
+        // Each chunk goes to the file when it is written, so a run that is
+        // killed leaves every chunk before that. This is once for each
+        // release and not once for each step.
+        self.flush()
     }
 
     fn finish(&mut self) -> Result<(), String> {
