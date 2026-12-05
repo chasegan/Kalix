@@ -97,15 +97,21 @@ A run normally holds every result in memory until it ends, and then writes the o
 $ kalix simulate my_model.ini -o results.pxy --stream-steps 3650
 ```
 
-The results are the same, value for value, as a run without the option. The mass-balance report is the same too.
+The values and the mass-balance report are the same as those of a run without the option.
 
-`N` is the number of steps between one write and the next. The memory the results need is about 8 bytes for each step held, for each series. A model with 4,000 result series over 124 years of daily steps needed 1.67 GB without the option, 273 MB with `--stream-steps 3650` and 76 MB with `--stream-steps 365`. The run took the same time in each case. A smaller `N` uses less memory and makes a slightly larger file.
+`N` is the number of steps between one write and the next. The run also keeps as many past steps as the model reads back. A model whose furthest reference is `node.dam.volume[-7, 0]` keeps 7 more steps than `N`. The memory the results need is about:
 
-The run also keeps as many past steps as the model reads back. A model whose furthest reference is `node.dam.volume[-7, 0]` keeps 7 more steps than `N`.
+```
+memory = 8 bytes × (N + furthest lookback) × number of result series
+```
 
-The output file must be a Pixie file, because a CSV file cannot be written a few steps at a time. `-o` must be given, and a name that does not end in `.pxy` is refused before the run starts. Any file already at that name is replaced.
+A model with 4,000 result series over 124 years of daily steps needed 1.67 GB without the option, 273 MB with `--stream-steps 3650` and 76 MB with `--stream-steps 365`. The run took the same time in each case.
 
-A run that fails or is stopped leaves the steps before that point in the file, and the file can be read.
+A value of a year of steps or more is a good choice. A small `N` saves little more memory and costs file size, because each write is compressed on its own. A model with 200 result series wrote a 56 MB file without the option, 58 MB at `N` = 365, 85 MB at `N` = 7 and 201 MB at `N` = 1. An `N` much smaller than the furthest lookback also slows the run, because each write moves the steps that are kept.
+
+The output file must be a Pixie file. Results are streamed to no other format. `-o` must be given, and a name that does not end in `.pxy` is refused before the model is loaded. Any file already at that name is replaced.
+
+A run that fails leaves every step before the failure in the file. A run that is killed leaves every write it finished. The file can be read in both cases.
 
 Streaming is a way of running a model and not part of the model, so it is not set in the model file. The Python package has the same option, as [`stream_steps`](python.md).
 

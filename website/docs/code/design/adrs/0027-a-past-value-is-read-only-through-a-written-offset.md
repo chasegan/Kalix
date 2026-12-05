@@ -82,7 +82,7 @@ nothing today, and it is what lets a run know how many past steps it needs.
   `the_cache_counts_the_furthest_lookback_and_lookahead` and
   `a_forward_lookup_is_refused_for_every_computed_series` in
   `src/tests/test_dynamic_input.rs`.
-- **Advisory** — §3, §4 and the second sentence of §6, held by review. A
+- **Advisory** — §3, §4 and the last sentence of §6, held by review. A
   node holds the cache and could call a whole-series method during a step.
   A run that streams its results stops if a released step is read
   ([ADR-0028](0028-a-run-can-stream-its-results.md) §11), and the test that

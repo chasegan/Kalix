@@ -30,7 +30,7 @@ print(results.head())
 
 ## Streaming results
 
-A large model over a long period can need more memory for its results than the machine has. With `stream_steps`, the run writes its results to the output file every that many steps and releases them from memory. The results are the same as without it. The output file must be a `.pxy` file.
+A large model over a long period can need more memory for its results than the machine has. With `stream_steps`, the run writes its results to the output file every `stream_steps` steps and releases them from memory. The results are the same as without it. The output file must be a `.pxy` file.
 
 ```python
 kalix.simulate("my_model.ini", output_file="results.pxy", stream_steps=3650)

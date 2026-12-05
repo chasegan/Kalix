@@ -104,7 +104,7 @@ data.forecast_csv.by_name.demand[1, 20.0]
 data.climate_csv.by_name.rainfall - data.climate_csv.by_name.rainfall[-1, 0.0]
 ```
 
-**Note:** Forward lookups (positive offsets) only work for `data.*` references where data is pre-loaded. They cannot be used with `node.*` references since future model outputs haven’t been computed yet.
+**Note:** Forward lookups (positive offsets) only work for `data.*` references where data is pre-loaded. They cannot be used with anything the run computes (`node.*`, `var.*`, `acc.*` and `ras.*` references), since future values haven’t been computed yet.
 
 ### Using Data in Node Parameters
 
