@@ -644,8 +644,9 @@ impl DataCache {
     // `step_in_series` is what moves back when steps are released.
 
     /// Hold `steps` steps of each series at a time, plus the furthest
-    /// lookback. Call this when the model's expressions are built and its
-    /// inputs are loaded, and before the run.
+    /// lookback. Call this at the start of a run, when the model's
+    /// expressions are built and its inputs are loaded. It can be called
+    /// again for each run.
     pub fn hold_steps(&mut self, steps: usize) {
         assert!(steps > 0, "a run cannot hold no steps");
         self.hold_the_whole_run();
@@ -670,17 +671,6 @@ impl DataCache {
         self.full_at = 0;
         self.steps_released_at_a_time = 0;
         self.first_step_held = 0;
-    }
-
-    /// Whether the cache holds part of the run at a time.
-    pub fn holds_part_of_the_run(&self) -> bool {
-        self.full_at > 0
-    }
-
-    /// The most steps a series holds: the whole run of `run_steps` steps, or
-    /// what `hold_steps` set if that is less.
-    pub fn most_steps_held(&self, run_steps: usize) -> usize {
-        if self.full_at > 0 { run_steps.min(self.full_at) } else { run_steps }
     }
 
     /// Put the series back to the start of the run: nothing computed, and
@@ -778,7 +768,7 @@ impl DataCache {
         let moved = self.step_size * steps as u64;
         for (idx, series) in self.series.iter_mut().enumerate() {
             series.start_timestamp += moved;
-            if !self.is_held_whole[idx] {
+            if !self.is_held_whole.get(idx).copied().unwrap_or(false) {
                 let gone = steps.min(series.values.len());
                 series.values.drain(..gone);
             }

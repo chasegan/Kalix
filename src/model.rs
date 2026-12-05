@@ -869,13 +869,6 @@ impl Model {
         //   not that it has values - non-critical data is allowed to have missing values.
         self.validate_data_references(false)?;
 
-        //9) A run that streams its results holds part of the run at a time.
-        //   This comes last, when every input is loaded and the furthest
-        //   lookback is known.
-        if let Some((stream, _)) = &self.streaming.0 {
-            self.data_cache.hold_steps(stream.steps());
-        }
-
         self.configured = true;
         Ok(())
     }
@@ -920,7 +913,11 @@ impl Model {
             self.data_cache.hold_the_whole_run();
             return Ok(());
         };
-        self.data_cache.rewind_held_steps();
+        // The cache is set to hold part of the run here, at the start of
+        // each run, and not when the model is configured. Every series and
+        // every expression the run will use exists by now, so the furthest
+        // lookback is final.
+        self.data_cache.hold_steps(stream.steps());
         *series = self.outputs.iter()
             .map(|name| self.data_cache.get_existing_series_idx(name))
             .collect();
