@@ -2,10 +2,12 @@
 //! them all.
 //!
 //! The main test runs every regression model both ways and compares every
-//! value by its bits. Between them the models read past values of node
-//! outputs, vars and accounts, use functions that keep their own history, and
-//! read inputs forward, so a step released too early shows as a difference or
-//! as the cache's "further back than the run keeps" panic.
+//! value by its bits. Between them the models read the last step's value of
+//! node outputs and vars, use functions that keep their own history, and read
+//! inputs forward. No regression model reads further back than one step, so
+//! the tests after it add expressions that do, to models from the suite. A
+//! step released too early shows as a difference or as the cache's "further
+//! back than the run keeps" panic.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -42,12 +44,15 @@ fn regression_models() -> Vec<PathBuf> {
 /// Loads a model, and if `most_steps` is given and the run is longer, ends
 /// the run after that many steps.
 fn load(path: &Path, most_steps: Option<u64>) -> Model {
-    let read = || IniModelIO::read_model_file(path.to_str().unwrap())
+    let model = IniModelIO::read_model_file(path.to_str().unwrap())
         .unwrap_or_else(|e| panic!("{}: {}", path.display(), e));
-    let mut model = read();
+    shortened(model, most_steps, &path.display().to_string())
+}
+
+fn shortened(mut model: Model, most_steps: Option<u64>, what: &str) -> Model {
     if let Some(most_steps) = most_steps {
-        let mut whole = read();
-        whole.configure().unwrap_or_else(|e| panic!("{}: {}", path.display(), e));
+        let mut whole = model.clone();
+        whole.configure().unwrap_or_else(|e| panic!("{what}: {e}"));
         let run = &whole.configuration;
         if run.sim_nsteps > most_steps {
             model.configuration.specified_sim_end_timestamp =
@@ -57,31 +62,59 @@ fn load(path: &Path, most_steps: Option<u64>) -> Model {
     model
 }
 
+type Outputs = Vec<(String, Vec<f64>)>;
+
 /// The outputs of a run that holds its results: each name and its values.
-fn whole_run(path: &Path, most_steps: Option<u64>) -> (Vec<(String, Vec<f64>)>, String) {
-    let mut model = load(path, most_steps);
-    model.configure().unwrap_or_else(|e| panic!("{}: {}", path.display(), e));
-    model.run().unwrap_or_else(|e| panic!("{}: {}", path.display(), e));
+fn whole_run_of(model: &Model, what: &str) -> (Outputs, String) {
+    let mut model = model.clone();
+    model.configure().unwrap_or_else(|e| panic!("{what}: {e}"));
+    model.run().unwrap_or_else(|e| panic!("{what}: {e}"));
     let outputs = model.collect_output_series().iter()
         .map(|series| (series.name.clone(), series.values.clone()))
         .collect();
     (outputs, model.generate_mass_balance_report())
 }
 
+fn whole_run(path: &Path, most_steps: Option<u64>) -> (Outputs, String) {
+    whole_run_of(&load(path, most_steps), &path.display().to_string())
+}
+
 /// The outputs of a run that streams its results every `steps` steps.
-fn streamed_run(path: &Path, most_steps: Option<u64>, steps: usize) -> (Written, String, Model) {
+fn streamed_run_of(model: &Model, what: &str, steps: usize) -> (Written, String, Model) {
     let written = Arc::new(Mutex::new(Written::default()));
-    let mut model = load(path, most_steps);
+    let mut model = model.clone();
     model.stream_results_into(ResultStream::new(Box::new(MemorySink::new(written.clone())), steps));
-    model.configure().unwrap_or_else(|e| panic!("{}: {}", path.display(), e));
-    model.run().unwrap_or_else(|e| panic!("{} every {steps} steps: {}", path.display(), e));
+    model.configure().unwrap_or_else(|e| panic!("{what}: {e}"));
+    model.run().unwrap_or_else(|e| panic!("{what} every {steps} steps: {e}"));
     let report = model.generate_mass_balance_report();
     let written = std::mem::take(&mut *written.lock().unwrap());
     (written, report, model)
 }
 
+fn streamed_run(path: &Path, most_steps: Option<u64>, steps: usize) -> (Written, String, Model) {
+    streamed_run_of(&load(path, most_steps), &path.display().to_string(), steps)
+}
+
+/// A streamed run gave what a whole run gave, and it gave it a few steps at
+/// a time. Every write but the last is of `steps` steps. The last is what is
+/// left, which is no more than `steps` and the furthest lookback.
+fn assert_streamed_as_whole(what: &str, steps: usize, whole: &Outputs, streamed: &Written, model: &Model) {
+    let what = format!("{what} every {steps} steps");
+    assert!(!whole.is_empty(), "{what}: the model has no outputs to compare");
+    assert_same_values(&what, whole, streamed);
+    let run_steps = whole[0].1.len();
+    let (last, others) = streamed.writes.split_last().expect("something was written");
+    assert!(others.iter().all(|&one| one == steps), "{what}: the writes were {:?}", streamed.writes);
+    assert!(*last <= steps.saturating_add(model.data_cache.max_lookback()), "{what}: the last write was {last}");
+    assert_eq!(streamed.writes.iter().sum::<usize>(), run_steps, "{what}: the steps written");
+    assert!(model.collect_output_series().is_empty(), "{what}: a streamed run holds no results when it ends");
+}
+
 fn assert_same(path: &Path, steps: usize, whole: &[(String, Vec<f64>)], streamed: &Written) {
-    let what = format!("{} every {steps} steps", path.display());
+    assert_same_values(&format!("{} every {steps} steps", path.display()), whole, streamed);
+}
+
+fn assert_same_values(what: &str, whole: &[(String, Vec<f64>)], streamed: &Written) {
     assert!(streamed.finished, "{what}: the stream was not finished");
     let names: Vec<&String> = whole.iter().map(|(name, _)| name).collect();
     assert_eq!(names, streamed.names.iter().collect::<Vec<_>>(), "{what}: the series written");
@@ -104,13 +137,13 @@ fn compare_every_regression_model(most_steps: Option<u64>, every: &[usize]) {
         if cfg!(debug_assertions) && FAILS_ITS_OWN_DEBUG_ASSERTION.iter().any(|one| path.ends_with(one)) {
             continue;
         }
-        let (whole, report) = whole_run(&path, most_steps);
+        let what = path.display().to_string();
+        let model = load(&path, most_steps);
+        let (whole, report) = whole_run_of(&model, &what);
         for &steps in every {
-            let (streamed, streamed_report, model) = streamed_run(&path, most_steps, steps);
-            assert_same(&path, steps, &whole, &streamed);
-            assert_eq!(report, streamed_report, "{} every {steps} steps: mass balance", path.display());
-            assert!(model.collect_output_series().is_empty(),
-                "{}: a streamed run holds no results when it ends", path.display());
+            let (streamed, streamed_report, model) = streamed_run_of(&model, &what, steps);
+            assert_streamed_as_whole(&what, steps, &whole, &streamed, &model);
+            assert_eq!(report, streamed_report, "{what} every {steps} steps: mass balance");
         }
     }
 }
@@ -131,6 +164,74 @@ fn a_streamed_run_gives_the_results_of_a_whole_run_for_every_regression_model() 
 #[ignore]
 fn a_streamed_run_gives_the_results_of_a_whole_run_for_the_whole_of_every_regression_model() {
     compare_every_regression_model(None, &[7, 3650]);
+}
+
+// ---------------------------------------------------------------------------
+// Lookbacks longer than one step
+// ---------------------------------------------------------------------------
+
+/// A regression model with text put in before its `[outputs]` section and
+/// names added to that section.
+fn model_with(path: &str, sections: &str, outputs: &str, most_steps: Option<u64>) -> Model {
+    let text = std::fs::read_to_string(path).unwrap();
+    assert_eq!(text.matches("[outputs]\n").count(), 1, "{path}");
+    let text = text.replace("[outputs]\n", &format!("{sections}\n[outputs]\n{outputs}\n"));
+    let folder = Path::new(path).parent().unwrap().canonicalize().unwrap();
+    let model = IniModelIO::read_model_string_with_working_directory(&text, Some(folder))
+        .unwrap_or_else(|e| panic!("{path}: {e}"));
+    shortened(model, most_steps, path)
+}
+
+/// Offsets of every kind, to 30 steps back and 7 forward: on a node output,
+/// on a var's own series, on inputs, inside a function body and inside a
+/// block. The outputs include an input and a static property, which the
+/// cache keeps whole. The numbers of steps include 1, which is far less than
+/// the lookback, and 29, 30 and 31, which are either side of it.
+#[test]
+fn a_streamed_run_keeps_the_furthest_lookback_and_lookahead() {
+    let sections = "\
+[fn]
+with_last_week(x) = x + data.data_csv.by_name.rain[-9, 0]
+
+[var.deep]
+a = node.mygr4jnode.dsflow[-5, 0] + var.deep.a[-1, 0] * 0.5
+b = node.mygr4jnode.dsflow[-30, -1]
+c = data.data_csv.by_name.rain[7, -2] + data.data_csv.by_name.mpot[-13, -3]
+d = fn.with_last_week(node.mygr4jnode.dsflow)
+e = { x = node.mygr4jnode.ds_1[-11, 0]; x * 2 }
+f = moving_sum(var.deep.b, 20, 0)
+";
+    let outputs = "var.deep.a\nvar.deep.b\nvar.deep.c\nvar.deep.d\nvar.deep.e\nvar.deep.f\n\
+                   data.data_csv.by_name.rain\nnode.mygr4jnode.area";
+    let model = model_with(PICNIC, sections, outputs, Some(400));
+    let (whole, report) = whole_run_of(&model, "deep lookbacks");
+    assert_eq!(whole.len(), 11, "every output was written: {:?}", whole.iter().map(|(n, _)| n).collect::<Vec<_>>());
+    for steps in [1, 3, 7, 29, 30, 31, 100, 399, 400, 401] {
+        let (streamed, streamed_report, model) = streamed_run_of(&model, "deep lookbacks", steps);
+        assert_eq!((model.data_cache.max_lookback(), model.data_cache.max_lookahead()), (30, 7));
+        assert_streamed_as_whole("deep lookbacks", steps, &whole, &streamed, &model);
+        assert_eq!(report, streamed_report);
+    }
+}
+
+/// The same for an account's series, which no regression model reads back.
+#[test]
+fn a_streamed_run_keeps_the_lookback_on_an_account() {
+    let path = "regression_tests/speed/10_regulated_system_accounts/kalix.ini";
+    let sections = "\
+[var.accprobe]
+p = acc.v0_user_a0.closing_balance[-30, -1] + acc.trunk_user_a.closing_balance[-5, -2]
+";
+    let model = model_with(path, sections, "var.accprobe.p", Some(800));
+    let (whole, report) = whole_run_of(&model, "account lookbacks");
+    let probe = &whole.iter().find(|(name, _)| name == "var.accprobe.p").expect("the probe is an output").1;
+    assert!(probe[100..].iter().any(|&v| v != probe[100]), "the account's balance changes over the run");
+    for steps in [1, 7, 365] {
+        let (streamed, streamed_report, model) = streamed_run_of(&model, "account lookbacks", steps);
+        assert_eq!(model.data_cache.max_lookback(), 30);
+        assert_streamed_as_whole("account lookbacks", steps, &whole, &streamed, &model);
+        assert_eq!(report, streamed_report);
+    }
 }
 
 // ---------------------------------------------------------------------------
