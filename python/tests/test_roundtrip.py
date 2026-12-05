@@ -641,6 +641,9 @@ def test_simulate_refuses_to_stream_without_a_pixie_file(tmp_path):
 
     with pytest.raises(ValueError, match="needs an output_file to stream results to"):
         kalix.simulate(model_ini, mass_balance=tmp_path / "mb.txt", stream_steps=30)
+    for not_a_number in ("5", 2.0, 0.5, True):
+        with pytest.raises(TypeError, match="stream_steps must be a whole number"):
+            kalix.simulate(model_ini, output_file=tmp_path / "out.pxy", stream_steps=not_a_number)
     with pytest.raises(ValueError, match="stream_steps must be 1 or more"):
         kalix.simulate(model_ini, output_file=tmp_path / "out.pxy", stream_steps=0)
     with pytest.raises(RuntimeError, match="Results are streamed to a Pixie file"):

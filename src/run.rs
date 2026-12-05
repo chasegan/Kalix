@@ -37,8 +37,8 @@ pub struct OptimisationOutcome {
 /// output (useful e.g. for benchmarking the run on its own). Returns `Err`
 /// on any failure in load / configure / run / write.
 ///
-/// With `stream_steps`, the results are written to `output_path` every that
-/// many steps as the run goes, and released from memory. The file must be a
+/// With `stream_steps`, the results are written to `output_path` every
+/// `stream_steps` steps as the run goes, and released from memory. The file must be a
 /// Pixie file. The results are the same as without it.
 pub fn simulate_from_file(
     model_path: &str,

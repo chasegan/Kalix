@@ -62,6 +62,10 @@ kalix.simulate("model.ini", output_file="results.pxy", mass_balance="mb.txt")
 
 # Mass-balance only
 kalix.simulate("model.ini", mass_balance="mb.txt")
+
+# A large model over a long period: write results every 3650 steps as the
+# run goes, and hold no more than that in memory. The file must be .pxy.
+kalix.simulate("model.ini", output_file="results.pxy", stream_steps=3650)
 ```
 
 #### Run an optimisation

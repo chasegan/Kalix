@@ -35,16 +35,19 @@ def simulate(
     mass_balance
         If given, path to write the mass-balance report to (plain text).
     stream_steps
-        If given, the results are written to ``output_file`` every this many
-        steps as the run goes, and released from memory. This keeps the
-        memory a large model needs over a long run small. The results are
-        the same as without it. ``output_file`` must be a Pixie file.
+        If given, the results are written to ``output_file`` every
+        ``stream_steps`` steps as the run goes, and released from memory.
+        This keeps the memory a large model needs over a long run small. The
+        results are the same as without it. ``output_file`` must be a Pixie
+        file.
 
     Raises
     ------
     ValueError
         If neither ``output_file`` nor ``mass_balance`` is provided, or if
         ``stream_steps`` is given with no ``output_file`` or is less than 1.
+    TypeError
+        If ``stream_steps`` is not a whole number.
     RuntimeError
         If ``stream_steps`` is given and ``output_file`` is not a Pixie file.
 
@@ -59,6 +62,11 @@ def simulate(
             "simulate() needs at least one of output_file or mass_balance"
         )
     if stream_steps is not None:
+        # bool is an int in Python, and True would otherwise mean 1.
+        if isinstance(stream_steps, bool) or not isinstance(stream_steps, int):
+            raise TypeError(
+                f"stream_steps must be a whole number, not {type(stream_steps).__name__}"
+            )
         if output_file is None:
             raise ValueError("simulate() needs an output_file to stream results to")
         if stream_steps < 1:

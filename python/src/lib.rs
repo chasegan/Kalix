@@ -326,7 +326,7 @@ fn _write_pixie_raw(
 ///
 /// Output format is inferred from the file extension (`.csv`, `.pxy`, etc.)
 /// by `Model::write_outputs`. With `stream_steps`, the results are written to
-/// a Pixie file every that many steps and released from memory. The GIL is
+/// a Pixie file every `stream_steps` steps and released from memory. The GIL is
 /// released during the run so other Python threads can make progress on long
 /// simulations.
 #[pyfunction]
