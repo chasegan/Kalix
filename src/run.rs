@@ -270,6 +270,9 @@ mod tests {
             assert!(a.values.iter().zip(&b.values).all(|(x, y)| x.to_bits() == y.to_bits()), "{}", a.name);
         }
         assert_eq!(std::fs::read(path("whole.txt")).unwrap(), std::fs::read(path("streamed.txt")).unwrap());
+        // The values are the same and the files are not: a streamed file has
+        // a chunk for each write, and this run has more than one.
+        assert_ne!(std::fs::read(path("whole.pxy")).unwrap(), std::fs::read(path("streamed.pxy")).unwrap());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

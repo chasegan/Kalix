@@ -309,6 +309,8 @@ fn a_streamed_model_can_be_run_again() {
     let mut model = streamed_to_file(&file, 500);
     model.run().unwrap();
     let first = crate::io::pixie::read_all_series(&file.0).unwrap();
+    assert!(!first.is_empty() && first[0].values.len() > 1000);
+    std::fs::remove_file(&file.0).unwrap();
     model.run().unwrap();
     let second = crate::io::pixie::read_all_series(&file.0).unwrap();
     assert_eq!(first.len(), second.len());
@@ -316,6 +318,37 @@ fn a_streamed_model_can_be_run_again() {
         assert!(a.values.len() == b.values.len()
             && a.values.iter().zip(&b.values).all(|(x, y)| x.to_bits() == y.to_bits()), "{}", a.name);
     }
+}
+
+/// A file already at the name is replaced, whatever it held.
+#[test]
+fn a_streamed_run_replaces_a_file_already_there() {
+    let file = Scratch::new("replaced.pxy");
+    std::fs::write(&file.0, vec![7u8; 5_000_000]).unwrap();
+    let mut model = streamed_to_file(&file, 500);
+    model.run().unwrap();
+    let series = crate::io::pixie::read_all_series(&file.0).unwrap();
+    assert_eq!(series.len(), 3);
+    assert!(std::fs::metadata(&file.0).unwrap().len() < 5_000_000);
+}
+
+/// A run that fails has written every whole step before the one that
+/// failed, and the file is a whole Pixie file.
+#[test]
+fn a_failed_run_writes_the_whole_steps_before_the_failure() {
+    let file = Scratch::new("failed.pxy");
+    let sections = "[var.stop]\nx = { assert(sim.step < 250); 1 }\n";
+    let mut model = model_with(PICNIC, sections, "var.stop.x", None);
+    model.stream_results_to(&file.0, 100).unwrap();
+    model.configure().unwrap();
+    let error = model.run().unwrap_err();
+    assert!(error.contains("assert"), "{error}");
+    let series = crate::io::pixie::read_all_series(&file.0).unwrap();
+    assert_eq!(series.len(), 4);
+    for one in &series {
+        assert_eq!(one.values.len(), 250, "{}", one.name);
+    }
+    assert_eq!(crate::io::pixie::PixieFile::open(&file.0).unwrap().incomplete_bytes(), 0);
 }
 
 /// A run that is interrupted has written every whole step it reached, and

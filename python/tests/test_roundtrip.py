@@ -625,6 +625,9 @@ def test_simulate_streams_the_results_of_a_whole_run(tmp_path):
     assert len(whole) == 62
     pd.testing.assert_frame_equal(streamed, whole, check_exact=True)
     assert (tmp_path / "streamed.txt").read_text() == (tmp_path / "whole.txt").read_text()
+    # The values are the same and the files are not: a streamed file has a
+    # chunk for each write.
+    assert (tmp_path / "streamed.pxy").read_bytes() != (tmp_path / "whole.pxy").read_bytes()
 
 
 def test_simulate_refuses_to_stream_without_a_pixie_file(tmp_path):
@@ -633,6 +636,8 @@ def test_simulate_refuses_to_stream_without_a_pixie_file(tmp_path):
 
     repo_root = Path(__file__).resolve().parents[2]
     model_ini = repo_root / "src/tests/example_models/4/linked_model.ini"
+    if not model_ini.exists():
+        pytest.skip(f"example model not found at {model_ini}")
 
     with pytest.raises(ValueError, match="needs an output_file to stream results to"):
         kalix.simulate(model_ini, mass_balance=tmp_path / "mb.txt", stream_steps=30)
