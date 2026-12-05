@@ -18,7 +18,7 @@ fn run(ini: &str) -> crate::model::Model {
 fn series(model: &mut crate::model::Model, name: &str) -> Vec<f64> {
     let idx = model.data_cache.get_series_idx(name, false)
         .unwrap_or_else(|| panic!("no series '{}'", name));
-    model.data_cache.series[idx].values.clone()
+    model.data_cache.series(idx).values.clone()
 }
 
 fn balance(model: &crate::model::Model, name: &str) -> f64 {
@@ -250,7 +250,7 @@ node.u1.diversion
 "#;
     let mut model = run(ini);
     let idx = model.data_cache.get_series_idx("node.u1.diversion", false).expect("diversion series");
-    let series = model.data_cache.series[idx].clone();
+    let series = model.data_cache.series(idx).clone();
     assert_eq!(series.values[0], 5.0, "day 1 take sees day 1 credit");
     assert_eq!(series.values[1], 5.0);
     assert_eq!(balance(&model, "a1"), 0.0, "credited then fully drawn each day");
@@ -420,29 +420,29 @@ ras.carryover.fired
     let mut model = run(ini);
 
     let open_idx = model.data_cache.get_series_idx("acc.a1.opening_balance", false).expect("opening series");
-    let open = model.data_cache.series[open_idx].clone();
+    let open = model.data_cache.series(open_idx).clone();
     assert_eq!(open.values, vec![30.0, 25.0, 20.0, 65.0, 60.0, 55.0],
         "opening balance is post-RAS, pre-take (Jul 1: reduce_to leaves 15, credit takes it to 65)");
 
     let close_idx = model.data_cache.get_series_idx("acc.a1.closing_balance", false).expect("closing series");
-    let close = model.data_cache.series[close_idx].clone();
+    let close = model.data_cache.series(close_idx).clone();
     assert_eq!(close.values, vec![25.0, 20.0, 15.0, 60.0, 55.0, 50.0], "closing balance is end of day");
 
     let deb_idx = model.data_cache.get_series_idx("acc.a1.debits", false).expect("debits series");
-    let deb = model.data_cache.series[deb_idx].clone();
+    let deb = model.data_cache.series(deb_idx).clone();
     assert_eq!(deb.values, vec![5.0; 6], "debits are node takes only, reset each step");
 
     // Single-member group aggregate tracks its one account
     let grp_idx = model.data_cache.get_series_idx("acc.gs.closing_balance", false).expect("group series");
-    let grp = model.data_cache.series[grp_idx].clone();
+    let grp = model.data_cache.series(grp_idx).clone();
     assert_eq!(grp.values, close.values, "group aggregate sums its members");
 
     let fired_idx = model.data_cache.get_series_idx("ras.carryover.fired", false).expect("fired series");
-    let fired = model.data_cache.series[fired_idx].clone();
+    let fired = model.data_cache.series(fired_idx).clone();
     assert_eq!(fired.values, vec![0.0, 0.0, 0.0, 1.0, 0.0, 0.0], "fired only at the boundary");
 
     let div_idx = model.data_cache.get_series_idx("node.u1.diversion", false).expect("diversion series");
-    let div = model.data_cache.series[div_idx].clone();
+    let div = model.data_cache.series(div_idx).clone();
     assert_eq!(div.values, vec![5.0; 6], "demand fully met throughout");
 }
 
@@ -478,7 +478,7 @@ node.u1.diversion
 "#;
     let mut model = run(ini);
     let idx = model.data_cache.get_series_idx("node.u1.diversion", false).expect("diversion series");
-    let div = model.data_cache.series[idx].clone();
+    let div = model.data_cache.series(idx).clone();
     let expected = [10.0, 9.0, 8.1, 7.29];
     assert_eq!(div.values.len(), expected.len());
     for (got, want) in div.values.iter().zip(expected) {
@@ -528,7 +528,7 @@ node.u2.diversion
     let mut model = run(ini);
     for node in ["u1", "u2"] {
         let idx = model.data_cache.get_series_idx(&format!("node.{}.diversion", node), false).unwrap();
-        assert_eq!(model.data_cache.series[idx].values[0], 10.0,
+        assert_eq!(model.data_cache.series(idx).values[0], 10.0,
             "{} sees the same opening balance", node);
     }
     assert_eq!(balance(&model, "shared"), 80.0, "both takes debited the live balance");

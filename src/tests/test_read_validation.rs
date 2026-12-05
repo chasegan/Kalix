@@ -82,7 +82,7 @@ fn test_offset_reference_is_legal() {
 
     let idx = model.data_cache.get_existing_series_idx("node.a.ds_1")
         .expect("output series exists");
-    let values = &model.data_cache.series[idx].values;
+    let values = &model.data_cache.series(idx).values;
 
     // Day 0: default 0.5. Day 1: yesterday's b = 1 + 0.5 = 1.5. Day 2: 2.5...
     assert!((values[0] - 0.5).abs() < 1e-12, "day 0 should use the default, got {}", values[0]);

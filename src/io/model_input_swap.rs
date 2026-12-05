@@ -166,7 +166,7 @@ mod tests {
 
         let idx = model.data_cache.get_existing_series_idx("node.src.dsflow")
             .expect("dsflow output should exist");
-        assert_eq!(model.data_cache.series[idx].values, vec![1.0, 2.0, 3.0, 4.0, 5.0]);
+        assert_eq!(model.data_cache.series(idx).values, vec![1.0, 2.0, 3.0, 4.0, 5.0]);
     }
 
     #[test]
@@ -198,7 +198,7 @@ mod tests {
         model.run().expect("run should succeed");
 
         let idx = model.data_cache.get_existing_series_idx("node.src.dsflow").unwrap();
-        assert_eq!(model.data_cache.series[idx].values, vec![10.0, 20.0, 30.0, 40.0, 50.0]);
+        assert_eq!(model.data_cache.series(idx).values, vec![10.0, 20.0, 30.0, 40.0, 50.0]);
     }
 
     #[test]
@@ -279,7 +279,7 @@ mod tests {
         model.run().expect("run should succeed");
 
         let idx = model.data_cache.get_existing_series_idx("node.src.dsflow").unwrap();
-        assert_eq!(model.data_cache.series[idx].values, vec![7.0, 8.0, 9.0, 10.0, 11.0]);
+        assert_eq!(model.data_cache.series(idx).values, vec![7.0, 8.0, 9.0, 10.0, 11.0]);
 
         let (key, value) = model.input_sources.iter()
             .find(|s| s.alias() == Some("climate"))
@@ -327,7 +327,7 @@ mod tests {
         model.run().expect("run should succeed");
 
         let idx = model.data_cache.get_existing_series_idx("node.src.dsflow").unwrap();
-        assert_eq!(model.data_cache.series[idx].values, vec![9.0, 9.0, 9.0, 9.0, 9.0]);
+        assert_eq!(model.data_cache.series(idx).values, vec![9.0, 9.0, 9.0, 9.0, 9.0]);
     }
 
     #[test]
@@ -373,7 +373,7 @@ mod tests {
 
         let rain_idx = model.data_cache.get_existing_series_idx("node.rain_src.dsflow").unwrap();
         let flow_idx = model.data_cache.get_existing_series_idx("node.flow_src.dsflow").unwrap();
-        assert_eq!(model.data_cache.series[rain_idx].values, vec![1.0, 2.0, 3.0, 4.0, 5.0]);
-        assert_eq!(model.data_cache.series[flow_idx].values, vec![10.0, 20.0, 30.0, 40.0, 50.0]);
+        assert_eq!(model.data_cache.series(rain_idx).values, vec![1.0, 2.0, 3.0, 4.0, 5.0]);
+        assert_eq!(model.data_cache.series(flow_idx).values, vec![10.0, 20.0, 30.0, 40.0, 50.0]);
     }
 }

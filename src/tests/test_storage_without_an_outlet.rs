@@ -58,7 +58,7 @@ fn run(ini: &str) -> Model {
 fn series(model: &mut Model, name: &str) -> Vec<f64> {
     let idx = model.data_cache.get_series_idx(name, false)
         .unwrap_or_else(|| panic!("missing series {}", name));
-    model.data_cache.series[idx].values.clone()
+    model.data_cache.series(idx).values.clone()
 }
 
 fn mass_balance(model: &Model) -> HashMap<String, f64> {
@@ -72,7 +72,7 @@ fn test_without_the_outlet_a_forced_release_leaves_the_model_at_the_storage() {
     assert!(series(&mut model, "node.dam.ds_3_force_release").iter().all(|&v| v == 7.0), "recorded as written");
     assert!(series(&mut model, "node.dam.dsflow").iter().all(|&v| v == 0.0), "dsflow is the sum of the outlets that exist");
     let recorded = match model.data_cache.get_series_idx("node.dam.ds_3", false) {
-        Some(idx) => !model.data_cache.series[idx].values.is_empty(),
+        Some(idx) => !model.data_cache.series(idx).values.is_empty(),
         None => false,
     };
     assert!(!recorded, "an outlet with no link has no result");

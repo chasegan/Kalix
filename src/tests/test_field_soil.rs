@@ -100,7 +100,7 @@ fn load_err(ini: &str) -> String {
 fn series(model: &mut Model, name: &str) -> Vec<f64> {
     let idx = model.data_cache.get_series_idx(name, false)
         .unwrap_or_else(|| panic!("missing series {}", name));
-    model.data_cache.series[idx].values.clone()
+    model.data_cache.series(idx).values.clone()
 }
 
 /// The crop's states and orders are per slot: `depletion` is `crop_1_depletion`

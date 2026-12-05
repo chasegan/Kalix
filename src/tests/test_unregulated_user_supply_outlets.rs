@@ -97,7 +97,7 @@ fn run(ini: &str) -> Model {
 /// True where nothing was recorded under this name
 fn no_result(model: &mut Model, name: &str) -> bool {
     match model.data_cache.get_series_idx(name, false) {
-        Some(idx) => model.data_cache.series[idx].values.is_empty(),
+        Some(idx) => model.data_cache.series(idx).values.is_empty(),
         None => true,
     }
 }
@@ -109,7 +109,7 @@ fn mass_balance(model: &Model) -> std::collections::HashMap<String, f64> {
 fn series(model: &mut Model, name: &str) -> Vec<f64> {
     let idx = model.data_cache.get_series_idx(name, false)
         .unwrap_or_else(|| panic!("missing series {}", name));
-    model.data_cache.series[idx].values.clone()
+    model.data_cache.series(idx).values.clone()
 }
 
 #[test]

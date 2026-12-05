@@ -83,7 +83,7 @@ double(x) = x * 2
 
     let idx = model.data_cache.get_existing_series_idx("node.a.ds_1")
         .expect("output series should exist");
-    let values = &model.data_cache.series[idx].values;
+    let values = &model.data_cache.series(idx).values;
     // double(5) = 10 for every step.
     assert!(values.iter().all(|v| (v - 10.0).abs() < 1e-12),
             "fn.double(5) should evaluate to 10 each step, got {:?}", values);

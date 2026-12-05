@@ -1146,7 +1146,7 @@ mod tests {
             let model = session.get_model().unwrap();
             let name = model.outputs[0].clone();
             let index = model.data_cache.get_existing_series_idx(&name).unwrap();
-            (name, model.data_cache.series[index].clone())
+            (name, model.data_cache.series(index).clone())
         };
         assert!(expected.values.len() > 1, "the example run has values");
 

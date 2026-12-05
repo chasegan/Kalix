@@ -66,7 +66,7 @@ impl ExprStateArena {
 #[derive(Default)]
 #[derive(Clone)]
 pub struct DataCache {
-    pub series: Vec<Timeseries>,
+    series: Vec<Timeseries>,
     pub current_step: usize,
     pub start_timestamp: u64,
     pub current_timestamp: u64,

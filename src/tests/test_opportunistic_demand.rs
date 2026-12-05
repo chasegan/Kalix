@@ -69,7 +69,7 @@ fn run(ini: &str) -> Model {
 fn series(model: &mut Model, name: &str) -> Vec<f64> {
     let idx = model.data_cache.get_series_idx(name, false)
         .unwrap_or_else(|| panic!("missing series {}", name));
-    model.data_cache.series[idx].values.clone()
+    model.data_cache.series(idx).values.clone()
 }
 
 const ALL_OUT: &str = "node.u1.diversion\nnode.u1.diversion_regulated\nnode.u1.diversion_opportunistic\nnode.u1.opportunistic_demand\nnode.u1.dsflow\nnode.u1.usflow";

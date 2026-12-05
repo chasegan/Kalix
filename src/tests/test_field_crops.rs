@@ -113,7 +113,7 @@ fn run(ini: &str) -> Model {
 fn s(model: &mut Model, output: &str) -> Vec<f64> {
     let name = format!("node.paddock.{output}");
     let idx = model.data_cache.get_series_idx(&name, false).unwrap_or_else(|| panic!("missing series {name}"));
-    model.data_cache.series[idx].values.clone()
+    model.data_cache.series(idx).values.clone()
 }
 
 fn assert_close(a: f64, b: f64, what: &str) {
@@ -183,7 +183,7 @@ fn test_each_crop_orders_for_its_own_deficit_and_takes_only_its_own_order() {
     assert_eq!(s(&mut model, "crop_2_order")[..3], [0.0, 6.0, 6.0]);
     let dam_order = {
         let idx = model.data_cache.get_series_idx("node.dam.ds_1_order", false).unwrap();
-        model.data_cache.series[idx].values.clone()
+        model.data_cache.series(idx).values.clone()
     };
     assert_eq!(dam_order[..3], [0.0, 12.0, 12.0], "the field places the sum");
     assert_eq!(s(&mut model, "usflow")[1], 12.0);

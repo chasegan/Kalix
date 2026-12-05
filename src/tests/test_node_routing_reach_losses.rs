@@ -66,7 +66,7 @@ fn try_run(ini: &str) -> Result<Model, String> {
 fn series(model: &mut Model, name: &str) -> Vec<f64> {
     let idx = model.data_cache.get_series_idx(name, false)
         .unwrap_or_else(|| panic!("no series '{}'", name));
-    model.data_cache.series[idx].values.clone()
+    model.data_cache.series(idx).values.clone()
 }
 
 fn assert_close(got: &[f64], want: &[f64], what: &str) {

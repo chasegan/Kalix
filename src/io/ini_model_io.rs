@@ -323,7 +323,7 @@ mod tests {
             .data_cache
             .get_series_idx("node.a.dsflow", false)
             .expect("output series");
-        assert_eq!(model.data_cache.series[idx].sum(), 6.0);
+        assert_eq!(model.data_cache.series(idx).sum(), 6.0);
 
         let _ = std::fs::remove_dir_all(path.parent().unwrap());
     }
