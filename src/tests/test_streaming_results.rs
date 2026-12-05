@@ -245,6 +245,48 @@ fn a_clone_of_a_streaming_model_holds_the_whole_run() {
     assert!(!Path::new(&file.0).exists(), "the clone wrote nothing to the file");
 }
 
+/// A model that streams holds no results, so what reads results from the
+/// model is told so, and the file the run wrote is left as it is.
+#[test]
+fn a_streamed_run_leaves_no_results_to_read_from_the_model() {
+    let file = Scratch::new("no_results.pxy");
+    let mut model = streamed_to_file(&file, 500);
+    model.run().unwrap();
+    let written = std::fs::read(&file.0).unwrap();
+    let message = format!(
+        "This run streams its results to {} and holds none in memory. Read them from that file", file.0);
+
+    assert!(model.collect_output_series().is_empty());
+    assert_eq!(model.get_output_series(None, false).err().unwrap().to_string(), message);
+    assert_eq!(model.get_output_series(Some(vec![model.outputs[0].clone()]), true).err().unwrap().to_string(), message);
+    assert_eq!(model.write_outputs(&file.0).unwrap_err(), message);
+    let elsewhere = Scratch::new("elsewhere.pxy");
+    assert_eq!(model.write_outputs(&elsewhere.0).unwrap_err(), message);
+    assert!(!Path::new(&elsewhere.0).exists());
+    assert_eq!(std::fs::read(&file.0).unwrap(), written, "the streamed file is untouched");
+
+    // The mass balance comes from the nodes, so it is still reported.
+    let (_, report) = whole_run(Path::new(PICNIC), None);
+    assert_eq!(model.generate_mass_balance_report(), report);
+}
+
+/// The optimiser works out its objective from the results a model holds
+/// after each run, so it refuses a model that holds none.
+#[test]
+fn a_streaming_model_cannot_be_optimised() {
+    use crate::numerical::opt::optimisable::Optimisable;
+    use crate::numerical::opt::optimisation::OptimisationProblem;
+    use crate::numerical::opt::parameter_mapping::ParameterMappingConfig;
+    let file = Scratch::new("optimised.pxy");
+    let model = streamed_to_file(&file, 500);
+    let expression = crate::functions::parse_function("1").unwrap();
+    let mut problem = OptimisationProblem::new(model, ParameterMappingConfig::new(), vec![], expression);
+    assert_eq!(problem.evaluate().unwrap_err(), format!(
+        "A model that streams its results cannot be optimised. This run streams its results to {} \
+         and holds none in memory. Read them from that file", file.0));
+    assert!(!Path::new(&file.0).exists(), "the model was not run");
+}
+
 #[test]
 fn results_are_streamed_only_to_a_pixie_file_and_every_one_step_or_more() {
     let mut model = Model::new();

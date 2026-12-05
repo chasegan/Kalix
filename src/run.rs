@@ -36,10 +36,15 @@ pub struct OptimisationOutcome {
 /// Both output paths are optional — callers may pass `None` to skip a given
 /// output (useful e.g. for benchmarking the run on its own). Returns `Err`
 /// on any failure in load / configure / run / write.
+///
+/// With `stream_steps`, the results are written to `output_path` every that
+/// many steps as the run goes, and released from memory. The file must be a
+/// Pixie file. The results are the same as without it.
 pub fn simulate_from_file(
     model_path: &str,
     output_path: Option<&str>,
     mass_balance_path: Option<&str>,
+    stream_steps: Option<usize>,
 ) -> Result<(), String> {
     // This boundary keeps a `Result<_, String>` signature, so the typed
     // KalixIoError is flattened explicitly here -- there is deliberately no
@@ -49,9 +54,15 @@ pub fn simulate_from_file(
         crate::model::Model::check_output_name(p)?;
     }
     let mut m = IniModelIO::read_model_file(model_path).map_err(|e| e.to_string())?;
+    match (stream_steps, output_path) {
+        (Some(steps), Some(p)) => m.stream_results_to(p, steps)?,
+        (Some(_), None) => return Err(STREAMING_NEEDS_AN_OUTPUT_FILE.to_string()),
+        (None, _) => {}
+    }
     m.configure()?;
     m.run()?;
-    if let Some(p) = output_path {
+    // A run that streamed its results has already written them.
+    if let (Some(p), None) = (output_path, stream_steps) {
         m.write_outputs(p)?;
     }
     if let Some(p) = mass_balance_path {
@@ -60,6 +71,11 @@ pub fn simulate_from_file(
     }
     Ok(())
 }
+
+/// What a caller is told when it asks for results to be streamed and names
+/// no file to stream them to.
+pub const STREAMING_NEEDS_AN_OUTPUT_FILE: &str =
+    "Results are streamed to the output file, and none was given. Name a Pixie file to write";
 
 /// Load an optimisation config, run the calibration, and return the outcome.
 ///
@@ -214,8 +230,8 @@ mod tests {
         let pxy = dir.join("out.pxy").display().to_string();
         let csv = dir.join("out.csv").display().to_string();
 
-        simulate_from_file(model, Some(&pxy), None).expect("run to .pxy");
-        simulate_from_file(model, Some(&csv), None).expect("run to .csv");
+        simulate_from_file(model, Some(&pxy), None, None).expect("run to .pxy");
+        simulate_from_file(model, Some(&csv), None, None).expect("run to .csv");
 
         let from_pxy = crate::io::pixie::read_all_series(&pxy).unwrap();
         let from_csv = crate::io::csv_io::read_ts(&csv).unwrap();
@@ -228,13 +244,52 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// A run that streams its results writes the file a whole run writes, by
+    /// its values, and its mass balance report is the same.
+    #[test]
+    fn a_streamed_run_writes_the_values_of_a_whole_run() {
+        let model = "./src/tests/example_models/hourly_test/hourly.ini";
+        let dir = std::env::temp_dir().join(format!("kalix_run_streamed_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = |name: &str| dir.join(name).display().to_string();
+
+        simulate_from_file(model, Some(&path("whole.pxy")), Some(&path("whole.txt")), None).expect("whole run");
+        simulate_from_file(model, Some(&path("streamed.pxy")), Some(&path("streamed.txt")), Some(2)).expect("streamed run");
+
+        let whole = crate::io::pixie::read_all_series(&path("whole.pxy")).unwrap();
+        let streamed = crate::io::pixie::read_all_series(&path("streamed.pxy")).unwrap();
+        assert!(!whole.is_empty() && whole[0].values.len() > 4, "the run is longer than two writes");
+        assert_eq!(whole.len(), streamed.len());
+        for (a, b) in whole.iter().zip(&streamed) {
+            assert_eq!((&a.name, a.step_size, a.start_timestamp), (&b.name, b.step_size, b.start_timestamp));
+            assert_eq!(a.values.len(), b.values.len());
+            assert!(a.values.iter().zip(&b.values).all(|(x, y)| x.to_bits() == y.to_bits()), "{}", a.name);
+        }
+        assert_eq!(std::fs::read(path("whole.txt")).unwrap(), std::fs::read(path("streamed.txt")).unwrap());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Streaming is refused before the run when there is no file to stream
+    /// to, or the file is not a Pixie file.
+    #[test]
+    fn streaming_needs_a_pixie_file_to_stream_to() {
+        let model = "./src/tests/example_models/hourly_test/hourly.ini";
+        assert_eq!(simulate_from_file(model, None, None, Some(5)).unwrap_err(), STREAMING_NEEDS_AN_OUTPUT_FILE);
+        let csv = std::env::temp_dir().join(format!("kalix_run_streamed_{}.csv", std::process::id()));
+        let csv = csv.display().to_string();
+        assert_eq!(simulate_from_file(model, Some(&csv), None, Some(5)).unwrap_err(), format!(
+            "Results are streamed to a Pixie file, and '{csv}' is not named as one. \
+             Give the output a name that ends in .pxy"));
+        assert!(std::fs::metadata(&csv).is_err(), "nothing was written");
+    }
+
     /// An old Pixie name is refused before the model is loaded, so a run is
     /// never lost to it. The model here does not exist, and the name is still
     /// what the error is about.
     #[test]
     fn an_output_name_that_cannot_be_written_is_refused_before_the_run() {
         for name in ["results.pxt", "results.pxb", "RESULTS.PXB"] {
-            let error = simulate_from_file("./no/such/model.ini", Some(name), None).unwrap_err();
+            let error = simulate_from_file("./no/such/model.ini", Some(name), None, None).unwrap_err();
             assert!(error.contains("no longer writes") && error.contains(".pxy"), "{error}");
             assert!(std::fs::metadata(name).is_err(), "nothing was written");
         }

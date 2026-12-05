@@ -375,6 +375,9 @@ pub enum OutputLookupError {
         actual: usize,
         expected: usize,
     },
+    /// The run wrote its results as it went and holds none.
+    #[error("{0}")]
+    Streamed(String),
 }
 
 impl Model {
@@ -898,6 +901,15 @@ impl Model {
     /// Where the run's results are streamed to, if they are.
     pub fn results_streamed_to(&self) -> Option<String> {
         self.streaming.0.as_ref().map(|(stream, _)| stream.describe())
+    }
+
+    /// What to tell a caller that asks a streaming model for its results. A
+    /// model that streams holds no results, before its run or after it, so
+    /// it answers as a model that has not been run does, and says why.
+    pub fn no_results_because_streamed(&self) -> Option<String> {
+        self.results_streamed_to().map(|to| format!(
+            "This run streams its results to {to} and holds none in memory. Read them from that file"
+        ))
     }
 
     /// Start the stream for a run: the series it writes, and the file.
@@ -1896,6 +1908,10 @@ impl Model {
     /// such series are silently omitted so that one bad recorder does not fail the whole
     /// export. Returned in the order the outputs are declared.
     pub(crate) fn collect_output_series(&self) -> Vec<&Timeseries> {
+        // A run that streams its results holds none of them.
+        if self.streaming.0.is_some() {
+            return Vec::new();
+        }
         let expected_len = self.configuration.sim_nsteps as usize;
         self.outputs
             .iter()
@@ -1946,6 +1962,9 @@ impl Model {
         output_names: Option<Vec<String>>,
         missing_ok: bool,
     ) -> Result<Vec<Timeseries>, OutputLookupError> {
+        if let Some(message) = self.no_results_because_streamed() {
+            return Err(OutputLookupError::Streamed(message));
+        }
         let Some(vec_names) = output_names else {
             return Ok(self.collect_output_series().into_iter().cloned().collect());
         };
@@ -2006,6 +2025,11 @@ impl Model {
 
     pub fn write_outputs(&self, filename: &str) -> Result<(), String> {
         Self::check_output_name(filename)?;
+        // This comes before anything is written, so that the file the run
+        // streamed to is not replaced by an empty one.
+        if let Some(message) = self.no_results_because_streamed() {
+            return Err(message);
+        }
         let vec_ts = self.collect_output_series();
 
         // The name decides the format: .pxy is Pixie, anything else is CSV

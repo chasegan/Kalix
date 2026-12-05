@@ -395,6 +395,12 @@ impl Optimisable for OptimisationProblem {
     }
 
     fn evaluate(&mut self) -> Result<f64, String> {
+        // The objective is worked out from the results the model holds after
+        // each run, and a model that streams its results holds none.
+        if let Some(message) = self.model.no_results_because_streamed() {
+            return Err(format!("A model that streams its results cannot be optimised. {message}"));
+        }
+
         // Configure the model the first time. A model validated at load has
         // its execution order already, so that is no proxy for configured.
         if !self.model.configured {
