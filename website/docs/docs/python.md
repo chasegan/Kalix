@@ -28,6 +28,16 @@ results = pd.read_csv("results.csv", parse_dates=[0], index_col=0)
 print(results.head())
 ```
 
+## Streaming results
+
+A large model over a long period can need more memory for its results than the machine has. With `stream_steps`, the run writes its results to the output file every that many steps and releases them from memory. The results are the same as without it. The output file must be a `.pxy` file.
+
+```python
+kalix.simulate("my_model.ini", output_file="results.pxy", stream_steps=3650)
+```
+
+See [Streaming results](cli.md#streaming-results) for how to choose the number.
+
 ## Converting data files
 
 `kalix.convert()` mirrors [`kalix convert`](cli.md#kalix-convert) on the commandline. It is the same engine conversion between date-indexed CSV and Pixie (`.pxy`), with formats chosen by file extension. The CSV can be plain, zip-compressed (`.csv.zip`, one file per archive, as pandas writes it) or gzip-compressed (`.csv.gz`).

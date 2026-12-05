@@ -67,6 +67,13 @@ One writer appends to a file at a time. Nothing locks the file. An append
 refuses a file whose length changed between reading its records and writing
 to it, which catches some overlapping writers and not all.
 
+A run that streams its results writes its file a chunk at a time. It writes
+the header and a `define` record for each series, and then one chunk each time
+the run has a number of new steps to release, with the last chunk after the
+last step. A run that stops early leaves the chunks it wrote, and a run that
+is killed part-way through a chunk leaves a file that ends inside a record.
+`kalix simulate --stream-steps` is what asks for this.
+
 A file whose step size is 0 was written from one value at most for each
 series. A series in it cannot be extended, because the header holds the step
 and a second value needs one. A new series of one value can be added.

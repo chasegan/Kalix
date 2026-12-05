@@ -68,6 +68,9 @@ Run a simulation. Alias: `sim`.
 `-o`, `--output-file <OUTPUT_FILE>`
 :   File to save the model results to. A `.csv` extension writes CSV; `.csv.zip` writes the same CSV zip-compressed, and `.csv.gz` writes it gzip-compressed; `.pxy` writes a [Pixie file](input-data.md#pixie-binary-files-pxy). Any other extension writes CSV, with one exception. `.pxt` and `.pxb` name the old Pixie pair, which is no longer written. They are refused before the run starts. CSV values are written at full double precision in the shortest form that reads back to the same number, so very small or very large values appear in exponent notation (`1.5e-7`, `1e20`) rather than as long runs of zeros.
 
+`--stream-steps <N>`
+:   Write the results to the output file every `N` steps as the run goes, and release them from memory. The results are the same as without it. The output file must be a `.pxy` file. See [Streaming results](#streaming-results).
+
 `-p`, `--profile`
 :   Report performance-profiling figures to the console.
 
@@ -85,6 +88,26 @@ Run a simulation. Alias: `sim`.
 ```console
 $ kalix simulate my_model.ini -o results.csv
 ```
+
+### Streaming results
+
+A run normally holds every result in memory until it ends, and then writes the output file. For a large model over a long period that can be more memory than the machine has. With `--stream-steps`, the run writes its results to the output file as it goes and keeps only the most recent steps.
+
+```console
+$ kalix simulate my_model.ini -o results.pxy --stream-steps 3650
+```
+
+The results are the same, value for value, as a run without the option. The mass-balance report is the same too.
+
+`N` is the number of steps between one write and the next. The memory the results need is about 8 bytes for each step held, for each series. A model with 4,000 result series over 124 years of daily steps needed 1.67 GB without the option, 273 MB with `--stream-steps 3650` and 76 MB with `--stream-steps 365`. The run took the same time in each case. A smaller `N` uses less memory and makes a slightly larger file.
+
+The run also keeps as many past steps as the model reads back. A model whose furthest reference is `node.dam.volume[-7, 0]` keeps 7 more steps than `N`.
+
+The output file must be a Pixie file, because a CSV file cannot be written a few steps at a time. `-o` must be given, and a name that does not end in `.pxy` is refused before the run starts. Any file already at that name is replaced.
+
+A run that fails or is stopped leaves the steps before that point in the file, and the file can be read.
+
+Streaming is a way of running a model and not part of the model, so it is not set in the model file. The Python package has the same option, as [`stream_steps`](python.md).
 
 ## kalix optimise
 

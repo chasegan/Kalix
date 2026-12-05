@@ -236,6 +236,7 @@ nav:
               - "0025 Build a context menu when it is shown": code/design/adrs/0025-build-a-context-menu-when-it-is-shown.md
               - "0026 ds_2 and above exist only where defined": code/design/adrs/0026-outlets-above-ds-1-exist-only-where-defined.md
               - "0027 A past value is read only through a written offset": code/design/adrs/0027-a-past-value-is-read-only-through-a-written-offset.md
+              - "0028 A run can stream its results": code/design/adrs/0028-a-run-can-stream-its-results.md
           - Website:
               - code/design/website/index.md
   # Contact (docs/contact.md) runs inside the Material theme but hides both

@@ -84,10 +84,14 @@ nothing today, and it is what lets a run know how many past steps it needs.
   `src/tests/test_dynamic_input.rs`.
 - **Advisory** — §3, §4 and the second sentence of §6, held by review. A
   node holds the cache and could call a whole-series method during a step.
+  A run that streams its results stops if a released step is read
+  ([ADR-0028](0028-a-run-can-stream-its-results.md) §11), and the test that
+  compares streamed and whole runs of every regression model would show it.
 
 ## Links and references
 
-- Related: [ADR-0004](0004-performance-on-the-hot-path.md)
+- Related: [ADR-0004](0004-performance-on-the-hot-path.md),
+  [ADR-0028](0028-a-run-can-stream-its-results.md), which relies on this rule
 - Docs: `website/docs/docs/referencing-model-results.md`,
   `website/docs/docs/referencing-input-data.md`
 
