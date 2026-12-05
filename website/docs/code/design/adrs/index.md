@@ -90,6 +90,7 @@ repository has the complete record.
 
 Newest first.
 
+- [ADR-0027 — A past value is read only through a written offset](0027-a-past-value-is-read-only-through-a-written-offset.md)
 - [ADR-0026 — ds_2 and above exist only where the model file defines them](0026-outlets-above-ds-1-exist-only-where-defined.md)
 - [ADR-0025 — Build a context menu when it is shown](0025-build-a-context-menu-when-it-is-shown.md)
 - [ADR-0024 — A Pixie file is one sequence of records that carries codec blocks, with no index](0024-pixie-carries-codec-blocks-with-no-index.md)
