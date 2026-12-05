@@ -48,11 +48,15 @@ pub struct ResultStream {
     /// first values have been written.
     names: Vec<String>,
     numbers: Vec<Option<u32>>,
+    /// Set by the first write that fails. Nothing is written after it, so
+    /// that a later write cannot follow a record that was cut short or leave
+    /// a gap in a series.
+    failed: bool,
 }
 
 impl ResultStream {
     pub fn new(sink: Box<dyn ResultSink>, steps: usize) -> ResultStream {
-        ResultStream { sink, steps, names: Vec::new(), numbers: Vec::new() }
+        ResultStream { sink, steps, names: Vec::new(), numbers: Vec::new(), failed: false }
     }
 
     /// A stream to a new Pixie file at `path`, replacing any file there.
@@ -88,14 +92,30 @@ impl ResultStream {
     pub fn begin(&mut self, names: Vec<String>, start: u64, step_size: u64) -> Result<(), String> {
         self.numbers = vec![None; names.len()];
         self.names = names;
-        self.sink.begin(start, step_size)
+        self.failed = false;
+        let begun = self.sink.begin(start, step_size);
+        self.failed = begun.is_err();
+        begun
     }
 
     /// Writes one run of steps, starting at step `first_step` of the run.
     /// `values` has one entry for each name given to [`begin`](Self::begin),
     /// in that order. An entry is `None` for a series that has no values yet,
     /// and the others are of one length.
+    ///
+    /// Once a write has failed, every later write fails too and writes
+    /// nothing.
     pub fn write(&mut self, first_step: usize, values: &[Option<&[f64]>]) -> Result<(), String> {
+        if self.failed {
+            return Err(format!(
+                "Nothing more was written to {} after an earlier write to it failed", self.sink.describe()));
+        }
+        let written = self.write_unchecked(first_step, values);
+        self.failed = written.is_err();
+        written
+    }
+
+    fn write_unchecked(&mut self, first_step: usize, values: &[Option<&[f64]>]) -> Result<(), String> {
         // A series is defined when its first values arrive, and brought up to
         // this step with a NaN for each step before it.
         let mut late: Vec<u32> = Vec::new();
@@ -232,23 +252,47 @@ pub(crate) mod testing {
     /// Keeps what it is given, so a test can compare a streamed run with a
     /// whole one. It checks what a Pixie file would: each series continues
     /// from where it ended.
-    pub(crate) struct MemorySink(pub Arc<Mutex<Written>>);
+    pub(crate) struct MemorySink {
+        written: Arc<Mutex<Written>>,
+        /// The write that fails, counted from 0, and whether every write
+        /// after it fails as well.
+        fails: Option<(usize, bool)>,
+        asked: usize,
+    }
+
+    impl MemorySink {
+        pub(crate) fn new(written: Arc<Mutex<Written>>) -> MemorySink {
+            MemorySink { written, fails: None, asked: 0 }
+        }
+
+        /// A sink whose write number `at` fails, and every later write too
+        /// if `for_good`.
+        pub(crate) fn failing(written: Arc<Mutex<Written>>, at: usize, for_good: bool) -> MemorySink {
+            MemorySink { written, fails: Some((at, for_good)), asked: 0 }
+        }
+    }
 
     impl ResultSink for MemorySink {
         fn begin(&mut self, _start: u64, _step_size: u64) -> Result<(), String> {
-            *self.0.lock().unwrap() = Written::default();
+            *self.written.lock().unwrap() = Written::default();
+            self.asked = 0;
             Ok(())
         }
 
         fn define(&mut self, name: &str) -> Result<u32, String> {
-            let mut written = self.0.lock().unwrap();
+            let mut written = self.written.lock().unwrap();
             written.names.push(name.to_string());
             written.values.push(Vec::new());
             Ok(written.names.len() as u32 - 1)
         }
 
         fn write(&mut self, first_step: usize, blocks: &[(u32, &[f64])]) -> Result<(), String> {
-            let mut written = self.0.lock().unwrap();
+            let asked = self.asked;
+            self.asked += 1;
+            if self.fails.is_some_and(|(at, for_good)| asked == at || (for_good && asked > at)) {
+                return Err("the sink failed".to_string());
+            }
+            let mut written = self.written.lock().unwrap();
             assert!(!written.finished, "a write after the finish");
             written.writes.push(blocks[0].1.len());
             for &(number, values) in blocks {
@@ -260,7 +304,7 @@ pub(crate) mod testing {
         }
 
         fn finish(&mut self) -> Result<(), String> {
-            self.0.lock().unwrap().finished = true;
+            self.written.lock().unwrap().finished = true;
             Ok(())
         }
 

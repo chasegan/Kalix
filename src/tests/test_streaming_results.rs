@@ -72,7 +72,7 @@ fn whole_run(path: &Path, most_steps: Option<u64>) -> (Vec<(String, Vec<f64>)>, 
 fn streamed_run(path: &Path, most_steps: Option<u64>, steps: usize) -> (Written, String, Model) {
     let written = Arc::new(Mutex::new(Written::default()));
     let mut model = load(path, most_steps);
-    model.stream_results_into(ResultStream::new(Box::new(MemorySink(written.clone())), steps));
+    model.stream_results_into(ResultStream::new(Box::new(MemorySink::new(written.clone())), steps));
     model.configure().unwrap_or_else(|e| panic!("{}: {}", path.display(), e));
     model.run().unwrap_or_else(|e| panic!("{} every {steps} steps: {}", path.display(), e));
     let report = model.generate_mass_balance_report();
@@ -309,7 +309,7 @@ fn results_are_streamed_only_to_a_pixie_file_and_every_one_step_or_more() {
 #[test]
 fn a_series_first_written_part_way_through_starts_at_the_first_step() {
     let written = Arc::new(Mutex::new(Written::default()));
-    let mut stream = ResultStream::new(Box::new(MemorySink(written.clone())), 3);
+    let mut stream = ResultStream::new(Box::new(MemorySink::new(written.clone())), 3);
     stream.begin(vec!["early".into(), "never".into(), "late".into()], 0, 86400).unwrap();
     stream.write(0, &[Some(&[1.0, 2.0, 3.0]), None, None]).unwrap();
     stream.write(3, &[Some(&[4.0, 5.0]), None, Some(&[40.0, 50.0])]).unwrap();
@@ -319,6 +319,36 @@ fn a_series_first_written_part_way_through_starts_at_the_first_step() {
     assert_eq!(written.values[0], [1.0, 2.0, 3.0, 4.0, 5.0]);
     assert!(written.values[1][..3].iter().all(|v| v.is_nan()));
     assert_eq!(written.values[1][3..], [40.0, 50.0]);
+}
+
+/// After a write fails, nothing more is written, even if the sink would take
+/// it. A later write could otherwise follow a record that was cut short, or
+/// start a series after the steps that were lost.
+#[test]
+fn nothing_is_written_after_a_write_fails() {
+    let written = Arc::new(Mutex::new(Written::default()));
+    let mut stream = ResultStream::new(Box::new(MemorySink::failing(written.clone(), 1, false)), 2);
+    stream.begin(vec!["a".into()], 0, 86400).unwrap();
+    stream.write(0, &[Some(&[1.0, 2.0])]).unwrap();
+    assert_eq!(stream.write(2, &[Some(&[3.0, 4.0])]).unwrap_err(), "the sink failed");
+    assert_eq!(stream.write(2, &[Some(&[3.0, 4.0])]).unwrap_err(),
+        "Nothing more was written to memory after an earlier write to it failed");
+    stream.finish().unwrap();
+    assert_eq!(written.lock().unwrap().values[0], [1.0, 2.0]);
+}
+
+/// A run whose stream fails stops with the stream's error, and what was
+/// written before the failure is left as it was.
+#[test]
+fn a_run_stops_when_its_stream_fails() {
+    let written = Arc::new(Mutex::new(Written::default()));
+    let mut model = load(Path::new(PICNIC), None);
+    model.stream_results_into(ResultStream::new(Box::new(MemorySink::failing(written.clone(), 2, false)), 100));
+    model.configure().unwrap();
+    assert_eq!(model.run().unwrap_err(), "the sink failed");
+    let written = written.lock().unwrap();
+    assert!(written.finished);
+    assert!(!written.values.is_empty() && written.values.iter().all(|one| one.len() == 200));
 }
 
 /// ADR-0027 says no step older than the furthest lookback is read again. If
