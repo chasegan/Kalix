@@ -101,11 +101,13 @@ Chosen options: **2** and **4**.
 - ✅ A model of 2,000 Sacramento nodes with 4,000 result series over 45,530
   daily steps had a peak of 1.67 GB without streaming, 273 MB at `N` = 3650
   and 76 MB at `N` = 365. The whole run took 10.9 s, 10.4 s and 10.6 s.
-- ✅ A run that does not stream costs the same as before. Against main, the
-  13 speed models and the function-dispatch benchmark ran between −0.9% and
-  +1.4%, with a mean of +0.1%, where main against itself ran between −1.0%
-  and +0.6%. These are the median and minimum of 21 interleaved runs on one
-  machine (Apple M5).
+- ✅ The loop over the steps of a run that does not stream is the loop it
+  was. Against main, the 13 speed models and the function-dispatch benchmark
+  ran between −0.9% and +1.7%, with a mean of +0.4%, where main against
+  itself ran between −0.1% and +0.4%. These are medians of 21 interleaved
+  runs on one machine (Apple M5). The models at the high end changed from
+  one build of the branch to the next with no change to the loop, which
+  points to where the compiler placed the code and not to work added.
 - ✅ The streamed and the whole run of every regression model give the same
   values, bit for bit.
 - ❌ A streamed run can be read only from its file. The Python package's
