@@ -783,8 +783,8 @@ impl DataCache {
     #[inline(never)]
     fn released_value_panic(&self, series_idx: usize, offset: isize) -> ! {
         panic!(
-            "'{}' was read {} steps back at {}, which is further back than the {} steps \
-             the run keeps. This is a fault in Kalix: please report it.",
+            "'{}' was read {} steps back at {}, which is further back than the run keeps \
+             (its furthest lookback is {}). This is a fault in Kalix: please report it.",
             self.series_name[series_idx],
             -offset,
             u64_to_iso_datetime_string(self.current_timestamp),
@@ -866,33 +866,6 @@ impl DataCache {
             u64_to_iso_datetime_string(self.current_timestamp),
             name
         )
-    }
-
-    /// Get a value from a data series with a temporal offset.
-    ///
-    /// # Arguments
-    ///
-    /// * `series_idx` - The index of the series (obtained from `get_or_add_new_series`)
-    /// * `offset` - Temporal offset: -ve = past, 0 = current, +ve = future
-    ///
-    /// # Returns
-    ///
-    /// The value at the current step plus the offset. Returns NaN if the target step is
-    /// outside the available data range.
-    ///
-    /// # Performance
-    ///
-    /// Optimised for the hot path with minimal overhead.
-    pub fn get_value_with_offset(&self, series_idx: usize, offset: isize) -> f64 {
-        let target_step = self.step_in_series as isize + offset;
-        if target_step < 0 || target_step as usize >= self.series[series_idx].len() {
-            if target_step < 0 && self.first_step_held > 0 {
-                self.released_value_panic(series_idx, offset);
-            }
-            f64::NAN
-        } else {
-            self.series[series_idx].values[target_step as usize]
-        }
     }
 
     /// Get a value from a data series with a temporal offset and user-specified default.

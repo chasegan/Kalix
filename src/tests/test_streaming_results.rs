@@ -355,7 +355,7 @@ fn a_run_stops_when_its_stream_fails() {
 /// one ever is, the run stops and says so, and does not carry on with the
 /// default value.
 #[test]
-#[should_panic(expected = "which is further back than the 1 steps the run keeps")]
+#[should_panic(expected = "was read 2 steps back at 2020-01-04T00:00:00.000Z, which is further back than the run keeps (its furthest lookback is 1)")]
 fn a_read_of_a_released_step_stops_the_run() {
     use crate::data_management::data_cache::DataCache;
     let mut cache = DataCache::new();
