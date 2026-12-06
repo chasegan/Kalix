@@ -184,7 +184,7 @@ With node labels or cluster boxes hidden, an expanded cluster has no name or sma
 
 **Paste** on the map keeps the `#@cluster` line: a pasted node joins the cluster of that name, which expands to show it. Text pasted into the editor joins the cluster too, but doesn't expand it.
 
-**Show or hide cluster boxes** with the toolbar button beside the node-label button. With boxes hidden, an expanded cluster shows only its nodes; collapsed clusters are unchanged. The setting is saved, and applies to every open model. Cluster names follow the node-label button: with labels hidden, a collapsed cluster shows its name when the mouse is over it.
+**Show or hide cluster boxes** with the button beside the node-label button on the map's own toolbar, or with View > Show Cluster Boxes. With boxes hidden, an expanded cluster shows only its nodes; collapsed clusters are unchanged. Each open map keeps its own setting, and it isn't saved; File > Preferences > Editor > Node Diagram sets whether a new map starts with boxes shown. Cluster names follow the node-label button: with labels hidden, a collapsed cluster shows its name when the mouse is over it.
 
 Cluster names follow the [node name](conventions.md#node-names) rule. They are matched ignoring case, so `teemburra` and `Teemburra` are one cluster. The linter warns about an invalid cluster name, a node with two `#@cluster` lines, and one cluster spelled with different capitals.
 

@@ -26,6 +26,7 @@ public class NodeDiagramPreferencePage extends AbstractPreferencePage {
 
     private JCheckBox gridlinesCheckBox;
     private JComboBox<NodeLabelMode> labelModeComboBox;
+    private JCheckBox clusterBoxesCheckBox;
     private JCheckBox scrollPansMapCheckBox;
 
     /**
@@ -82,8 +83,16 @@ public class NodeDiagramPreferencePage extends AbstractPreferencePage {
         labelModeRow.add(labelModeComboBox);
         formPanel.add(labelModeRow, gbc);
 
-        // The same setting as View > Scroll Pans Map.
+        // Like gridlines: open maps keep their own boxes; only new maps take this.
         gbc.gridy = 2;
+        clusterBoxesCheckBox = new JCheckBox("Show cluster boxes on new maps");
+        clusterBoxesCheckBox.setSelected(PreferenceKeys.MAP_SHOW_CLUSTER_BOXES.get());
+        clusterBoxesCheckBox.addActionListener(
+            e -> PreferenceKeys.MAP_SHOW_CLUSTER_BOXES.set(clusterBoxesCheckBox.isSelected()));
+        formPanel.add(clusterBoxesCheckBox, gbc);
+
+        // The same setting as View > Scroll Pans Map.
+        gbc.gridy = 3;
         scrollPansMapCheckBox = new JCheckBox("Scroll pans the map (hold Ctrl or Cmd to zoom)");
         scrollPansMapCheckBox.setSelected(PreferenceKeys.MAP_TRACKPAD_NAVIGATION.get());
         scrollPansMapCheckBox.addActionListener(

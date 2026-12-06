@@ -57,6 +57,10 @@ class MapToolBarTest {
         return (JToggleButton) toolBar(doc).getComponent(1);
     }
 
+    private static JToggleButton clusterBoxesButton(ModelDocument doc) {
+        return (JToggleButton) toolBar(doc).getComponent(2);
+    }
+
     @Test
     void modelContextViewIsTheMapWithItsToolBarOverIt() {
         ModelDocument doc = new ModelDocument();
@@ -128,6 +132,7 @@ class MapToolBarTest {
         ModelDocument doc = new ModelDocument();
         assertFalse(gridlinesButton(doc).isFocusable());
         assertFalse(labelsButton(doc).isFocusable());
+        assertFalse(clusterBoxesButton(doc).isFocusable());
     }
 
     @Test
@@ -220,5 +225,40 @@ class MapToolBarTest {
         Icon before = gridlinesButton(doc).getIcon();
         toolBar(doc).updateUI();
         assertNotSame(before, gridlinesButton(doc).getIcon());
+    }
+
+    @Test
+    void clusterBoxesButtonFollowsTheMap() {
+        ModelDocument doc = new ModelDocument();
+        MapPanel map = doc.getMapPanel();
+
+        map.setShowClusterBoxes(false);
+        assertFalse(clusterBoxesButton(doc).isSelected());
+        assertEquals("Show cluster boxes", clusterBoxesButton(doc).getToolTipText());
+        map.setShowClusterBoxes(true);
+        assertTrue(clusterBoxesButton(doc).isSelected());
+        assertEquals("Hide cluster boxes", clusterBoxesButton(doc).getToolTipText());
+    }
+
+    @Test
+    void clusterBoxesClickChangesOnlyItsOwnMapAndSavesNothing() {
+        ModelDocument clicked = new ModelDocument();
+        ModelDocument other = new ModelDocument();
+
+        clusterBoxesButton(clicked).doClick();
+
+        assertFalse(clicked.getMapPanel().isShowClusterBoxes());
+        assertFalse(clusterBoxesButton(clicked).isSelected());
+        assertTrue(other.getMapPanel().isShowClusterBoxes());
+        assertTrue(clusterBoxesButton(other).isSelected());
+        assertFalse(prefsFile.exists(), "no preference was written");
+    }
+
+    @Test
+    void themeChangeRebuildsTheClusterBoxesIcon() {
+        ModelDocument doc = new ModelDocument();
+        Icon before = clusterBoxesButton(doc).getIcon();
+        toolBar(doc).updateUI();
+        assertNotSame(before, clusterBoxesButton(doc).getIcon());
     }
 }

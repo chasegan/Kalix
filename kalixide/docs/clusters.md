@@ -21,8 +21,8 @@ type = user
 
 A modeller works with clusters through the map's context menu: create, add to, remove
 from, rename, disband, collapse and expand, one cluster or all. A collapsed cluster can be
-dragged like a node, and an expanded one by its name or proxy. A toolbar button hides cluster
-boxes.
+dragged like a node, and an expanded one by its name or proxy. A button on the map's toolbar
+hides cluster boxes.
 
 A collapsed cluster draws as one icon at its members' centroid, a small stacked-card
 shape with its node count on it and its name below. Links to its members are drawn to the
@@ -79,10 +79,10 @@ small copy of its icon and its name at the box's top left.
    auto-reload of a file changed on disk, and the optimiser's `Copy to Main Window`; both
    usually bring back the same clusters.
 
-6. **Showing or hiding boxes is a setting built like node-label mode:** a saved
-   preference, applied to every open map, on the toolbar (ADR-0015 §2). The menu bar has
-   no map view items yet (gridlines and node labels are toolbar-only too); the boxes item
-   joins them when they come.
+6. **Showing or hiding boxes is view state built like node-label mode:** each map holds
+   its own (`MapPanel`'s bound property), changed by a button on its `MapToolBar` or by
+   View > Show Cluster Boxes, and never saved (ADR-0015 §3). The preference is only the
+   default for new maps, set in Preferences > Node Diagram.
    With boxes hidden, an expanded cluster has no box, box name or proxy, so only its
    members draw and only they can be clicked. Collapsed icons still show. The context
    menu doesn't change: those members still offer `Remove from cluster`.
@@ -322,6 +322,6 @@ member has.
 
 ## Later
 
-The boxes item in the menu bar (rule 6); overlap markers; box colour per theme; a
-remembered arrangement for collapse; lint hints (near-duplicate names, a cluster named like
-a node); a per-cluster +/− toggle on the map; nested clusters.
+Overlap markers; box colour per theme; a remembered arrangement for collapse; lint hints
+(near-duplicate names, a cluster named like a node); a per-cluster +/− toggle on the map;
+nested clusters.

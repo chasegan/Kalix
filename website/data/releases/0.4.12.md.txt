@@ -19,7 +19,7 @@ pip: "pip install kalix==0.4.12"
 - New! Node clusters (#476). A `#@cluster` annotation groups nodes, and the schematic collapses a cluster into one icon. See [clusters](https://kalix.org/docs/ide/#clusters).
     - Create, add to, rename, disband, collapse and expand clusters from the map's context menu.
     - Click or drag a cluster to select or move all its nodes.
-    - A toolbar button shows or hides cluster boxes.
+    - A button on each map's toolbar shows or hides its cluster boxes.
 - Performance! `latch` and the `*_since` functions are about twice as fast.
 - IDE:
     - A node's label is drawn over the shapes of the nodes around it, and the label under the mouse over everything (#495).

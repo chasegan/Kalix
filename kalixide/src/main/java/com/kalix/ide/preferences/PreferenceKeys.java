@@ -117,7 +117,7 @@ public final class PreferenceKeys {
     public static final Pref<Boolean> MAP_SHOW_LABELS =
         Pref.fileBoolean("map.showLabels", true);
 
-    /** Whether expanded clusters draw their boxes on the map (clusters.md rule 6). */
+    /** Whether a new map starts with cluster boxes shown; each open map holds its own (ADR-0015). */
     public static final Pref<Boolean> MAP_SHOW_CLUSTER_BOXES =
         Pref.fileBoolean("map.showClusterBoxes", true);
 

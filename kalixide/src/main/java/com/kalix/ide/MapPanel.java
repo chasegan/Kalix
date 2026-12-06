@@ -56,6 +56,8 @@ public class MapPanel extends JPanel {
     public static final String SHOW_GRIDLINES_PROPERTY = "showGridlines";
     /** Bound property fired by {@link #setLabelMode}. */
     public static final String LABEL_MODE_PROPERTY = "labelMode";
+    /** Bound property fired by {@link #setShowClusterBoxes}. */
+    public static final String SHOW_CLUSTER_BOXES_PROPERTY = "showClusterBoxes";
 
     /**
      * The rotation cursor, drawn once on first use.
@@ -768,8 +770,10 @@ public class MapPanel extends JPanel {
      * it, and can't be clicked; members and collapsed icons are unchanged (clusters.md rule 6).
      */
     public void setShowClusterBoxes(boolean showClusterBoxes) {
+        boolean old = this.showClusterBoxes;
         this.showClusterBoxes = showClusterBoxes;
         repaint();
+        firePropertyChange(SHOW_CLUSTER_BOXES_PROPERTY, old, showClusterBoxes);
     }
 
     /** Whether expanded clusters draw their boxes. */

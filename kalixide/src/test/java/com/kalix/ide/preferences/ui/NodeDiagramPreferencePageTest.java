@@ -123,4 +123,41 @@ class NodeDiagramPreferencePageTest {
         assertEquals(NodeLabelMode.HIDDEN, newMap.getLabelMode());
         assertEquals(NodeLabelMode.NAMES, openMap.getLabelMode());
     }
+
+    private static JCheckBox clusterBoxesCheckBox(Container container) {
+        for (Component child : container.getComponents()) {
+            if (child instanceof JCheckBox box && "Show cluster boxes on new maps".equals(box.getText())) {
+                return box;
+            }
+            if (child instanceof Container inner) {
+                JCheckBox found = clusterBoxesCheckBox(inner);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
+    }
+
+    @Test
+    void checkBoxStartsAtTheSavedClusterBoxesDefault() {
+        PreferenceKeys.MAP_SHOW_CLUSTER_BOXES.set(false);
+        JCheckBox box = clusterBoxesCheckBox(page());
+        assertNotNull(box);
+        assertFalse(box.isSelected());
+    }
+
+    @Test
+    void untickingClusterBoxesSavesItForNewMapsAndLeavesOpenMapsAlone() {
+        MapPanel openMap = new ModelDocument().getMapPanel();
+        openMap.setShowClusterBoxes(true);
+        JCheckBox box = clusterBoxesCheckBox(page());
+        assertNotNull(box);
+        assertTrue(box.isSelected(), "cluster boxes default to shown");
+
+        box.doClick();
+
+        assertFalse(PreferenceKeys.MAP_SHOW_CLUSTER_BOXES.get());
+        assertTrue(openMap.isShowClusterBoxes());
+    }
 }

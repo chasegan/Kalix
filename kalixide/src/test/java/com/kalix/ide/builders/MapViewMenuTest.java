@@ -77,6 +77,10 @@ class MapViewMenuTest {
         return item(labelsMenu(), mode.displayName());
     }
 
+    private JMenuItem clusterBoxesItem() {
+        return item(viewMenu, "Show Cluster Boxes");
+    }
+
     private void openViewMenu() {
         for (MenuListener listener : viewMenu.getMenuListeners()) {
             listener.menuSelected(new MenuEvent(viewMenu));
@@ -141,5 +145,48 @@ class MapViewMenuTest {
 
         assertFalse(gridlinesItem().isEnabled());
         assertFalse(labelsMenu().isEnabled());
+    }
+
+    @Test
+    void clusterBoxesItemShowsTheActiveMap() {
+        activeMap = new ModelDocument().getMapPanel();
+        activeMap.setShowClusterBoxes(false);
+        openViewMenu();
+        assertTrue(clusterBoxesItem().isEnabled());
+        assertFalse(clusterBoxesItem().isSelected());
+
+        activeMap.setShowClusterBoxes(true);
+        openViewMenu();
+        assertTrue(clusterBoxesItem().isSelected());
+    }
+
+    @Test
+    void clusterBoxesItemChangesOnlyTheActiveMapAndSavesNothing() {
+        ModelDocument active = new ModelDocument();
+        ModelDocument other = new ModelDocument();
+        activeMap = active.getMapPanel();
+        boolean savedBoxes = PreferenceKeys.MAP_SHOW_CLUSTER_BOXES.get();
+        boolean prefsFileExisted = prefsFile.exists();
+        long prefsFileModified = prefsFile.lastModified();
+
+        openViewMenu();
+        clusterBoxesItem().doClick();
+
+        assertFalse(activeMap.isShowClusterBoxes());
+        assertTrue(other.getMapPanel().isShowClusterBoxes());
+        assertEquals(savedBoxes, PreferenceKeys.MAP_SHOW_CLUSTER_BOXES.get());
+        assertEquals(prefsFileExisted, prefsFile.exists(), "no preference was written");
+        assertEquals(prefsFileModified, prefsFile.lastModified(), "no preference was written");
+    }
+
+    @Test
+    void noMapDisablesTheClusterBoxesItem() {
+        activeMap = new ModelDocument().getMapPanel();
+        openViewMenu();
+        activeMap = null;
+
+        openViewMenu();
+
+        assertFalse(clusterBoxesItem().isEnabled());
     }
 }

@@ -215,8 +215,8 @@ Key files: `IniSyntax.java`, `AnnotationKey.java`, `ModelParser.java`, `NodeLabe
 
 ### Map toolbar (#534)
 - `MapView` is a model document's contextual view: a `JLayeredPane` with the `MapPanel` filling it and its `MapToolBar` floating over the top-right corner. The toolbar contains a point only where a button does, so its padding passes the mouse to the map, and the wheel over a button is forwarded to the map.
-- Gridlines and node-label mode are per-map view state. `MapPanel` owns them and fires them as bound properties; the toolbar's buttons and the View menu's items follow the map and change only that map.
-- Nothing saves a map's gridlines or label mode (ADR-0015 §3). The preferences `map.showGridlines` and `map.labelMode` are only the defaults for new maps: Preferences > Node Diagram writes them and `KalixIDE.configureDocument` applies them once per document.
+- Gridlines, node-label mode and cluster boxes are per-map view state. `MapPanel` owns them and fires them as bound properties; the toolbar's buttons and the View menu's items follow the map and change only that map.
+- Nothing saves a map's gridlines, label mode or cluster boxes (ADR-0015 §3). The preferences `map.showGridlines`, `map.labelMode` and `map.showClusterBoxes` are only the defaults for new maps: Preferences > Node Diagram writes them and `KalixIDE.configureDocument` applies them once per document.
 
 Key files: `MapView.java`, `MapToolBar.java`, `MapPanel.java`
 

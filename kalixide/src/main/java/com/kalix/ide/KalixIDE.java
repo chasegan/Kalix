@@ -541,8 +541,8 @@ public class KalixIDE extends JFrame implements MenuBarBuilder.MenuBarCallbacks 
 
         if (map != null) {
             // Map appearance from saved preferences (follow mode resolves to the
-            // application theme's linked node palette). Gridlines and labels are only
-            // this map's starting point: its toolbar changes them for this map alone.
+            // application theme's linked node palette). Gridlines, labels and cluster boxes
+            // are only this map's starting point: its toolbar changes them for this map alone.
             map.setNodeTheme(ThemePreferences.effectiveNodeTheme());
             map.setShowGridlines(PreferenceKeys.MAP_SHOW_GRIDLINES.get());
             map.setLabelMode(NodeLabelMode.saved());
