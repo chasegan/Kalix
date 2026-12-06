@@ -329,9 +329,10 @@ pub struct Model {
 
 /// The stream that a run writes its results to as it goes, and the data cache
 /// index of each series it writes. A clone of a model does not take the
-/// stream with it, because two runs cannot write one file.
+/// stream with it, because two runs cannot write one file. It is behind a
+/// pointer so that `Model` stays the size it was (ADR-0028).
 #[derive(Default)]
-struct Streaming(Option<(ResultStream, Vec<Option<usize>>)>);
+struct Streaming(Option<Box<(ResultStream, Vec<Option<usize>>)>>);
 
 impl Clone for Streaming {
     fn clone(&self) -> Self {
@@ -830,7 +831,7 @@ impl Model {
         //
         // A run that streams its results holds fewer steps than the whole
         // run, and reserves only those.
-        let steps_held = match &self.streaming.0 {
+        let steps_held = match self.streaming.0.as_deref() {
             Some((stream, _)) => (self.configuration.sim_nsteps as usize)
                 .min(stream.steps().saturating_add(self.data_cache.max_lookback())),
             None => self.configuration.sim_nsteps as usize,
@@ -895,13 +896,13 @@ impl Model {
 
     /// As `stream_results_to`, with a stream that is already made.
     pub(crate) fn stream_results_into(&mut self, stream: ResultStream) {
-        self.streaming = Streaming(Some((stream, Vec::new())));
+        self.streaming = Streaming(Some(Box::new((stream, Vec::new()))));
         self.configured = false;
     }
 
     /// Where the run's results are streamed to, if they are.
     pub fn results_streamed_to(&self) -> Option<String> {
-        self.streaming.0.as_ref().map(|(stream, _)| stream.describe())
+        self.streaming.0.as_deref().map(|(stream, _)| stream.describe())
     }
 
     /// What to tell a caller that asks a streaming model for its results. A
@@ -915,7 +916,7 @@ impl Model {
 
     /// Start the stream for a run: the series it writes, and the file.
     fn begin_streaming(&mut self) -> Result<(), String> {
-        let Some((stream, series)) = &mut self.streaming.0 else {
+        let Some((stream, series)) = self.streaming.0.as_deref_mut() else {
             // A clone of a streaming model has its cache and not its stream.
             // It holds the whole run, as any other model does.
             self.data_cache.hold_the_whole_run();
@@ -949,7 +950,7 @@ impl Model {
     /// Write the oldest `steps` whole steps the data cache holds, and let the
     /// cache release them.
     fn stream_oldest_steps(&mut self, steps: usize) -> Result<(), String> {
-        let Some((stream, series)) = &mut self.streaming.0 else {
+        let Some((stream, series)) = self.streaming.0.as_deref_mut() else {
             return Ok(());
         };
         if steps == 0 {
@@ -971,7 +972,7 @@ impl Model {
             return Ok(());
         }
         let written = self.stream_oldest_steps(self.data_cache.whole_steps_held());
-        let finished = match &mut self.streaming.0 {
+        let finished = match self.streaming.0.as_deref_mut() {
             Some((stream, _)) => stream.finish(),
             None => Ok(()),
         };

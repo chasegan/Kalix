@@ -105,11 +105,16 @@ Chosen options: **2** and **4**.
   the speed models the branch retired between 0.8% fewer instructions than
   main and 0.003% more, over the whole process.
 - ✅ In time, the 13 speed models and the function-dispatch benchmark ran
-  between −0.7% and +1.3% against main, with a mean of +0.4%, where main
-  against itself ran between −0.1% and +0.5%. These are medians of 41
-  interleaved runs on one machine (Apple M5). The two models at +1.2% and
-  +1.3% retired fewer instructions than on main, so the time is from where
-  the compiler placed the code and not from work added.
+  between −0.5% and +0.9% against main, with a mean of +0.1%, where main
+  against itself ran between −0.2% and +0.4% with a mean of 0.0%. These are
+  medians of 41 interleaved runs on one machine (Apple M5).
+- ❌ Two models, `13_ordering_confluences_order_blocks` and `7_fields`, ran
+  0.9% slower than on main while retiring fewer instructions. No cause was
+  found in the code. It is put down to where the compiler placed the code.
+- ❌ Making `DataCache` and `Model` larger cost time on its own. With the
+  new state held in the two structs the mean was +0.3%, and with it behind
+  a pointer in each the mean was +0.1%. State that a step does not read is
+  to be kept out of those two structs.
 - ✅ The streamed and the whole run of every regression model give the same
   values, bit for bit.
 - ❌ A streamed run can be read only from its file. The Python package's

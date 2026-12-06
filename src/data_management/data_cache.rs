@@ -58,6 +58,46 @@ impl ExprStateArena {
     }
 }
 
+/// What the cache keeps for counting lookbacks and for holding part of a run
+/// at a time. None of it is read for each value or for each step. It is kept
+/// out of `DataCache` itself because making that struct larger slowed runs
+/// that do not stream by about 0.2%, with no more instructions run
+/// (ADR-0028).
+#[derive(Default, Clone)]
+struct Window {
+    /// The furthest back that any expression in the model reads a series, in
+    /// steps, and the furthest forward. An offset is a whole number written in
+    /// the expression, so both are known once the model's expressions are
+    /// built. They only grow: replacing an expression with one that reaches
+    /// less far leaves them as they were, which keeps more than is needed and
+    /// never less.
+    max_lookback: usize,
+    max_lookahead: usize,
+
+    /// The value of `step_in_series` at which every series is full, and the
+    /// oldest steps must be released before the run goes on. It is 0 while
+    /// each series holds the whole run.
+    full_at: usize,
+
+    /// The number of steps released each time the series fill.
+    steps_released_at_a_time: usize,
+
+    /// The step of the run that the first value of each series is for.
+    first_step_held: usize,
+
+    /// The series that were known in full before the run, which are the
+    /// inputs and the outputs that name a static property. While part of the
+    /// run is held, each is kept whole here and the cache's own series holds
+    /// the steps around the current one. `is_held_whole` is the same fact for
+    /// each series index.
+    held_whole: Vec<(usize, Vec<f64>)>,
+    is_held_whole: Vec<bool>,
+
+    /// The indices of the series that `set_series_values` has filled, which
+    /// is how a series comes to be known in full before the run.
+    known_in_full: Vec<usize>,
+}
+
 // Field order is deliberate: the per-step hot scalars (the series Vec header,
 // current_step, timestamps, calendar flags) sit together at the front so they
 // share cache lines, with the cold registries (name lookup, tables, fns)
@@ -142,39 +182,10 @@ pub struct DataCache {
     /// lowering. Arc-shared defs, so cloning the cache is cheap.
     pub fns: crate::functions::fn_registry::FnRegistry,
 
-    /// The furthest back that any expression in the model reads a series, in
-    /// steps, and the furthest forward. An offset is a whole number written in
-    /// the expression, so both are known once the model's expressions are
-    /// built. They only grow: replacing an expression with one that reaches
-    /// less far leaves them as they were, which keeps more than is needed and
-    /// never less.
-    max_lookback: usize,
-    max_lookahead: usize,
-
-    // ---- Holding part of the run at a time (see `hold_steps`) ----
-
-    /// The value of `step_in_series` at which every series is full, and the
-    /// oldest steps must be released before the run goes on. It is 0 while
-    /// each series holds the whole run.
-    full_at: usize,
-
-    /// The number of steps released each time the series fill.
-    steps_released_at_a_time: usize,
-
-    /// The step of the run that the first value of each series is for.
-    first_step_held: usize,
-
-    /// The series that were known in full before the run, which are the
-    /// inputs and the outputs that name a static property. While part of the
-    /// run is held, each is kept whole here and the cache's own series holds
-    /// the steps around the current one. `is_held_whole` is the same fact for
-    /// each series index.
-    held_whole: Vec<(usize, Vec<f64>)>,
-    is_held_whole: Vec<bool>,
-
-    /// The indices of the series that `set_series_values` has filled, which
-    /// is how a series comes to be known in full before the run.
-    known_in_full: Vec<usize>,
+    /// Everything that is read only at load, between stretches of a run or
+    /// on a cold path. It is behind a pointer so that the fields a step reads
+    /// keep the places they had before a run could stream.
+    window: Box<Window>,
 }
 
 
@@ -246,14 +257,14 @@ impl DataCache {
         self.has_writer = vec![];
         self.name_lookup.clear();
         self.expr_state.clear();
-        self.max_lookback = 0;
-        self.max_lookahead = 0;
-        self.full_at = 0;
-        self.steps_released_at_a_time = 0;
-        self.first_step_held = 0;
-        self.held_whole.clear();
-        self.is_held_whole.clear();
-        self.known_in_full.clear();
+        self.window.max_lookback = 0;
+        self.window.max_lookahead = 0;
+        self.window.full_at = 0;
+        self.window.steps_released_at_a_time = 0;
+        self.window.first_step_held = 0;
+        self.window.held_whole.clear();
+        self.window.is_held_whole.clear();
+        self.window.known_in_full.clear();
 
         // Set up the timing
         self.start_timestamp = start_timestamp;
@@ -319,9 +330,9 @@ impl DataCache {
     pub fn set_current_step(&mut self, value: usize) {
         // The place in the series is counted from the first step they hold,
         // which is the first step of the run unless steps have been released.
-        debug_assert!(value >= self.first_step_held, "a step that was released cannot be gone back to");
+        debug_assert!(value >= self.window.first_step_held, "a step that was released cannot be gone back to");
         self.current_step = value;
-        self.step_in_series = value - self.first_step_held;
+        self.step_in_series = value - self.window.first_step_held;
         self.update_current_timestamp();
     }
 
@@ -574,19 +585,19 @@ impl DataCache {
     /// `ExpressionNode::offset_reach` gives it. Called for every expression
     /// that is built against this cache.
     pub fn note_offset_reach(&mut self, (back, forward): (usize, usize)) {
-        self.max_lookback = self.max_lookback.max(back);
-        self.max_lookahead = self.max_lookahead.max(forward);
+        self.window.max_lookback = self.window.max_lookback.max(back);
+        self.window.max_lookahead = self.window.max_lookahead.max(forward);
     }
 
     /// The furthest back that any expression reads a series, in steps.
     pub fn max_lookback(&self) -> usize {
-        self.max_lookback
+        self.window.max_lookback
     }
 
     /// The furthest forward that any expression reads a series, in steps.
     /// Only an input can be read forward.
     pub fn max_lookahead(&self) -> usize {
-        self.max_lookahead
+        self.window.max_lookahead
     }
 
     /// The number of series in the cache.
@@ -623,8 +634,8 @@ impl DataCache {
         series.start_timestamp = start_timestamp;
         series.step_size = step_size;
         series.values = values;
-        if !self.known_in_full.contains(&series_idx) {
-            self.known_in_full.push(series_idx);
+        if !self.window.known_in_full.contains(&series_idx) {
+            self.window.known_in_full.push(series_idx);
         }
     }
 
@@ -650,12 +661,12 @@ impl DataCache {
     pub fn hold_steps(&mut self, steps: usize) {
         assert!(steps > 0, "a run cannot hold no steps");
         self.hold_the_whole_run();
-        self.steps_released_at_a_time = steps;
-        self.full_at = steps.saturating_add(self.max_lookback);
-        self.is_held_whole = vec![false; self.series.len()];
-        for &idx in &self.known_in_full {
-            self.is_held_whole[idx] = true;
-            self.held_whole.push((idx, std::mem::take(&mut self.series[idx].values)));
+        self.window.steps_released_at_a_time = steps;
+        self.window.full_at = steps.saturating_add(self.window.max_lookback);
+        self.window.is_held_whole = vec![false; self.series.len()];
+        for &idx in &self.window.known_in_full {
+            self.window.is_held_whole[idx] = true;
+            self.window.held_whole.push((idx, std::mem::take(&mut self.series[idx].values)));
         }
         self.rewind_held_steps();
     }
@@ -663,26 +674,26 @@ impl DataCache {
     /// Go back to holding every step of every series, which is how a cache
     /// starts. The series that were known in full are put back whole.
     pub fn hold_the_whole_run(&mut self) {
-        for (idx, values) in self.held_whole.drain(..) {
+        for (idx, values) in self.window.held_whole.drain(..) {
             self.series[idx].values = values;
             self.series[idx].start_timestamp = self.start_timestamp;
         }
-        self.is_held_whole.clear();
-        self.full_at = 0;
-        self.steps_released_at_a_time = 0;
-        self.first_step_held = 0;
+        self.window.is_held_whole.clear();
+        self.window.full_at = 0;
+        self.window.steps_released_at_a_time = 0;
+        self.window.first_step_held = 0;
     }
 
     /// Put the series back to the start of the run: nothing computed, and
     /// the series that are known in full at their first steps. Does nothing
     /// in a cache that holds the whole run, where a run writes over the last.
     pub fn rewind_held_steps(&mut self) {
-        if self.full_at == 0 {
+        if self.window.full_at == 0 {
             return;
         }
-        self.first_step_held = 0;
+        self.window.first_step_held = 0;
         for (idx, series) in self.series.iter_mut().enumerate() {
-            if !self.is_held_whole.get(idx).copied().unwrap_or(false) {
+            if !self.window.is_held_whole.get(idx).copied().unwrap_or(false) {
                 series.values.clear();
             }
             series.start_timestamp = self.start_timestamp;
@@ -693,10 +704,10 @@ impl DataCache {
     /// Copy into each series that is held whole the steps it needs from the
     /// first step held: as many as a full series, and the furthest lookahead.
     fn fill_from_the_whole_series(&mut self) {
-        let reach = self.full_at.saturating_add(self.max_lookahead);
-        for (idx, whole) in &self.held_whole {
-            let from = self.first_step_held.min(whole.len());
-            let to = self.first_step_held.saturating_add(reach).min(whole.len());
+        let reach = self.window.full_at.saturating_add(self.window.max_lookahead);
+        for (idx, whole) in &self.window.held_whole {
+            let from = self.window.first_step_held.min(whole.len());
+            let to = self.window.first_step_held.saturating_add(reach).min(whole.len());
             let values = &mut self.series[*idx].values;
             values.clear();
             values.extend_from_slice(&whole[from..to]);
@@ -707,17 +718,17 @@ impl DataCache {
     /// released before the next step is run. Always false in a cache that
     /// holds the whole run.
     pub fn is_full(&self) -> bool {
-        self.full_at > 0 && self.step_in_series >= self.full_at
+        self.window.full_at > 0 && self.step_in_series >= self.window.full_at
     }
 
     /// The timestamp of the last step that can be run before the series are
     /// full. A run steps up to this and then releases the oldest steps. In a
     /// cache that holds the whole run it is later than any step.
     pub fn timestamp_of_last_step_before_full(&self) -> u64 {
-        if self.full_at == 0 {
+        if self.window.full_at == 0 {
             return u64::MAX;
         }
-        let steps_left = self.full_at.saturating_sub(self.step_in_series) as u64;
+        let steps_left = self.window.full_at.saturating_sub(self.step_in_series) as u64;
         match steps_left {
             0 => self.current_timestamp.saturating_sub(self.step_size),
             _ => self.current_timestamp.saturating_add((steps_left - 1).saturating_mul(self.step_size)),
@@ -726,12 +737,12 @@ impl DataCache {
 
     /// The number of steps to release when the series are full.
     pub fn steps_released_at_a_time(&self) -> usize {
-        self.steps_released_at_a_time
+        self.window.steps_released_at_a_time
     }
 
     /// The step of the run that the first value of each series is for.
     pub fn first_step_held(&self) -> usize {
-        self.first_step_held
+        self.window.first_step_held
     }
 
     /// The number of whole steps held, counted from the first step held. The
@@ -763,13 +774,13 @@ impl DataCache {
     /// Let go of the oldest `steps` steps of every series, and move what is
     /// left to the front. `steps` is no more than the whole steps held.
     pub fn release_oldest(&mut self, steps: usize) {
-        assert!(self.full_at > 0 && steps <= self.step_in_series);
-        self.first_step_held += steps;
+        assert!(self.window.full_at > 0 && steps <= self.step_in_series);
+        self.window.first_step_held += steps;
         self.step_in_series -= steps;
         let moved = self.step_size * steps as u64;
         for (idx, series) in self.series.iter_mut().enumerate() {
             series.start_timestamp += moved;
-            if !self.is_held_whole.get(idx).copied().unwrap_or(false) {
+            if !self.window.is_held_whole.get(idx).copied().unwrap_or(false) {
                 let gone = steps.min(series.values.len());
                 series.values.drain(..gone);
             }
@@ -788,7 +799,7 @@ impl DataCache {
             self.series_name[series_idx],
             -offset,
             u64_to_iso_datetime_string(self.current_timestamp),
-            self.max_lookback
+            self.window.max_lookback
         )
     }
 
@@ -888,7 +899,7 @@ impl DataCache {
             // Outside what the series holds. Before the first step of the run
             // that is the default. After steps have been released it would be
             // a read of one of them, which cannot happen (ADR-0027).
-            if target_step < 0 && self.first_step_held > 0 {
+            if target_step < 0 && self.window.first_step_held > 0 {
                 self.released_value_panic(series_idx, offset);
             }
             default_value
