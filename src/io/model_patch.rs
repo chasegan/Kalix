@@ -250,7 +250,7 @@ mod tests {
             .get_existing_series_idx("node.src.dsflow")
             .unwrap();
         assert_eq!(
-            patched.data_cache.series[idx].values,
+            patched.data_cache.series(idx).values,
             vec![1.0, 2.0, 3.0, 4.0, 5.0]
         );
     }

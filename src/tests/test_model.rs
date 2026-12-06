@@ -371,9 +371,9 @@ fn test_model_with_all_node_types() {
     //Assess the results
     for key in regression_results.keys() {
         let ds_idx = model.data_cache.get_existing_series_idx(key).unwrap();
-        let len = model.data_cache.series[ds_idx].len();
-        let mean = model.data_cache.series[ds_idx].mean();
-        let std_dev = model.data_cache.series[ds_idx].std_dev();
+        let len = model.data_cache.series(ds_idx).len();
+        let mean = model.data_cache.series(ds_idx).mean();
+        let std_dev = model.data_cache.series(ds_idx).std_dev();
 
         crate::tests::test_helpers::assert_stats_close(
             (len, mean, std_dev),
@@ -520,14 +520,14 @@ fn test_clone_model() {
     //Check the results of m
     m.run().expect("Simulation error");
     let ds_idx = m.data_cache.get_series_idx("node.my_inflow_node.dsflow", false).unwrap();
-    let ans = m.data_cache.series[ds_idx].clone();
+    let ans = m.data_cache.series(ds_idx).clone();
     assert_eq!(ans.len(), 6);
     assert_eq!(ans.sum(), 38.1);
 
     //Check the results of m2
     m2.run().expect("Simulation error");
     let ds_idx = m2.data_cache.get_series_idx("node.my_inflow_node.dsflow", false).unwrap();
-    let ans = m2.data_cache.series[ds_idx].clone();
+    let ans = m2.data_cache.series(ds_idx).clone();
     assert_eq!(ans.len(), 6);
     assert_eq!(ans.sum(), 38.1);
 }

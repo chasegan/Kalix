@@ -389,7 +389,7 @@ fn cache_with_tables() -> DataCache {
     ts.push_value(5.0);
     ts.push_value(15.0);
     ts.push_value(50.0);
-    data_cache.series[idx] = ts;
+    data_cache.set_series(idx, ts);
 
     data_cache
 }
@@ -558,7 +558,7 @@ node.in1.dsflow
     model.run().expect("model should run");
 
     let idx = model.data_cache.get_or_add_new_series("node.in1.dsflow", false);
-    let values = &model.data_cache.series[idx].values;
+    let values = &model.data_cache.series(idx).values;
     assert_eq!(values.len(), 10, "expected one value per simulated day");
     for (i, v) in values.iter().enumerate() {
         let expected = 10.0 * (i as f64 + 1.0); // day 1 -> 10, ..., day 10 -> 100

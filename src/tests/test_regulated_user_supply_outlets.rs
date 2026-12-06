@@ -115,7 +115,7 @@ fn mass_balance(model: &Model) -> std::collections::HashMap<String, f64> {
 fn series(model: &mut Model, name: &str) -> Vec<f64> {
     let idx = model.data_cache.get_series_idx(name, false)
         .unwrap_or_else(|| panic!("missing series {}", name));
-    model.data_cache.series[idx].values.clone()
+    model.data_cache.series(idx).values.clone()
 }
 
 #[test]
@@ -170,7 +170,7 @@ fn test_dsflow_leaves_out_the_take_of_a_user_with_no_supply_outlets() {
     let ini = ini.replace("[outputs]", "[outputs]\nnode.pump.ds_2");
     let mut model = run(&ini);
     let recorded = match model.data_cache.get_series_idx("node.pump.ds_2", false) {
-        Some(idx) => !model.data_cache.series[idx].values.is_empty(),
+        Some(idx) => !model.data_cache.series(idx).values.is_empty(),
         None => false,
     };
     assert!(!recorded, "an outlet with no link has no result (ADR-0026 §2)");

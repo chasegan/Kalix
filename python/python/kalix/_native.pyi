@@ -25,6 +25,7 @@ def _simulate_from_file(
     model_path: str,
     output_path: str | None = None,
     mass_balance_path: str | None = None,
+    stream_steps: int | None = None,
 ) -> None: ...
 def _optimise_from_file(
     config_path: str,

@@ -111,7 +111,7 @@ fn snowy(model: &Model) -> &crate::nodes::gr4jsg_node::Gr4jsgNode {
 fn series(model: &Model, name: &str) -> Vec<f64> {
     let idx = model.data_cache.get_existing_series_idx(name)
         .unwrap_or_else(|| panic!("series '{name}' should exist"));
-    model.data_cache.series[idx].values.clone()
+    model.data_cache.series(idx).values.clone()
 }
 
 #[test]

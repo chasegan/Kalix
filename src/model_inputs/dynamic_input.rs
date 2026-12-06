@@ -698,9 +698,9 @@ impl OptimizedExpressionNode {
                          (the declared value is fixed for the whole run)", name));
                 }
 
-                // Node outputs and var values cannot look forward - future values
-                // have not been computed
-                if (lower_name.starts_with("node.") || lower_name.starts_with("var.")) && *offset > 0 {
+                // Nothing the run computes can be read forward - future values
+                // have not been computed. Only an input (data.*) can.
+                if is_computed_namespace(&lower_name) && *offset > 0 {
                     return Err(format!("Forward lookup not supported for computed series: {}", name));
                 }
 
@@ -1629,6 +1629,9 @@ impl DynamicInput {
         let parsed = parse_function(&working_copy)
             .map_err(|e| format!("Failed to parse expression '{}': {}", trimmed, e))?;
 
+        // The cache keeps as many past steps as the furthest lookback needs.
+        data_cache.note_offset_reach(parsed.get_ast().offset_reach());
+
         // A bare `table.foo` or `fn.foo` (no call parentheses) parses as a
         // variable, and would otherwise silently register a phantom data
         // series. Reject here, before linear-combination detection can
@@ -1811,8 +1814,8 @@ impl DynamicInput {
                      (the declared value is fixed for the whole run)", var_name));
             }
 
-            // Node outputs and var values cannot look forward
-            if (lower_var.starts_with("node.") || lower_var.starts_with("var.")) && offset > 0 {
+            // Nothing the run computes can be read forward. Only an input (data.*) can.
+            if is_computed_namespace(&lower_var) && offset > 0 {
                 return Err(format!("Forward lookup not supported for computed series: {}", var_name));
             }
 
@@ -1953,6 +1956,11 @@ impl DynamicInput {
         self_map: Option<&HashMap<String, usize>>,
     ) -> Result<Self, String> {
         use crate::functions::ast::Stmt;
+
+        // The cache keeps as many past steps as the furthest lookback needs.
+        // This is the program after its function calls are written out in
+        // full, so an offset inside a function body is counted.
+        data_cache.note_offset_reach(program.offset_reach());
 
         // Register external references, partitioned by namespace exactly as
         // the plain-expression path does.

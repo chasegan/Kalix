@@ -53,7 +53,7 @@ fn run(ini: &str) -> Model {
 fn series(model: &mut Model, name: &str) -> Vec<f64> {
     let idx = model.data_cache.get_series_idx(name, false)
         .unwrap_or_else(|| panic!("missing series {}", name));
-    model.data_cache.series[idx].values.clone()
+    model.data_cache.series(idx).values.clone()
 }
 
 fn mass_balance(model: &Model) -> HashMap<String, f64> {
@@ -91,7 +91,7 @@ fn test_without_ds_2_there_is_no_ds_2_result() {
     let mut model = run(&rig("", "node.split.ds_2\nnode.split.ds_2_order"));
     for name in ["node.split.ds_2", "node.split.ds_2_order"] {
         let recorded = match model.data_cache.get_series_idx(name, false) {
-            Some(idx) => !model.data_cache.series[idx].values.is_empty(),
+            Some(idx) => !model.data_cache.series(idx).values.is_empty(),
             None => false,
         };
         assert!(!recorded, "{name} should have no result");

@@ -10,7 +10,7 @@ fn run(ini: &str) -> crate::model::Model {
 fn series(model: &mut crate::model::Model, name: &str) -> Vec<f64> {
     let idx = model.data_cache.get_series_idx(name, false)
         .unwrap_or_else(|| panic!("no series '{}'", name));
-    model.data_cache.series[idx].values.clone()
+    model.data_cache.series(idx).values.clone()
 }
 
 /// Minimal network so the model runs; the tests live in the [var.*] block.

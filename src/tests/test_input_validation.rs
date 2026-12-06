@@ -126,7 +126,7 @@ fn test_valid_data_reference_works() {
     // Verify we got results
     let ds_idx = model.data_cache.get_existing_series_idx("node.my_inflow_node.dsflow")
         .expect("Should have dsflow output");
-    assert!(model.data_cache.series[ds_idx].len() > 0, "Should have output data");
+    assert!(model.data_cache.series(ds_idx).len() > 0, "Should have output data");
 }
 
 

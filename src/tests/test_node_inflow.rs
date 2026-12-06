@@ -31,7 +31,7 @@ fn test_inflow_node_with_timeseries() {
 
     //Check the results
     let ds_idx = m.data_cache.get_series_idx("node.my_inflow_node.dsflow", false).unwrap();
-    let ans = m.data_cache.series[ds_idx].clone();
+    let ans = m.data_cache.series(ds_idx).clone();
     assert_eq!(ans.len(), 6);
     assert_eq!(ans.sum(), 38.1);
 }

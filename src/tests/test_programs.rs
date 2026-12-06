@@ -43,7 +43,7 @@ fn add_series(dc: &mut DataCache, name: &str, values: &[f64], critical: bool) ->
     for &v in values {
         ts.push_value(v);
     }
-    dc.series[idx] = ts;
+    dc.set_series(idx, ts);
     idx
 }
 
@@ -374,7 +374,7 @@ node.a.ds_1
 
     let idx = model.data_cache.get_existing_series_idx("node.a.ds_1")
         .expect("output series should exist");
-    let values = &model.data_cache.series[idx].values;
+    let values = &model.data_cache.series(idx).values;
 
     // 5 daily steps (2020-01-01 .. 2020-01-05), value = base(10) + sim.step.
     let expected = [10.0, 11.0, 12.0, 13.0, 14.0];
@@ -467,12 +467,12 @@ node.a.ds_1
     model.run().expect("first run should succeed");
     let idx = model.data_cache.get_existing_series_idx("node.a.ds_1")
         .expect("output series should exist");
-    let first: Vec<f64> = model.data_cache.series[idx].values.clone();
+    let first: Vec<f64> = model.data_cache.series(idx).values.clone();
 
     model.run().expect("second run should succeed");
     let idx2 = model.data_cache.get_existing_series_idx("node.a.ds_1")
         .expect("output series should still exist");
-    let second: Vec<f64> = model.data_cache.series[idx2].values.clone();
+    let second: Vec<f64> = model.data_cache.series(idx2).values.clone();
 
     assert_eq!(first, second, "two runs must produce identical results");
     // And the values are the hand-computed base + step, as a sanity check.

@@ -602,6 +602,56 @@ def test_convert_reads_an_old_pixie_pair():
     assert df.index[0] == pd.Timestamp("1890-01-01", tz="UTC")
 
 
+def test_simulate_streams_the_results_of_a_whole_run(tmp_path):
+    """stream_steps writes the same values and the same mass balance report."""
+    from pathlib import Path
+
+    repo_root = Path(__file__).resolve().parents[2]
+    model_ini = repo_root / "src/tests/example_models/4/linked_model.ini"
+    if not model_ini.exists():
+        pytest.skip(f"example model not found at {model_ini}")
+
+    kalix.simulate(model_ini, output_file=tmp_path / "whole.pxy", mass_balance=tmp_path / "whole.txt")
+    # The run is 62 steps, so 10 gives six full writes and a part one.
+    kalix.simulate(
+        model_ini,
+        output_file=tmp_path / "streamed.pxy",
+        mass_balance=tmp_path / "streamed.txt",
+        stream_steps=10,
+    )
+
+    whole = kalix.read_pixie(tmp_path / "whole.pxy")
+    streamed = kalix.read_pixie(tmp_path / "streamed.pxy")
+    assert len(whole) == 62
+    pd.testing.assert_frame_equal(streamed, whole, check_exact=True)
+    assert (tmp_path / "streamed.txt").read_text() == (tmp_path / "whole.txt").read_text()
+    # The values are the same and the files are not: a streamed file has a
+    # chunk for each write.
+    assert (tmp_path / "streamed.pxy").read_bytes() != (tmp_path / "whole.pxy").read_bytes()
+
+
+def test_simulate_refuses_to_stream_without_a_pixie_file(tmp_path):
+    """Streaming needs an output file, a Pixie one, and 1 or more steps."""
+    from pathlib import Path
+
+    repo_root = Path(__file__).resolve().parents[2]
+    model_ini = repo_root / "src/tests/example_models/4/linked_model.ini"
+    if not model_ini.exists():
+        pytest.skip(f"example model not found at {model_ini}")
+
+    with pytest.raises(ValueError, match="needs an output_file to stream results to"):
+        kalix.simulate(model_ini, mass_balance=tmp_path / "mb.txt", stream_steps=30)
+    for not_a_number in ("5", 2.0, 0.5, True):
+        with pytest.raises(TypeError, match="stream_steps must be a whole number"):
+            kalix.simulate(model_ini, output_file=tmp_path / "out.pxy", stream_steps=not_a_number)
+    with pytest.raises(ValueError, match="stream_steps must be 1 or more"):
+        kalix.simulate(model_ini, output_file=tmp_path / "out.pxy", stream_steps=0)
+    with pytest.raises(RuntimeError, match="Results are streamed to a Pixie file"):
+        kalix.simulate(model_ini, output_file=tmp_path / "out.csv", stream_steps=30)
+    assert not (tmp_path / "out.pxy").exists()
+    assert not (tmp_path / "out.csv").exists()
+
+
 def test_simulate_requires_keyword_output_file(tmp_path):
     """output_file must be passed by name, not position."""
     with pytest.raises(TypeError):

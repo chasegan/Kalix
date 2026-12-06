@@ -59,7 +59,7 @@ fn test_dynamic_input_direct_reference() {
     ts.push_value(10.0);
     ts.push_value(20.0);
     ts.push_value(30.0);
-    data_cache.series[idx] = ts;
+    data_cache.set_series(idx, ts);
 
     // Test direct reference
     let input = DynamicInput::from_string("data.test", &mut data_cache, true, None)
@@ -97,7 +97,7 @@ fn test_dynamic_input_function_expression() {
     ts1.push_value(25.0);
     ts1.push_value(30.0);
     ts1.push_value(15.0);
-    data_cache.series[idx1] = ts1;
+    data_cache.set_series(idx1, ts1);
 
     let idx2 = data_cache.get_or_add_new_series("data.adjustment", true);
     let mut ts2 = Timeseries::new_daily();
@@ -105,7 +105,7 @@ fn test_dynamic_input_function_expression() {
     ts2.push_value(0.8);
     ts2.push_value(1.2);
     ts2.push_value(0.9);
-    data_cache.series[idx2] = ts2;
+    data_cache.set_series(idx2, ts2);
 
     // Test function expression with multiple variables
     let input = DynamicInput::from_string("data.temp * data.adjustment", &mut data_cache, true, None)
@@ -143,7 +143,7 @@ fn test_dynamic_input_conditional() {
     ts.push_value(5.0);
     ts.push_value(15.0);
     ts.push_value(25.0);
-    data_cache.series[idx] = ts;
+    data_cache.set_series(idx, ts);
 
     // Test conditional expression
     let input = DynamicInput::from_string(
@@ -174,13 +174,13 @@ fn test_dynamic_input_complex_expression() {
     let mut ts1 = Timeseries::new_daily();
     ts1.start_timestamp = start_timestamp;
     ts1.push_value(10.0);
-    data_cache.series[idx1] = ts1;
+    data_cache.set_series(idx1, ts1);
 
     let idx2 = data_cache.get_or_add_new_series("data.evap.factor", true);
     let mut ts2 = Timeseries::new_daily();
     ts2.start_timestamp = start_timestamp;
     ts2.push_value(1.5);
-    data_cache.series[idx2] = ts2;
+    data_cache.set_series(idx2, ts2);
 
     // Test complex expression with dotted variable names
     let input = DynamicInput::from_string(
@@ -224,7 +224,7 @@ fn test_dynamic_input_case_insensitive_data_references() {
     let mut ts = Timeseries::new_daily();
     ts.start_timestamp = start_timestamp;
     ts.push_value(5.0);
-    data_cache.series[idx] = ts;
+    data_cache.set_series(idx, ts);
 
     // Reference with CAPITALIZED name should work
     let input = DynamicInput::from_string("data.EVAP * 2", &mut data_cache, true, None)
@@ -246,13 +246,13 @@ fn test_dynamic_input_mixed_case_data_references() {
     let mut ts_a = Timeseries::new_daily();
     ts_a.start_timestamp = start_timestamp;
     ts_a.push_value(100.0);
-    data_cache.series[idx_a] = ts_a;
+    data_cache.set_series(idx_a, ts_a);
 
     let idx_b = data_cache.get_or_add_new_series("data.evap", true);
     let mut ts_b = Timeseries::new_daily();
     ts_b.start_timestamp = start_timestamp;
     ts_b.push_value(20.0);
-    data_cache.series[idx_b] = ts_b;
+    data_cache.set_series(idx_b, ts_b);
 
     // Use various capitalizations in expression
     let input = DynamicInput::from_string("data.RAINFALL - data.Evap", &mut data_cache, true, None)
@@ -274,13 +274,13 @@ fn test_dynamic_input_case_insensitive_functions() {
     let mut ts_a = Timeseries::new_daily();
     ts_a.start_timestamp = start_timestamp;
     ts_a.push_value(5.0);
-    data_cache.series[idx_a] = ts_a;
+    data_cache.set_series(idx_a, ts_a);
 
     let idx_b = data_cache.get_or_add_new_series("data.b", true);
     let mut ts_b = Timeseries::new_daily();
     ts_b.start_timestamp = start_timestamp;
     ts_b.push_value(3.0);
-    data_cache.series[idx_b] = ts_b;
+    data_cache.set_series(idx_b, ts_b);
 
     data_cache.set_current_step(0);
 
@@ -349,7 +349,7 @@ fn test_dynamic_input_constant_in_expression() {
     ts.push_value(10.0);
     ts.push_value(20.0);
     ts.push_value(30.0);
-    data_cache.series[idx] = ts;
+    data_cache.set_series(idx, ts);
 
     // Test expression mixing constant and data
     let input = DynamicInput::from_string("const.factor * data.rain", &mut data_cache, true, None)
@@ -413,7 +413,7 @@ fn test_dynamic_input_constant_conditional() {
     ts.push_value(15.0);
     ts.push_value(25.0);
     ts.push_value(18.0);
-    data_cache.series[idx] = ts;
+    data_cache.set_series(idx, ts);
 
     // Test conditional with constant threshold
     let input = DynamicInput::from_string(
@@ -504,7 +504,7 @@ fn test_dynamic_input_mixed_case_constant_and_data() {
     let mut ts = Timeseries::new_daily();
     ts.start_timestamp = start_timestamp;
     ts.push_value(10.0);
-    data_cache.series[idx] = ts;
+    data_cache.set_series(idx, ts);
 
     // Use mixed cases for both constant and data variable
     let input = DynamicInput::from_string("CONST.MULTIPLIER * DATA.VALUE", &mut data_cache, true, None)
@@ -532,7 +532,7 @@ fn test_dynamic_input_node_direct_reference() {
     ts.push_value(100.0);
     ts.push_value(150.0);
     ts.push_value(200.0);
-    data_cache.series[idx] = ts;
+    data_cache.set_series(idx, ts);
 
     // Test direct reference to node output
     let input = DynamicInput::from_string("node.upstream.ds_1", &mut data_cache, true, None)
@@ -593,13 +593,13 @@ fn test_dynamic_input_node_in_expression() {
     let mut ts1 = Timeseries::new_daily();
     ts1.start_timestamp = start_timestamp;
     ts1.push_value(50.0);
-    data_cache.series[idx1] = ts1;
+    data_cache.set_series(idx1, ts1);
 
     let idx2 = data_cache.get_or_add_new_series("node.catchment2.dsflow", false);
     let mut ts2 = Timeseries::new_daily();
     ts2.start_timestamp = start_timestamp;
     ts2.push_value(30.0);
-    data_cache.series[idx2] = ts2;
+    data_cache.set_series(idx2, ts2);
 
     // Test expression combining two node outputs
     let input = DynamicInput::from_string(
@@ -624,14 +624,14 @@ fn test_dynamic_input_node_and_data_mixed() {
     let mut ts1 = Timeseries::new_daily();
     ts1.start_timestamp = start_timestamp;
     ts1.push_value(0.8);
-    data_cache.series[idx1] = ts1;
+    data_cache.set_series(idx1, ts1);
 
     // Simulate node output (not critical)
     let idx2 = data_cache.get_or_add_new_series("node.upstream.dsflow", false);
     let mut ts2 = Timeseries::new_daily();
     ts2.start_timestamp = start_timestamp;
     ts2.push_value(100.0);
-    data_cache.series[idx2] = ts2;
+    data_cache.set_series(idx2, ts2);
 
     // Test expression mixing data and node references
     let input = DynamicInput::from_string(
@@ -659,7 +659,7 @@ fn test_dynamic_input_node_with_constant() {
     let mut ts = Timeseries::new_daily();
     ts.start_timestamp = start_timestamp;
     ts.push_value(1000.0);
-    data_cache.series[idx] = ts;
+    data_cache.set_series(idx, ts);
 
     // Test expression with constant and node reference
     let input = DynamicInput::from_string(
@@ -685,7 +685,7 @@ fn test_dynamic_input_node_conditional() {
     ts.start_timestamp = start_timestamp;
     ts.push_value(5000.0);  // Below threshold
     ts.push_value(15000.0); // Above threshold
-    data_cache.series[idx] = ts;
+    data_cache.set_series(idx, ts);
 
     // Test conditional based on node output
     let input = DynamicInput::from_string(
@@ -713,7 +713,7 @@ fn test_dynamic_input_node_case_insensitive() {
     let mut ts = Timeseries::new_daily();
     ts.start_timestamp = start_timestamp;
     ts.push_value(42.0);
-    data_cache.series[idx] = ts;
+    data_cache.set_series(idx, ts);
 
     // Reference with mixed case should work
     let input = DynamicInput::from_string("NODE.MyNode.DSFlow", &mut data_cache, true, None)
@@ -762,7 +762,7 @@ fn test_dynamic_input_offset_zero_same_as_direct() {
     ts.push_value(100.0);
     ts.push_value(200.0);
     ts.push_value(300.0);
-    data_cache.series[idx] = ts;
+    data_cache.set_series(idx, ts);
 
     // Parse with offset [0, 0.0] - should optimize to DirectReference (same as no offset)
     let input = DynamicInput::from_string("data.flow[0, 0.0]", &mut data_cache, true, None)
@@ -796,7 +796,7 @@ fn test_dynamic_input_offset_previous_timestep() {
     ts.push_value(1200.0); // Day 2
     ts.push_value(1300.0); // Day 3
     ts.push_value(1400.0); // Day 4
-    data_cache.series[idx] = ts;
+    data_cache.set_series(idx, ts);
 
     // Parse with offset [-1, 0.0] - yesterday's value, default 0.0
     let input = DynamicInput::from_string("data.flow[-1, 0.0]", &mut data_cache, true, None)
@@ -838,7 +838,7 @@ fn test_dynamic_input_offset_with_nonzero_default() {
     ts.start_timestamp = start_timestamp;
     ts.push_value(5000.0);
     ts.push_value(6000.0);
-    data_cache.series[idx] = ts;
+    data_cache.set_series(idx, ts);
 
     // Parse with offset [-1, 5000.0] - default to initial volume
     let input = DynamicInput::from_string("data.volume[-1, 5000.0]", &mut data_cache, true, None)
@@ -867,7 +867,7 @@ fn test_dynamic_input_offset_multiple_days() {
     for i in 0..10 {
         ts.push_value((i * 10) as f64);
     }
-    data_cache.series[idx] = ts;
+    data_cache.set_series(idx, ts);
 
     // Parse with offset [-3, -999.0] - value from 3 days ago, obvious default
     let input = DynamicInput::from_string("data.rainfall[-3, -999.0]", &mut data_cache, true, None)
@@ -898,7 +898,7 @@ fn test_dynamic_input_offset_in_expression() {
     ts1.push_value(100.0);
     ts1.push_value(150.0);
     ts1.push_value(200.0);
-    data_cache.series[idx1] = ts1;
+    data_cache.set_series(idx1, ts1);
 
     // Expression: current flow minus yesterday's flow (change in flow)
     // Default to current flow so day 0 shows 0 change
@@ -933,7 +933,7 @@ fn test_dynamic_input_offset_in_conditional() {
     ts.push_value(6000.0);
     ts.push_value(5500.0); // Decreased
     ts.push_value(7000.0); // Increased
-    data_cache.series[idx] = ts;
+    data_cache.set_series(idx, ts);
 
     // Expression: if volume increased compared to yesterday, return 1, else 0
     // Default yesterday to 0 so first day always shows "increased"
@@ -991,7 +991,7 @@ fn test_dynamic_input_offset_negative_default() {
     let mut ts = Timeseries::new_daily();
     ts.start_timestamp = start_timestamp;
     ts.push_value(20.0);
-    data_cache.series[idx] = ts;
+    data_cache.set_series(idx, ts);
 
     // Negative default value should work (e.g., for temperatures)
     let input = DynamicInput::from_string("data.temp[-1, -10.0]", &mut data_cache, true, None)
@@ -1013,7 +1013,7 @@ fn test_dynamic_input_offset_nan_default() {
     ts.start_timestamp = start_timestamp;
     ts.push_value(100.0);
     ts.push_value(200.0);
-    data_cache.series[idx] = ts;
+    data_cache.set_series(idx, ts);
 
     // NaN default - makes missing data explicit in output
     let input = DynamicInput::from_string("data.flow[-1, nan]", &mut data_cache, true, None)
@@ -1056,7 +1056,7 @@ fn test_dynamic_input_forward_lookup() {
     ts.push_value(150.0); // day 1
     ts.push_value(200.0); // day 2
     ts.push_value(250.0); // day 3
-    data_cache.series[idx] = ts;
+    data_cache.set_series(idx, ts);
 
     // Forward lookup: tomorrow's value
     let input = DynamicInput::from_string("data.forecast[1, -999.0]", &mut data_cache, true, None)
@@ -1085,6 +1085,59 @@ fn test_dynamic_input_forward_lookup_rejected_for_node() {
     let result = DynamicInput::from_string("node.dam.storage[1, 0.0]", &mut data_cache, true, None);
     assert!(result.is_err(), "Forward lookup should be rejected for node.*");
     assert!(result.unwrap_err().contains("Forward lookup not supported"));
+}
+
+/// Account state and RAS series are computed during the run, as node outputs
+/// and vars are, so none of them can be read forward.
+#[test]
+fn a_forward_lookup_is_refused_for_every_computed_series() {
+    for name in ["node.dam.storage", "var.demand", "acc.town.balance", "ras.north.allocation"] {
+        for expression in [format!("{name}[1, 0.0]"), format!("2 * {name}[1, 0.0]")] {
+            let mut data_cache = DataCache::new();
+            data_cache.get_or_add_new_series(name, false);
+            let error = DynamicInput::from_string(&expression, &mut data_cache, true, None)
+                .expect_err(&format!("'{expression}' reads a value the run has not computed"));
+            assert_eq!(error, format!("Forward lookup not supported for computed series: {name}"));
+        }
+    }
+}
+
+/// The cache learns how far back and how far forward the model's expressions
+/// read as each one is built, whichever way the expression is lowered.
+#[test]
+fn the_cache_counts_the_furthest_lookback_and_lookahead() {
+    let mut data_cache = DataCache::new();
+    assert_eq!((data_cache.max_lookback(), data_cache.max_lookahead()), (0, 0));
+
+    // No offset at all, and a function that keeps its own state.
+    DynamicInput::from_string("data.rain * 2", &mut data_cache, true, None).unwrap();
+    DynamicInput::from_string("moving_sum(data.rain, 365, 0.0)", &mut data_cache, true, None).unwrap();
+    assert_eq!((data_cache.max_lookback(), data_cache.max_lookahead()), (0, 0));
+
+    // A reference on its own.
+    DynamicInput::from_string("data.rain[-2, 0.0]", &mut data_cache, true, None).unwrap();
+    assert_eq!((data_cache.max_lookback(), data_cache.max_lookahead()), (2, 0));
+
+    // A reference inside an expression, and a forward read of an input.
+    DynamicInput::from_string("max(node.dam.storage[-5, 0.0], data.rain[3, 0.0])", &mut data_cache, true, None).unwrap();
+    assert_eq!((data_cache.max_lookback(), data_cache.max_lookahead()), (5, 3));
+
+    // A block, where the offset is in a statement.
+    DynamicInput::from_string("{ a = data.rain[-7, 0.0]; a + 1 }", &mut data_cache, true, None).unwrap();
+    assert_eq!((data_cache.max_lookback(), data_cache.max_lookahead()), (7, 3));
+
+    // A function, where the offset is in the body and not in the call.
+    data_cache.fns.parse_and_insert("last_week(x)", "x + data.rain[-9, 0.0]").unwrap();
+    DynamicInput::from_string("fn.last_week(1)", &mut data_cache, true, None).unwrap();
+    assert_eq!((data_cache.max_lookback(), data_cache.max_lookahead()), (9, 3));
+
+    // A reference to the node's own output, written with `this`.
+    DynamicInput::from_string("this.storage[-11, 0.0]", &mut data_cache, true, Some("node.dam")).unwrap();
+    assert_eq!((data_cache.max_lookback(), data_cache.max_lookahead()), (11, 3));
+
+    // A shorter reach never lowers the count.
+    DynamicInput::from_string("data.rain[-1, 0.0]", &mut data_cache, true, None).unwrap();
+    assert_eq!((data_cache.max_lookback(), data_cache.max_lookahead()), (11, 3));
 }
 
 // ============================================================================
@@ -1286,7 +1339,7 @@ fn test_sim_with_data_reference() {
     let mut ts = Timeseries::new_daily();
     ts.start_timestamp = start_timestamp;
     ts.push_value(100.0);
-    data_cache.series[idx] = ts;
+    data_cache.set_series(idx, ts);
 
     data_cache.set_current_step(0);
 
@@ -1317,7 +1370,7 @@ fn test_this_simple_reference() {
     let mut ts = Timeseries::new_daily();
     ts.start_timestamp = start_timestamp;
     ts.push_value(42.0);
-    data_cache.series[idx] = ts;
+    data_cache.set_series(idx, ts);
     data_cache.set_current_step(0);
 
     // Parse "this.volume" with self_context = "node.my_dam"
@@ -1345,11 +1398,11 @@ fn test_this_in_expression() {
     let mut ts1 = Timeseries::new_daily();
     ts1.start_timestamp = start_timestamp;
     ts1.push_value(100.0);
-    data_cache.series[idx1] = ts1;
+    data_cache.set_series(idx1, ts1);
     let mut ts2 = Timeseries::new_daily();
     ts2.start_timestamp = start_timestamp;
     ts2.push_value(30.0);
-    data_cache.series[idx2] = ts2;
+    data_cache.set_series(idx2, ts2);
     data_cache.set_current_step(0);
 
     // Parse expression mixing this. with data.
@@ -1373,7 +1426,7 @@ fn test_this_not_replaced_inside_node_name() {
     let mut ts = Timeseries::new_daily();
     ts.start_timestamp = start_timestamp;
     ts.push_value(55.0);
-    data_cache.series[idx] = ts;
+    data_cache.set_series(idx, ts);
     data_cache.set_current_step(0);
 
     // "this." inside the node name should NOT be expanded
@@ -1398,7 +1451,7 @@ fn test_this_without_context_is_passthrough() {
     let mut ts = Timeseries::new_daily();
     ts.start_timestamp = start_timestamp;
     ts.push_value(99.0);
-    data_cache.series[idx_node] = ts;
+    data_cache.set_series(idx_node, ts);
 
     let input = DynamicInput::from_string(
         "this.dsflow", &mut data_cache, false, None
@@ -1426,11 +1479,11 @@ fn test_this_multiple_references() {
     let mut ts1 = Timeseries::new_daily();
     ts1.start_timestamp = start_timestamp;
     ts1.push_value(80.0);
-    data_cache.series[idx1] = ts1;
+    data_cache.set_series(idx1, ts1);
     let mut ts2 = Timeseries::new_daily();
     ts2.start_timestamp = start_timestamp;
     ts2.push_value(50.0);
-    data_cache.series[idx2] = ts2;
+    data_cache.set_series(idx2, ts2);
     data_cache.set_current_step(0);
 
     // Expression with multiple this. references
@@ -1462,7 +1515,7 @@ fn cache_with_x(values: &[f64]) -> DataCache {
     for &v in values {
         ts.push_value(v);
     }
-    data_cache.series[idx] = ts;
+    data_cache.set_series(idx, ts);
     data_cache.set_current_step(0);
     data_cache
 }

@@ -164,6 +164,11 @@ impl<W: Write> PixieWriter<W> {
         Ok(())
     }
 
+    /// Sends what was written so far to the output, which stays open.
+    pub fn flush(&mut self) -> Result<(), PixieError> {
+        self.out.flush().map_err(io_error)
+    }
+
     /// Flushes what was written and returns the output. The file needs no
     /// closing record, because it is valid after any whole record. The
     /// caller reports whether everything was written.
