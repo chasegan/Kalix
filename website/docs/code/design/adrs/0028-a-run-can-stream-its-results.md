@@ -101,13 +101,15 @@ Chosen options: **2** and **4**.
 - ✅ A model of 2,000 Sacramento nodes with 4,000 result series over 45,530
   daily steps had a peak of 1.67 GB without streaming, 273 MB at `N` = 3650
   and 76 MB at `N` = 365. The whole run took 10.9 s, 10.4 s and 10.6 s.
-- ✅ The loop over the steps of a run that does not stream is the loop it
-  was. Against main, the 13 speed models and the function-dispatch benchmark
-  ran between −0.9% and +1.7%, with a mean of +0.4%, where main against
-  itself ran between −0.1% and +0.4%. These are medians of 21 interleaved
-  runs on one machine (Apple M5). The models at the high end changed from
-  one build of the branch to the next with no change to the loop, which
-  points to where the compiler placed the code and not to work added.
+- ✅ A run that does not stream does no more work than before. On six of
+  the speed models the branch retired between 0.8% fewer instructions than
+  main and 0.003% more, over the whole process.
+- ✅ In time, the 13 speed models and the function-dispatch benchmark ran
+  between −0.7% and +1.3% against main, with a mean of +0.4%, where main
+  against itself ran between −0.1% and +0.5%. These are medians of 41
+  interleaved runs on one machine (Apple M5). The two models at +1.2% and
+  +1.3% retired fewer instructions than on main, so the time is from where
+  the compiler placed the code and not from work added.
 - ✅ The streamed and the whole run of every regression model give the same
   values, bit for bit.
 - ❌ A streamed run can be read only from its file. The Python package's
@@ -143,7 +145,9 @@ Chosen options: **2** and **4**.
   `python/tests/test_roundtrip.py`. No test kills a run, and none shows the
   order of a series first written after the first release.
 - **Held by measurement** — §4:
-  [ADR-0004](0004-performance-on-the-hot-path.md). No test holds it.
+  [ADR-0004](0004-performance-on-the-hot-path.md). No test holds it. A
+  change to the loop is measured by instructions retired as well as by
+  time, which `/usr/bin/time -l` reports on macOS.
 - **Advisory** — §12.
 
 ## Links and references
