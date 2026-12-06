@@ -120,6 +120,19 @@ kalix.write_pixie("out.pxy", df)
 
 The DataFrame index is a UTC `DatetimeIndex`; each column is one timeseries.
 
+A results file can hold thousands of series. `list_pixie` lists them without
+reading any values, and `read_pixie` reads only the ones named in `series`:
+
+```python
+listing = kalix.list_pixie("results.pxy")   # name, values, start, end
+names = listing["name"].tolist()
+
+df = kalix.read_pixie("results.pxy", series=["node.dam.volume", "node.gauge.ds_1"])
+```
+
+The memory needed is that of the series asked for and of the file's list of
+records. A name the file does not hold raises `KalixKeyError`.
+
 A Pixie file is named `.pxy`. `write_pixie` takes an optional `codec`
 (`"lz4s"` by default, `"px1"` or `"raw"`); every codec stores the values
 unchanged. An old Pixie pair (`.pxt` and `.pxb`) is not read by `read_pixie`.
@@ -141,7 +154,7 @@ it is written. Write at least two rows first, because a file written from one
 row has no timestep and cannot be extended. Only one process may append to a
 file at a time.
 
-`read_pixie` puts every series on one index, from the earliest start to the
+`read_pixie` puts every series it reads on one index, from the earliest start to the
 latest end. A series is NaN where the file holds no value for it.
 
 A writer that is stopped part-way leaves a file that ends inside a record.

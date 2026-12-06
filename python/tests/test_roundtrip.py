@@ -142,6 +142,219 @@ def test_append_replaces_nothing_and_leaves_no_gap(tmp_path):
     assert len(kalix.read_pixie(path)) == 11
 
 
+def test_list_pixie_lists_the_series_without_their_values(tmp_path):
+    df = _make_df(60)
+    path = tmp_path / "listed.pxy"
+    kalix.write_pixie(path, df[["flow"]])
+    kalix.write_pixie(path, df[["level"]].iloc[10:50], append=True)
+
+    listing = kalix.list_pixie(path)
+    assert list(listing.columns) == ["name", "values", "start", "end"]
+    assert listing["name"].tolist() == ["flow", "level"]
+    assert listing["values"].tolist() == [60, 40]
+    assert listing["start"].tolist() == [df.index[0], df.index[10]]
+    assert listing["end"].tolist() == [df.index[59], df.index[49]]
+    assert listing.attrs["step_seconds"] == (df.index[1] - df.index[0]).total_seconds()
+
+    # The values are not read: a file whose values are damaged still lists.
+    data = bytearray(path.read_bytes())
+    data[-1] ^= 0xFF
+    path.write_bytes(bytes(data))
+    with pytest.raises(ValueError, match="checksum does not match"):
+        kalix.read_pixie(path)
+    pd.testing.assert_frame_equal(kalix.list_pixie(path), listing)
+
+
+def _assert_listing_dtypes(listing):
+    assert listing["name"].dtype == object
+    assert listing["values"].dtype == "int64"
+    assert str(listing["start"].dtype) == "datetime64[s, UTC]"
+    assert str(listing["end"].dtype) == "datetime64[s, UTC]"
+
+
+def test_list_pixie_has_the_same_columns_whatever_the_file_holds(tmp_path):
+    """The dtypes are the same for a full file, an empty series and no series."""
+    full, empty, none = tmp_path / "full.pxy", tmp_path / "empty.pxy", tmp_path / "none.pxy"
+    kalix.write_pixie(full, _make_df(5))
+    _build_pxy(empty, 3600, ["nothing"], [])
+    _build_pxy(none, 3600, [], [])
+    for path in (full, empty, none):
+        listing = kalix.list_pixie(path)
+        _assert_listing_dtypes(listing)
+        assert listing.attrs["step_seconds"] == 3600
+    assert len(kalix.list_pixie(none)) == 0
+    with pytest.raises(ValueError, match="holds no series"):
+        kalix.read_pixie(none)
+
+
+def test_list_pixie_keeps_dates_that_nanoseconds_cannot_hold(tmp_path):
+    """Dates before 1677 and after 2262 are listed, and read, as they are."""
+    day = 86400
+    year_1500 = int(np.datetime64("1500-01-01", "s").astype("int64"))
+    year_9000 = int(np.datetime64("9000-01-01", "s").astype("int64"))
+    path = tmp_path / "far.pxy"
+    _build_pxy(path, day, ["early"], [(year_1500, {0: [1.0, 2.0, 3.0]})])
+    listing = kalix.list_pixie(path)
+    _assert_listing_dtypes(listing)
+    assert listing["start"].dt.tz_localize(None).to_numpy()[0] == np.datetime64("1500-01-01", "s")
+    assert listing["end"].dt.tz_localize(None).to_numpy()[0] == np.datetime64("1500-01-03", "s")
+    assert len(kalix.read_pixie(path, series="early")) == 3
+    # pandas before 2.1 could not print these dates, which is why 2.1 is the
+    # oldest that Kalix takes.
+    assert "1500-01-01" in listing.to_string()
+
+    late = tmp_path / "late.pxy"
+    _build_pxy(late, day, ["late"], [(year_9000, {0: [1.0]})])
+    assert kalix.list_pixie(late)["start"].dt.tz_localize(None).to_numpy()[0] == np.datetime64("9000-01-01", "s")
+
+
+def test_list_pixie_of_a_file_with_no_step(tmp_path):
+    """A file written from one row has no timestep, and each series ends where it starts."""
+    path = tmp_path / "one_row.pxy"
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        kalix.write_pixie(path, _make_df(1))
+    listing = kalix.list_pixie(path)
+    assert listing.attrs["step_seconds"] == 0
+    assert listing["values"].tolist() == [1] * len(listing)
+    assert listing["start"].tolist() == listing["end"].tolist()
+
+
+def test_list_and_read_refuse_an_old_pixie_pair_by_name(tmp_path):
+    for call in (kalix.list_pixie, kalix.read_pixie):
+        with pytest.raises(ValueError, match="which read_pixie and list_pixie do not read. Convert it with: kalix.convert"):
+            call(tmp_path / "old.pxt")
+    with pytest.raises(OSError):
+        kalix.list_pixie(tmp_path / "missing.pxy")
+
+
+def test_read_pixie_keeps_both_of_two_series_with_one_name(tmp_path):
+    """Read whole, a file with a name twice gives two columns of that name."""
+    path = tmp_path / "twins.pxy"
+    _build_pxy(path, 3600, ["twin", "twin", "only"], [(0, {0: [1.0, 2.0], 1: [3.0, 4.0], 2: [5.0, 6.0]})])
+    frame = kalix.read_pixie(path)
+    assert list(frame.columns) == ["twin", "twin", "only"]
+    assert frame.to_numpy().T.tolist() == [[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]]
+    assert kalix.list_pixie(path)["name"].tolist() == ["twin", "twin", "only"]
+
+
+def test_read_pixie_of_named_series_from_a_daily_file(tmp_path):
+    index = pd.date_range("2020-01-01", periods=30, freq="D", tz="UTC", unit="s", name="date")
+    df = pd.DataFrame({"a": np.arange(30.0), "b": np.arange(30.0) * 2}, index=index)
+    path = tmp_path / "daily.pxy"
+    kalix.write_pixie(path, df)
+    pd.testing.assert_frame_equal(kalix.read_pixie(path, series=["b"]), df[["b"]], check_freq=False)
+
+
+def test_list_pixie_shows_a_series_with_no_values(tmp_path):
+    path = tmp_path / "empty.pxy"
+    _build_pxy(path, 3600, ["nothing"], [])
+    listing = kalix.list_pixie(path)
+    assert listing["name"].tolist() == ["nothing"]
+    assert listing["values"].tolist() == [0]
+    assert listing["start"].isna().all() and listing["end"].isna().all()
+
+
+def test_read_pixie_reads_the_series_asked_for(tmp_path):
+    df = _make_df(60)
+    path = tmp_path / "some.pxy"
+    kalix.write_pixie(path, df, codec="raw")
+    names = kalix.list_pixie(path)["name"].tolist()
+    assert names == list(df.columns) and len(names) >= 2
+    first, last = names[0], names[-1]
+
+    # In the order asked for, which need not be the file's order.
+    pd.testing.assert_frame_equal(
+        kalix.read_pixie(path, series=[last, first]), df[[last, first]], check_freq=False
+    )
+    # One name on its own is taken as one series.
+    pd.testing.assert_frame_equal(kalix.read_pixie(path, series=first), df[[first]], check_freq=False)
+    # Any iterable of names will do.
+    pd.testing.assert_frame_equal(
+        kalix.read_pixie(path, series=(name for name in [first])), df[[first]], check_freq=False
+    )
+
+    # Only those series are read. With the last series' values damaged, the
+    # first still reads, and the whole file and the last series do not.
+    whole = path.read_bytes()
+    data = bytearray(whole)
+    data[-1] ^= 0xFF
+    path.write_bytes(bytes(data))
+    pd.testing.assert_frame_equal(kalix.read_pixie(path, series=[first]), df[[first]], check_freq=False)
+    with pytest.raises(ValueError, match=f"series '{last}': a block's checksum does not match"):
+        kalix.read_pixie(path, series=[last])
+    with pytest.raises(ValueError, match="checksum does not match"):
+        kalix.read_pixie(path)
+
+    # And the other way about. The blocks are raw, of 8 bytes a value, and the
+    # last series' block ends the file, so this byte is in the block before it.
+    data = bytearray(whole)
+    data[-(len(df) * 8) - 1] ^= 0xFF
+    path.write_bytes(bytes(data))
+    pd.testing.assert_frame_equal(kalix.read_pixie(path, series=[last]), df[[last]], check_freq=False)
+    with pytest.raises(ValueError, match="checksum does not match"):
+        kalix.read_pixie(path, series=[names[-2]])
+
+
+def test_read_pixie_indexes_by_the_series_asked_for(tmp_path):
+    """The index covers the series that were read, not every series in the file."""
+    df = _make_df(60)
+    path = tmp_path / "ranges.pxy"
+    kalix.write_pixie(path, df[["flow"]])
+    kalix.write_pixie(path, df[["level"]].iloc[10:50], append=True)
+    pd.testing.assert_frame_equal(
+        kalix.read_pixie(path, series=["level"]), df[["level"]].iloc[10:50], check_freq=False
+    )
+    both = kalix.read_pixie(path, series=["level", "flow"])
+    assert len(both) == 60 and both["level"].isna().sum() == 20
+
+
+def test_read_pixie_refuses_names_it_cannot_read(tmp_path):
+    path = tmp_path / "names.pxy"
+    kalix.write_pixie(path, _make_df(10))
+    with pytest.raises(kalix.KalixKeyError, match="has no series named 'flwo'"):
+        kalix.read_pixie(path, series=["flow", "flwo"])
+    with pytest.raises(KeyError):
+        kalix.read_pixie(path, series="flwo")
+    with pytest.raises(ValueError, match="Series 'flow' was asked for twice"):
+        kalix.read_pixie(path, series=["flow", "flow"])
+    with pytest.raises(ValueError, match="No series were asked for"):
+        kalix.read_pixie(path, series=[])
+    for not_names, shown in ([0], "0 (int)"), (0, "0 (int)"), (b"flow", "b'flow' (bytes)"), ([b"flow"], "b'flow' (bytes)"):
+        with pytest.raises(TypeError) as refusal:
+            kalix.read_pixie(path, series=not_names)
+        assert str(refusal.value) == f"series must be a name or names, not {shown}"
+
+    # A name that is not there is refused before any values are read, so the
+    # refusal is the same when the values of the other series are damaged.
+    data = bytearray(path.read_bytes())
+    data[-1] ^= 0xFF
+    path.write_bytes(bytes(data))
+    with pytest.raises(kalix.KalixKeyError, match="has no series named 'flwo'"):
+        kalix.read_pixie(path, series=["level", "flwo"])
+
+    twins = tmp_path / "twins.pxy"
+    _build_pxy(twins, 3600, ["twin", "twin", "only"], [])
+    with pytest.raises(ValueError, match="holds two series named 'twin'"):
+        kalix.read_pixie(twins, series=["twin"])
+    assert list(kalix.read_pixie(twins, series=["only"]).columns) == ["only"]
+
+
+def test_list_and_read_warn_of_a_file_that_ends_inside_a_record(tmp_path):
+    df = _make_df(200)
+    path = tmp_path / "cut.pxy"
+    kalix.write_pixie(path, df.iloc[:100])
+    whole = path.stat().st_size
+    kalix.write_pixie(path, df.iloc[100:], append=True)
+    path.write_bytes(path.read_bytes()[: whole + 20])
+    with pytest.warns(UserWarning, match="ends inside a record. Its last 20 bytes"):
+        listing = kalix.list_pixie(path)
+    assert listing["values"].tolist() == [100] * len(df.columns)
+    with pytest.warns(UserWarning, match="ends inside a record. Its last 20 bytes"):
+        some = kalix.read_pixie(path, series=["flow"])
+    pd.testing.assert_frame_equal(some, df[["flow"]].iloc[:100], check_freq=False)
+
+
 def test_append_refuses_a_name_the_file_holds_twice(tmp_path):
     path = tmp_path / "twins.pxy"
     _build_pxy(path, 3600, ["twin", "twin"], [])
@@ -329,15 +542,27 @@ def test_read_refuses_series_that_cannot_share_an_index(tmp_path):
 
     sparse = tmp_path / "sparse.pxy"
     _build_pxy(sparse, 1, ["a", "b"], [(0, {0: [1.0]}), (10**10, {1: [4.0]})])
-    with pytest.raises(ValueError, match="is too sparse to read as one DataFrame. It holds 2 values"):
+    with pytest.raises(ValueError) as refusal:
         kalix.read_pixie(sparse)
+    assert str(refusal.value).startswith(
+        f"The series of '{sparse}' are too sparse to read as one DataFrame. They hold 2 values"
+    )
+
+    # With names, the refusal speaks of the series asked for, and each reads alone.
+    _build_pxy(sparse, 1, ["a", "b", "c"], [(0, {0: [1.0]}), (0, {2: [7.0, 8.0, 9.0]}), (10**10, {1: [4.0]})])
+    with pytest.raises(ValueError) as refusal:
+        kalix.read_pixie(sparse, series=["a", "b"])
+    assert str(refusal.value).startswith(
+        f"The series asked for from '{sparse}' are too sparse to read as one DataFrame. They hold 2 values"
+    )
+    assert len(kalix.read_pixie(sparse, series=["a"])) == 1 and len(kalix.read_pixie(sparse, series=["b"])) == 1
 
     # Many series make the frame wide, so the limit is on its cells and not its rows.
     wide = tmp_path / "wide.pxy"
     names = [f"s{i}" for i in range(60)]
     chunks = [(i, {i: [1.0]}) for i in range(59)] + [(1_000_000, {59: [1.0]})]
     _build_pxy(wide, 1, names, chunks)
-    with pytest.raises(ValueError, match="It holds 60 values, and a frame of its 60 series over 1000001 steps would hold 60000060 values"):
+    with pytest.raises(ValueError, match="They hold 60 values, and a frame of the 60 series over 1000001 steps would hold 60000060 values"):
         kalix.read_pixie(wide)
 
     no_step = tmp_path / "no_step.pxy"

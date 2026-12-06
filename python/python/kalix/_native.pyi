@@ -7,7 +7,12 @@ from numpy.typing import NDArray
 
 # pylint: disable=unused-argument
 
-def _read_pixie_raw(path: str) -> tuple[NDArray[np.int64], dict[str, NDArray[np.float64]]]: ...
+def _list_pixie_raw(
+    path: str,
+) -> tuple[int, list[str], list[int], list[int | None], list[int | None]]: ...
+def _read_pixie_raw(
+    path: str, series: list[str] | None = None
+) -> tuple[NDArray[np.int64], list[tuple[str, NDArray[np.float64]]]]: ...
 def _write_pixie_raw(
     path: str,
     series_names: list[str],

@@ -91,7 +91,7 @@ $ kalix simulate my_model.ini -o results.csv
 
 ### Streaming results
 
-A run normally holds every result in memory until it ends, and then writes the output file. For a large model over a long period that can be more memory than the machine has. With `--stream-steps`, the run writes its results to the output file as it goes and keeps only the most recent steps.
+A run normally holds every result in memory until it ends, and then writes the output file. For a large model over a long period that is a lot of memory. The memory matters most when many runs share one machine, such as a server that runs one model on each core, because the runs then compete for it. With `--stream-steps`, the run writes its results to the output file as it goes and keeps only the most recent steps.
 
 ```console
 $ kalix simulate my_model.ini -o results.pxy --stream-steps 3650
@@ -112,6 +112,14 @@ A value of a year of steps or more is a good choice. A small `N` saves little mo
 The output file must be a Pixie file. Results are streamed to no other format. `-o` must be given, and a name that does not end in `.pxy` is refused before the model is loaded. Any file already at that name is replaced.
 
 A run that fails leaves every step before the failure in the file. A run that is killed leaves every write it finished. The file can be read in both cases.
+
+A streamed file is an ordinary [Pixie file](input-data.md#pixie-binary-files-pxy), and it is read like any other.
+
+- [`kalix list`](#kalix-list) prints what the file holds without reading the values.
+- The IDE's [Run Manager](ide.md#run-manager) loads the file as a dataset when it is dragged into the window, and reads each series when it is plotted.
+- In Python, [`kalix.list_pixie()`](python.md#reading-part-of-a-pixie-file) lists the series, and `kalix.read_pixie(path, series=[...])` reads only the ones named.
+
+[`kalix convert`](#kalix-convert) reads the whole file into memory, which is about the memory the run would have held without streaming. `kalix.read_pixie()` with no names needs more, because pandas holds the values as well. Read the files of many runs one at a time.
 
 Streaming is a way of running a model and not part of the model, so it is not set in the model file. The Python package has the same option, as [`stream_steps`](python.md).
 
