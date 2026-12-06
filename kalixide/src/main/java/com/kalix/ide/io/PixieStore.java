@@ -27,22 +27,26 @@ import java.util.concurrent.Executors;
  * <p>{@link #open} walks only the file's records; nothing is decoded until a
  * caller asks for a series with {@link #get}, which decodes that one series' blocks
  * (via {@link PixieReader#readSeries(PixieFile, int)}) on a background thread. So
- * opening costs the size of the records, not of the values, and a file opened from
- * several windows is decoded once.
+ * opening costs the size of the records, not of the values, and a file that several
+ * windows hold keys to at once is decoded once.
  *
  * <p><b>Memory.</b> Decoded series are cached behind {@link SoftReference}s. A series
  * stays in memory for as long as any caller holds it (a plot, a stats tab); once none
- * does, it stays cached while the heap has room, and the GC may clear it before it
- * would otherwise run out of memory. A cleared series is simply decoded again on the
+ * does, it stays cached while its file is open and the heap has room, and the GC may
+ * clear it before it would otherwise run out of memory. A cleared series is simply decoded again on the
  * next request. Callers must therefore not keep their own long-lived strong caches of
  * decoded data, or nothing can be reclaimed; they should hold a {@link PixieSeriesKey}
  * and ask the store.
  *
- * <p><b>Files no longer in use.</b> A file stays open for as long as any caller holds one
- * of its keys, and no longer. Each key holds the records it came from and the store holds
- * them weakly, so when the last key from an opening is dropped, the records and whatever
- * was decoded from them can be collected (issue #437). A window that still holds keys is
- * never affected by another window letting go of its own, and there is nothing to close.
+ * <p><b>Files no longer in use.</b> A file stays open for as long as any caller holds a
+ * key from its latest opening. Each key holds the entry it came from and the store holds
+ * the entry weakly, so once the last key is dropped, the garbage collector is free to take
+ * the records and whatever was decoded from them (issue #437). When it does is its own
+ * choice. A window that still holds keys is never affected by another window letting go
+ * of its own, and there is nothing to close. A window that holds every series of a file
+ * for a long time (the data viewer) keeps its keys too, so that a second window is given
+ * the same decoded series. A window that drops its keys after loading (FlowViz) leaves
+ * nothing behind for a second window to share.
  *
  * <p><b>Changed files.</b> The records are only valid for the bytes they were read from.
  * {@link #open} stamps the file's size and modification time, and every request
@@ -182,7 +186,9 @@ public final class PixieStore {
 
     /**
      * Opens a Pixie file, walking only its records. Re-opening a file that is unchanged
-     * on disk returns the same keys and keeps what has been decoded; re-opening one that
+     * on disk, while a key from the earlier opening is still held, returns the same keys
+     * and keeps what has been decoded. A file that nobody holds a key to any more is read
+     * again as a new opening. Re-opening one that
      * has changed reads the new records under a new generation and drops the old decoded
      * series. Keys from the old generation then fail as stale for every caller holding
      * them: a re-open by one window never silently hands another window different data.
