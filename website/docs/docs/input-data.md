@@ -182,7 +182,7 @@ observed = ./data/gaugings.pxy
 
 Series are referenced by the sanitised file name, so `climate.pxy` gives `data.climate_pxy.by_name.<series>`. See [Referencing Input Data](referencing-input-data.md).
 
-`kalix simulate -o results.pxy` writes the results as a Pixie file.
+`kalix simulate -o results.pxy` writes the results as a Pixie file. With `--stream-steps` the file is written as the run goes, so a large model over a long period needs far less memory. See [Streaming results](cli.md#streaming-results).
 
 **Advantages**
 
@@ -194,7 +194,9 @@ Series are referenced by the sanitised file name, so `climate.pxy` gives `data.c
 | -o results.csv.gz | 1.6 MB |
 | -o results.pxy | 0.8 MB |
 
-- A single series can be read without reading the rest of the file.
+- A single series can be read without reading the rest of the file. The IDE reads a file this way, and so does [`kalix.read_pixie()`](python.md#reading-part-of-a-pixie-file) when it is given the names to read.
+
+- A file can be written a part at a time. Results can be [streamed](cli.md#streaming-results) to it during a run, and series can be [appended](python.md#converting-data-files) to it from Python.
 
 - Reading and writing are fast. Values are stored as binary, so no time is spent turning numbers into text and back.
 
@@ -204,7 +206,7 @@ Series are referenced by the sanitised file name, so `climate.pxy` gives `data.c
 
 **Disadvantages**
 
-- You cannot see the data in a text editor. `kalix list` and the IDE show what a file holds.
+- You cannot see the data in a text editor. `kalix list`, the IDE and Python's [`kalix.list_pixie()`](python.md#reading-part-of-a-pixie-file) show what a file holds.
 
 - A Pixie file does not mark its own end. A file that was cut off reads as a shorter result. If it was cut off part-way through a record, `kalix list` says so. Kalix reports a write that fails, and the file that the failed write leaves behind should be deleted. A cut-short `.csv.gz` is refused.
 
