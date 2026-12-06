@@ -54,7 +54,10 @@ reference is `docs/pixie-format.md` at the repository root.
   A file holds one regular step, so the writer fills a series' dropped points with NaN and
   refuses a series with a point off its grid. It changes no value and moves none.
 - **`PixieStore`** serves series lazily and keys them by `PixieSeriesKey` (file, generation,
-  series number).
+  series number). A file stays open while any of its keys is held, and the garbage
+  collector takes it once none is. So a caller that will ask again keeps its key, a caller
+  that holds a file's series for a long time keeps its keys so that other windows share
+  them, and nothing is ever closed.
 - **A `.pxy` document is read-only**: the file is binary and has no text side.
 - **`get_result` uses the same codecs**: the reply's `codec` field names one, the payload is
   one block of it, and the metadata gives the start, timestep and count
@@ -195,21 +198,37 @@ Key files: `NodeTheme.java`, `TextCoordinateUpdater.java`
 A `#@key = value` line at column zero is an annotation: a comment the IDE reads and
 the engine never does. `IniSyntax.annotation()` is the only lexer for it, and to every
 other `IniSyntax` rule the line is still a comment, so parsers that strip comments are
-untouched. `AnnotationKey` owns which values a key accepts.
-`ModelParser` attaches an `aka` above a `[node.*]` header to that node
-(`ModelNode.getAka()`); a code line in between orphans it. A `cluster` attaches the same
-way (`ModelNode.getCluster()`). `HydrologicalModel.getClusters()` holds the `ClusterIndex`
-rebuilt at each parse; `ClusterKey` (in `utils`) is what every map of clusters is keyed by
-(ADR-0003 §2). `ClusterLabels` and
-`ClusterMenuRules` make the cluster menu items as pure functions, and
+untouched. `AnnotationKey` owns which values a key accepts. `ModelParser` attaches an
+`aka` above a `[node.*]` header to that node (`ModelNode.getAka()`); a code line in between
+orphans it. A `cluster` attaches the same way (`ModelNode.getCluster()`).
+`HydrologicalModel.getClusters()` holds the `ClusterIndex` rebuilt at each parse;
+`ClusterKey` (in `utils`) is what every map of clusters is keyed by (ADR-0003 §2).
+`ClusterLabels` and `ClusterMenuRules` make the cluster menu items as pure functions, and
 `MapContextMenuManager.buildMenu()` lets a test read the real menu without a display. The
 rest of the cluster design, and which class owns each rule, is in `docs/clusters.md`,
-Architecture. `NodeLabelMode` owns what
-the map draws per node (names / aka only / hidden, with the hover rule) and the one
-toolbar button cycles it; `MapRenderer` draws the lines it is given. The editor
-tokenises annotation lines as `Token.ANNOTATION`.
+Architecture. `NodeLabelMode` owns what the map draws per node (names / aka only / hidden,
+with the hover rule) and the label button on the map's toolbar (`MapToolBar`) cycles it;
+`MapRenderer` draws the lines it is given. The editor tokenises annotation lines as
+`Token.ANNOTATION`.
 
-Key files: `IniSyntax.java`, `AnnotationKey.java`, `ModelParser.java`, `NodeLabelMode.java`, `ToolBarBuilder.java`, `ClusterIndex.java`, `ClusterCollapseManager.java`, `MapLayers.java`
+Key files: `IniSyntax.java`, `AnnotationKey.java`, `ModelParser.java`, `NodeLabelMode.java`, `MapToolBar.java`, `ClusterIndex.java`, `ClusterCollapseManager.java`, `MapLayers.java`
+
+### Map toolbar (#534)
+- `MapView` is a model document's contextual view: a `JLayeredPane` with the `MapPanel` filling it and its `MapToolBar` floating over the top-right corner. The toolbar contains a point only where a button does, so its padding passes the mouse to the map, and the wheel over a button is forwarded to the map.
+- Gridlines and node-label mode are per-map view state. `MapPanel` owns them and fires them as bound properties; the toolbar's buttons and the View menu's items follow the map and change only that map.
+- Nothing saves a map's gridlines or label mode (ADR-0015 §3). The preferences `map.showGridlines` and `map.labelMode` are only the defaults for new maps: Preferences > Node Diagram writes them and `KalixIDE.configureDocument` applies them once per document.
+
+Key files: `MapView.java`, `MapToolBar.java`, `MapPanel.java`
+
+### Context menus on rows and cells (#533)
+What a right-click selects is ADR-0002 §4 (amendment of 2026-12-02). The shared pieces:
+- A menu that acts on rows or cells is opened from a listener: select, then show. It is not set as a component popup menu, which Swing opens before any mouse listener can move the selection. `components/PopupTriggerListener` is the one popup-trigger check (press and release); do not hand-roll the pair.
+- `utils/TreeRows` hits tree rows across their full width (`fullWidthPathAt`), never `getPathForLocation`, and `selectForPopup` applies the selection rule. `selectOnlyForPopup` is for the source and Optimiser trees, whose actions read one selection path; it departs from the rule and goes when those actions take the whole selection.
+- `components/TablePopupMenu.install(table, this::buildMenu)` gives a table its menu: the rule by `utils/TableCells.selectForPopup`, then a menu from the builder, with Shift+F10 and the Menu key bound for the current selection. The trees do not bind those keys yet.
+- A context menu is built when it is shown (ADR-0025): select, build, show. Do not keep a menu in a field; a kept menu misses theme switches and needs listeners to stay current. Building reads state already in memory and nothing dearer (ADR-0025 §3): no file system, no scan of a model's text, no walk of a whole tree or dataset. The seasonal mask button keeps its menu, because its ticks are the user's choices, and restyles it in `updateUI` (§4).
+- A tree in a scroll pane gets the hover wash by putting `TreeHoverHighlight.layerAround(scrollPane)` in the layout in the scroll pane's place.
+
+Key files: `PopupTriggerListener.java`, `TreeRows.java`, `TableCells.java`, `TablePopupMenu.java`, `TreeHoverHighlight.java`
 
 ### Folding (#494)
 `KalixIniFoldParser` is the one fold grammar, registered for the Kalix INI style beside

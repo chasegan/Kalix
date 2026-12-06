@@ -8,6 +8,7 @@ import com.kalix.ide.flowviz.data.DataSet;
 import com.kalix.ide.flowviz.data.LabelResolver;
 import com.kalix.ide.flowviz.transform.PlotType;
 import com.kalix.ide.io.TimeSeriesTable;
+import com.kalix.ide.components.TablePopupMenu;
 
 import javax.swing.AbstractAction;
 import javax.swing.Action;
@@ -27,8 +28,6 @@ import java.awt.Dimension;
 import java.awt.event.ActionEvent;
 import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
-import java.awt.event.MouseAdapter;
-import java.awt.event.MouseEvent;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -89,8 +88,8 @@ public final class DataVizPanel extends JPanel {
         add(new JScrollPane(table), BorderLayout.CENTER);
     }
 
-    /** Context menu + keyboard interactions: Find, Copy. */
-    private void installInteractions() {
+    /** A new context menu: Find and Copy. */
+    private JPopupMenu buildMenu() {
         JPopupMenu menu = new JPopupMenu();
         JMenuItem find = new JMenuItem("Find…"); // one Find: dates, values and columns are dialog scopes
         find.addActionListener(e -> openFind());
@@ -106,32 +105,14 @@ public final class DataVizPanel extends JPanel {
         menu.add(find);
         menu.addSeparator();
         menu.add(copy);
-        table.setComponentPopupMenu(menu);
+        return menu;
+    }
 
-        // Right-clicking outside the selection moves it there first, so the menu
-        // acts on the cell under the cursor (matching platform convention).
-        table.addMouseListener(new MouseAdapter() {
-            @Override
-            public void mousePressed(MouseEvent e) {
-                maybeSelect(e);
-            }
-
-            @Override
-            public void mouseReleased(MouseEvent e) {
-                maybeSelect(e);
-            }
-
-            private void maybeSelect(MouseEvent e) {
-                if (!e.isPopupTrigger()) {
-                    return;
-                }
-                int row = table.rowAtPoint(e.getPoint());
-                int column = Math.max(0, table.columnAtPoint(e.getPoint()));
-                if (row >= 0 && !table.isCellSelected(row, column)) {
-                    table.changeSelection(row, column, false, false);
-                }
-            }
-        });
+    /** Context menu + keyboard interactions: Find, Copy. */
+    private void installInteractions() {
+        // A right-click outside the selection moves it there first, so the menu acts on
+        // the cell under the pointer (ADR-0002 §4).
+        TablePopupMenu.install(table, this::buildMenu);
 
         table.getInputMap(JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT)
              .put(

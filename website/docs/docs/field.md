@@ -134,7 +134,7 @@ in a dry spell. A model that calibrates to diversions keeps doing so through
 | evap (optional) | Reference evapotranspiration [mm]: FAO-56 short-crop ET₀, the reference the `kcb` tables were derived against. In Australia, SILO's "FAO56 short crop evapotranspiration" product (`et_short_crop`) is this quantity at any station or grid point. Morton's potential, pan and synthetic evaporation are not ET₀: inland they run a third to a half higher, and a crop run on one of them is overwatered by as much. Omitted, nothing evaporates. Example: `evap = data.climate_csv.by_name.et0` |
 | efficiency (optional) | The share of the water supplied that reaches the soil at all. The rest is `escape` (spray evaporation, wind drift, delivery loss, tailwater the field does not keep) and leaves the model here. Never percolation, which the soil's layers model. Readable as `this.efficiency`. Default 1. Example: `efficiency = 0.8` |
 | interception (optional) | Rain reaches the soil only beyond this fraction of the day's `evap`; the rest wets the canopy and evaporates (`intercepted`). Default 0: the evaporation layer evaporates small rains itself, as FAO-56 has it. Source Irrigator deducts 0.2 × ET₀ (its equation 7); write `interception = 0.2` to do the same. Example: `interception = 0.2` |
-| return\_fraction (optional) | The share of the field's runoff (`excess`) that the farm's drains catch. It leaves on `ds_2` as `return_flow`; the rest goes down `ds_1` with the bypass. Default 0. See [Returning runoff to the farm storage](#returning-runoff-to-the-farm-storage). Example: `return_fraction = 0.8` |
+| return\_fraction (optional) | The share of the field's runoff (`excess`) that the farm's drains catch. It leaves on `ds_2` as `return_flow`, where `ds_2` has a link; the rest goes down `ds_1` with the bypass. Default 0. See [Returning runoff to the farm storage](#returning-runoff-to-the-farm-storage). Example: `return_fraction = 0.8` |
 | initial\_depletion (optional) | How far below full the soil starts, over the whole profile to the deepest roots [mm], every layer alike. Default 0, a full profile top to bottom. Example: `initial_depletion = 20` |
 | curve\_number (optional) | The USDA-NRCS curve number for storm runoff off the paddock surface: the tabled value for average antecedent conditions (CN2), by cover and hydrologic soil group. Each day the curve is chosen between the dry and wet ones by how far each partition's surface evaporation layer has dried (ASCE Manual 70), so a crop irrigated yesterday sheds more than the dry fallow beside it. Omitted, rain runs off only when the profile is full. Rain only, never irrigation; daily steps only. See [Storm runoff](#storm-runoff). Example: `curve_number = 85` |
 | tew (compulsory) | Total evaporable water of the surface evaporation layer [mm], FAO-56 Table 19: about 22 to 29 for a clay, 16 to 22 for a loam, 6 to 12 for a sand, for a 100 mm layer; a self-mulching Vertosol can hold more. Example: `tew = 28` |
@@ -147,7 +147,7 @@ in a dry spell. A model that calibrates to diversions keeps doing so through
 | crop\_N\_viable\_area (optional) | An expression, read every day the crop is in the ground, in the order phase: the area becomes `min(area, value)` [km²], and what leaves goes back to the fallow with its water. Zero is death. Omitted, the built-in rule applies: a crop whose stress coefficient is 0.05 or below at the start of the day dies, and its area returns to the fallow. Writing any expression replaces that rule entirely. A negative or non-numeric value stops the run. |
 | crop\_N\_kc\_multiplier (optional) | An expression, read every day the crop is in the ground when planting runs, that scales the crop's `kcb` in the evapotranspiration step and nowhere else: `et = (ks × kcb × kc_multiplier + ke) × evap`. The surface's `ke` fills in what a thinner canopy leaves, so on a wet surface the day's coefficient still reaches `kc_max`. Interception reads `evap` as it is. For a skip-row planting, a climate adjustment to the tabled curve, or a stress the field does not model. It scales water use, not area: a single-skip cotton crop uses well over two thirds of a solid one, because the canopy spreads into the skip and the skip's soil still evaporates; take the number from the published curves for the configuration. Omitted, 1. Zero is allowed; a negative or non-numeric value stops the run. Example: `crop_1_kc_multiplier = if(this.crop_1_days < 60, 0.8, 0.9)` |
 | ds\_1 (optional) | Name of the downstream node on the river: `bypass` and the river's share of the runoff drain down it. Example: `ds_1 = river` |
-| ds\_2 (optional) | Name of the node the caught runoff (`return_flow`) drains to: a blackhole when it is pumped back to the farm storage through an inflow node, a tailwater dam, or a drain. Example: `ds_2 = drain` |
+| ds\_2 (optional) | Name of the node the caught runoff (`return_flow`) drains to: a blackhole when it is pumped back to the farm storage through an inflow node, a tailwater dam, or a drain. Without a link the field has no `ds_2`, and the caught runoff leaves the model at the field. Example: `ds_2 = drain` |
 
 ## Results associated with this node
 
@@ -181,10 +181,10 @@ in a dry spell. A model that calibrates to diversions keeps doing so through
 | supply | The water the field takes from what arrives [ML] |
 | escape | The share of `supply` that does not reach the soil [ML], which leaves the model here |
 | bypass | The water that arrives and is not taken [ML], passed down `ds_1` whole: the irrigator would have refused it at the pump |
-| return\_flow | The runoff the farm catches [ML]: `return_fraction × excess`, on `ds_2` |
-| dsflow | Downstream flow [ML], both outlets: `bypass + excess` |
+| return\_flow | The runoff the farm catches [ML]: `return_fraction × excess`. It goes down `ds_2` where `ds_2` has a link |
+| dsflow | Downstream flow [ML], the total down the outlets: `bypass + excess` where `ds_2` has a link, and that less `return_flow` where it has none |
 | ds\_1 | Flow on link ds\_1 [ML]: `bypass + excess − return_flow` |
-| ds\_2 | Flow on link ds\_2 [ML]: `return_flow` |
+| ds\_2 | Flow on link ds\_2 [ML]: `return_flow`. It is recorded only where `ds_2` has a link |
 | area | The declared `area` (a static property) |
 | efficiency | The declared `efficiency` (a static property) |
 
@@ -368,11 +368,12 @@ running off a bucket that irrigation has just filled. Effective rainfall is `rai
 volume[t] − volume[t−1] = rain_vol − intercepted × area + supply − escape − et_vol − excess
 ```
 
-with `usflow = supply + bypass`, `ds_1 = bypass + excess − return_flow` and `ds_2 = return_flow`.
+with `usflow = supply + bypass`, `ds_1 = bypass + excess − return_flow` and, where `ds_2` has a link, `ds_2 = return_flow`.
 `volume` is the water the whole profile holds over the whole field, every partition's
 bucket and every layer, so the identity holds through planting, harvest and abandonment, which
 move land and its water between partitions but nothing in or out of the field. Nothing leaves
-the field except on its links, as evapotranspiration, intercepted rain or escape.
+the field except on its links, as evapotranspiration, intercepted rain or escape. Where `ds_2`
+has no link, `return_flow` leaves here too.
 
 #### The basal coefficient
 

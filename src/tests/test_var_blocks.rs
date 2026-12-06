@@ -44,7 +44,7 @@ fn run_model(ini: &str) -> Model {
 fn series(model: &Model, name: &str) -> Vec<f64> {
     let idx = model.data_cache.get_existing_series_idx(name)
         .unwrap_or_else(|| panic!("series '{name}' should exist"));
-    model.data_cache.series[idx].values.clone()
+    model.data_cache.series(idx).values.clone()
 }
 
 /// Assert a produced series matches a hand-computed one within tolerance.
@@ -1625,8 +1625,8 @@ fn unread_order_blocks_leave_regulated_regression_models_unchanged() {
         for (idx, name) in plain.data_cache.series_name.iter().enumerate() {
             let other = with_blocks.data_cache.get_existing_series_idx(name)
                 .unwrap_or_else(|| panic!("{rel}: series '{name}' missing with order blocks"));
-            let a = &plain.data_cache.series[idx].values;
-            let b = &with_blocks.data_cache.series[other].values;
+            let a = &plain.data_cache.series(idx).values;
+            let b = &with_blocks.data_cache.series(other).values;
             assert_eq!(a.len(), b.len(), "{rel}: '{name}' length differs");
             for (step, (x, y)) in a.iter().zip(b).enumerate() {
                 assert_eq!(x.to_bits(), y.to_bits(), "{rel}: '{name}' differs at step {step}: {x} vs {y}");

@@ -2,6 +2,7 @@ package com.kalix.ide.dataview;
 
 import com.kalix.ide.constants.AppShortcut;
 import com.kalix.ide.constants.UIConstants;
+import com.kalix.ide.components.TablePopupMenu;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -20,8 +21,6 @@ import javax.swing.KeyStroke;
 import javax.swing.ListSelectionModel;
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
-import javax.swing.event.PopupMenuEvent;
-import javax.swing.event.PopupMenuListener;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Dimension;
@@ -29,8 +28,6 @@ import java.awt.Toolkit;
 import java.awt.event.ActionEvent;
 import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
-import java.awt.event.MouseAdapter;
-import java.awt.event.MouseEvent;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
@@ -55,10 +52,8 @@ public final class DataViewPanel extends JPanel {
     private final JLabel status = new JLabel();
     private final JPanel statusBar = new JPanel(new BorderLayout());
 
-    // Context-menu handles: the viz mount inserts its items around these.
-    private JPopupMenu tableMenu;
-    private JMenuItem showInFileItem;
-    private JMenuItem copyItem;
+    // The viz mount's plot actions, or null where the table stands alone.
+    private PlotActions plotActions;
 
     /** The unified Find, shared by every tabular view via {@link FindableData}. */
     private final DataFindController findController;
@@ -158,17 +153,44 @@ public final class DataViewPanel extends JPanel {
         this.showInFileHandler = handler;
     }
 
-    /** Context menu + keyboard interactions: Find, Show in File, Copy. */
-    private void installInteractions() {
+    /**
+     * A new context menu for the current selection: Find, Show in file and Copy, and on the
+     * viz mount "Show in plot" and the Plot ⁄ Unplot toggle for the selected column. Items
+     * that cannot apply to the selection are left out, not greyed (ADR-0002 §4); the toggle
+     * quotes its target (§5).
+     */
+    private JPopupMenu buildMenu() {
         JPopupMenu menu = new JPopupMenu();
-        this.tableMenu = menu;
         JMenuItem find = new JMenuItem("Find…"); // one Find: dates, values and columns are dialog scopes
         find.addActionListener(e -> openFind());
+        menu.add(find);
+        menu.addSeparator();
+
         JMenuItem showInFile = new JMenuItem("Show in file"); // sentence case per ADR-0002 §2.1
-        this.showInFileItem = showInFile;
         showInFile.addActionListener(e -> showSelectedRowInFile());
+        menu.add(showInFile);
+
+        PlotActions actions = plotActions;
+        int viewRow = table.getSelectedRow();
+        int column = selectedModelColumn();
+        if (actions != null && viewRow >= 0) {
+            JMenuItem showInPlot = new JMenuItem("Show in plot");
+            showInPlot.addActionListener(
+                e -> actions.showInPlot(viewRow + (session.headerRowInData() ? 1 : 0), column));
+            menu.add(showInPlot);
+        }
+        menu.addSeparator();
+
+        if (actions != null && column > 0) { // column 0 is the date axis
+            String name = table.getModel().getColumnName(column);
+            JMenuItem plotToggle = new JMenuItem(
+                (actions.isColumnPlotted(column) ? "Unplot \"" : "Plot \"") + name + "\"");
+            plotToggle.addActionListener(e -> actions.togglePlotted(column));
+            menu.add(plotToggle);
+            menu.addSeparator();
+        }
+
         JMenuItem copy = new JMenuItem("Copy");
-        this.copyItem = copy;
         copy.addActionListener(e -> {
             // JTable's built-in copy: selected cells as tab-delimited lines.
             Action builtIn = table.getActionMap().get("copy");
@@ -176,37 +198,15 @@ public final class DataViewPanel extends JPanel {
                 builtIn.actionPerformed(new ActionEvent(table, ActionEvent.ACTION_PERFORMED, "copy"));
             }
         });
-        menu.add(find);
-        menu.addSeparator();
-        menu.add(showInFile);
-        menu.addSeparator();
         menu.add(copy);
-        table.setComponentPopupMenu(menu);
+        return menu;
+    }
 
-        // Right-clicking outside the selection moves it there first, so the menu
-        // acts on the cell under the cursor (matching platform convention).
-        table.addMouseListener(new MouseAdapter() {
-            @Override
-            public void mousePressed(MouseEvent e) {
-                maybeSelect(e);
-            }
-
-            @Override
-            public void mouseReleased(MouseEvent e) {
-                maybeSelect(e);
-            }
-
-            private void maybeSelect(MouseEvent e) {
-                if (!e.isPopupTrigger()) {
-                    return;
-                }
-                int row = table.rowAtPoint(e.getPoint());
-                int column = Math.max(0, table.columnAtPoint(e.getPoint()));
-                if (row >= 0 && !table.isCellSelected(row, column)) {
-                    table.changeSelection(row, column, false, false);
-                }
-            }
-        });
+    /** Context menu + keyboard interactions: Find, Show in File, Copy. */
+    private void installInteractions() {
+        // A right-click outside the selection moves it there first, so the menu acts on
+        // the cell under the pointer (ADR-0002 §4).
+        TablePopupMenu.install(table, this::buildMenu);
 
         table.getInputMap(JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT)
             .put(KeyStroke.getKeyStroke(KeyEvent.VK_F, AppShortcut.menuMask()), "data-find");
@@ -284,56 +284,11 @@ public final class DataViewPanel extends JPanel {
     }
 
     /**
-     * Installs the viz mount's context-menu items: "Show in plot" beside
-     * "Show in file", and the dynamic Plot ⁄ Unplot toggle for the selected
-     * column. Items that cannot apply to the current selection are hidden,
-     * not greyed (ADR-0002 §4); the toggle quotes its target (§5).
+     * Gives the context menu the viz mount's items: "Show in plot" beside "Show in file",
+     * and the Plot ⁄ Unplot toggle for the selected column.
      */
     public void installPlotActions(PlotActions actions) {
-        JMenuItem showInPlot = new JMenuItem("Show in plot");
-        showInPlot.addActionListener(e -> {
-            int viewRow = table.getSelectedRow();
-            if (viewRow >= 0) {
-                actions.showInPlot(viewRow + (session.headerRowInData() ? 1 : 0), selectedModelColumn());
-            }
-        });
-        tableMenu.insert(showInPlot, tableMenu.getComponentIndex(showInFileItem) + 1);
-
-        JPopupMenu.Separator plotSeparator = new JPopupMenu.Separator();
-        JMenuItem plotToggle = new JMenuItem();
-        plotToggle.addActionListener(e -> {
-            int column = selectedModelColumn();
-            if (column > 0) {
-                actions.togglePlotted(column);
-            }
-        });
-        int copyIndex = tableMenu.getComponentIndex(copyItem);
-        tableMenu.insert(plotSeparator, copyIndex);
-        tableMenu.insert(plotToggle, copyIndex); // lands before its separator: … | Plot "col" | Copy
-
-        tableMenu.addPopupMenuListener(new PopupMenuListener() {
-            @Override
-            public void popupMenuWillBecomeVisible(PopupMenuEvent e) {
-                int column = selectedModelColumn();
-                boolean dataColumn = column > 0; // column 0 is the date axis
-                plotSeparator.setVisible(dataColumn);
-                plotToggle.setVisible(dataColumn);
-                if (dataColumn) {
-                    String name = table.getModel().getColumnName(column);
-                    plotToggle.setText(
-                        (actions.isColumnPlotted(column) ? "Unplot \"" : "Plot \"") + name + "\"");
-                }
-                showInPlot.setVisible(table.getSelectedRow() >= 0);
-            }
-
-            @Override
-            public void popupMenuWillBecomeInvisible(PopupMenuEvent e) {
-            }
-
-            @Override
-            public void popupMenuCanceled(PopupMenuEvent e) {
-            }
-        });
+        this.plotActions = actions;
     }
 
     /** The model index of the selected column, or -1. */

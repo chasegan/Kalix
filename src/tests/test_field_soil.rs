@@ -11,7 +11,7 @@
 use crate::io::ini_model_io::IniModelIO;
 use crate::model::Model;
 
-const ALL: &str = "node.paddock.crop_1_depletion\nnode.paddock.crop_1_orders_en_route\nnode.paddock.crop_1_order\nnode.paddock.crop_1_order_due\nnode.paddock.crop_1_area\nnode.paddock.crop_1_days\nnode.paddock.fallow_depletion\nnode.paddock.usflow\nnode.paddock.crop_1_ks\nnode.paddock.et\nnode.paddock.et_vol\nnode.paddock.rain\nnode.paddock.rain_vol\nnode.paddock.intercepted\nnode.paddock.evap\nnode.paddock.excess\nnode.paddock.supply\nnode.paddock.escape\nnode.paddock.bypass\nnode.paddock.return_flow\nnode.paddock.dsflow\nnode.paddock.ds_1\nnode.paddock.ds_2";
+const ALL: &str = "node.paddock.crop_1_depletion\nnode.paddock.crop_1_orders_en_route\nnode.paddock.crop_1_order\nnode.paddock.crop_1_order_due\nnode.paddock.crop_1_area\nnode.paddock.crop_1_days\nnode.paddock.fallow_depletion\nnode.paddock.usflow\nnode.paddock.crop_1_ks\nnode.paddock.et\nnode.paddock.et_vol\nnode.paddock.rain\nnode.paddock.rain_vol\nnode.paddock.intercepted\nnode.paddock.evap\nnode.paddock.excess\nnode.paddock.supply\nnode.paddock.escape\nnode.paddock.bypass\nnode.paddock.return_flow\nnode.paddock.dsflow\nnode.paddock.ds_1";
 
 /// A supply storage above the field, `river_lag` steps of routing between,
 /// and a gauge below. `{field}` is the field's properties after area and
@@ -100,7 +100,7 @@ fn load_err(ini: &str) -> String {
 fn series(model: &mut Model, name: &str) -> Vec<f64> {
     let idx = model.data_cache.get_series_idx(name, false)
         .unwrap_or_else(|| panic!("missing series {}", name));
-    model.data_cache.series[idx].values.clone()
+    model.data_cache.series(idx).values.clone()
 }
 
 /// The crop's states and orders are per slot: `depletion` is `crop_1_depletion`
@@ -131,8 +131,7 @@ fn assert_balance_closes(model: &mut Model) {
         let d_held = -(dep[t] - dep[t - 1]) * area;
         assert_close(rain[t] - intercepted[t] * area + supply[t] - escape[t], et[t] + excess[t] + d_held, &format!("soil balance on step {t}"));
         assert_close(usflow[t], supply[t] + bypass[t], &format!("usflow on step {t}"));
-        assert_close(ds_1[t] + return_flow[t], bypass[t] + excess[t], &format!("ds_1 + ds_2 on step {t}"));
-        assert_close(s(model, "ds_2")[t], return_flow[t], &format!("ds_2 on step {t}"));
+        assert_close(ds_1[t] + return_flow[t], bypass[t] + excess[t], &format!("ds_1 + return flow on step {t}"));
     }
 }
 
@@ -212,6 +211,7 @@ fn test_return_flow_with_no_link_leaves_the_model_at_the_field() {
     let mut model = run(&rig(0, "evap = 2\nkcb = 1\np = 0.5\ninitial_depletion = 40\nrain = if(var.day.n == 2, 10, 0)\norder = 100\nreturn_fraction = 0.5"));
     let returned: f64 = s(&mut model, "return_flow").iter().sum();
     assert_close(returned, 7.6, "half of the 15.2 ML of excess on day 2");
+    assert_close(s(&mut model, "dsflow")[1], s(&mut model, "ds_1")[1], "dsflow is ds_1: there is no ds_2");
     let mbal: std::collections::HashMap<String, f64> = model.get_mass_balance_data().into_iter()
         .map(|(name, _, v)| (name, v)).collect();
     let passed_outlet: f64 = series(&mut model, "node.outlet.usflow").iter().sum();
@@ -315,8 +315,9 @@ fn test_interception_takes_the_first_of_the_rain() {
 #[test]
 fn test_return_flow_is_the_share_of_excess_the_farm_catches() {
     // 100 ML ordered against 42.4 mm of room (84.8 ML): 15.2 bypassed, and bypass goes down
-    // ds_1 whole. Day 2: 7.6 mm of excess (15.2 ML); with return_fraction 0.75, 11.4 leaves on
-    // ds_2 as return flow and 3.8 goes down ds_1 with the bypass. Nothing is lost.
+    // ds_1 whole. Day 2: 7.6 mm of excess (15.2 ML); with return_fraction 0.75, 11.4 is the
+    // return flow and 3.8 goes down ds_1 with the bypass. The rig has no link on ds_2, so the
+    // field has no ds_2: the return flow leaves the model here, and dsflow is ds_1 (ADR-0026).
     let mut model = run(&rig(0, "evap = 2\nkcb = 1\np = 0.5\ninitial_depletion = 40\nrain = if(var.day.n == 2, 10, 0)\norder = 100\nreturn_fraction = 0.75"));
     assert_close(s(&mut model, "bypass")[0], 15.2, "bypass");
     assert_eq!(s(&mut model, "return_flow")[0], 0.0, "no excess, nothing to return");
@@ -324,9 +325,8 @@ fn test_return_flow_is_the_share_of_excess_the_farm_catches() {
     assert_close(s(&mut model, "excess")[1], 15.2, "excess");
     assert_eq!(s(&mut model, "bypass")[1], 100.0);
     assert_close(s(&mut model, "return_flow")[1], 11.4, "15.2 x 0.75");
-    assert_close(s(&mut model, "ds_2")[1], 11.4, "ds_2");
     assert_close(s(&mut model, "ds_1")[1], 103.8, "bypass + the other 3.8");
-    assert_close(s(&mut model, "dsflow")[1], 115.2, "dsflow");
+    assert_close(s(&mut model, "dsflow")[1], 103.8, "dsflow is the outlets that exist");
     assert_balance_closes(&mut model);
 }
 

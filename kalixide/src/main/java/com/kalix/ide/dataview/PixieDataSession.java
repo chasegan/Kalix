@@ -75,22 +75,32 @@ public final class PixieDataSession implements FindableData {
 
     /** One immutable load result; the volatile hand-off between worker and views. */
     private static final class Snapshot {
-        static final Snapshot LOADING = new Snapshot(false, null, List.of(), new long[0]);
+        static final Snapshot LOADING = new Snapshot(false, null, List.of(), new long[0], List.of());
 
         final boolean loaded;
         final String refusal; // non-null: why there is no data to show
         final List<NamedSeries> series;
         final long[] unionTimesMillis;
 
-        Snapshot(boolean loaded, String refusal, List<NamedSeries> series, long[] unionTimesMillis) {
+        /**
+         * The store's keys to the series shown. They are never asked for again here. They
+         * are kept because a file stays open in {@link PixieStore} only while one of its
+         * keys is held, and while this file is open there, another window that loads it
+         * (the Run Manager) is given these same decoded series and not a second copy.
+         */
+        final List<PixieSeriesKey> keys;
+
+        Snapshot(boolean loaded, String refusal, List<NamedSeries> series, long[] unionTimesMillis,
+                 List<PixieSeriesKey> keys) {
             this.loaded = loaded;
             this.refusal = refusal;
             this.series = series;
             this.unionTimesMillis = unionTimesMillis;
+            this.keys = keys;
         }
 
         static Snapshot refused(String reason) {
-            return new Snapshot(true, reason, List.of(), new long[0]);
+            return new Snapshot(true, reason, List.of(), new long[0], List.of());
         }
     }
 
@@ -158,7 +168,8 @@ public final class PixieDataSession implements FindableData {
     private void loadOnce() {
         Snapshot fresh;
         try {
-            // Re-opening re-reads the records only if the file changed on disk.
+            // Re-opening re-reads the records only if the file changed on disk. The keys go
+            // into the snapshot, which is what keeps the file open in the store (issue #437).
             PixieStore store = PixieStore.shared();
             List<PixieSeriesKey> keys = store.open(file);
             List<PixieReader.SeriesInfo> infos = new ArrayList<>(keys.size());
@@ -199,7 +210,7 @@ public final class PixieDataSession implements FindableData {
                     // Dotted names nest as a whole-file read's would (NamedSeries.dotted).
                     series.add(NamedSeries.dotted(infos.get(i).name(), data));
                 }
-                fresh = new Snapshot(true, null, List.copyOf(series), unionTimestamps(series));
+                fresh = new Snapshot(true, null, List.copyOf(series), unionTimestamps(series), keys);
             }
         } catch (IOException | RuntimeException | OutOfMemoryError e) {
             // Out of memory despite the gate (e.g. the rest of the IDE is using more

@@ -104,7 +104,7 @@ pub fn get_context() -> (SimPhase, Option<ContextItem>) {
     (phase, item)
 }
 
-/// Clear the simulation context (called when simulation completes or before starting)
+/// Clear the simulation context (called before a run starts and when it ends, however it ends)
 pub fn clear_context() {
     SIM_PHASE.with(|c| c.set(SimPhase::Unknown));
     SIM_NODE.with(|c| c.set(NO_NODE));

@@ -38,7 +38,7 @@ fn test_model_1_io_ini_read() {
     //Outputs
     for output_name in &m.outputs {
         let idx = m.data_cache.get_existing_series_idx(output_name).unwrap();
-        let ts = m.data_cache.series[idx].clone();
+        let ts = m.data_cache.series(idx).clone();
         println!("output: {}, idx: {}, len:{}", output_name, idx, ts.len());
     }
 
@@ -51,7 +51,7 @@ fn test_model_1_io_ini_read() {
     println!("Printing the data cache");
     m.data_cache.print();
     println!(" ");
-    for temp in &m.data_cache.series {
+    for temp in m.data_cache.all_series() {
          temp.print();
     }
 }
@@ -67,7 +67,7 @@ fn test_model_2_io_ini_read() {
 
     //Check the results
     let ds_idx = m.data_cache.get_series_idx("node.my_inflow_node.dsflow", false).unwrap();
-    let ans = &m.data_cache.series[ds_idx];
+    let ans = m.data_cache.series(ds_idx);
     assert_eq!(ans.len(), 6);
     assert_eq!(ans.sum(), 38.1);
     println!("Start timestamp: {}", ans.start_timestamp);
@@ -110,7 +110,7 @@ fn test_model_3_io_ini_read() {
     //Outputs
     for output_name in &m.outputs {
         let idx = m.data_cache.get_existing_series_idx(output_name).unwrap();
-        let ts = m.data_cache.series[idx].clone();
+        let ts = m.data_cache.series(idx).clone();
         println!("output: {}, idx: {}, len:{}", output_name, idx, ts.len());
     }
 
@@ -168,7 +168,7 @@ fn test_model_4() {
 
             let sim_len = model.configuration.sim_nsteps;
 
-            let node3_dsflow = model.data_cache.series[model.data_cache.get_existing_series_idx("node.node3.dsflow").unwrap()].clone();
+            let node3_dsflow = model.data_cache.series(model.data_cache.get_existing_series_idx("node.node3.dsflow").unwrap()).clone();
             //println!("node3_dsflow: {}", node3_dsflow.mean());
 
             assert!((node3_dsflow.mean() - 300.0).abs() < 1e-12);

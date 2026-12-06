@@ -133,6 +133,22 @@ accounts = name, size, initial,
 "#);
     let err = IniModelIO::read_model_string(&ini).err().expect("expected a load error").to_string();
     assert!(err.contains("outside [0, size"), "unexpected error: {}", err);
+
+    // NaN parses as a number but is refused as one, in either column
+    let ini = model_with_acc(
+        r#"[acc.g1]
+accounts = name, size, initial,
+           a1, 42, nan,
+"#);
+    let err = IniModelIO::read_model_string(&ini).err().expect("expected a load error").to_string();
+    assert!(err.contains("Invalid initial balance 'nan' for account 'a1': must be a number"), "unexpected error: {}", err);
+    let ini = model_with_acc(
+        r#"[acc.g1]
+accounts = name, size, initial,
+           a1, NaN, 0,
+"#);
+    let err = IniModelIO::read_model_string(&ini).err().expect("expected a load error").to_string();
+    assert!(err.contains("Invalid size 'NaN' for account 'a1': must be a number"), "unexpected error: {}", err);
 }
 
 #[test]
@@ -294,7 +310,7 @@ node.u1.diversion
     model.run().expect("simulation should run");
 
     let idx = model.data_cache.get_series_idx("node.u1.diversion", false).expect("diversion series");
-    let series = model.data_cache.series[idx].clone();
+    let series = model.data_cache.series(idx).clone();
     assert_eq!(series.values[0], 8.0, "day 1: full demand met (5 + 3 across accounts)");
     assert_eq!(series.values[1], 7.0, "day 2: only b_second's remaining 7");
     assert_eq!(series.values[2], 0.0, "day 3: both accounts empty");

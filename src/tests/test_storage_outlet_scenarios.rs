@@ -32,6 +32,9 @@ const AREA_DIMS: &str = "0, 0, 0, 0, \
 
 fn node(dims: &str) -> StorageNode {
     let mut n = StorageNode::new();
+    // The node is stepped on its own here, with no model to tell it its links. The tests
+    // release through all four outlets, so all four are taken to have one (ADR-0026 §2).
+    n.outlet_linked = [true; 4];
     n.name = "scenario".to_string();
     n.dimensions = Table::from_csv_string(dims, 4, false).unwrap();
     n

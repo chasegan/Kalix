@@ -6,8 +6,8 @@ use std::fs::File;
 use std::io::{BufReader, Read, Seek, SeekFrom};
 
 use super::{
-    crc32, Codec, PixieError, CHUNK_FIXED_LEN, END_LEN, HEADER_LEN, MAGIC, MAX_CHUNK_STEPS,
-    TABLE_ENTRY_LEN, TAG_CHUNK, TAG_DEFINE, TAG_END, VERSION,
+    crc32, Codec, PixieError, CHUNK_FIXED_LEN, HEADER_LEN, MAGIC, MAX_CHUNK_STEPS,
+    TABLE_ENTRY_LEN, TAG_CHUNK, TAG_DEFINE, VERSION,
 };
 use crate::tid::utils::{u64_to_date_string_for_step_size, wrap_to_u64};
 use crate::timeseries::Timeseries;
@@ -52,6 +52,15 @@ impl SeriesEntry {
         self.len == 0
     }
 
+    /// The timestamp one step after the last value, on a step of `step_size`
+    /// seconds, or `None` if the series is empty. A chunk that extends the
+    /// series starts here.
+    pub fn end(&self, step_size: u64) -> Option<i64> {
+        // Each chunk's end was checked to be a timestamp when the records were
+        // walked, so the sum fits. The product alone may not fit 64 bits.
+        self.start.map(|start| (start as i128 + self.len as i128 * step_size as i128) as i64)
+    }
+
     /// Bytes the series' blocks take in the file.
     pub fn stored_bytes(&self) -> u64 {
         self.blocks.iter().map(|block| block.length as u64).sum()
@@ -80,6 +89,11 @@ pub struct PixieFile {
     path: String,
     step_size: u64,
     series: Vec<SeriesEntry>,
+    /// The length of the file when its records were walked.
+    walked_len: u64,
+    /// Where the last whole record ends. Less than `walked_len` if the file
+    /// ends inside a record.
+    whole_len: u64,
 }
 
 /// Reads the records of one file in order, tracking the offset for messages.
@@ -88,6 +102,8 @@ struct Walk<'a> {
     reader: BufReader<File>,
     offset: u64,
     file_len: u64,
+    /// Set when a record is found to run past the end of the file.
+    ends_inside_a_record: bool,
 }
 
 impl Walk<'_> {
@@ -95,9 +111,14 @@ impl Walk<'_> {
         Err(PixieError::Format(format!("'{}' at byte {at}: {what}", self.path)))
     }
 
+    fn ends_inside<T>(&mut self, record_start: u64) -> Result<T, PixieError> {
+        self.ends_inside_a_record = true;
+        self.invalid(record_start, "the file ends inside this record")
+    }
+
     fn take(&mut self, buffer: &mut [u8], record_start: u64) -> Result<(), PixieError> {
         if self.offset + buffer.len() as u64 > self.file_len {
-            return self.invalid(record_start, "the file ends inside this record");
+            return self.ends_inside(record_start);
         }
         self.reader
             .read_exact(buffer)
@@ -109,7 +130,7 @@ impl Walk<'_> {
     fn take_vec(&mut self, len: u64, record_start: u64) -> Result<Vec<u8>, PixieError> {
         // Checked before allocating, so a damaged length cannot ask for more than the file holds.
         if self.offset + len > self.file_len {
-            return self.invalid(record_start, "the file ends inside this record");
+            return self.ends_inside(record_start);
         }
         let mut buffer = vec![0u8; len as usize];
         self.take(&mut buffer, record_start)?;
@@ -121,13 +142,148 @@ fn u32_at(bytes: &[u8], at: usize) -> u32 {
     u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap())
 }
 
+/// Reads the record at `record_start` and adds what it holds to `series`.
+/// Nothing is added to `series` for a record that the file ends inside.
+fn read_record(
+    walk: &mut Walk,
+    series: &mut Vec<SeriesEntry>,
+    step_size: u64,
+    record_start: u64,
+) -> Result<(), PixieError> {
+    let file_len = walk.file_len;
+    let mut tag = [0u8; 1];
+    walk.take(&mut tag, record_start)?;
+    match tag[0] {
+        TAG_DEFINE => {
+            let mut name_len = [0u8; 4];
+            walk.take(&mut name_len, record_start)?;
+            let name = walk.take_vec(u32::from_le_bytes(name_len) as u64, record_start)?;
+            let mut crc = [0u8; 4];
+            walk.take(&mut crc, record_start)?;
+            if crc32(&[&tag, &name_len, &name]) != u32::from_le_bytes(crc) {
+                return walk.invalid(record_start, "a define record's checksum does not match");
+            }
+            let Ok(name) = String::from_utf8(name) else {
+                return walk.invalid(record_start, "a series name is not valid UTF-8");
+            };
+            series.push(SeriesEntry { name, start: None, len: 0, blocks: Vec::new() });
+        }
+        TAG_CHUNK => {
+            let mut fixed = [0u8; CHUNK_FIXED_LEN];
+            fixed[0] = tag[0];
+            walk.take(&mut fixed[1..], record_start)?;
+            let start = i64::from_le_bytes(fixed[1..9].try_into().unwrap());
+            let steps = u32_at(&fixed, 9);
+            let block_count = u32_at(&fixed, 13) as usize;
+            // A series appears once at most, so the count is bounded by
+            // the series defined. This also bounds the table read below.
+            if block_count == 0 || block_count > series.len() {
+                return walk.invalid(
+                    record_start,
+                    format!("a chunk has {block_count} blocks with {} series defined", series.len()),
+                );
+            }
+            let table = walk.take_vec((block_count * TABLE_ENTRY_LEN) as u64, record_start)?;
+            let mut crc = [0u8; 4];
+            walk.take(&mut crc, record_start)?;
+            if crc32(&[&fixed, &table]) != u32::from_le_bytes(crc) {
+                return walk.invalid(record_start, "a chunk record's checksum does not match");
+            }
+            if steps == 0 || steps as usize > MAX_CHUNK_STEPS {
+                return walk.invalid(
+                    record_start,
+                    format!("a chunk has {steps} steps, outside 1 to {MAX_CHUNK_STEPS}"),
+                );
+            }
+
+            // The same limit the writer holds: the chunk's end is a timestamp.
+            let end = start as i128 + steps as i128 * step_size as i128;
+            if i64::try_from(end).is_err() {
+                return walk.invalid(record_start, "a chunk ends beyond the range of a timestamp");
+            }
+
+            // The blocks follow the table. This is checked before the table is
+            // taken up, so a chunk the file ends inside adds nothing to a series.
+            let blocks_len: u64 = table.chunks_exact(TABLE_ENTRY_LEN).map(|entry| u32_at(entry, 5) as u64).sum();
+            if walk.offset + blocks_len > file_len {
+                return walk.ends_inside(record_start);
+            }
+
+            let mut block_offset = walk.offset;
+            let mut previous: Option<usize> = None;
+            for entry in table.chunks_exact(TABLE_ENTRY_LEN) {
+                let number = u32_at(entry, 0) as usize;
+                let length = u32_at(entry, 5);
+                if previous.is_some_and(|p| number <= p) {
+                    return walk.invalid(record_start, format!("series {number} is out of order in a chunk"));
+                }
+                previous = Some(number);
+                let Some(one) = series.get_mut(number) else {
+                    return walk.invalid(
+                        record_start,
+                        format!("a chunk refers to series {number}, which is not defined"),
+                    );
+                };
+                match one.start {
+                    None => one.start = Some(start),
+                    Some(_) if step_size == 0 => {
+                        return walk.invalid(
+                            record_start,
+                            format!("series '{}' has more than one value and the step size is unknown", one.name),
+                        )
+                    }
+                    Some(first) => {
+                        let expected = first as i128 + one.len as i128 * step_size as i128;
+                        if expected != start as i128 {
+                            return walk.invalid(
+                                record_start,
+                                format!("a chunk for series '{}' does not continue from the previous one", one.name),
+                            );
+                        }
+                    }
+                }
+                if step_size == 0 && steps != 1 {
+                    return walk.invalid(record_start, "a chunk has more than one step and the step size is unknown");
+                }
+                let too_short = Codec::from_id(entry[4])
+                    .is_some_and(|codec| (length as usize) < codec.min_block_len(steps as usize));
+                if too_short {
+                    return walk.invalid(
+                        record_start,
+                        format!(
+                            "a block of {length} bytes for series '{}' is too short to hold {steps} values",
+                            one.name
+                        ),
+                    );
+                }
+                one.len += steps as usize;
+                one.blocks.push(BlockRef {
+                    offset: block_offset,
+                    length,
+                    crc: u32_at(entry, 9),
+                    codec_id: entry[4],
+                    steps,
+                });
+                block_offset += length as u64;
+            }
+            let path = walk.path;
+            walk.reader
+                .seek(SeekFrom::Start(block_offset))
+                .map_err(|e| PixieError::Io(format!("Reading '{path}': {e}")))?;
+            walk.offset = block_offset;
+        }
+        other => return walk.invalid(record_start, format!("unknown record tag {other}")),
+    }
+    Ok(())
+}
+
 impl PixieFile {
     /// Opens `path` and walks its records. No values are read.
     pub fn open(path: &str) -> Result<PixieFile, PixieError> {
         let open_error = |e: std::io::Error| PixieError::Io(format!("Failed to open file '{path}': {e}"));
         let file = File::open(path).map_err(open_error)?;
         let file_len = file.metadata().map_err(open_error)?.len();
-        let mut walk = Walk { path, reader: BufReader::new(file), offset: 0, file_len };
+        let mut walk = Walk { path, reader: BufReader::new(file), offset: 0, file_len, ends_inside_a_record: false };
 
         let mut header = [0u8; HEADER_LEN];
         if file_len < HEADER_LEN as u64 {
@@ -150,158 +306,49 @@ impl PixieFile {
         let step_size = u64::from_le_bytes(header[8..16].try_into().unwrap());
 
         let mut series: Vec<SeriesEntry> = Vec::new();
-        let mut ended = false;
+        // The records run to the end of the file. A file that stops after a
+        // whole record is valid. A file that stops inside a record was cut
+        // off while that record was being written: the whole records before
+        // it are read, and the part record is noted and left out.
+        let mut whole_len = walk.offset;
         while walk.offset < file_len {
             let record_start = walk.offset;
-            if ended {
-                return walk.invalid(record_start, "there are bytes after the end record");
-            }
-            let mut tag = [0u8; 1];
-            walk.take(&mut tag, record_start)?;
-            match tag[0] {
-                TAG_DEFINE => {
-                    let mut name_len = [0u8; 4];
-                    walk.take(&mut name_len, record_start)?;
-                    let name = walk.take_vec(u32::from_le_bytes(name_len) as u64, record_start)?;
-                    let mut crc = [0u8; 4];
-                    walk.take(&mut crc, record_start)?;
-                    if crc32(&[&tag, &name_len, &name]) != u32::from_le_bytes(crc) {
-                        return walk.invalid(record_start, "a define record's checksum does not match");
-                    }
-                    let Ok(name) = String::from_utf8(name) else {
-                        return walk.invalid(record_start, "a series name is not valid UTF-8");
-                    };
-                    series.push(SeriesEntry { name, start: None, len: 0, blocks: Vec::new() });
-                }
-                TAG_CHUNK => {
-                    let mut fixed = [0u8; CHUNK_FIXED_LEN];
-                    fixed[0] = tag[0];
-                    walk.take(&mut fixed[1..], record_start)?;
-                    let start = i64::from_le_bytes(fixed[1..9].try_into().unwrap());
-                    let steps = u32_at(&fixed, 9);
-                    let block_count = u32_at(&fixed, 13) as usize;
-                    // A series appears once at most, so the count is bounded by
-                    // the series defined. This also bounds the table read below.
-                    if block_count == 0 || block_count > series.len() {
-                        return walk.invalid(
-                            record_start,
-                            format!("a chunk has {block_count} blocks with {} series defined", series.len()),
-                        );
-                    }
-                    let table = walk.take_vec((block_count * TABLE_ENTRY_LEN) as u64, record_start)?;
-                    let mut crc = [0u8; 4];
-                    walk.take(&mut crc, record_start)?;
-                    if crc32(&[&fixed, &table]) != u32::from_le_bytes(crc) {
-                        return walk.invalid(record_start, "a chunk record's checksum does not match");
-                    }
-                    if steps == 0 || steps as usize > MAX_CHUNK_STEPS {
-                        return walk.invalid(
-                            record_start,
-                            format!("a chunk has {steps} steps, outside 1 to {MAX_CHUNK_STEPS}"),
-                        );
-                    }
-
-                    // The same limit the writer holds: the chunk's end is a timestamp.
-                    let end = start as i128 + steps as i128 * step_size as i128;
-                    if i64::try_from(end).is_err() {
-                        return walk.invalid(record_start, "a chunk ends beyond the range of a timestamp");
-                    }
-
-                    let mut block_offset = walk.offset;
-                    let mut previous: Option<usize> = None;
-                    for entry in table.chunks_exact(TABLE_ENTRY_LEN) {
-                        let number = u32_at(entry, 0) as usize;
-                        let length = u32_at(entry, 5);
-                        if previous.is_some_and(|p| number <= p) {
-                            return walk.invalid(record_start, format!("series {number} is out of order in a chunk"));
-                        }
-                        previous = Some(number);
-                        let Some(one) = series.get_mut(number) else {
-                            return walk.invalid(
-                                record_start,
-                                format!("a chunk refers to series {number}, which is not defined"),
-                            );
-                        };
-                        match one.start {
-                            None => one.start = Some(start),
-                            Some(_) if step_size == 0 => {
-                                return walk.invalid(
-                                    record_start,
-                                    format!("series '{}' has more than one value and the step size is unknown", one.name),
-                                )
-                            }
-                            Some(first) => {
-                                let expected = first as i128 + one.len as i128 * step_size as i128;
-                                if expected != start as i128 {
-                                    return walk.invalid(
-                                        record_start,
-                                        format!("a chunk for series '{}' does not continue from the previous one", one.name),
-                                    );
-                                }
-                            }
-                        }
-                        if step_size == 0 && steps != 1 {
-                            return walk.invalid(record_start, "a chunk has more than one step and the step size is unknown");
-                        }
-                        let too_short = Codec::from_id(entry[4])
-                            .is_some_and(|codec| (length as usize) < codec.min_block_len(steps as usize));
-                        if too_short {
-                            return walk.invalid(
-                                record_start,
-                                format!(
-                                    "a block of {length} bytes for series '{}' is too short to hold {steps} values",
-                                    one.name
-                                ),
-                            );
-                        }
-                        one.len += steps as usize;
-                        one.blocks.push(BlockRef {
-                            offset: block_offset,
-                            length,
-                            crc: u32_at(entry, 9),
-                            codec_id: entry[4],
-                            steps,
-                        });
-                        block_offset += length as u64;
-                    }
-                    if block_offset > file_len {
-                        return walk.invalid(record_start, "the file ends inside this chunk's blocks");
-                    }
-                    walk.reader
-                        .seek(SeekFrom::Start(block_offset))
-                        .map_err(|e| PixieError::Io(format!("Reading '{path}': {e}")))?;
-                    walk.offset = block_offset;
-                }
-                TAG_END => {
-                    let mut rest = [0u8; END_LEN - 1];
-                    walk.take(&mut rest, record_start)?;
-                    if crc32(&[&tag, &rest[..4]]) != u32_at(&rest, 4) {
-                        return walk.invalid(record_start, "the end record's checksum does not match");
-                    }
-                    let count = u32_at(&rest, 0) as usize;
-                    if count != series.len() {
-                        return walk.invalid(
-                            record_start,
-                            format!("the end record counts {count} series where {} are defined", series.len()),
-                        );
-                    }
-                    ended = true;
-                }
-                other => return walk.invalid(record_start, format!("unknown record tag {other}")),
+            match read_record(&mut walk, &mut series, step_size, record_start) {
+                Ok(()) => whole_len = walk.offset,
+                Err(_) if walk.ends_inside_a_record => break,
+                Err(refusal) => return Err(refusal),
             }
         }
-        if !ended {
-            return walk.invalid(
-                file_len,
-                "the file has no end record, so it was not finished being written",
-            );
-        }
-        Ok(PixieFile { path: path.to_string(), step_size, series })
+        Ok(PixieFile { path: path.to_string(), step_size, series, walked_len: file_len, whole_len })
     }
 
     /// The step size of every series in the file, in seconds. 0 means unknown.
     pub fn step_size(&self) -> u64 {
         self.step_size
+    }
+
+    /// The length the file had when its records were walked.
+    pub(super) fn walked_len(&self) -> u64 {
+        self.walked_len
+    }
+
+    /// Where the last whole record ends.
+    #[cfg(test)]
+    pub(super) fn whole_len(&self) -> u64 {
+        self.whole_len
+    }
+
+    /// The bytes at the end of the file that are part of a record and were
+    /// left out, or 0. A file has them when its writer was stopped while it
+    /// was writing a record.
+    pub fn incomplete_bytes(&self) -> u64 {
+        self.walked_len - self.whole_len
+    }
+
+    /// For each series, the timestamp its next chunk must start at, or `None`
+    /// while it is empty.
+    pub(super) fn next_starts(&self) -> Vec<Option<i64>> {
+        self.series.iter().map(|entry| entry.end(self.step_size)).collect()
     }
 
     /// The series, in the order they are defined.
@@ -337,12 +384,20 @@ impl PixieFile {
             seconds => format!("step {seconds} s"),
         };
         let mut text = format!("{}: {} series, {step}\n", self.path, self.series.len());
+        if self.incomplete_bytes() > 0 {
+            text.push_str(&format!(
+                "The file ends inside a record. Its last {} bytes are part of that record and are not read.\n",
+                self.incomplete_bytes()
+            ));
+        }
         let mut rows = vec![["series", "values", "start", "end", "codec", "bytes", "name"].map(String::from)];
         for (number, entry) in self.series.iter().enumerate() {
             let date = |timestamp: i64| u64_to_date_string_for_step_size(wrap_to_u64(timestamp), self.step_size);
             let (start, end) = match entry.start {
                 Some(start) => {
-                    (date(start), date(start + (entry.len as i64 - 1) * self.step_size as i64))
+                    // Summed in 128 bits, as `SeriesEntry::end` is.
+                    let last = start as i128 + (entry.len as i128 - 1) * self.step_size as i128;
+                    (date(start), date(last as i64))
                 }
                 None => ("-".to_string(), "-".to_string()),
             };

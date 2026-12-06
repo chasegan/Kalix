@@ -39,8 +39,8 @@ All node outputs are accessible in this way. Some common ones are:
 | Variable | Description |
 | --- | --- |
 | `usflow` | Upstream flow (flow entering the node) |
-| `dsflow` | Downstream flow (flow leaving the node) |
-| `ds_1` | Downstream flow on link 1 (alias for dsflow) |
+| `dsflow` | Downstream flow: the total down the node's outlets. See [Outlets](conventions.md#outlets) |
+| `ds_1` | Downstream flow on link 1. On a node with one outlet this equals `dsflow` |
 | `inflow` | Inflow to the node |
 | `volume` | Storage volume |
 | `loss` | Losses (e.g., seepage, evaporation) |
@@ -75,7 +75,7 @@ You can access previous timestep values using offset syntax:
 node.<name>.<output>[offset, default_value]
 ```
 
-**Important:** Only **negative offsets** (past values) are supported for node references. Forward lookups are not allowed because future values haven’t been computed yet.
+**Important:** Only **negative offsets** (past values) are supported for node references. Forward lookups are not allowed because future values haven’t been computed yet. The same holds for everything else the run computes: `var.*`, `acc.*` and `ras.*` references.
 
 **Examples:**
 

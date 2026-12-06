@@ -46,7 +46,7 @@ fn add_series(dc: &mut DataCache, name: &str, values: &[f64], critical: bool) ->
     for &v in values {
         ts.push_value(v);
     }
-    dc.series[idx] = ts;
+    dc.set_series(idx, ts);
     idx
 }
 
@@ -935,12 +935,12 @@ fn test_model_sum_since_month_boundary() {
 
     let up_idx = model.data_cache.get_existing_series_idx("node.up.dsflow")
         .expect("node.up.dsflow should exist");
-    let up = &model.data_cache.series[up_idx].values;
+    let up = &model.data_cache.series(up_idx).values;
     assert_series(up, &[10.0, 10.0, 10.0, 10.0], "node.up.dsflow");
 
     let calc_idx = model.data_cache.get_existing_series_idx("node.calc.dsflow")
         .expect("node.calc.dsflow should exist");
-    let calc = &model.data_cache.series[calc_idx].values;
+    let calc = &model.data_cache.series(calc_idx).values;
     // usflow(10) + sum_since = 10 + [10,20,10,20].
     assert_series(calc, &[20.0, 30.0, 20.0, 30.0], "node.calc.dsflow");
 }
@@ -954,11 +954,11 @@ fn test_model_run_twice_identical() {
 
     model.run().expect("first run should succeed");
     let idx = model.data_cache.get_existing_series_idx("node.calc.dsflow").unwrap();
-    let first: Vec<f64> = model.data_cache.series[idx].values.clone();
+    let first: Vec<f64> = model.data_cache.series(idx).values.clone();
 
     model.run().expect("second run should succeed");
     let idx2 = model.data_cache.get_existing_series_idx("node.calc.dsflow").unwrap();
-    let second: Vec<f64> = model.data_cache.series[idx2].values.clone();
+    let second: Vec<f64> = model.data_cache.series(idx2).values.clone();
 
     assert_eq!(first, second, "two runs must produce identical stateful outputs");
     assert_eq!(first, vec![20.0, 30.0, 20.0, 30.0], "hand-computed sanity check");
@@ -1006,12 +1006,12 @@ node.calc.inflow
 
     model.run().expect("first run should succeed");
     let idx = model.data_cache.get_existing_series_idx("node.calc.inflow").unwrap();
-    let first: Vec<f64> = model.data_cache.series[idx].values.clone();
+    let first: Vec<f64> = model.data_cache.series(idx).values.clone();
     assert_series(&first, &[-1.0, -1.0, 1.0, 1.0], "node.calc.inflow");
 
     model.run().expect("second run should succeed");
     let idx2 = model.data_cache.get_existing_series_idx("node.calc.inflow").unwrap();
-    let second: Vec<f64> = model.data_cache.series[idx2].values.clone();
+    let second: Vec<f64> = model.data_cache.series(idx2).values.clone();
     assert_eq!(first, second,
         "the second run must re-apply the -1 init, not carry the held sample over");
 }

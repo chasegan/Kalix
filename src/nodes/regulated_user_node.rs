@@ -7,6 +7,7 @@ use crate::misc::location::Location;
 use crate::numerical::fifo_buffer::FifoBuffer;
 
 const MAX_DS_LINKS: usize = 4;
+const DS_2_OUTLET: u8 = 1; // Outlets are zero-based: ds_2 is 1
 
 /// An outlet that the user supplies water down: ds_2, ds_3 or ds_4. A node on it (a field,
 /// say) places its orders with the user. The user adds them to its own order, and when the
@@ -96,8 +97,8 @@ pub struct RegulatedUserNode {
     recorder_ids_ds_1: Option<usize>,
     recorder_idx_ds_1_order: Option<usize>,
 
-    // Supply outlets (ds_2 to ds_4): one entry per outlet that has a link, added as the model
-    // is read (add_supply_outlet) and reset in initialise(). Empty for most users.
+    // Supply outlets (ds_2 to ds_4): one entry per outlet that has a link, set by the model
+    // before initialise() (set_supply_outlets) and reset in initialise(). Empty for most users.
     //
     // These two are declared last, with nothing above them moved, on measurement: see the
     // speed note in the commit that added supply outlets (ADR-0004 §3.4).
@@ -127,9 +128,15 @@ impl RegulatedUserNode {
         }
     }
 
-    /// Give the user a supply outlet. `outlet` is zero-based: ds_2 is 1.
-    pub fn add_supply_outlet(&mut self, outlet: u8) {
-        self.supply_outlets.push(SupplyOutlet { outlet, ..Default::default() });
+    /// Give the user a supply outlet for each of ds_2 to ds_4 that has a link. `linked` is
+    /// indexed by outlet, zero-based: ds_2 is 1. The model calls this before initialise().
+    pub fn set_supply_outlets(&mut self, linked: [bool; MAX_DS_LINKS]) {
+        self.supply_outlets.clear();
+        for outlet in DS_2_OUTLET..MAX_DS_LINKS as u8 {
+            if linked[outlet as usize] {
+                self.supply_outlets.push(SupplyOutlet { outlet, ..Default::default() });
+            }
+        }
     }
 
     /// The order this node places: its own order plus the orders accepted from its supply
@@ -272,7 +279,8 @@ impl Node for RegulatedUserNode {
         // Supply outlets: reset every run, with zero-length order buffers that the ordering
         // system (which initialises after the nodes) sizes from the travel time. Kept in
         // outlet order whatever order the model file gives them in, because that is the
-        // order they are served in when water or account balance runs short.
+        // order they are served in when water or account balance runs short. It also puts
+        // ds_2 first where it has a link, which is where the flow phase looks for it.
         self.supply_outlets.sort_by_key(|supply_outlet| supply_outlet.outlet);
         for i in 0..self.supply_outlets.len() {
             let outlet = self.supply_outlets[i].outlet;
@@ -383,8 +391,8 @@ impl RegulatedUserNode {
         // cap is the balance less those orders - the accounts' `committed`
         // forecast - and the order accepted now is committed in its turn, due in
         // the travel time. Only the diversion is ever debited; the account
-        // releases the commitment on the step the order falls due, delivered or
-        // not (AccountManager::end_of_step).
+        // releases the commitment at the start of the next step's ordering,
+        // delivered or not (AccountManager::start_of_ordering).
         // order_accounts extend the cap, and the portion of the approved order
         // beyond what the regular accounts can cover is debited from them NOW
         // (debit-on-order, excess-only, walked in list order). Regular accounts
@@ -560,10 +568,22 @@ impl RegulatedUserNode {
         }
         self.diversion = diversion_regulated + diversion_opportunistic;
 
-        // Extract the water and update internal_mbal. What goes down the supply outlets stays in the
-        // model; what the user keeps for its own use leaves it here.
+        // Extract the water and update internal_mbal. The user's own take goes down ds_2 with
+        // what that outlet was due, and stays in the model on that link. Where ds_2 has no
+        // link the own take leaves the model here.
         self.dsflow_primary = self.usflow - self.diversion;
-        self.internal_mbal -= if SUPPLY_OUTLETS { self.diversion - outlet_take } else { self.diversion };
+        if SUPPLY_OUTLETS {
+            let own_take = own_regulated + diversion_opportunistic;
+            let ds_2 = &mut self.supply_outlets[0]; // The outlets are sorted, so ds_2 is first if it has a link
+            if ds_2.outlet == DS_2_OUTLET {
+                ds_2.flow += own_take;
+                outlet_take += own_take;
+            } else {
+                self.internal_mbal -= own_take;
+            }
+        } else {
+            self.internal_mbal -= self.diversion;
+        }
 
         // Record results
         if let Some(idx) = self.recorder_idx_diversion {

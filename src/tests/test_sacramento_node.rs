@@ -39,7 +39,7 @@ fn test_sacramento_node_with_timeseries() {
 
     //Check the results
     let dsflow_idx = m.data_cache.get_series_idx("node.my_sac_node.dsflow", false).unwrap();
-    let total_runoff = m.data_cache.series[dsflow_idx].sum();
+    let total_runoff = m.data_cache.series(dsflow_idx).sum();
     let correct_answer = &csv_io::read_ts("./src/tests/example_data/fors/modelled_flow.csv").unwrap()[0];
     let correct_answer_total_runoff = correct_answer.sum();
     //println!("total_runoff: {}", total_runoff);
@@ -82,7 +82,7 @@ fn test_sacramento_node_with_timeseries_by_index() {
 
     //Check the results
     let dsflow_idx = m.data_cache.get_series_idx("node.my_sac_node.dsflow", false).unwrap();
-    let total_runoff = m.data_cache.series[dsflow_idx].sum();
+    let total_runoff = m.data_cache.series(dsflow_idx).sum();
     let correct_answer = &csv_io::read_ts("./src/tests/example_data/fors/modelled_flow.csv").unwrap()[0];
     let correct_answer_total_runoff = correct_answer.sum();
     //println!("total_runoff: {}", total_runoff);
@@ -132,7 +132,7 @@ fn test_sacramento_node_store_outputs() {
     //Read the results
     let mut series = |name: &str| -> Vec<f64> {
         let idx = m.data_cache.get_series_idx(&format!("node.my_sac_node.{}", name), false).unwrap();
-        m.data_cache.series[idx].values.clone()
+        m.data_cache.series(idx).values.clone()
     };
     let rain = series("rain");
     let evap = series("evap");

@@ -39,6 +39,21 @@ pub struct ConvertSummary {
     pub n_points: usize,
     /// Every file actually written.
     pub outputs: Vec<String>,
+    /// Bytes at the end of a Pixie input that were part of a record and were
+    /// left out, or 0. The output holds the whole records only.
+    pub incomplete_bytes: u64,
+}
+
+impl ConvertSummary {
+    /// A sentence saying that the input ended inside a record, or `None` if it did not.
+    pub fn incomplete_note(&self, input: &str) -> Option<String> {
+        (self.incomplete_bytes > 0).then(|| {
+            format!(
+                "'{input}' ends inside a record. Its last {} bytes are part of that record and were not converted",
+                self.incomplete_bytes
+            )
+        })
+    }
 }
 
 /// Names the format of `path` by extension, refusing what the engine cannot
@@ -93,11 +108,16 @@ pub fn convert_ts_file(
         ));
     }
 
+    let mut incomplete_bytes = 0;
     let series: Vec<Timeseries> = match input_format {
         // read_ts reads the compression off the input name.
         TsFileFormat::Csv => csv_io::read_ts(input).map_err(|e| format!("reading '{input}': {e}"))?,
         // The Pixie reader's messages name the file and the byte.
-        TsFileFormat::Pixie => pixie::read_all_series(input).map_err(String::from)?,
+        TsFileFormat::Pixie => {
+            let file = pixie::PixieFile::open(input).map_err(String::from)?;
+            incomplete_bytes = file.incomplete_bytes();
+            file.read_all().map_err(String::from)?
+        }
         TsFileFormat::OldPixie => {
             oldpixie::read_all_series(input).map_err(|e| format!("reading '{input}': {e}"))?
         }
@@ -140,7 +160,7 @@ pub fn convert_ts_file(
         format!("writing '{output}': {e}")
     })?;
 
-    Ok(ConvertSummary { n_series, n_points, outputs: vec![output.to_string()] })
+    Ok(ConvertSummary { n_series, n_points, outputs: vec![output.to_string()], incomplete_bytes })
 }
 
 #[cfg(test)]
@@ -169,6 +189,29 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_file(&self.0);
         }
+    }
+
+    /// A Pixie file that ends inside a record converts as its whole records,
+    /// onto itself too, and the summary says what was left out.
+    #[test]
+    fn a_pixie_input_that_ends_inside_a_record_converts_as_its_whole_records() {
+        let csv = Scratch::new("part.csv");
+        fs::write(&csv.0, "Date,flow\n2020-01-01,1.5\n2020-01-02,2.75\n").unwrap();
+        let pxy = Scratch::new("part.pxy");
+        let whole = convert_ts_file(&csv.0, &pxy.0, None).unwrap();
+        assert_eq!(whole.incomplete_bytes, 0);
+        assert!(whole.incomplete_note(&pxy.0).is_none());
+
+        // A second record that was stopped part-way.
+        let mut bytes = fs::read(&pxy.0).unwrap();
+        bytes.extend_from_slice(&[1, 9, 0, 0, 0, b'h', b'a']);
+        fs::write(&pxy.0, &bytes).unwrap();
+        let summary = convert_ts_file(&pxy.0, &pxy.0, None).unwrap();
+        assert_eq!((summary.n_series, summary.n_points, summary.incomplete_bytes), (1, 2, 7));
+        let note = summary.incomplete_note(&pxy.0).unwrap();
+        assert!(note.ends_with("Its last 7 bytes are part of that record and were not converted"), "{note}");
+        assert_eq!(pixie::PixieFile::open(&pxy.0).unwrap().incomplete_bytes(), 0);
+        assert_eq!(pixie::read_all_series(&pxy.0).unwrap()[0].values, vec![1.5, 2.75]);
     }
 
     #[test]

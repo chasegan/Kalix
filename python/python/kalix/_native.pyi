@@ -7,13 +7,19 @@ from numpy.typing import NDArray
 
 # pylint: disable=unused-argument
 
-def _read_pixie_raw(path: str) -> tuple[NDArray[np.int64], dict[str, NDArray[np.float64]]]: ...
+def _list_pixie_raw(
+    path: str,
+) -> tuple[int, list[str], list[int], list[int | None], list[int | None]]: ...
+def _read_pixie_raw(
+    path: str, series: list[str] | None = None
+) -> tuple[NDArray[np.int64], list[tuple[str, NDArray[np.float64]]]]: ...
 def _write_pixie_raw(
     path: str,
     series_names: list[str],
     timestamps_unix_seconds: NDArray[np.int64],
     values_per_series: list[NDArray[np.float64]],
     codec: str | None = None,
+    append: bool = False,
 ) -> None: ...
 def _convert_file_raw(
     input_path: str,
@@ -24,6 +30,7 @@ def _simulate_from_file(
     model_path: str,
     output_path: str | None = None,
     mass_balance_path: str | None = None,
+    stream_steps: int | None = None,
 ) -> None: ...
 def _optimise_from_file(
     config_path: str,

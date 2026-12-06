@@ -5,6 +5,8 @@ import com.kalix.ide.linter.model.ValidationResult;
 import com.kalix.ide.linter.model.ValidationRule;
 import com.kalix.ide.linter.parsing.INIModelParser;
 
+import java.util.Locale;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -20,6 +22,8 @@ public class ValidationUtils {
     private static final Pattern NODE_PROPERTY_REFERENCE_PATTERN = Pattern.compile("^node\\.([\\w_]+)\\.([\\w_]+)$");
     // var.<block>.<key> - a series written by a [var.*] block, recordable in [outputs]
     private static final Pattern VAR_OUTPUT_REFERENCE_PATTERN = Pattern.compile("^var\\.([\\w_]+)\\.([\\w_]+)$");
+    /** {@code ds_2}, {@code ds_3_order}: the outlet, and what follows it. */
+    private static final Pattern OUTLET_OUTPUT_PATTERN = Pattern.compile("(ds_[2-9])(?:_(.+))?", Pattern.CASE_INSENSITIVE);
     private static final String DSNODE_PARAM_PREFIX = "ds_";
 
     /**
@@ -184,8 +188,37 @@ public class ValidationUtils {
                 result.addIssue(line,
                               "Output property '" + outputProperty + "' is not allowed for node type '" + nodeType + "'. Allowed outputs: " + nodeTypeDef.allowedOutputs,
                               rule.getSeverity(), "invalid_output_property");
+                continue;
+            }
+
+            String missingOutlet = outputOfMissingOutlet(node, outputProperty);
+            if (missingOutlet != null) {
+                result.addIssue(line, missingOutlet, rule.getSeverity(), "output_of_missing_outlet");
             }
         }
+    }
+
+    /**
+     * An output of {@code ds_2} or above on a node whose section gives that outlet no
+     * link. Those outlets exist only where the model file defines them, so the engine
+     * records nothing under the name (ADR-0026 §2). The {@code force_release} output is a
+     * property the modeller wrote, and is recorded with or without the outlet.
+     *
+     * @return the message, or null where the output is not one of these
+     */
+    static String outputOfMissingOutlet(INIModelParser.NodeSection node, String outputProperty) {
+        Matcher matcher = OUTLET_OUTPUT_PATTERN.matcher(outputProperty);
+        if (!matcher.matches() || "force_release".equalsIgnoreCase(matcher.group(2))) {
+            return null;
+        }
+        String outlet = matcher.group(1).toLowerCase(Locale.ROOT);
+        for (String key : node.getProperties().keySet()) {
+            if (key.equalsIgnoreCase(outlet)) {
+                return null;
+            }
+        }
+        return "Node '" + node.getNodeName() + "' has no " + outlet + ", so it has no output '" + outputProperty
+            + "'. An outlet above ds_1 exists only where it has a link, such as '" + outlet + " = some_node'.";
     }
 
     /**
@@ -327,6 +360,6 @@ public class ValidationUtils {
             return "Output property '" + outputProperty + "' is not allowed for node type '" + nodeType + "'. Allowed outputs: " + nodeTypeDef.allowedOutputs;
         }
 
-        return null; // Valid
+        return outputOfMissingOutlet(node, outputProperty); // null where valid
     }
 }

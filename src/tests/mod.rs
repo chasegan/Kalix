@@ -135,6 +135,9 @@ mod test_fn_section_io;
 mod test_fn_inline;
 
 #[cfg(test)]
+mod test_error_context;
+
+#[cfg(test)]
 mod test_var_blocks;
 
 #[cfg(test)]
@@ -171,6 +174,8 @@ mod test_negative_flow;
 
 // Unregulated user: supply outlets (ds_2 to ds_4)
 mod test_unregulated_user_supply_outlets;
+mod test_splitter_without_ds_2;
+mod test_storage_without_an_outlet;
 
 // Regulated user: supply outlets (ds_2 to ds_4)
 mod test_regulated_user_supply_outlets;
@@ -198,6 +203,7 @@ mod test_splitter_regulated_effluent;
 mod test_rerun_state;
 mod test_output_casing;
 mod test_static_properties;
+mod test_streaming_results;
 mod test_linter_schema;
 
 // Loss node: the optional `rate` expression overriding the loss table

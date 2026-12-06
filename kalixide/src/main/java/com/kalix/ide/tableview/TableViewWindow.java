@@ -5,6 +5,7 @@ import com.kalix.ide.constants.AppConstants;
 import com.kalix.ide.constants.UIConstants;
 import com.kalix.ide.icons.MenuIcons;
 import com.kalix.ide.utils.DialogUtils;
+import com.kalix.ide.components.TablePopupMenu;
 import org.kordamp.ikonli.fontawesome6.FontAwesomeSolid;
 import org.kordamp.ikonli.swing.FontIcon;
 
@@ -33,8 +34,6 @@ import java.awt.datatransfer.DataFlavor;
 import java.awt.datatransfer.StringSelection;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
-import java.awt.event.MouseAdapter;
-import java.awt.event.MouseEvent;
 
 /**
  * Dialog window for editing table-based property values.
@@ -169,6 +168,13 @@ public class TableViewWindow extends JDialog {
      * Sets up right-click context menu for the table.
      */
     private void setupContextMenu() {
+        // A right-click outside the selection moves it there first, so the menu acts on
+        // the cell under the pointer (ADR-0002 §4).
+        TablePopupMenu.install(table, this::buildContextMenu);
+    }
+
+    /** A new context menu for the table. */
+    private JPopupMenu buildContextMenu() {
         JPopupMenu popupMenu = new JPopupMenu();
 
         JMenuItem copyItem = new JMenuItem("Copy");
@@ -191,6 +197,7 @@ public class TableViewWindow extends JDialog {
 
             JMenuItem insertAboveItem = new JMenuItem("Insert above");
             insertAboveItem.addActionListener(e -> {
+                finishEditing();
                 int selectedRow = table.getSelectedRow();
                 if (selectedRow >= 0) {
                     tableModel.insertRow(selectedRow);
@@ -202,6 +209,7 @@ public class TableViewWindow extends JDialog {
 
             JMenuItem insertBelowItem = new JMenuItem("Insert below");
             insertBelowItem.addActionListener(e -> {
+                finishEditing();
                 int selectedRow = table.getSelectedRow();
                 if (selectedRow >= 0) {
                     tableModel.insertRow(selectedRow + 1);
@@ -217,6 +225,7 @@ public class TableViewWindow extends JDialog {
             JMenuItem deleteRowsItem = new JMenuItem("Delete selected rows");
             deleteRowsItem.setIcon(MenuIcons.delete());
             deleteRowsItem.addActionListener(e -> {
+                finishEditing();
                 int[] selectedRows = table.getSelectedRows();
                 if (selectedRows.length == 0) {
                     return;
@@ -231,31 +240,18 @@ public class TableViewWindow extends JDialog {
             popupMenu.add(deleteRowsItem);
         }
 
-        // Select row under mouse before showing popup
-        table.addMouseListener(new MouseAdapter() {
-            @Override
-            public void mousePressed(MouseEvent e) {
-                if (e.isPopupTrigger()) {
-                    selectRowAtPoint(e);
-                }
-            }
+        return popupMenu;
+    }
 
-            @Override
-            public void mouseReleased(MouseEvent e) {
-                if (e.isPopupTrigger()) {
-                    selectRowAtPoint(e);
-                }
-            }
-
-            private void selectRowAtPoint(MouseEvent e) {
-                int row = table.rowAtPoint(e.getPoint());
-                if (row >= 0 && !table.isRowSelected(row)) {
-                    table.setRowSelectionInterval(row, row);
-                }
-            }
-        });
-
-        table.setComponentPopupMenu(popupMenu);
+    /**
+     * Ends a cell edit in progress, keeping the typed value where the editor accepts it. The
+     * table keeps its editor at the same row index when rows are inserted or deleted, so an
+     * edit left open would be committed into whichever row had moved there.
+     */
+    private void finishEditing() {
+        if (table.isEditing() && !table.getCellEditor().stopCellEditing()) {
+            table.getCellEditor().cancelCellEditing();
+        }
     }
 
     /**

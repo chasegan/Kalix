@@ -55,9 +55,9 @@ fn test_model_with_function() {
     //Assess the results
     for key in regression_results.keys() {
         let ds_idx = model.data_cache.get_existing_series_idx(key).unwrap();
-        let len = model.data_cache.series[ds_idx].len();
-        let mean = model.data_cache.series[ds_idx].mean();
-        let std_dev = model.data_cache.series[ds_idx].std_dev();
+        let len = model.data_cache.series(ds_idx).len();
+        let mean = model.data_cache.series(ds_idx).mean();
+        let std_dev = model.data_cache.series(ds_idx).std_dev();
 
         crate::tests::test_helpers::assert_stats_close(
             (len, mean, std_dev),
@@ -123,9 +123,9 @@ fn test_model_with_changing_constant() {
     //Assess the results
     for key in regression_results.keys() {
         let ds_idx = model.data_cache.get_existing_series_idx(key).unwrap();
-        let len = model.data_cache.series[ds_idx].len();
-        let mean = model.data_cache.series[ds_idx].mean();
-        let std_dev = model.data_cache.series[ds_idx].std_dev();
+        let len = model.data_cache.series(ds_idx).len();
+        let mean = model.data_cache.series(ds_idx).mean();
+        let std_dev = model.data_cache.series(ds_idx).std_dev();
 
         crate::tests::test_helpers::assert_stats_close(
             (len, mean, std_dev),
@@ -143,9 +143,9 @@ fn test_model_with_changing_constant() {
 
     {
         let ds_idx = model.data_cache.get_existing_series_idx("node.node2_inflow.ds_1").unwrap();
-        let len = model.data_cache.series[ds_idx].len();
-        let mean = model.data_cache.series[ds_idx].mean();
-        let std_dev = model.data_cache.series[ds_idx].std_dev();
+        let len = model.data_cache.series(ds_idx).len();
+        let mean = model.data_cache.series(ds_idx).mean();
+        let std_dev = model.data_cache.series(ds_idx).std_dev();
 
         crate::tests::test_helpers::assert_stats_close(
             (len, mean, std_dev),

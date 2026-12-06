@@ -48,7 +48,7 @@ fn add_series(dc: &mut DataCache, name: &str, values: &[f64], critical: bool) ->
     for &v in values {
         ts.push_value(v);
     }
-    dc.series[idx] = ts;
+    dc.set_series(idx, ts);
     idx
 }
 
@@ -269,7 +269,7 @@ prev_own() = this.inflow[-1, 99]
 
     let idx = model.data_cache.get_existing_series_idx("node.a.dsflow")
         .expect("node.a.dsflow should exist");
-    let values = &model.data_cache.series[idx].values;
+    let values = &model.data_cache.series(idx).values;
     // step0: prev inflow defaults to 99 -> 100; then each step reads the last -> 101, 102, 103.
     assert_series(values, &[100.0, 101.0, 102.0, 103.0], "this.-rebinding");
 }

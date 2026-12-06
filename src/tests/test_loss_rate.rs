@@ -20,7 +20,7 @@ fn run_model(ini: &str) -> Model {
 fn series(model: &Model, name: &str) -> Vec<f64> {
     let idx = model.data_cache.get_existing_series_idx(name)
         .unwrap_or_else(|| panic!("series '{name}' should exist"));
-    model.data_cache.series[idx].values.clone()
+    model.data_cache.series(idx).values.clone()
 }
 
 /// A constant 100 ML/day into a loss node whose table would take half —
@@ -143,7 +143,7 @@ node.reach_loss.dsflow
         model.run().expect("simulation should run");
         for (name, expected) in [("node.reach_loss.loss", expected_loss), ("node.reach_loss.dsflow", inflow - expected_loss)] {
             let idx = model.data_cache.get_series_idx(name, false).expect("series should exist");
-            for v in &model.data_cache.series[idx].values {
+            for v in &model.data_cache.series(idx).values {
                 assert!((v - expected).abs() < 1e-9, "{name} at an inflow of {inflow}: got {v}, expected {expected}");
             }
         }
@@ -193,7 +193,7 @@ node.user.diversion
         model.run().expect("simulation should run");
         for (name, expected) in [("node.dam.ds_1", expected_release), ("node.user.diversion", order)] {
             let idx = model.data_cache.get_series_idx(name, false).expect("series should exist");
-            for v in &model.data_cache.series[idx].values {
+            for v in &model.data_cache.series(idx).values {
                 assert!((v - expected).abs() < 1e-9, "{name} for an order of {order}: got {v}, expected {expected}");
             }
         }

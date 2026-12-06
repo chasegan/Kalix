@@ -644,3 +644,13 @@ citing them when a trade is proposed.
   `run_ordering_phase` is not a lever on those models stands. One machine
   (Apple M5). Sources: `ebb276f9` and `4b5b8c98` on
   `perf/small-model-step-overhead`.
+- *2026-12-02* — sixteenth data point: the run-error context store is not a
+  lever. Each node, var block and `[ras.*]` section writes its index to a
+  thread-local cell every step (§3.5). Against main, by paired median of 30
+  interleaved runs of the 13 speed tests, a build with every such store
+  deleted measured −0.9% to +1.0% and one writing a `DataCache` field
+  instead measured −0.4% to +1.4%, where main against itself measured −0.5%
+  to +0.2% (Apple M5). On a Windows laptop the same two measured −1.0% and
+  +0.3% on the suite mean, with single models moving up to 3.4% between two
+  builds of main, and a guard that writes only on unwind measured −0.1%. The
+  thread-local stays. Sources: issue #525, pull request #538, `35d6475f`.

@@ -94,12 +94,6 @@ fn chunk_bytes(start: i64, steps: u32, blocks: &[(u32, u8, Vec<u8>)]) -> Vec<u8>
     bytes
 }
 
-fn end_bytes(series_count: u32) -> Vec<u8> {
-    let mut bytes = vec![3u8];
-    bytes.extend_from_slice(&series_count.to_le_bytes());
-    with_crc(bytes)
-}
-
 fn raw_block(values: &[f64]) -> Vec<u8> {
     values.iter().flat_map(|v| v.to_le_bytes()).collect()
 }
@@ -160,7 +154,6 @@ fn the_writer_matches_the_documented_layout() {
         2,
         &[(0, 0, raw_block(&a.values)), (1, 0, raw_block(&b.values))],
     ));
-    expected.extend(end_bytes(2));
     assert_eq!(fs::read(&file.0).unwrap(), expected);
 }
 
@@ -279,6 +272,260 @@ fn the_writer_refuses_chunks_that_break_the_rules() {
     writer.write_chunk(2 * DAY as i64, &[(0, &one)], Codec::Raw).unwrap();
 }
 
+// ----- Appending whole series to a file -----
+
+fn day(n: i64) -> i64 {
+    START_2020 + n * DAY as i64
+}
+
+#[test]
+fn append_extends_the_series_a_file_holds_and_adds_the_ones_it_does_not() {
+    let flow = wave(300, 4.0);
+    let level = wave(300, 0.5);
+    let late = wave(100, 9.0);
+    let file = Scratch::new("append_file.pxy");
+    write_file(&file.0, &[&series("flow", day(0), DAY, flow[..200].to_vec()), &series("level", day(0), DAY, level[..200].to_vec())], Codec::Lz4s).unwrap();
+    let before = fs::read(&file.0).unwrap();
+
+    // Given in another order than the file's, with a new series between them.
+    append_file(
+        &file.0,
+        &[
+            &series("level", day(200), DAY, level[200..].to_vec()),
+            &series("late", day(200), DAY, late.clone()),
+            &series("flow", day(200), DAY, flow[200..].to_vec()),
+        ],
+        Codec::Px1,
+    )
+    .unwrap();
+
+    let after = fs::read(&file.0).unwrap();
+    assert_eq!(after[..before.len()], before[..], "what the file held is untouched");
+    let opened = PixieFile::open(&file.0).unwrap();
+    assert_eq!(opened.series()[0].codec_ids(), vec![2, 1]);
+    let read = opened.read_all().unwrap();
+    assert_eq!(read.len(), 3);
+    assert_same(&read[0], &series("flow", day(0), DAY, flow));
+    assert_same(&read[1], &series("level", day(0), DAY, level));
+    assert_same(&read[2], &series("late", day(200), DAY, late));
+}
+
+#[test]
+fn append_to_a_file_that_does_not_exist_writes_it() {
+    let a = series("a", day(0), DAY, wave(40, 1.0));
+    let appended = Scratch::new("append_new.pxy");
+    let written = Scratch::new("append_new_reference.pxy");
+    append_file(&appended.0, &[&a], Codec::DEFAULT).unwrap();
+    write_file(&written.0, &[&a], Codec::DEFAULT).unwrap();
+    assert_eq!(fs::read(&appended.0).unwrap(), fs::read(&written.0).unwrap());
+}
+
+#[test]
+fn append_to_a_file_that_does_not_exist_follows_the_rules_of_append() {
+    let file = Scratch::new("append_new_rules.pxy");
+    let refused = |given: &[&Timeseries]| {
+        let message = append_file(&file.0, given, Codec::DEFAULT).err().expect("refused").to_string();
+        assert!(fs::metadata(&file.0).is_err(), "a file was left: {message}");
+        message
+    };
+    let twice = refused(&[&series("b", day(0), DAY, vec![1.0]), &series("b", day(1), DAY, vec![2.0])]);
+    assert_eq!(twice, "cannot append: series 'b' is given twice");
+    let steps = refused(&[&series("a", day(0), DAY, vec![1.0, 2.0]), &series("b", day(0), 3600, vec![1.0, 2.0])]);
+    assert_eq!(steps, "cannot append: the file has a step of 86400s, and series 'b' has a step of 3600s");
+    let range = refused(&[&series("ok", day(0), DAY, vec![1.0]), &series("x", i64::MAX - 10, DAY, vec![1.0, 2.0])]);
+    assert_eq!(range, "cannot append: series 'x' ends beyond the range of a timestamp");
+
+    // A value with no step takes the step of the first series that shows one, wherever it is given.
+    append_file(&file.0, &[&series("one", day(4), 0, vec![9.0]), &series("a", day(0), DAY, vec![1.0, 2.0])], Codec::DEFAULT).unwrap();
+    assert_eq!(PixieFile::open(&file.0).unwrap().step_size(), DAY);
+    append_file(&file.0, &[&series("one", day(5), DAY, vec![10.0, 11.0])], Codec::DEFAULT).unwrap();
+    assert_same(&read_all_series(&file.0).unwrap()[0], &series("one", day(4), DAY, vec![9.0, 10.0, 11.0]));
+}
+
+#[test]
+fn appending_a_step_at_a_time_gives_the_whole_series() {
+    let values = wave(30, 2.0);
+    let file = Scratch::new("append_steps.pxy");
+    write_file(&file.0, &[&series("a", day(0), DAY, values[..2].to_vec())], Codec::DEFAULT).unwrap();
+    for (i, value) in values.iter().enumerate().skip(2) {
+        // One value shows no step, so it is given with none and takes the file's.
+        append_file(&file.0, &[&series("a", day(i as i64), 0, vec![*value])], Codec::DEFAULT).unwrap();
+    }
+    assert_same(&read_all_series(&file.0).unwrap()[0], &series("a", day(0), DAY, values));
+}
+
+#[test]
+fn append_never_replaces_or_leaves_a_gap_and_a_refusal_leaves_the_file_as_it_was() {
+    let file = Scratch::new("append_refused.pxy");
+    write_file(
+        &file.0,
+        &[&series("a", day(0), DAY, wave(10, 1.0)), &series("empty", day(0), DAY, vec![])],
+        Codec::DEFAULT,
+    )
+    .unwrap();
+    let before = fs::read(&file.0).unwrap();
+    let refused = |given: &[&Timeseries]| {
+        let message = append_file(&file.0, given, Codec::DEFAULT).err().expect("refused").to_string();
+        assert_eq!(fs::read(&file.0).unwrap(), before, "the file changed: {message}");
+        message
+    };
+
+    let overlap = refused(&[&series("a", day(9), DAY, vec![1.0, 2.0])]);
+    assert_eq!(
+        overlap,
+        "cannot append: series 'a' has values to 2020-01-10 and the values to append start at 2020-01-10. \
+         A Pixie file is only extended, and no value in it is replaced"
+    );
+    let before_start = refused(&[&series("a", day(-5), DAY, vec![1.0])]);
+    assert!(before_start.contains("start at 2019-12-27"), "{before_start}");
+    let gap = refused(&[&series("a", day(11), DAY, vec![1.0, 2.0])]);
+    assert_eq!(
+        gap,
+        "cannot append: series 'a' has values to 2020-01-10 and the values to append start at 2020-01-12, \
+         which leaves a gap. They must start at 2020-01-11"
+    );
+
+    let step = refused(&[&series("b", day(0), 3600, vec![1.0, 2.0])]);
+    assert!(step.contains("the file has a step of 86400s, and series 'b' has a step of 3600s"), "{step}");
+    let twice = refused(&[&series("b", day(0), DAY, vec![1.0]), &series("b", day(1), DAY, vec![2.0])]);
+    assert!(twice.contains("series 'b' is given twice"), "{twice}");
+
+    // The second series is refused after the first was found good: nothing is written for either.
+    let second = refused(&[&series("a", day(10), DAY, vec![1.0]), &series("a2", day(0), 3600, vec![1.0, 2.0])]);
+    assert!(second.contains("series 'a2'"), "{second}");
+
+    // An empty series of the file can start anywhere, and no values is nothing to append.
+    append_file(&file.0, &[&series("a", day(0), DAY, vec![])], Codec::DEFAULT).unwrap();
+    assert_eq!(fs::read(&file.0).unwrap(), before);
+    append_file(&file.0, &[&series("empty", day(500), DAY, vec![7.0, 8.0])], Codec::DEFAULT).unwrap();
+    assert_same(&read_all_series(&file.0).unwrap()[1], &series("empty", day(500), DAY, vec![7.0, 8.0]));
+}
+
+#[test]
+fn append_refuses_a_name_the_file_holds_twice() {
+    let mut bytes = header_bytes(DAY);
+    bytes.extend(define_bytes("twin"));
+    bytes.extend(define_bytes("twin"));
+    let file = Scratch::new("append_twins.pxy");
+    fs::write(&file.0, &bytes).unwrap();
+    let message = append_file(&file.0, &[&series("twin", day(0), DAY, vec![1.0])], Codec::DEFAULT).err().unwrap().to_string();
+    assert!(message.contains("more than one series named 'twin'"), "{message}");
+    assert_eq!(fs::read(&file.0).unwrap(), bytes);
+    // Another name is not affected by them.
+    append_file(&file.0, &[&series("other", day(0), DAY, vec![1.0])], Codec::DEFAULT).unwrap();
+    assert_eq!(read_all_series(&file.0).unwrap().len(), 3);
+}
+
+#[test]
+fn a_series_past_the_range_of_a_timestamp_is_refused_before_anything_is_written() {
+    let file = Scratch::new("append_cut_back.pxy");
+    write_file(&file.0, &[&series("a", day(0), DAY, wave(10, 1.0))], Codec::DEFAULT).unwrap();
+    let before = fs::read(&file.0).unwrap();
+    // The last series is refused with the names and dates, before 'a' is
+    // extended or 'new' is defined.
+    let failed = append_file(
+        &file.0,
+        &[
+            &series("a", day(10), DAY, vec![1.0, 2.0]),
+            &series("new", day(0), DAY, vec![3.0]),
+            &series("impossible", i64::MAX - 10, DAY, vec![1.0, 2.0]),
+        ],
+        Codec::DEFAULT,
+    )
+    .err()
+    .unwrap()
+    .to_string();
+    assert_eq!(failed, "cannot append: series 'impossible' ends beyond the range of a timestamp");
+    assert_eq!(fs::read(&file.0).unwrap(), before);
+
+    // With no file, nothing is started from series that hold no values.
+    let missing = Scratch::new("append_nothing.pxy");
+    for given in [vec![], vec![series("e", day(0), 0, vec![])]] {
+        let refs: Vec<&Timeseries> = given.iter().collect();
+        let nothing = append_file(&missing.0, &refs, Codec::DEFAULT).err().unwrap().to_string();
+        assert_eq!(nothing, "cannot append: there is no file, and no values to start one with");
+        assert!(fs::metadata(&missing.0).is_err());
+    }
+}
+
+#[test]
+fn append_to_a_file_with_an_unknown_step_adds_series_of_one_value_only() {
+    let file = Scratch::new("append_no_step.pxy");
+    write_file(&file.0, &[&series("a", day(0), 0, vec![1.0])], Codec::DEFAULT).unwrap();
+    append_file(&file.0, &[&series("b", day(3), 0, vec![2.0])], Codec::DEFAULT).unwrap();
+    assert_eq!(read_all_series(&file.0).unwrap().len(), 2);
+    let refused = |one: Timeseries| append_file(&file.0, &[&one], Codec::DEFAULT).err().expect("refused").to_string();
+    let second = refused(series("a", day(1), 0, vec![2.0]));
+    assert_eq!(
+        second,
+        "cannot append: series 'a' already has a value, and the file has an unknown step size. \
+         A file has no step size when it is written from one value at most for each series. \
+         Write it again from two or more values to give it one"
+    );
+    let stepped = refused(series("c", day(0), DAY, vec![1.0, 2.0]));
+    assert!(stepped.contains("the file has an unknown step size, and series 'c' has a step of 86400s"), "{stepped}");
+}
+
+#[test]
+fn append_to_a_file_with_a_step_too_large_for_64_bit_products_does_not_overflow() {
+    let step = (1u64 << 62) + 5;
+    let file = Scratch::new("append_huge_step.pxy");
+    write_file(&file.0, &[&series("a", i64::MIN, step, vec![1.0, 2.0, 3.0])], Codec::Raw).unwrap();
+    let opened = PixieFile::open(&file.0).unwrap();
+    assert_eq!(opened.series()[0].end(step), Some((i64::MIN as i128 + 3 * step as i128) as i64));
+    assert!(opened.listing().contains("1 series"));
+    let before = fs::read(&file.0).unwrap();
+    let message = append_file(&file.0, &[&series("a", 0, step, vec![4.0])], Codec::Raw).err().unwrap().to_string();
+    assert!(message.contains("no value in it is replaced"), "{message}");
+    assert_eq!(fs::read(&file.0).unwrap(), before);
+}
+
+#[test]
+fn append_refuses_a_file_that_ends_inside_a_record() {
+    let values = wave(40, 1.0);
+    let file = Scratch::new("append_part_record.pxy");
+    write_file(&file.0, &[&series("a", day(0), DAY, values[..10].to_vec())], Codec::DEFAULT).unwrap();
+    let whole = fs::read(&file.0).unwrap();
+    append_file(&file.0, &[&series("a", day(10), DAY, values[10..20].to_vec())], Codec::DEFAULT).unwrap();
+    // The second append was stopped three bytes before its end.
+    let mut bytes = fs::read(&file.0).unwrap();
+    bytes.truncate(bytes.len() - 3);
+    fs::write(&file.0, &bytes).unwrap();
+    let part = (bytes.len() - whole.len()) as u64;
+
+    let opened = PixieFile::open(&file.0).unwrap();
+    assert_eq!(opened.incomplete_bytes(), part);
+    assert!(opened.listing().contains(&format!("Its last {part} bytes are part of that record and are not read")));
+    assert_same(&opened.read_all().unwrap()[0], &series("a", day(0), DAY, values[..10].to_vec()));
+
+    // Cutting the part record off is not append's to do: a damaged length
+    // can make whole records look like one. The file is left as it is.
+    let refused = append_file(&file.0, &[&series("a", day(10), DAY, values[10..].to_vec())], Codec::DEFAULT).err().unwrap().to_string();
+    assert_eq!(
+        refused,
+        format!(
+            "cannot append: the file ends inside a record, and its last {part} bytes are part of that record. \
+             Write the file again from what it holds, which kalix convert does, and append to that"
+        )
+    );
+    assert_eq!(fs::read(&file.0).unwrap(), bytes);
+}
+
+/// A changed length in the first define makes the rest of the file read as a
+/// part record. An append must not take that reading and cut the file back.
+#[test]
+fn append_does_not_cut_a_file_whose_damage_reads_as_a_part_record() {
+    let file = Scratch::new("append_damaged_length.pxy");
+    write_file(&file.0, &[&series("a", day(0), DAY, wave(500, 1.0)), &series("b", day(0), DAY, wave(500, 2.0))], Codec::DEFAULT).unwrap();
+    let mut bytes = fs::read(&file.0).unwrap();
+    bytes[23] ^= 1; // the high bits of the first define's name length
+    fs::write(&file.0, &bytes).unwrap();
+    let opened = PixieFile::open(&file.0).unwrap();
+    assert_eq!((opened.series().len(), opened.incomplete_bytes()), (0, bytes.len() as u64 - 20));
+    assert!(append_file(&file.0, &[&series("c", day(0), DAY, vec![1.0])], Codec::DEFAULT).is_err());
+    assert_eq!(fs::read(&file.0).unwrap(), bytes);
+}
+
 // ----- An unknown step size -----
 
 #[test]
@@ -298,7 +545,6 @@ fn an_unknown_step_allows_one_value_per_series() {
     let mut bytes = header_bytes(0);
     bytes.extend(define_bytes("x"));
     bytes.extend(chunk_bytes(0, 2, &[(0, 0, raw_block(&[1.0, 2.0]))]));
-    bytes.extend(end_bytes(1));
     assert!(refusal("step0_two.pxy", &bytes).contains("step size is unknown"));
 }
 
@@ -322,43 +568,100 @@ fn small_file(codec: Codec) -> Vec<u8> {
     fs::read(&file.0).unwrap()
 }
 
+/// A file is valid after the header or any whole record. Cut anywhere else,
+/// it ends inside a record: the whole records before it are read, and the
+/// bytes of the part record are counted. Only a cut inside the header is refused.
 #[test]
-fn a_file_cut_short_anywhere_is_refused() {
-    let bytes = small_file(Codec::Lz4s);
-    for len in 0..bytes.len() {
-        let file = Scratch::new("cut.pxy");
-        fs::write(&file.0, &bytes[..len]).unwrap();
-        assert!(read_all_series(&file.0).is_err(), "accepted the first {len} of {} bytes", bytes.len());
+fn a_file_cut_short_reads_as_its_whole_records() {
+    let a = wave(300, 80_000.0);
+    let b = wave(300, 1.0);
+    // The file length after each record, with the series and steps it then holds.
+    let mut bytes = header_bytes(DAY);
+    let header_len = bytes.len();
+    let mut whole: Vec<(usize, usize, usize)> = vec![(bytes.len(), 0, 0)];
+    for (count, name) in ["a", "b"].iter().enumerate() {
+        bytes.extend(define_bytes(name));
+        whole.push((bytes.len(), count + 1, 0));
     }
-}
+    for from in (0..300).step_by(100) {
+        let start = START_2020 + (from as u64 * DAY) as i64;
+        bytes.extend(chunk_bytes(
+            start,
+            100,
+            &[(0, 0, raw_block(&a[from..from + 100])), (1, 0, raw_block(&b[from..from + 100]))],
+        ));
+        whole.push((bytes.len(), 2, from + 100));
+    }
 
-#[test]
-fn a_changed_byte_anywhere_is_refused() {
-    for codec in Codec::ALL {
-        let bytes = small_file(codec);
-        let file = Scratch::new("flip.pxy");
-        for at in 0..bytes.len() {
-            let mut damaged = bytes.clone();
-            damaged[at] ^= 0x10;
-            fs::write(&file.0, &damaged).unwrap();
-            assert!(read_all_series(&file.0).is_err(), "{}: accepted a change at byte {at}", codec.name());
+    let file = Scratch::new("cut.pxy");
+    for len in 0..=bytes.len() {
+        fs::write(&file.0, &bytes[..len]).unwrap();
+        let opened = PixieFile::open(&file.0);
+        if len < header_len {
+            assert!(opened.is_err(), "accepted the first {len} bytes, which is not a whole header");
+            continue;
+        }
+        let opened = opened.unwrap_or_else(|e| panic!("refused the first {len} bytes: {e}"));
+        // The last whole record at or before the cut.
+        let &(end, series, steps) = whole.iter().rev().find(|(end, _, _)| *end <= len).unwrap();
+        assert_eq!(opened.incomplete_bytes(), (len - end) as u64, "part record after {len} bytes");
+        let read = opened.read_all().unwrap();
+        assert_eq!(read.len(), series, "series after {len} bytes");
+        for ((one, full), name) in read.iter().zip([&a, &b]).zip(["a", "b"]) {
+            assert_eq!(one.name, name);
+            assert_eq!(one.values, full[..steps], "values after {len} bytes");
+        }
+        // A chunk the file ends inside gives a series neither a start nor values.
+        for entry in opened.series() {
+            assert_eq!((entry.len(), entry.start().is_some()), (steps, steps > 0), "after {len} bytes");
         }
     }
 }
 
+/// A changed byte is refused, with one exception. A change to a length can
+/// make a record seem to run past the end of the file. The file then reads
+/// as the whole records before it, with the rest counted as a part record.
+/// No change makes a value read differently.
 #[test]
-fn a_file_that_was_not_finished_is_refused() {
+fn a_changed_byte_is_refused_or_reads_as_the_whole_records_before_it() {
+    for codec in Codec::ALL {
+        let bytes = small_file(codec);
+        let file = Scratch::new("flip.pxy");
+        fs::write(&file.0, &bytes).unwrap();
+        let intact = read_all_series(&file.0).unwrap();
+        let mut read_short = 0;
+        for at in 0..bytes.len() {
+            let mut damaged = bytes.clone();
+            damaged[at] ^= 0x10;
+            fs::write(&file.0, &damaged).unwrap();
+            let Ok(opened) = PixieFile::open(&file.0) else { continue };
+            let Ok(read) = opened.read_all() else { continue };
+            assert!(opened.incomplete_bytes() > 0, "{}: accepted a change at byte {at} as a whole file", codec.name());
+            assert!(opened.whole_len() <= at as u64, "{}: byte {at} is inside a record that was read", codec.name());
+            for (one, full) in read.iter().zip(&intact) {
+                assert_eq!(one.name, full.name);
+                assert_eq!(one.values, full.values[..one.values.len()], "{}: byte {at}", codec.name());
+            }
+            read_short += 1;
+        }
+        // Lengths are a small part of the file.
+        assert!(read_short * 20 < bytes.len(), "{}: {read_short} of {} changes read short", codec.name(), bytes.len());
+    }
+}
+
+#[test]
+fn bytes_after_the_last_record_are_refused() {
     let mut bytes = header_bytes(DAY);
     bytes.extend(define_bytes("a"));
     bytes.extend(chunk_bytes(0, 1, &[(0, 0, raw_block(&[1.0]))]));
-    let message = refusal("unfinished.pxy", &bytes);
-    assert!(message.contains("no end record"), "{message}");
+    assert_eq!(open_bytes("whole.pxy", &bytes).unwrap()[0].values, vec![1.0]);
 
-    bytes.extend(end_bytes(1));
-    assert_eq!(open_bytes("finished.pxy", &bytes).unwrap()[0].values, vec![1.0]);
-
+    // A zero byte is not a record tag, and neither is the 3 of the end record
+    // that an unreleased version of the format wrote.
     bytes.push(0);
-    assert!(refusal("trailing.pxy", &bytes).contains("after the end record"));
+    assert!(refusal("trailing.pxy", &bytes).contains("unknown record tag 0"));
+    *bytes.last_mut().unwrap() = 3;
+    assert!(refusal("old_end.pxy", &bytes).contains("unknown record tag 3"));
 }
 
 #[test]
@@ -389,7 +692,6 @@ fn chunks_that_break_the_rules_are_refused() {
         for chunk in chunks {
             bytes.extend(chunk);
         }
-        bytes.extend(end_bytes(2));
         bytes
     };
     let one = || raw_block(&[1.0]);
@@ -418,13 +720,7 @@ fn chunks_that_break_the_rules_are_refused() {
     let mut early = header_bytes(DAY);
     early.extend(chunk_bytes(0, 1, &[(0, 0, one())]));
     early.extend(define_bytes("a"));
-    early.extend(end_bytes(1));
     assert!(refusal("rule_early.pxy", &early).contains("0 series defined"));
-
-    let mut miscounted = header_bytes(DAY);
-    miscounted.extend(define_bytes("a"));
-    miscounted.extend(end_bytes(2));
-    assert!(refusal("rule_count.pxy", &miscounted).contains("counts 2 series"));
 }
 
 #[test]
@@ -434,7 +730,6 @@ fn a_series_name_that_is_not_utf8_is_refused() {
     define.extend_from_slice(&2u32.to_le_bytes());
     define.extend_from_slice(&[0xC3, 0x28]); // an invalid two-byte sequence
     bytes.extend(with_crc(define));
-    bytes.extend(end_bytes(1));
     assert!(refusal("bad_name.pxy", &bytes).contains("not valid UTF-8"));
 }
 
@@ -448,7 +743,6 @@ fn a_file_that_claims_far_more_values_than_it_holds_is_refused_cheaply() {
     for chunk in 0..2000i64 {
         bytes.extend(chunk_bytes(chunk * steps as i64, steps, &[(0, 9, vec![])]));
     }
-    bytes.extend(end_bytes(1));
     let message = refusal("bomb.pxy", &bytes);
     assert!(message.contains("codec 9"), "{message}");
 }
@@ -459,7 +753,6 @@ fn an_unknown_codec_stops_only_the_series_that_uses_it() {
     bytes.extend(define_bytes("known"));
     bytes.extend(define_bytes("future"));
     bytes.extend(chunk_bytes(0, 2, &[(0, 0, raw_block(&[1.0, 2.0])), (1, 9, vec![1, 2, 3])]));
-    bytes.extend(end_bytes(2));
     let file = Scratch::new("codec9.pxy");
     fs::write(&file.0, &bytes).unwrap();
 
@@ -478,7 +771,6 @@ fn a_block_that_does_not_hold_its_steps_is_refused() {
         let mut bytes = header_bytes(DAY);
         bytes.extend(define_bytes("a"));
         bytes.extend(chunk_bytes(0, 2, &[(0, 0, raw_block(&values))]));
-        bytes.extend(end_bytes(1));
         let message = refusal("wrong_block.pxy", &bytes);
         assert!(message.contains("'a'") && message.contains(expected), "{message}");
     }

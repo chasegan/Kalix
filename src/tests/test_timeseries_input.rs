@@ -219,7 +219,7 @@ fn test_model_with_aliased_data() {
         .data_cache
         .get_series_idx("node.my_inflow.dsflow", false)
         .unwrap();
-    let ans = m.data_cache.series[ds_idx].clone();
+    let ans = m.data_cache.series(ds_idx).clone();
     assert_eq!(ans.len(), 6);
     assert_eq!(ans.sum(), 38.1);
 }
@@ -260,7 +260,7 @@ fn test_model_with_pixie_data() {
         .data_cache
         .get_series_idx("node.my_inflow.dsflow", false)
         .unwrap();
-    let ans = m.data_cache.series[ds_idx].clone();
+    let ans = m.data_cache.series(ds_idx).clone();
     assert_eq!(ans.len(), 6);
     assert_eq!(ans.sum(), 38.1);
 

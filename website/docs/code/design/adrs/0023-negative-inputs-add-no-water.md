@@ -111,4 +111,19 @@ what the expression gave.
 
 ## Amendments
 
-*None yet.*
+- *2026-12-04* — Considered and left out: guards on the users' inputs. An
+  unregulated user with a `demand` of −20 takes −20, and puts 20 more at
+  `ds_1` than arrived. A negative `pump` does the same on either user, and a
+  negative `flow_threshold` lets an unregulated user take more than arrives.
+  A `demand` that is not a number takes everything available, because `min`
+  returns its other operand. Where the user's own take goes down `ds_2`
+  ([ADR-0026](0026-outlets-above-ds-1-exist-only-where-defined.md) §5), a
+  negative take is negative water at that outlet: the link drops it and the
+  report's `TOTAL` is out by it. So §1 does not hold for the users.
+  Guards for all of these were built and tested. Against `main`, by minimum
+  of 30 interleaved runs over three sessions on an Apple M5, they measured
+  +2.5% to +3.1% on speed test 6, +1.1% to +2.1% on test 4 and +1.0% to
+  +1.9% on test 10, where the same branch without them measured +0.4% to
+  +0.5%, 0.0% to +0.4% and −0.6% to +0.3%. Tests 4 and 10 ran none of the
+  guarded code. The guards were removed on that measurement (Manifesto
+  §2.4). A modeller who may have a negative demand writes `max(x, 0)`.

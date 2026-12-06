@@ -93,11 +93,21 @@ public final class PixieFile {
     private final File file;
     private final long stepSeconds;
     private final List<Series> series;
+    private final long incompleteBytes;
 
-    private PixieFile(File file, long stepSeconds, List<Series> series) {
+    private PixieFile(File file, long stepSeconds, List<Series> series, long incompleteBytes) {
         this.file = file;
         this.stepSeconds = stepSeconds;
         this.series = Collections.unmodifiableList(series);
+        this.incompleteBytes = incompleteBytes;
+    }
+
+    /**
+     * The bytes at the end of the file that are part of a record and were left out, or 0.
+     * A file has them when its writer was stopped while it was writing a record.
+     */
+    public long incompleteBytes() {
+        return incompleteBytes;
     }
 
     public File file() {
@@ -120,6 +130,8 @@ public final class PixieFile {
         private final DataInputStream in;
         private final long fileLength;
         private long offset;
+        /** Set when a record is found to run past the end of the file. */
+        private boolean endsInsideARecord;
 
         Walk(File file, DataInputStream in, long fileLength) {
             this.file = file;
@@ -131,10 +143,15 @@ public final class PixieFile {
             return new PixieFormatException("'" + file + "' at byte " + at + ": " + what);
         }
 
+        PixieFormatException endsInside(long recordStart) {
+            endsInsideARecord = true;
+            return invalid(recordStart, "the file ends inside this record");
+        }
+
         ByteBuffer take(long length, long recordStart) throws IOException {
             // Checked before allocating, so a damaged length cannot ask for more than the file holds.
             if (length > fileLength - offset) {
-                throw invalid(recordStart, "the file ends inside this record");
+                throw endsInside(recordStart);
             }
             if (length > Integer.MAX_VALUE - 8) {
                 throw invalid(recordStart, "a record of " + length + " bytes is too long for the IDE to hold");
@@ -186,36 +203,29 @@ public final class PixieFile {
             }
 
             List<Series> series = new ArrayList<>();
-            boolean ended = false;
+            // The records run to the end of the file. A file that stops after a whole
+            // record is valid. A file that stops inside a record was cut off while that
+            // record was being written: the whole records before it are read, and the
+            // part record is counted and left out.
+            long wholeLength = walk.offset;
             while (walk.offset < fileLength) {
                 long recordStart = walk.offset;
-                if (ended) {
-                    throw walk.invalid(recordStart, "there are bytes after the end record");
-                }
-                int tag = walk.take(1, recordStart).get(0) & 0xFF;
-                switch (tag) {
-                    case PixieFormat.TAG_DEFINE -> series.add(readDefine(walk, recordStart));
-                    case PixieFormat.TAG_CHUNK -> readChunk(walk, recordStart, series, stepSeconds);
-                    case PixieFormat.TAG_END -> {
-                        ByteBuffer rest = walk.take(8, recordStart);
-                        byte[] checked = {(byte) tag, rest.get(0), rest.get(1), rest.get(2), rest.get(3)};
-                        if (PixieFormat.crc32(checked, 0, 5) != rest.getInt(4)) {
-                            throw walk.invalid(recordStart, "the end record's checksum does not match");
-                        }
-                        long count = rest.getInt(0) & 0xFFFFFFFFL;
-                        if (count != series.size()) {
-                            throw walk.invalid(recordStart,
-                                "the end record counts " + count + " series where " + series.size() + " are defined");
-                        }
-                        ended = true;
+                try {
+                    int tag = walk.take(1, recordStart).get(0) & 0xFF;
+                    switch (tag) {
+                        case PixieFormat.TAG_DEFINE -> series.add(readDefine(walk, recordStart));
+                        case PixieFormat.TAG_CHUNK -> readChunk(walk, recordStart, series, stepSeconds);
+                        default -> throw walk.invalid(recordStart, "unknown record tag " + tag);
                     }
-                    default -> throw walk.invalid(recordStart, "unknown record tag " + tag);
+                } catch (PixieFormatException refusal) {
+                    if (!walk.endsInsideARecord) {
+                        throw refusal;
+                    }
+                    break;
                 }
+                wholeLength = walk.offset;
             }
-            if (!ended) {
-                throw walk.invalid(fileLength, "the file has no end record, so it was not finished being written");
-            }
-            return new PixieFile(file, stepSeconds, series);
+            return new PixieFile(file, stepSeconds, series, fileLength - wholeLength);
         }
     }
 
@@ -273,6 +283,18 @@ public final class PixieFile {
         } catch (ArithmeticException e) {
             throw walk.invalid(recordStart, "a chunk ends beyond the range of a timestamp");
         }
+
+        // The blocks follow the table. This is checked before the table is taken up,
+        // so a chunk the file ends inside adds nothing to a series.
+        long blocksLength = 0;
+        for (int entry = 0; entry < blockCount; entry++) {
+            blocksLength += table.getInt(entry * PixieFormat.TABLE_ENTRY_LENGTH + 5) & 0xFFFFFFFFL;
+        }
+        if (blocksLength > walk.fileLength - walk.offset) {
+            throw walk.endsInside(recordStart);
+        }
+        // The IDE's own limit comes after the check above, so a chunk the file ends
+        // inside is left out here as it is by the engine.
         if (start < EARLIEST_SECONDS || end > LATEST_SECONDS) {
             throw walk.invalid(recordStart, "a chunk's dates are beyond what the IDE can show");
         }
@@ -318,9 +340,6 @@ public final class PixieFile {
             one.endSeconds = end;
             one.blocks.add(new Block(blockOffset, (int) length, blockCrc, codecId, (int) steps));
             blockOffset += length;
-        }
-        if (blockOffset > walk.fileLength) {
-            throw walk.invalid(recordStart, "the file ends inside this chunk's blocks");
         }
         walk.skip(blockOffset - walk.offset);
     }

@@ -14,7 +14,11 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Random;
+import java.util.TreeMap;
 import java.util.zip.CRC32;
 
 import org.junit.jupiter.api.Test;
@@ -80,10 +84,6 @@ class PixieFileRefusalTest {
         return out.toByteArray();
     }
 
-    private static byte[] end(int seriesCount) {
-        return withCrc(ByteBuffer.allocate(5).order(ByteOrder.LITTLE_ENDIAN).put((byte) 3).putInt(seriesCount).array());
-    }
-
     private static byte[] raw(double... values) {
         return PixieCodec.RAW.encode(values, 0, values.length);
     }
@@ -120,7 +120,7 @@ class PixieFileRefusalTest {
 
     /** A file of series a and b, with the given chunk records. */
     private static byte[] twoSeries(byte[]... chunks) {
-        return join(header(DAY, 1), define("a"), define("b"), join(chunks), end(2));
+        return join(header(DAY, 1), define("a"), define("b"), join(chunks));
     }
 
     // ----- A valid file, as the baseline -----
@@ -131,8 +131,7 @@ class PixieFileRefusalTest {
             chunk(0, 2, new Block(0, 0, raw(1.0, 2.5)), new Block(1, 0, raw(-0.0, Double.POSITIVE_INFINITY))),
             chunk(2 * DAY, 1, new Block(0, 0, raw(3.0))),
             define("late"),
-            chunk(3 * DAY, 1, new Block(2, 0, raw(9.0))),
-            end(3));
+            chunk(3 * DAY, 1, new Block(2, 0, raw(9.0))));
         PixieFile file = PixieFile.open(write("valid.pxy", bytes));
         assertArrayEquals(new double[] {1.0, 2.5, 3.0}, file.readValues(0));
         assertEquals(2, file.readValues(1).length);
@@ -140,7 +139,7 @@ class PixieFileRefusalTest {
         assertEquals(3 * DAY, file.series().get(2).startSeconds().getAsLong());
     }
 
-    // ----- Files that are not Pixie, or not finished -----
+    // ----- Files that are not Pixie -----
 
     @Test
     void filesThatAreNotPixieAreRefusedByWhatTheyAre() {
@@ -150,22 +149,23 @@ class PixieFileRefusalTest {
         assertRefused("newer.pxy", header(DAY, 2), "version 2");
         assertRefused("tag.pxy", join(header(DAY, 1), new byte[] {9}), "unknown record tag 9");
         // A step the engine can hold and the IDE cannot.
-        assertRefused("step.pxy", join(header(Long.MIN_VALUE, 1), end(0)), "step size is beyond");
+        assertRefused("step.pxy", join(header(Long.MIN_VALUE, 1)), "step size is beyond");
         assertThrows(IOException.class, () -> PixieFile.open(dir.resolve("absent.pxy").toFile()));
     }
 
     @Test
-    void aFileThatWasNotFinishedIsRefused() throws IOException {
-        byte[] unfinished = join(header(DAY, 1), define("a"), chunk(0, 1, new Block(0, 0, raw(1.0))));
-        assertRefused("unfinished.pxy", unfinished, "no end record");
-        readAll("finished.pxy", join(unfinished, end(1)));
-        assertRefused("trailing.pxy", join(unfinished, end(1), new byte[] {0}), "after the end record");
-        assertRefused("count.pxy", join(header(DAY, 1), define("a"), end(2)), "counts 2 series");
+    void bytesAfterTheLastRecordAreRefused() throws IOException {
+        byte[] whole = join(header(DAY, 1), define("a"), chunk(0, 1, new Block(0, 0, raw(1.0))));
+        readAll("whole.pxy", whole);
+        // A zero byte is not a record tag, and neither is the 3 of the end record that an
+        // unreleased version of the format wrote.
+        assertRefused("trailing.pxy", join(whole, new byte[] {0}), "unknown record tag 0");
+        assertRefused("old_end.pxy", join(whole, new byte[] {3}), "unknown record tag 3");
     }
 
     @Test
     void aSeriesNameThatIsNotUtf8IsRefused() {
-        assertRefused("name.pxy", join(header(DAY, 1), define(new byte[] {(byte) 0xC3, 0x28}), end(1)),
+        assertRefused("name.pxy", join(header(DAY, 1), define(new byte[] {(byte) 0xC3, 0x28})),
             "not valid UTF-8");
     }
 
@@ -191,18 +191,18 @@ class PixieFileRefusalTest {
         assertRefused("too_many_steps.pxy",
             twoSeries(chunk(0, (1 << 24) + 1, new Block(0, 0, one))), "steps, outside 1 to");
         assertRefused("early.pxy",
-            join(header(DAY, 1), chunk(0, 1, new Block(0, 0, one)), define("a"), end(1)), "0 series defined");
+            join(header(DAY, 1), chunk(0, 1, new Block(0, 0, one)), define("a")), "0 series defined");
     }
 
     @Test
     void anUnknownStepAllowsOneValuePerSeries() throws IOException {
         byte[] one = raw(1.0);
-        readAll("one.pxy", join(header(0, 1), define("x"), chunk(0, 1, new Block(0, 0, one)), end(1)));
+        readAll("one.pxy", join(header(0, 1), define("x"), chunk(0, 1, new Block(0, 0, one))));
         assertRefused("two_steps.pxy",
-            join(header(0, 1), define("x"), chunk(0, 2, new Block(0, 0, raw(1.0, 2.0))), end(1)),
+            join(header(0, 1), define("x"), chunk(0, 2, new Block(0, 0, raw(1.0, 2.0)))),
             "step size is unknown");
         assertRefused("two_chunks.pxy",
-            join(header(0, 1), define("x"), chunk(0, 1, new Block(0, 0, one)), chunk(0, 1, new Block(0, 0, one)), end(1)),
+            join(header(0, 1), define("x"), chunk(0, 1, new Block(0, 0, one)), chunk(0, 1, new Block(0, 0, one))),
             "step size is unknown");
     }
 
@@ -215,7 +215,7 @@ class PixieFileRefusalTest {
         // Step 2^62: two chunks of four steps that both start at 0 wrap to "continuous" in a long.
         byte[] four = raw(1.0, 2.0, 3.0, 4.0);
         assertRefused("wrap.pxy",
-            join(header(1L << 62, 1), define("a"), chunk(0, 4, new Block(0, 0, four)), chunk(0, 4, new Block(0, 0, four)), end(1)),
+            join(header(1L << 62, 1), define("a"), chunk(0, 4, new Block(0, 0, four)), chunk(0, 4, new Block(0, 0, four))),
             "beyond the range of a timestamp");
         // Within a timestamp's range, but past what the IDE's millisecond series can hold.
         assertRefused("far.pxy",
@@ -246,7 +246,7 @@ class PixieFileRefusalTest {
     @Test
     void anUnknownCodecStopsOnlyTheSeriesThatUsesIt() throws IOException {
         byte[] bytes = join(header(DAY, 1), define("known"), define("future"),
-            chunk(0, 2, new Block(0, 0, raw(1.0, 2.0)), new Block(1, 9, new byte[] {1, 2, 3})), end(2));
+            chunk(0, 2, new Block(0, 0, raw(1.0, 2.0)), new Block(1, 9, new byte[] {1, 2, 3})));
         PixieFile file = PixieFile.open(write("codec9.pxy", bytes));
         assertArrayEquals(new double[] {1.0, 2.0}, file.readValues(0));
         PixieFormatException e = assertThrows(PixieFormatException.class, () -> file.readValues(1));
@@ -266,7 +266,6 @@ class PixieFileRefusalTest {
         for (long chunk = 0; chunk < 120; chunk++) {
             bytes.writeBytes(chunk(chunk * steps, steps, new Block(0, 9, new byte[0])));
         }
-        bytes.writeBytes(end(1));
         PixieFile file = PixieFile.open(write("bomb.pxy", bytes.toByteArray()));
         assertEquals(120L * steps, file.series().get(0).length());
         PixieFormatException e = assertThrows(PixieFormatException.class, () -> file.readValues(0));
@@ -293,28 +292,98 @@ class PixieFileRefusalTest {
         return out.toByteArray();
     }
 
+    /**
+     * A file is valid after the header or any whole record. Cut anywhere else, it ends
+     * inside a record: the whole records before it are read, and the bytes of the part
+     * record are counted. Only a cut inside the header is refused.
+     */
     @Test
-    void aFileCutShortAnywhereIsRefused() throws IOException {
-        byte[] bytes = smallFile(PixieCodec.LZ4S);
-        for (int length = 0; length < bytes.length; length++) {
-            byte[] cut = Arrays.copyOf(bytes, length);
+    void aFileCutShortReadsAsItsWholeRecords() throws IOException {
+        double[] a = new double[300];
+        double[] b = new double[300];
+        for (int i = 0; i < 300; i++) {
+            a[i] = i % 5 == 0 ? 0.0 : 80_000.0 + i * 0.37;
+            b[i] = i % 7;
+        }
+        // The file length after each record, with the series and steps it then holds.
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        TreeMap<Integer, int[]> whole = new TreeMap<>();
+        bytes.writeBytes(header(DAY, 1));
+        int headerLength = bytes.size();
+        whole.put(bytes.size(), new int[] {0, 0});
+        bytes.writeBytes(define("a"));
+        whole.put(bytes.size(), new int[] {1, 0});
+        bytes.writeBytes(define("b"));
+        whole.put(bytes.size(), new int[] {2, 0});
+        for (int from = 0; from < 300; from += 100) {
+            bytes.writeBytes(chunk(from * DAY, 100,
+                new Block(0, 0, PixieCodec.RAW.encode(a, from, from + 100)),
+                new Block(1, 0, PixieCodec.RAW.encode(b, from, from + 100))));
+            whole.put(bytes.size(), new int[] {2, from + 100});
+        }
+        byte[] all = bytes.toByteArray();
+
+        for (int length = 0; length <= all.length; length++) {
+            byte[] cut = Arrays.copyOf(all, length);
             int kept = length;
-            assertThrows(PixieFormatException.class, () -> readAll("cut.pxy", cut),
-                () -> "accepted the first " + kept + " of " + bytes.length + " bytes");
+            if (length < headerLength) {
+                assertThrows(PixieFormatException.class, () -> readAll("cut.pxy", cut),
+                    () -> "accepted the first " + kept + " bytes, which is not a whole header");
+                continue;
+            }
+            // The last whole record at or before the cut.
+            Map.Entry<Integer, int[]> last = whole.floorEntry(length);
+            int[] holds = last.getValue();
+            PixieFile file = PixieFile.open(write("cut.pxy", cut));
+            assertEquals(length - last.getKey(), file.incompleteBytes(), "part record after " + length + " bytes");
+            assertEquals(holds[0], file.series().size(), "series after " + length + " bytes");
+            double[][] full = {a, b};
+            String[] names = {"a", "b"};
+            for (int index = 0; index < holds[0]; index++) {
+                PixieFile.Series one = file.series().get(index);
+                assertEquals(names[index], one.name());
+                // A chunk the file ends inside gives a series neither a start nor values.
+                assertEquals(holds[1], one.length(), names[index] + " length after " + length + " bytes");
+                assertEquals(holds[1] > 0, one.startSeconds().isPresent(),
+                    names[index] + " start after " + length + " bytes");
+                assertArrayEquals(Arrays.copyOf(full[index], holds[1]), file.readValues(index),
+                    names[index] + " after " + length + " bytes");
+            }
         }
     }
 
+    /**
+     * A changed byte is refused, with one exception. A change to a length can make a record
+     * seem to run past the end of the file. The file then reads as the whole records before
+     * it, with the rest counted as a part record. No change makes a value read differently.
+     */
     @Test
-    void aChangedByteAnywhereIsRefused() throws IOException {
+    void aChangedByteIsRefusedOrReadsAsTheWholeRecordsBeforeIt() throws IOException {
         for (PixieCodec codec : PixieCodec.values()) {
             byte[] bytes = smallFile(codec);
+            List<double[]> intact = PixieFile.open(write("intact.pxy", bytes)).readAllValues();
+            int readShort = 0;
             for (int at = 0; at < bytes.length; at++) {
                 byte[] damaged = bytes.clone();
                 damaged[at] ^= 0x10;
-                int where = at;
-                assertThrows(PixieFormatException.class, () -> readAll("flip.pxy", damaged),
-                    () -> codec.codecName() + ": accepted a change at byte " + where);
+                PixieFile file;
+                List<double[]> read;
+                try {
+                    file = PixieFile.open(write("flip.pxy", damaged));
+                    read = file.readAllValues();
+                } catch (PixieFormatException refused) {
+                    continue;
+                }
+                String where = codec.codecName() + ": byte " + at;
+                assertTrue(file.incompleteBytes() > 0, where + " was accepted as a whole file");
+                assertTrue(bytes.length - file.incompleteBytes() <= at, where + " is inside a record that was read");
+                for (int index = 0; index < read.size(); index++) {
+                    assertArrayEquals(Arrays.copyOf(intact.get(index), read.get(index).length), read.get(index), where);
+                }
+                readShort++;
             }
+            // Lengths are a small part of the file.
+            assertTrue(readShort * 20 < bytes.length, codec.codecName() + ": " + readShort + " changes read short");
         }
     }
 

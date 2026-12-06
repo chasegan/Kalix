@@ -90,6 +90,10 @@ repository has the complete record.
 
 Newest first.
 
+- [ADR-0028 — A run can stream its results, and a run that does not is unchanged](0028-a-run-can-stream-its-results.md)
+- [ADR-0027 — A past value is read only through a written offset](0027-a-past-value-is-read-only-through-a-written-offset.md)
+- [ADR-0026 — ds_2 and above exist only where the model file defines them](0026-outlets-above-ds-1-exist-only-where-defined.md)
+- [ADR-0025 — Build a context menu when it is shown](0025-build-a-context-menu-when-it-is-shown.md)
 - [ADR-0024 — A Pixie file is one sequence of records that carries codec blocks, with no index](0024-pixie-carries-codec-blocks-with-no-index.md)
 - [ADR-0023 — An input that asks a node for negative water adds none, and is recorded as given](0023-negative-inputs-add-no-water.md)
 - [ADR-0022 — A node's mass balance is what its links carry](0022-mass-balance-is-what-the-links-carry.md)

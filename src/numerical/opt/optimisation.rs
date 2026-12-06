@@ -395,6 +395,12 @@ impl Optimisable for OptimisationProblem {
     }
 
     fn evaluate(&mut self) -> Result<f64, String> {
+        // The objective is worked out from the results the model holds after
+        // each run, and a model that streams its results holds none.
+        if let Some(message) = self.model.no_results_because_streamed() {
+            return Err(format!("A model that streams its results cannot be optimised. {message}"));
+        }
+
         // Configure the model the first time. A model validated at load has
         // its execution order already, so that is no proxy for configured.
         if !self.model.configured {
@@ -426,7 +432,7 @@ impl Optimisable for OptimisationProblem {
         // Compute each term's loss and stash by term name for expression evaluation
         let mut term_values: HashMap<String, f64> = HashMap::with_capacity(self.comparisons.len());
         for (comparison, &sim_idx) in self.comparisons.iter().zip(sim_indices.iter()) {
-            let simulated_ts = &self.model.data_cache.series[sim_idx];
+            let simulated_ts = self.model.data_cache.series(sim_idx);
             let (obs_range, sim_range) = Self::align_ranges(&comparison.observed, simulated_ts)
                 .map_err(|e| format!("In term '{}': {}", comparison.name, e))?;
 

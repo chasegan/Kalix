@@ -2,6 +2,7 @@ package com.kalix.ide.dataview;
 
 import com.kalix.ide.flowviz.data.TimeSeriesData;
 import com.kalix.ide.io.NamedSeries;
+import com.kalix.ide.io.PixieStore;
 import com.kalix.ide.io.PixieWriter;
 
 import org.junit.jupiter.api.Test;
@@ -12,10 +13,12 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -81,6 +84,27 @@ class PixieDataSessionTest {
         assertEquals("1", session.cellText(0, 0), "whole values spell without .0");
         assertEquals("2.5", session.cellText(1, 0));
         assertEquals("30", session.cellText(2, 1));
+        session.dispose();
+    }
+
+    /**
+     * A file open in the viewer stays open in the store, so another window that loads it
+     * is given the series the viewer already holds and not a second copy of each.
+     */
+    @Test
+    void aFileOpenInTheViewerIsNotDecodedAgainForAnotherWindow() throws Exception {
+        File pxt = writePixie("shared", List.of(
+            new NamedSeries("flow", daily(LocalDateTime.of(2020, 1, 1, 0, 0), 1.0, 2.5, 3.0))));
+        PixieDataSession session = openLoaded(pxt, 1000);
+        for (int i = 0; i < 5; i++) {
+            System.gc();
+            Thread.sleep(20);
+        }
+
+        PixieStore store = PixieStore.shared();
+        TimeSeriesData elsewhere = store.get(store.open(pxt).get(0)).get(10, TimeUnit.SECONDS);
+
+        assertSame(session.decodedSeries().get(0).data(), elsewhere);
         session.dispose();
     }
 
@@ -200,11 +224,13 @@ class PixieDataSessionTest {
     }
 
     @Test
-    void aFileCutShortIsRefused() throws IOException {
-        File pxt = writePixie("cut", List.of(
+    void aDamagedFileIsRefused() throws IOException {
+        File pxt = writePixie("damaged", List.of(
             new NamedSeries("flow", daily(LocalDateTime.of(2020, 1, 1, 0, 0), 1.0))));
+        // The last byte is in a block, so its checksum no longer matches.
         byte[] bytes = java.nio.file.Files.readAllBytes(pxt.toPath());
-        java.nio.file.Files.write(pxt.toPath(), java.util.Arrays.copyOf(bytes, bytes.length - 1));
+        bytes[bytes.length - 1] ^= (byte) 0xFF;
+        java.nio.file.Files.write(pxt.toPath(), bytes);
         PixieDataSession session = openLoaded(pxt, 1000);
         assertTrue(session.refusal().startsWith("Pixie read failed"), session.refusal());
         session.dispose();

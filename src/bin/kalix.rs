@@ -53,6 +53,10 @@ enum Commands {
         /// Report execution time profile
         #[arg(short = 'p', long)]
         profile: bool,
+        /// Write results to the output file every N steps and release them
+        /// from memory. The output file must be a Pixie file (.pxy)
+        #[arg(long, value_name = "N", requires = "output_file")]
+        stream_steps: Option<usize>,
     },
     /// Run parameter optimisation
     #[command(visible_alias = "opt", alias = "optimize")]
@@ -201,13 +205,21 @@ fn main() {
             }
         }
         Commands::Simulate { model_file, output_file,
-            mass_balance, verify_mass_balance, profile } => {
+            mass_balance, verify_mass_balance, profile, stream_steps } => {
 
             // An output name that cannot be written is refused before the
             // run, not after it.
             if let Some(Err(s)) = output_file.as_deref().map(kalix::model::Model::check_output_name) {
                 eprintln!("Error: {}", s);
                 std::process::exit(1);
+            }
+
+            // So is a request to stream that cannot be met.
+            if let (Some(steps), Some(f)) = (stream_steps, output_file.as_deref()) {
+                if let Err(s) = kalix::model::Model::check_stream_request(f, steps) {
+                    eprintln!("Error: {}", s);
+                    std::process::exit(1);
+                }
             }
 
             let total_start = Instant::now();
@@ -222,6 +234,16 @@ fn main() {
                     std::process::exit(1);
                 }
             };
+
+            // Results that are streamed go to the output file as the run
+            // goes. This is set before the model is configured, which is
+            // when it learns how many steps to hold.
+            if let (Some(steps), Some(f)) = (stream_steps, output_file.as_deref()) {
+                if let Err(e) = m.stream_results_to(f, steps) {
+                    eprintln!("Error: {}", e);
+                    std::process::exit(1);
+                }
+            }
 
             println!("Running simulation...");
             if let Err(e) = m.configure() {
@@ -241,6 +263,8 @@ fn main() {
             // Output file
             let output_start = Instant::now();
             match output_file {
+                // A run that streamed its results has already written them.
+                Some(_) if stream_steps.is_some() => {}
                 Some(f) => {
                     // A run whose output was not written has failed: say so
                     // and exit non-zero, so a script cannot take it for done.
@@ -593,10 +617,15 @@ fn main() {
                 })
             });
             match kalix::io::convert::convert_ts_file(&input_file, &output_file, codec) {
-                Ok(summary) => println!(
-                    "Converted {} series ({} points): {} -> {}",
-                    summary.n_series, summary.n_points, input_file, summary.outputs.join(" + ")
-                ),
+                Ok(summary) => {
+                    println!(
+                        "Converted {} series ({} points): {} -> {}",
+                        summary.n_series, summary.n_points, input_file, summary.outputs.join(" + ")
+                    );
+                    if let Some(note) = summary.incomplete_note(&input_file) {
+                        eprintln!("Warning: {note}.");
+                    }
+                }
                 Err(e) => {
                     eprintln!("Error: {}", e);
                     std::process::exit(1);

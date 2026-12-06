@@ -1,5 +1,6 @@
 package com.kalix.ide.flowviz;
 
+import com.kalix.ide.components.PopupTriggerListener;
 import com.kalix.ide.components.TabDragReorderer;
 import com.kalix.ide.flowviz.data.DataSet;
 import com.kalix.ide.flowviz.data.LabelResolver;
@@ -559,11 +560,22 @@ public class VisualizationTabManager {
     }
 
     /**
-     * Sets up context menu for tab right-click. Built once and shared across every
+     * Sets up the context menu for tab right-click. One listener is shared across every
      * {@code labelComponents} entry (icon, name, wrapper panel) since mouse events dispatch to
-     * whichever of them is deepest under the cursor.
+     * whichever of them is deepest under the cursor. The menu is built for each click, so it
+     * is always in the current theme.
      */
     private void setupTabContextMenu(JPanel tabPanel, Component... labelComponents) {
+        PopupTriggerListener popupListener = new PopupTriggerListener(
+            e -> tabContextMenu(tabPanel).show(e.getComponent(), e.getX(), e.getY()));
+
+        for (Component labelComponent : labelComponents) {
+            labelComponent.addMouseListener(popupListener);
+        }
+    }
+
+    /** A new context menu for the tab whose header is {@code tabPanel}. */
+    private JPopupMenu tabContextMenu(JPanel tabPanel) {
         JPopupMenu contextMenu = new JPopupMenu();
 
         // Primary block (ADR-0002 §1 ①): the default action, which on a tab is
@@ -595,7 +607,8 @@ public class VisualizationTabManager {
         contextMenu.addSeparator();
 
         // Destructive block (§1 ⑥), alone. "Remove", not "Delete": a tab is a view onto
-        // data that stays put (§2.5).
+        // data that stays put (§2.5). It needs no guard: closing the final tab repopulates
+        // the strip with a default tab rather than emptying it.
         JMenuItem removeItem = new JMenuItem("Remove");
         removeItem.addActionListener(e -> {
             int tabIndex = tabbedPane.indexOfTabComponent(tabPanel);
@@ -605,31 +618,7 @@ public class VisualizationTabManager {
         });
         contextMenu.add(removeItem);
 
-        // Add popup listener to show the menu. "Remove" needs no guard: closing the
-        // final tab repopulates the strip with a default tab rather than emptying it.
-        MouseAdapter popupListener = new MouseAdapter() {
-            @Override
-            public void mousePressed(MouseEvent e) {
-                if (e.isPopupTrigger()) {
-                    showContextMenu(e);
-                }
-            }
-
-            @Override
-            public void mouseReleased(MouseEvent e) {
-                if (e.isPopupTrigger()) {
-                    showContextMenu(e);
-                }
-            }
-
-            private void showContextMenu(MouseEvent e) {
-                contextMenu.show(e.getComponent(), e.getX(), e.getY());
-            }
-        };
-
-        for (Component labelComponent : labelComponents) {
-            labelComponent.addMouseListener(popupListener);
-        }
+        return contextMenu;
     }
 
     /**

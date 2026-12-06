@@ -221,6 +221,8 @@ It is a run manager. Yes.
 <figcaption>The Run Manager: runs and loaded datasets at top left, time series below, the plot on the right.</figcaption>
 </figure>
 
+**Load a data file** by dragging it into the Run Manager window, from the file tree or from your system's file explorer. It appears as a dataset beside the runs. A [Pixie file](input-data.md#pixie-binary-files-pxy) is read one series at a time, when each series is plotted, so a large results file opens quickly.
+
 ### Plot, Stats and Data views
 
 Each plot tab has three views. Switch between them with the toggles at the left of the tab's toolbar:

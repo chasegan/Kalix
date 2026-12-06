@@ -3,7 +3,6 @@ package com.kalix.ide.builders;
 import com.kalix.ide.constants.AppConstants;
 import com.kalix.ide.constants.AppShortcut;
 import com.kalix.ide.icons.KalixIcon;
-import com.kalix.ide.rendering.NodeLabelMode;
 import com.kalix.ide.utils.ThemeUtils;
 import org.kordamp.ikonli.fontawesome6.FontAwesomeSolid;
 import org.kordamp.ikonli.swing.FontIcon;
@@ -45,26 +44,16 @@ public class ToolBarBuilder {
     public static class ToolBarComponents {
         public final JToolBar toolBar;
         public final JToggleButton fileTreeToggleButton;
-        public final JToggleButton lintingToggleButton;
         public final JToggleButton autoReloadToggleButton;
-        public final JToggleButton gridlinesToggleButton;
-        public final JToggleButton labelsToggleButton;
-        public final JToggleButton clusterBoxesToggleButton;
         public final JButton backButton;
         public final JButton forwardButton;
 
         public ToolBarComponents(JToolBar toolBar, JToggleButton fileTreeToggleButton,
-                                 JToggleButton lintingToggleButton,
-                                 JToggleButton autoReloadToggleButton, JToggleButton gridlinesToggleButton,
-                                 JToggleButton labelsToggleButton, JToggleButton clusterBoxesToggleButton,
+                                 JToggleButton autoReloadToggleButton,
                                  JButton backButton, JButton forwardButton) {
             this.toolBar = toolBar;
             this.fileTreeToggleButton = fileTreeToggleButton;
-            this.lintingToggleButton = lintingToggleButton;
             this.autoReloadToggleButton = autoReloadToggleButton;
-            this.gridlinesToggleButton = gridlinesToggleButton;
-            this.labelsToggleButton = labelsToggleButton;
-            this.clusterBoxesToggleButton = clusterBoxesToggleButton;
             this.backButton = backButton;
             this.forwardButton = forwardButton;
         }
@@ -206,20 +195,12 @@ public class ToolBarBuilder {
         toolBar.addSeparator();
 
         // Create and store toggle buttons
-        JToggleButton lintingButton = createLintingToggleButton();
         JToggleButton autoReloadButton = createAutoReloadToggleButton();
-        JToggleButton gridlinesButton = createGridToggleButton();
-        JToggleButton labelsButton = createLabelsToggleButton();
-        JToggleButton clusterBoxesButton = createClusterBoxesToggleButton();
 
-        toolBar.add(lintingButton);
         toolBar.add(autoReloadButton);
-        toolBar.add(gridlinesButton);
-        toolBar.add(labelsButton);
-        toolBar.add(clusterBoxesButton);
 
-        return new ToolBarComponents(toolBar, fileTreeButton, lintingButton, autoReloadButton,
-            gridlinesButton, labelsButton, clusterBoxesButton, backButton, forwardButton);
+        return new ToolBarComponents(toolBar, fileTreeButton, autoReloadButton,
+            backButton, forwardButton);
     }
 
     /**
@@ -382,44 +363,7 @@ public class ToolBarBuilder {
      * @return Color for toolbar icons that contrasts with the current theme
      */
     private static Color getThemeAwareIconColor() {
-        return ThemeUtils.iconColor(UIManager.getColor("ToolBar.background"));
-    }
-
-    /**
-     * Creates a toggle button for linting with theme-aware ninja icon.
-     *
-     * @return Configured JToggleButton for linting
-     */
-    private JToggleButton createLintingToggleButton() {
-        // Create ninja icon
-        FontIcon icon = FontIcon.of(FontAwesomeSolid.USER_NINJA, AppConstants.TOOLBAR_ICON_SIZE);
-        Color iconColor = getThemeAwareIconColor();
-        icon.setIconColor(iconColor);
-
-        JToggleButton lintingButton = new JToggleButton(icon);
-        lintingButton.setFocusPainted(false);
-
-        // Set initial state
-        boolean lintingEnabled = callbacks.isLintingEnabled();
-        lintingButton.setSelected(lintingEnabled);
-        lintingButton.setToolTipText(lintingEnabled
-            ? "Linting enabled - click to disable"
-            : "Linting disabled - click to enable");
-
-        // Add action listener
-        lintingButton.addActionListener(e -> {
-            callbacks.toggleLinting();
-            boolean enabled = callbacks.isLintingEnabled();
-            lintingButton.setSelected(enabled);
-            lintingButton.setToolTipText(enabled
-                ? "Linting enabled - click to disable"
-                : "Linting disabled - click to enable");
-        });
-
-        // Set accessible name for screen readers
-        lintingButton.getAccessibleContext().setAccessibleName("Toggle Linting");
-
-        return lintingButton;
+        return ThemeUtils.toolBarIconColor();
     }
 
     /**
@@ -457,118 +401,6 @@ public class ToolBarBuilder {
         autoReloadButton.getAccessibleContext().setAccessibleName("Toggle Auto-reload");
 
         return autoReloadButton;
-    }
-
-    /**
-     * Creates a toggle button for gridlines with theme-aware border icon.
-     *
-     * @return Configured JToggleButton for gridlines
-     */
-    private JToggleButton createGridToggleButton() {
-        // Create border-none icon
-        FontIcon icon = FontIcon.of(FontAwesomeSolid.BORDER_NONE, AppConstants.TOOLBAR_ICON_SIZE);
-        Color iconColor = getThemeAwareIconColor();
-        icon.setIconColor(iconColor);
-
-        JToggleButton gridButton = new JToggleButton(icon);
-        gridButton.setFocusPainted(false);
-
-        // Set initial state
-        boolean gridVisible = callbacks.isGridlinesVisible();
-        gridButton.setSelected(gridVisible);
-        gridButton.setToolTipText(gridVisible
-            ? "Gridlines visible - click to hide"
-            : "Gridlines hidden - click to show");
-
-        // Add action listener
-        gridButton.addActionListener(e -> {
-            boolean newState = !callbacks.isGridlinesVisible();
-            callbacks.toggleGridlines(newState);
-            gridButton.setSelected(newState);
-            gridButton.setToolTipText(newState
-                ? "Gridlines visible - click to hide"
-                : "Gridlines hidden - click to show");
-        });
-
-        // Set accessible name for screen readers
-        gridButton.getAccessibleContext().setAccessibleName("Toggle Gridlines");
-
-        return gridButton;
-    }
-
-    /**
-     * Creates the node-label button. One button cycles the three {@link NodeLabelMode}s
-     * (names, aka, hidden): it is selected while labels are drawn, and its icon says
-     * which text — the tag for names, the "A" for akas. Mirrors
-     * {@link #createGridToggleButton()} in shape and state source.
-     *
-     * @return Configured JToggleButton for node labels
-     */
-    private JToggleButton createLabelsToggleButton() {
-        JToggleButton labelsButton = new JToggleButton();
-        labelsButton.setFocusPainted(false);
-
-        applyLabelMode(labelsButton, callbacks.getLabelMode());
-
-        labelsButton.addActionListener(e -> {
-            NodeLabelMode next = callbacks.getLabelMode().next();
-            callbacks.setLabelMode(next);
-            applyLabelMode(labelsButton, next);
-        });
-
-        // Set accessible name for screen readers
-        labelsButton.getAccessibleContext().setAccessibleName("Node labels");
-
-        return labelsButton;
-    }
-
-    /** Sets the button's icon, selection and tooltip to match {@code mode}. */
-    public static void applyLabelMode(JToggleButton labelsButton, NodeLabelMode mode) {
-        FontIcon icon = FontIcon.of(mode == NodeLabelMode.AKA ? FontAwesomeSolid.FONT : FontAwesomeSolid.TAG,
-                AppConstants.TOOLBAR_ICON_SIZE);
-        icon.setIconColor(getThemeAwareIconColor());
-        labelsButton.setIcon(icon);
-        labelsButton.setSelected(mode.drawsLabels());
-        labelsButton.setToolTipText(labelModeTooltip(mode));
-    }
-
-    /**
-     * Creates the cluster-boxes button: selected while expanded clusters draw their boxes
-     * (clusters.md rule 6). Built like {@link #createGridToggleButton()}.
-     */
-    private JToggleButton createClusterBoxesToggleButton() {
-        JToggleButton boxesButton = new JToggleButton();
-        boxesButton.setFocusPainted(false);
-        FontIcon icon = FontIcon.of(FontAwesomeSolid.OBJECT_GROUP, AppConstants.TOOLBAR_ICON_SIZE);
-        icon.setIconColor(getThemeAwareIconColor());
-        boxesButton.setIcon(icon);
-        applyClusterBoxes(boxesButton, callbacks.isClusterBoxesVisible());
-
-        boxesButton.addActionListener(e -> {
-            boolean shown = !callbacks.isClusterBoxesVisible();
-            callbacks.toggleClusterBoxes(shown);
-            applyClusterBoxes(boxesButton, shown);
-        });
-
-        boxesButton.getAccessibleContext().setAccessibleName("Cluster boxes");
-        return boxesButton;
-    }
-
-    /** Sets the button's selection and tooltip to match whether boxes are shown. */
-    public static void applyClusterBoxes(JToggleButton boxesButton, boolean shown) {
-        boxesButton.setSelected(shown);
-        boxesButton.setToolTipText(shown
-            ? "Cluster boxes visible - click to hide"
-            : "Cluster boxes hidden - click to show");
-    }
-
-    /** The current mode and what the next click does, e.g. "Node labels: akas only - click to hide". */
-    private static String labelModeTooltip(NodeLabelMode mode) {
-        return switch (mode) {
-            case NAMES -> "Node labels: names - click to show akas only";
-            case AKA -> "Node labels: akas only - click to hide";
-            case HIDDEN -> "Node labels: hidden (shown on hover) - click to show names";
-        };
     }
 
 }

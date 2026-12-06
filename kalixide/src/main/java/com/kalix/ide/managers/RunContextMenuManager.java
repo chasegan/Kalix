@@ -2,6 +2,7 @@ package com.kalix.ide.managers;
 
 import com.kalix.ide.cli.RunModelProgram;
 import com.kalix.ide.components.JCheckboxTree;
+import com.kalix.ide.components.PopupTriggerListener;
 import com.kalix.ide.cli.SessionManager;
 import com.kalix.ide.diff.DiffWindow;
 import com.kalix.ide.filedialog.FileDialogFilter;
@@ -10,6 +11,7 @@ import com.kalix.ide.io.CompressedCsvFormat;
 import com.kalix.ide.io.pixie.PixieFormat;
 import com.kalix.ide.utils.DialogUtils;
 import com.kalix.ide.utils.StatusReporter;
+import com.kalix.ide.utils.TreeRows;
 import com.kalix.ide.windows.MinimalEditorWindow;
 import com.kalix.ide.windows.SessionManagerWindow;
 
@@ -21,14 +23,9 @@ import javax.swing.JPopupMenu;
 import javax.swing.JSeparator;
 import javax.swing.JTree;
 import javax.swing.SwingUtilities;
-import javax.swing.event.PopupMenuEvent;
-import javax.swing.event.PopupMenuListener;
 import javax.swing.tree.DefaultMutableTreeNode;
 import javax.swing.tree.DefaultTreeModel;
 import javax.swing.tree.TreePath;
-import java.awt.Rectangle;
-import java.awt.event.MouseAdapter;
-import java.awt.event.MouseEvent;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -151,128 +148,125 @@ public class RunContextMenuManager {
     }
 
     /**
-     * Sets up the context menu for the run tree.
+     * Sets up the context menu for the run tree. The menu is built for each click, so it
+     * is always in the current theme.
      */
     public void setupRunTreeContextMenu() {
-        // Skeleton order (ADR-0002 §1): view actions first, navigation next,
-        // modify + the destructive "Remove" last. "Remove" unlists the run (it is not "Delete"),
-        // so it takes no trash icon (§2.5).
-        JPopupMenu contextMenu = new JPopupMenu();
+        runTree.addMouseListener(new PopupTriggerListener(e -> {
+            // The menu's actions read the single selected run.
+            TreePath path = TreeRows.selectOnlyForPopup(runTree, e.getY());
+            if (path == null) {
+                return;
+            }
+            JPopupMenu menu = runTreeMenuFor((DefaultMutableTreeNode) path.getLastPathComponent());
+            if (menu != null) {
+                menu.show(runTree, e.getX(), e.getY());
+            }
+        }));
+    }
+
+    /**
+     * A new menu for {@code node}, or null if its kind has none. Runs, loaded datasets and
+     * categories share the tree but get different actions.
+     */
+    JPopupMenu runTreeMenuFor(DefaultMutableTreeNode node) {
+        Object userObject = node.getUserObject();
+        if (userObject instanceof RunInfo runInfo) {
+            return runMenu(runInfo);
+        }
+        if (userObject instanceof DatasetLoaderManager.LoadedDatasetInfo) {
+            return datasetMenu();
+        }
+        if (nodeMenuProvider.apply(userObject) instanceof JPopupMenu menu) {
+            return menu;
+        }
+        if (removableCategories.contains(node)) {
+            return categoryMenu(node);
+        }
+        return null;
+    }
+
+    /**
+     * The menu for a run. Skeleton order (ADR-0002 §1): view actions first, navigation next,
+     * modify + the destructive "Remove" last. "Remove" unlists the run (it is not "Delete"),
+     * so it takes no trash icon (§2.5).
+     */
+    private JPopupMenu runMenu(RunInfo runInfo) {
+        JPopupMenu menu = new JPopupMenu();
 
         JMenuItem showModelItem = new JMenuItem("Show model");
         showModelItem.addActionListener(e -> showModel());
-        contextMenu.add(showModelItem);
+        menu.add(showModelItem);
 
         JMenuItem diffItem = new JMenuItem("Show model changes");
         diffItem.addActionListener(e -> diffModel());
-        contextMenu.add(diffItem);
+        menu.add(diffItem);
 
         JMenuItem saveResultsItem = new JMenuItem("Save results");
         saveResultsItem.addActionListener(e -> saveResults());
-        contextMenu.add(saveResultsItem);
+        menu.add(saveResultsItem);
 
-        contextMenu.addSeparator();
+        menu.addSeparator();
 
         JMenuItem sessionManagerItem = new JMenuItem("View in KalixCLI Session Manager");
         sessionManagerItem.addActionListener(e -> showInSessionManager());
-        contextMenu.add(sessionManagerItem);
+        menu.add(sessionManagerItem);
 
-        contextMenu.addSeparator();
+        menu.addSeparator();
 
         JMenuItem renameItem = new JMenuItem("Rename");
         renameItem.addActionListener(e -> renameRun());
-        contextMenu.add(renameItem);
+        menu.add(renameItem);
 
         // Cooperative stop of a running simulation (protocol stp): the engine finishes
         // its current timestep and the session stays alive. Enabled only while running.
         JMenuItem stopItem = new JMenuItem("Stop");
         stopItem.addActionListener(e -> stopRun());
-        contextMenu.add(stopItem);
+        stopItem.setEnabled(runInfo.getSession().getState() == SessionManager.SessionState.RUNNING);
+        menu.add(stopItem);
 
         JMenuItem removeItem = new JMenuItem("Remove");
         removeItem.addActionListener(e -> removeRun());
-        contextMenu.add(removeItem);
+        menu.add(removeItem);
 
-        // A separate, smaller menu shown when a loaded-dataset node is right-clicked.
-        JPopupMenu datasetMenu = new JPopupMenu();
+        return menu;
+    }
+
+    /** The smaller menu for a loaded dataset. */
+    private JPopupMenu datasetMenu() {
+        JPopupMenu menu = new JPopupMenu();
         JMenuItem removeDatasetItem = new JMenuItem("Remove");
         removeDatasetItem.addActionListener(e -> removeDataset());
-        datasetMenu.add(removeDatasetItem);
+        menu.add(removeDatasetItem);
+        return menu;
+    }
 
-        // Menu shown when a top-level category node (e.g. "Current runs") is right-clicked,
-        // for removing every child in one action. The item is disabled when the category is empty.
-        JPopupMenu categoryMenu = new JPopupMenu();
+    /**
+     * The menu for a top-level category (e.g. "Current runs"), for removing every child in
+     * one action. The item is disabled when the category is empty.
+     */
+    private JPopupMenu categoryMenu(DefaultMutableTreeNode category) {
+        JPopupMenu menu = new JPopupMenu();
         JMenuItem removeAllItem = new JMenuItem("Remove all");
         removeAllItem.addActionListener(e -> removeAllInSelectedCategory());
-        categoryMenu.add(removeAllItem);
-
-        // Add mouse listener for right-click
-        runTree.addMouseListener(new MouseAdapter() {
-            @Override
-            public void mousePressed(MouseEvent e) {
-                if (e.isPopupTrigger()) {
-                    showContextMenu(e);
-                }
-            }
-
-            @Override
-            public void mouseReleased(MouseEvent e) {
-                if (e.isPopupTrigger()) {
-                    showContextMenu(e);
-                }
-            }
-
-            private void showContextMenu(MouseEvent e) {
-                // Get the path at the mouse location
-                TreePath path = runTree.getPathForLocation(e.getX(), e.getY());
-                if (path == null) {
-                    return;
-                }
-                // Select the node that was right-clicked
-                runTree.setSelectionPath(path);
-
-                // Pick the menu by node type — runs and loaded datasets share the tree
-                // but get different actions.
-                DefaultMutableTreeNode node = (DefaultMutableTreeNode) path.getLastPathComponent();
-                Object userObject = node.getUserObject();
-                if (userObject instanceof RunInfo runInfo) {
-                    stopItem.setEnabled(runInfo.getSession().getState()
-                        == SessionManager.SessionState.RUNNING);
-                    contextMenu.show(runTree, e.getX(), e.getY());
-                } else if (userObject instanceof DatasetLoaderManager.LoadedDatasetInfo) {
-                    datasetMenu.show(runTree, e.getX(), e.getY());
-                } else if (nodeMenuProvider.apply(userObject) instanceof JPopupMenu menu) {
-                    menu.show(runTree, e.getX(), e.getY());
-                } else if (removableCategories.contains(node)) {
-                    removeAllItem.setEnabled(countRemovableChildren(node) > 0);
-                    categoryMenu.show(runTree, e.getX(), e.getY());
-                }
-            }
-        });
+        removeAllItem.setEnabled(countRemovableChildren(category) > 0);
+        menu.add(removeAllItem);
+        return menu;
     }
 
     /** A menu item enabled only while {@code enabledWhen} holds; it stays visible, greyed, so the user learns it exists (ADR-0002 §4). */
     public record ConditionalItem(String label, Runnable action, BooleanSupplier enabledWhen) {
     }
 
-    /**
-     * Adds {@code items} and a separator after them; returns what refreshes their
-     * enabled state when the menu opens.
-     */
-    private static Runnable addConditionalBlock(JPopupMenu menu, List<ConditionalItem> items) {
-        List<JMenuItem> menuItems = new ArrayList<>();
+    /** Adds {@code items}, each enabled if it applies now, and a separator after them. */
+    private static void addConditionalBlock(JPopupMenu menu, List<ConditionalItem> items) {
         for (ConditionalItem item : items) {
             JMenuItem menuItem = new JMenuItem(item.label());
             menuItem.addActionListener(e -> item.action().run());
+            menuItem.setEnabled(item.enabledWhen().getAsBoolean());
             menu.add(menuItem);
-            menuItems.add(menuItem);
         }
         menu.add(new JSeparator());
-        return () -> {
-            for (int i = 0; i < items.size(); i++) {
-                menuItems.get(i).setEnabled(items.get(i).enabledWhen().getAsBoolean());
-            }
-        };
     }
 
     public void setNodeMenuProvider(Function<Object, JPopupMenu> provider) {
@@ -310,84 +304,44 @@ public class RunContextMenuManager {
      * Sets up the context menu for the outputs tree: the {@code createItems} block, then
      * the view/state block (ADR-0002 §1). Create items stay visible and are greyed when
      * they don't apply, so the user learns they exist (§4). All items delegate to their
-     * callbacks.
+     * callbacks. The menu is built for each click, so it is always in the current theme.
      */
-
     public void setupOutputsTreeContextMenu(List<ConditionalItem> createItems,
                                             Runnable expandAllCallback,
                                             Runnable collapseAllCallback,
                                             Runnable showCheckedCallback,
                                             Runnable showSelectedCallback) {
-        JPopupMenu contextMenu = new JPopupMenu();
-        Runnable refreshCreateItems = addConditionalBlock(contextMenu, createItems);
-        contextMenu.addPopupMenuListener(new PopupMenuListener() {
-            @Override
-            public void popupMenuWillBecomeVisible(PopupMenuEvent e) {
-                refreshCreateItems.run();
+        outputsTree.addMouseListener(new PopupTriggerListener(e -> {
+            // Empty space below the last row clears the selection: the menu acts on the root.
+            boolean onRow = TreeRows.selectForPopup(outputsTree, e.getY()) != null;
+
+            JPopupMenu menu = new JPopupMenu();
+            addConditionalBlock(menu, createItems);
+
+            JMenuItem expandAllItem = new JMenuItem("Expand all");
+            expandAllItem.addActionListener(ae -> expandAllCallback.run());
+            menu.add(expandAllItem);
+
+            JMenuItem collapseAllItem = new JMenuItem("Collapse all");
+            collapseAllItem.addActionListener(ae -> collapseAllCallback.run());
+            menu.add(collapseAllItem);
+
+            // "Show checked" stays visible but greyed, so the user learns it exists (§4).
+            JMenuItem showCheckedItem = new JMenuItem("Show checked");
+            showCheckedItem.addActionListener(ae -> showCheckedCallback.run());
+            showCheckedItem.setEnabled(outputsTree.getCheckedPaths().length > 0);
+            menu.add(showCheckedItem);
+
+            // "Show selected" cannot apply to an empty-space click, which just cleared the
+            // selection, so it is left out (§4).
+            if (onRow) {
+                JMenuItem showSelectedItem = new JMenuItem("Show selected");
+                showSelectedItem.addActionListener(ae -> showSelectedCallback.run());
+                menu.add(showSelectedItem);
             }
 
-            @Override
-            public void popupMenuWillBecomeInvisible(PopupMenuEvent e) {
-            }
-
-            @Override
-            public void popupMenuCanceled(PopupMenuEvent e) {
-            }
-        });
-
-        JMenuItem expandAllItem = new JMenuItem("Expand all");
-        expandAllItem.addActionListener(e -> expandAllCallback.run());
-        contextMenu.add(expandAllItem);
-
-        JMenuItem collapseAllItem = new JMenuItem("Collapse all");
-        collapseAllItem.addActionListener(e -> collapseAllCallback.run());
-        contextMenu.add(collapseAllItem);
-
-        JMenuItem showCheckedItem = new JMenuItem("Show checked");
-        showCheckedItem.addActionListener(e -> showCheckedCallback.run());
-        contextMenu.add(showCheckedItem);
-
-        JMenuItem showSelectedItem = new JMenuItem("Show selected");
-        showSelectedItem.addActionListener(e -> showSelectedCallback.run());
-        contextMenu.add(showSelectedItem);
-
-        // Add mouse listener for right-click
-        outputsTree.addMouseListener(new MouseAdapter() {
-            @Override
-            public void mousePressed(MouseEvent e) {
-                if (e.isPopupTrigger()) {
-                    showContextMenu(e, contextMenu);
-                }
-            }
-
-            @Override
-            public void mouseReleased(MouseEvent e) {
-                if (e.isPopupTrigger()) {
-                    showContextMenu(e, contextMenu);
-                }
-            }
-
-            private void showContextMenu(MouseEvent e, JPopupMenu menu) {
-                // Get the path at the mouse location (full-width hit test)
-                int row = outputsTree.getClosestRowForLocation(0, e.getY());
-                Rectangle bounds = row < 0 ? null : outputsTree.getRowBounds(row);
-                boolean onRow = bounds != null
-                    && e.getY() >= bounds.y && e.getY() < bounds.y + bounds.height;
-                if (!onRow) {
-                    // Empty space below the last row: the menu acts on the root.
-                    outputsTree.clearSelection();
-                } else if (!outputsTree.isRowSelected(row)) {
-                    outputsTree.setSelectionRow(row);
-                }
-                // Enable/disable and hide/show menu items based on context (ADR-0002 §4).
-                // "Show selected" cannot apply to an empty-space click, which just cleared the selection
-                showSelectedItem.setVisible(onRow);
-                // "Show checked" stays visible but greyed, so the user learns it exists.
-                showCheckedItem.setEnabled(outputsTree.getCheckedPaths().length > 0);
-
-                menu.show(outputsTree, e.getX(), e.getY());
-            }
-        });
+            menu.show(outputsTree, e.getX(), e.getY());
+        }));
     }
 
     // ========== Context Menu Actions ==========
