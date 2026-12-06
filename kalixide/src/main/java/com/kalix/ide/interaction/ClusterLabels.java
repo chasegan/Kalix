@@ -1,10 +1,6 @@
 package com.kalix.ide.interaction;
 
-import com.kalix.ide.utils.EngineNames;
-
-import java.util.Collection;
-import java.util.HashSet;
-import java.util.Set;
+import com.kalix.ide.model.ClusterIndex;
 
 /**
  * The one place a menu label that names a cluster is made (ADR-0003 §2.3). A cluster whose
@@ -12,18 +8,17 @@ import java.util.Set;
  * after the name, outside any quotes, so one menu never holds two items that read the
  * same: {@code Rename "farm_3"} and {@code Rename "farm_3" (cluster)…}.
  * Compared against the whole model, not the selection, so a cluster's label doesn't
- * change with what is selected.
+ * change with what is selected. The comparison is made once per parse, by
+ * {@link ClusterIndex#sharesANodeName}, not here per menu (ADR-0025 §3).
  */
 final class ClusterLabels {
 
     private static final String SUFFIX = " (cluster)";
 
-    private final Set<String> nodeKeys = new HashSet<>();
+    private final ClusterIndex clusters;
 
-    ClusterLabels(Collection<String> nodeNames) {
-        for (String name : nodeNames) {
-            nodeKeys.add(EngineNames.nodeKey(name));
-        }
+    ClusterLabels(ClusterIndex clusters) {
+        this.clusters = clusters;
     }
 
     /** The name without quotes, as a child of {@code Add to cluster ▸}. */
@@ -61,7 +56,7 @@ final class ClusterLabels {
     }
 
     private String suffix(String cluster) {
-        return nodeKeys.contains(EngineNames.nodeKey(cluster)) ? SUFFIX : "";
+        return clusters.sharesANodeName(cluster) ? SUFFIX : "";
     }
 
     private static String counted(String verb, int clusters) {

@@ -132,8 +132,7 @@ public class MapContextMenuManager {
         List<String> selectedNodes = List.copyOf(model.getSelectedNodes());
         ClusterMenuRules clusterRules = ClusterMenuRules.of(selectedNodes, model.getClusters(),
             collapseManager.collapsedKeys(model.getClusters()));
-        ClusterLabels clusterLabels = new ClusterLabels(
-            model.getAllNodes().stream().map(ModelNode::getName).toList());
+        ClusterLabels clusterLabels = new ClusterLabels(model.getClusters());
 
         // Cut
         JMenuItem cutItem = new JMenuItem("Cut");

@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -46,6 +47,20 @@ class HydrologicalModelClusterTest {
         model.parseFromIniTextIncremental(section("a", "dam"));
         assertEquals(List.of("dam"), model.getClusters().names());
         assertEquals("dam", model.getNode("a").getCluster());
+    }
+
+    @Test
+    void anIncrementalParseSeesALooseNodeRenamedToAndFromAClustersName() {
+        // No cluster changes, so only the clash says the menu label must change.
+        HydrologicalModel model = new HydrologicalModel();
+        model.parseFromIniTextIncremental(section("a", "south") + section("x", null));
+        assertFalse(model.getClusters().sharesANodeName("south"));
+
+        model.parseFromIniTextIncremental(section("a", "south") + section("South", null));
+        assertTrue(model.getClusters().sharesANodeName("south"));
+
+        model.parseFromIniTextIncremental(section("a", "south") + section("y", null));
+        assertFalse(model.getClusters().sharesANodeName("south"));
     }
 
     @Test

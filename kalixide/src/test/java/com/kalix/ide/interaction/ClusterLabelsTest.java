@@ -1,7 +1,10 @@
 package com.kalix.ide.interaction;
 
+import com.kalix.ide.model.ClusterIndex;
+import com.kalix.ide.model.ModelNode;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -13,13 +16,19 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  */
 class ClusterLabelsTest {
 
-    private static ClusterLabels labels(String... nodeNames) {
-        return new ClusterLabels(List.of(nodeNames));
+    /** Labels for a model with one cluster, of one member, and the loose nodes named. */
+    private static ClusterLabels labels(String cluster, String... looseNodes) {
+        List<ModelNode> nodes = new ArrayList<>();
+        nodes.add(new ModelNode("member_of_the_cluster", "storage", 0, 0, null, cluster));
+        for (String name : looseNodes) {
+            nodes.add(new ModelNode(name, "storage", 0, 0, null, null));
+        }
+        return new ClusterLabels(ClusterIndex.of(nodes));
     }
 
     @Test
     void namesAClusterPlainlyWhenNoNodeSharesItsName() {
-        ClusterLabels labels = labels("teemburra_dam", "teemburra_offtake");
+        ClusterLabels labels = labels("teemburra", "teemburra_dam", "teemburra_offtake");
 
         assertEquals("Rename \"teemburra\"…", labels.rename("teemburra"));
         assertEquals("Add to \"teemburra\"", labels.addTo("teemburra"));
@@ -28,7 +37,7 @@ class ClusterLabelsTest {
 
     @Test
     void addsTheSuffixOutsideTheQuotesWhenANodeSharesTheName() {
-        ClusterLabels labels = labels("farm_3", "farm_4");
+        ClusterLabels labels = labels("farm_3", "farm_3", "farm_4");
 
         assertEquals("Rename \"farm_3\" (cluster)…", labels.rename("farm_3"));
         assertEquals("Add to \"farm_3\" (cluster)", labels.addTo("farm_3"));
@@ -37,13 +46,13 @@ class ClusterLabelsTest {
 
     @Test
     void matchesNodeNamesIgnoringCase() {
-        assertEquals("teemburra (cluster)", labels("Teemburra").name("teemburra"));
-        assertEquals("Teemburra (cluster)", labels("teemburra").name("Teemburra"));
+        assertEquals("teemburra (cluster)", labels("teemburra", "Teemburra").name("teemburra"));
+        assertEquals("Teemburra (cluster)", labels("Teemburra", "teemburra").name("Teemburra"));
     }
 
     @Test
-    void namesEveryClusterPlainlyInAModelWithNoNodes() {
-        assertEquals("farm_3", labels().name("farm_3"));
+    void namesAClusterPlainlyWhenItsOnlyNodeIsItsMember() {
+        assertEquals("farm_3", labels("farm_3").name("farm_3"));
     }
 
     @Test

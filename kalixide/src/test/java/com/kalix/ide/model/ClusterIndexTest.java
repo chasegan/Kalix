@@ -91,6 +91,46 @@ class ClusterIndexTest {
     }
 
     @Test
+    void knowsWhichClustersShareANodeName() {
+        ClusterIndex index = ClusterIndex.of(List.of(
+                node("farm_3", "farm_3"), node("farm_4", "farm_3"), node("dam_1", "teemburra")));
+        assertTrue(index.sharesANodeName("farm_3"));
+        assertFalse(index.sharesANodeName("teemburra"));
+    }
+
+    @Test
+    void aClusterSharesTheNameOfANodeOutsideIt() {
+        ClusterIndex index = ClusterIndex.of(List.of(node("a", "south"), node("south", null)));
+        assertTrue(index.sharesANodeName("south"));
+    }
+
+    @Test
+    void sharedNamesMatchIgnoringCaseFromAnySpelling() {
+        ClusterIndex index = ClusterIndex.of(List.of(node("a", "Teemburra"), node("teemburra", null)));
+        assertTrue(index.sharesANodeName("Teemburra"));
+        assertTrue(index.sharesANodeName("TEEMBURRA"));
+
+        ClusterIndex nodeSpelledDifferently = ClusterIndex.of(List.of(node("a", "farm"), node("Farm", null)));
+        assertTrue(nodeSpelledDifferently.sharesANodeName("farm"));
+    }
+
+    @Test
+    void aNameThatIsNoClusterSharesNothing() {
+        ClusterIndex index = ClusterIndex.of(List.of(node("farm_3", null)));
+        assertFalse(index.sharesANodeName("farm_3"));
+        assertFalse(ClusterIndex.EMPTY.sharesANodeName("farm_3"));
+    }
+
+    @Test
+    void equalityIncludesWhichClustersShareANodeName() {
+        // A rename of a loose node changes no cluster but can change a label.
+        ClusterIndex before = ClusterIndex.of(List.of(node("a", "south"), node("x", null)));
+        ClusterIndex after = ClusterIndex.of(List.of(node("a", "south"), node("south", null)));
+        assertEquals(before.names(), after.names());
+        assertNotEquals(before, after);
+    }
+
+    @Test
     void membersCannotBeChangedFromOutside() {
         ClusterIndex index = ClusterIndex.of(List.of(node("a", "farm")));
         assertThrows(UnsupportedOperationException.class, () -> index.members("farm").add("b"));
