@@ -158,7 +158,8 @@ public final class PixieDataSession implements FindableData {
     private void loadOnce() {
         Snapshot fresh;
         try {
-            // Re-opening re-reads the records only if the file changed on disk.
+            // The keys are held only for this load, so the store lets the file's records go
+            // once it is done (issue #437). A reload reads them again.
             PixieStore store = PixieStore.shared();
             List<PixieSeriesKey> keys = store.open(file);
             List<PixieReader.SeriesInfo> infos = new ArrayList<>(keys.size());

@@ -54,7 +54,8 @@ reference is `docs/pixie-format.md` at the repository root.
   A file holds one regular step, so the writer fills a series' dropped points with NaN and
   refuses a series with a point off its grid. It changes no value and moves none.
 - **`PixieStore`** serves series lazily and keys them by `PixieSeriesKey` (file, generation,
-  series number).
+  series number). A file stays open while any of its keys is held and is forgotten when
+  none is, so a caller that will ask again keeps its key and nothing is ever closed.
 - **A `.pxy` document is read-only**: the file is binary and has no text side.
 - **`get_result` uses the same codecs**: the reply's `codec` field names one, the payload is
   one block of it, and the metadata gives the start, timestep and count

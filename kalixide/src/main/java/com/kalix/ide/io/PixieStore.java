@@ -9,7 +9,10 @@ import org.slf4j.LoggerFactory;
 
 import java.io.File;
 import java.io.IOException;
+import java.lang.ref.Reference;
+import java.lang.ref.ReferenceQueue;
 import java.lang.ref.SoftReference;
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -36,6 +39,12 @@ import java.util.concurrent.Executors;
  * next request. Callers must therefore not keep their own long-lived strong caches of
  * decoded data, or nothing can be reclaimed; they should hold a {@link PixieSeriesKey}
  * and ask the store.
+ *
+ * <p><b>Files no longer in use.</b> A file stays open for as long as any caller holds one
+ * of its keys, and no longer. Each key holds the records it came from and the store holds
+ * them weakly, so when the last key from an opening is dropped, the records and whatever
+ * was decoded from them can be collected (issue #437). A window that still holds keys is
+ * never affected by another window letting go of its own, and there is nothing to close.
  *
  * <p><b>Changed files.</b> The records are only valid for the bytes they were read from.
  * {@link #open} stamps the file's size and modification time, and every request
@@ -97,7 +106,24 @@ public final class PixieStore {
         }
     }
 
-    private final Map<File, Entry> entries = new HashMap<>();
+    /**
+     * The store's hold on one open file. It is weak, so that the file's keys alone keep the
+     * entry, and it remembers its file so that it can be taken out of the map once the
+     * entry has gone.
+     */
+    private static final class Held extends WeakReference<Entry> {
+        final File file;
+
+        Held(Entry entry, ReferenceQueue<Entry> unheld) {
+            super(entry, unheld);
+            this.file = entry.file;
+        }
+    }
+
+    private final Map<File, Held> entries = new HashMap<>();
+
+    /** The holds whose entries have been collected, waiting to be taken out of {@link #entries}. */
+    private final ReferenceQueue<Entry> unheld = new ReferenceQueue<>();
 
     /** Next generation; every reading of a file's records gets its own, store-wide. */
     private long nextGeneration = 1;
@@ -190,7 +216,8 @@ public final class PixieStore {
         }
 
         synchronized (this) {
-            Entry existing = entries.get(file);
+            forgetUnheld();
+            Entry existing = current(file);
             if (existing != null && existing.stamp.equals(Stamp.of(file))) {
                 return keysOf(existing);
             }
@@ -212,13 +239,13 @@ public final class PixieStore {
             // If the file was rewritten while we read, a concurrent open may instead
             // hold the newer bytes. Ours are then the stale ones, and installing them
             // would replace a current entry with an old one.
-            Entry concurrent = entries.get(file);
+            Entry concurrent = current(file);
             if (concurrent != null
                     && (concurrent.stamp.equals(stamp) || concurrent.stamp.equals(Stamp.of(file)))) {
                 return keysOf(concurrent);
             }
             Entry entry = new Entry(file, records, nextGeneration++, stamp, series);
-            entries.put(file, entry);
+            entries.put(file, new Held(entry, unheld));
             return keysOf(entry);
         }
     }
@@ -243,7 +270,7 @@ public final class PixieStore {
      */
     public CompletableFuture<TimeSeriesData> get(PixieSeriesKey key) {
         synchronized (this) {
-            Entry current = entries.get(key.file());
+            Entry current = current(key.file());
             if (current != null && current.generation != key.generation()) {
                 return CompletableFuture.failedFuture(new StaleFileException(key.file()));
             }
@@ -313,8 +340,8 @@ public final class PixieStore {
             }
             TimeSeriesData data = PixieReader.readSeries(entry.records, info.index());
             synchronized (this) {
-                // Caching into an entry that has since been replaced or closed is
-                // harmless: nothing can reach it any more.
+                // Caching into an entry that has since been replaced is harmless: only
+                // keys from its own opening can reach it, and they fail as stale.
                 entry.decoded.put(info.index(), new SoftReference<>(data));
                 entry.inFlight.remove(info.index());
             }
@@ -330,23 +357,18 @@ public final class PixieStore {
         }
     }
 
-    /**
-     * Forgets a file, its records and everything decoded from it. Series already
-     * handed out stay valid for whoever holds them.
-     */
-    public void close(File pixieFile) throws IOException {
-        File file = pixieFile.getCanonicalFile();
-        synchronized (this) {
-            entries.remove(file);
-        }
-    }
-
-    /** Whether the file is open in this store. */
+    /** Whether the file is open in this store, which it is while any of its keys is held. */
     public boolean isOpen(File pixieFile) throws IOException {
         File file = pixieFile.getCanonicalFile();
         synchronized (this) {
-            return entries.containsKey(file);
+            return current(file) != null;
         }
+    }
+
+    /** The number of files the store has a place for, for tests. Open files, and none that have gone. */
+    synchronized int fileCount() {
+        forgetUnheld();
+        return entries.size();
     }
 
     // --- helpers (callers hold the lock where they touch entries) ---
@@ -356,8 +378,25 @@ public final class PixieStore {
         return Stamp.of(entry.file);
     }
 
+    /** The open entry for a file, or null if it is not open or its keys have all been dropped. */
+    private Entry current(File file) {
+        Held held = entries.get(file);
+        return held != null ? held.get() : null;
+    }
+
+    /**
+     * Takes out of the map each hold whose entry has been collected. A hold that has
+     * since been replaced by a new opening of its file is left alone.
+     */
+    private void forgetUnheld() {
+        for (Reference<? extends Entry> gone = unheld.poll(); gone != null; gone = unheld.poll()) {
+            Held held = (Held) gone;
+            entries.remove(held.file, held);
+        }
+    }
+
     private Entry entryFor(PixieSeriesKey key) {
-        Entry entry = entries.get(key.file());
+        Entry entry = current(key.file());
         if (entry == null) {
             throw new IllegalArgumentException("Pixie file is not open: " + key.file());
         }
@@ -379,7 +418,7 @@ public final class PixieStore {
     private static List<PixieSeriesKey> keysOf(Entry entry) {
         List<PixieSeriesKey> keys = new ArrayList<>(entry.series.size());
         for (int index = 0; index < entry.series.size(); index++) {
-            keys.add(new PixieSeriesKey(entry.file, entry.generation, index));
+            keys.add(new PixieSeriesKey(entry.file, entry.generation, index, entry));
         }
         return Collections.unmodifiableList(keys);
     }
