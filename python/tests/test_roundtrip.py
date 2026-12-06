@@ -199,6 +199,9 @@ def test_list_pixie_keeps_dates_that_nanoseconds_cannot_hold(tmp_path):
     assert listing["start"].dt.tz_localize(None).to_numpy()[0] == np.datetime64("1500-01-01", "s")
     assert listing["end"].dt.tz_localize(None).to_numpy()[0] == np.datetime64("1500-01-03", "s")
     assert len(kalix.read_pixie(path, series="early")) == 3
+    # pandas before 2.1 could not print these dates, which is why 2.1 is the
+    # oldest that Kalix takes.
+    assert "1500-01-01" in listing.to_string()
 
     late = tmp_path / "late.pxy"
     _build_pxy(late, day, ["late"], [(year_9000, {0: [1.0]})])
