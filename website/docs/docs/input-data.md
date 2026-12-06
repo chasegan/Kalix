@@ -194,7 +194,7 @@ Series are referenced by the sanitised file name, so `climate.pxy` gives `data.c
 | -o results.csv.gz | 1.6 MB |
 | -o results.pxy | 0.8 MB |
 
-- A single series can be read without reading the rest of the file. The IDE reads a file this way, and so does [`kalix.read_pixie()`](python.md#reading-part-of-a-pixie-file) when it is given the names to read.
+- A single series can be read without reading the rest of the file. The IDE's Run Manager reads a file this way, and so does [`kalix.read_pixie()`](python.md#reading-part-of-a-pixie-file) when it is given the names to read.
 
 - A file can be written a part at a time. Results can be [streamed](cli.md#streaming-results) to it during a run, and series can be [appended](python.md#converting-data-files) to it from Python.
 

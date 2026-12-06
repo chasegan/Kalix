@@ -11,11 +11,11 @@ pip: "pip install kalix==0.4.12"
 
 - New! Pixie is redesigned as a single `.pxy` file with new codecs. **Breaking:** an old `.pxt`/`.pxb` pair must be converted with `kalix convert old.pxt new.pxy`. See [Pixie files](https://kalix.org/docs/input-data/#pixie-binary-files-pxy).
 - New! `kalix.write_pixie(path, df, append=True)` adds to a Pixie file from Python, extending the series it holds and adding new ones. See [Converting data files](https://kalix.org/docs/python/#converting-data-files).
-- New! `kalix.list_pixie()` lists the series in a Pixie file without reading it, and `kalix.read_pixie(path, series=[...])` reads only the series you name. See [Reading part of a Pixie file](https://kalix.org/docs/python/#reading-part-of-a-pixie-file).
+- New! `kalix.list_pixie()` lists the series in a Pixie file without reading its values, and `kalix.read_pixie(path, series=[...])` reads only the series you name. See [Reading part of a Pixie file](https://kalix.org/docs/python/#reading-part-of-a-pixie-file).
+- New! `kalix simulate --stream-steps` writes results to the output file as the run goes, so a large model over a long period needs a fraction of the memory (a 124-year daily run with 4,000 result series fell from 1,669 MB to 77 MB). See [Streaming results](https://kalix.org/docs/cli/#streaming-results).
 - New! Each map has its own toolbar for gridlines and node labels, so two open models can be drawn differently. See [Annotations](https://kalix.org/docs/conventions/#annotations).
 - New! A user's own take goes down `ds_2` when `ds_2` has a link, so it can be carried on into the model. **Breaking:** a node already on a user's `ds_2` now receives the user's own take as well; move it to `ds_3` to keep them apart. See [regulated user](https://kalix.org/docs/regulated-user/#the-users-own-take-goes-down-ds_2).
 - New! `ds_2` and above exist only where they have a link, and a splitter has a new `effluent` result. **Breaking:** a splitter, storage or field no longer has results for an outlet above `ds_1` that has no link, and its `dsflow` no longer counts water sent there; an expression that reads them stops the run. Link the outlet to a blackhole to keep them. See [Outlets](https://kalix.org/docs/conventions/#outlets).
-- New! `kalix simulate --stream-steps` writes results to the output file as the run goes, so a large model over a long period needs a fraction of the memory (a 124-year daily run with 4,000 result series fell from 1,669 MB to 77 MB). See [Streaming results](https://kalix.org/docs/cli/#streaming-results).
 - Performance! `latch` and the `*_since` functions are about twice as fast.
 - IDE:
     - The linting button has left the main toolbar. Switch linting in `File → Preferences`.

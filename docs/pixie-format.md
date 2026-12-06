@@ -289,8 +289,9 @@ reader also refuses the following, because of what its series can hold.
 - A timestamp more than about 292 million years from 1970, which is the range
   of a signed 64-bit count of milliseconds.
 
-The Python package's `read_pixie` puts every series of a file in one
-DataFrame, on one index from the earliest start to the latest end. A series
+The Python package's `read_pixie` puts every series it reads in one
+DataFrame, on one index from the earliest start to the latest end of those
+series. It reads every series of the file unless it is given names. A series
 is NaN where the file holds no value for it, so a value the file does not
 hold and a NaN it does hold read the same. `read_pixie` refuses a file whose
 series do not start on the same steps as each other. It refuses a file with

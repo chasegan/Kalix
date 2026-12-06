@@ -130,8 +130,8 @@ names = listing["name"].tolist()
 df = kalix.read_pixie("results.pxy", series=["node.dam.volume", "node.gauge.ds_1"])
 ```
 
-The memory needed is that of the series asked for, whatever the size of the
-file. A name the file does not hold raises `KalixKeyError`.
+The memory needed is that of the series asked for and of the file's list of
+records. A name the file does not hold raises `KalixKeyError`.
 
 A Pixie file is named `.pxy`. `write_pixie` takes an optional `codec`
 (`"lz4s"` by default, `"px1"` or `"raw"`); every codec stores the values
@@ -154,7 +154,7 @@ it is written. Write at least two rows first, because a file written from one
 row has no timestep and cannot be extended. Only one process may append to a
 file at a time.
 
-`read_pixie` puts every series on one index, from the earliest start to the
+`read_pixie` puts every series it reads on one index, from the earliest start to the
 latest end. A series is NaN where the file holds no value for it.
 
 A writer that is stopped part-way leaves a file that ends inside a record.

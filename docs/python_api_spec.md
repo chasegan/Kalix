@@ -55,7 +55,8 @@ import kalix
 
 # Existing stateless conveniences — unchanged, remain useful indefinitely
 kalix.simulate(model_file, *, output_file=None, mass_balance=None)
-kalix.read_pixie(path)          # -> pd.DataFrame
+kalix.read_pixie(path, series=None)   # -> pd.DataFrame; `series` names the ones to read
+kalix.list_pixie(path)          # -> pd.DataFrame of name, values, start, end; reads no values
 kalix.write_pixie(path, df, codec=None)
 kalix.convert(input_path, output_path, codec=None)   # added later (issue #11): CSV <-> Pixie
 kalix.__version__
