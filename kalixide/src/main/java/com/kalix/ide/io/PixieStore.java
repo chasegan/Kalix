@@ -9,8 +9,6 @@ import org.slf4j.LoggerFactory;
 
 import java.io.File;
 import java.io.IOException;
-import java.lang.ref.Reference;
-import java.lang.ref.ReferenceQueue;
 import java.lang.ref.SoftReference;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
@@ -87,7 +85,7 @@ public final class PixieStore {
      * One open file: its records, the generation and stamp they were read under, and
      * what has been decoded from it.
      */
-    private static final class Entry {
+    static final class Entry {
         final File file;
         final PixieFile records;
         final long generation;
@@ -107,23 +105,10 @@ public final class PixieStore {
     }
 
     /**
-     * The store's hold on one open file. It is weak, so that the file's keys alone keep the
-     * entry, and it remembers its file so that it can be taken out of the map once the
-     * entry has gone.
+     * The open files. Each is held weakly, so that the file's keys alone keep its entry.
+     * A hold whose entry has gone is taken out at the next {@link #open}.
      */
-    private static final class Held extends WeakReference<Entry> {
-        final File file;
-
-        Held(Entry entry, ReferenceQueue<Entry> unheld) {
-            super(entry, unheld);
-            this.file = entry.file;
-        }
-    }
-
-    private final Map<File, Held> entries = new HashMap<>();
-
-    /** The holds whose entries have been collected, waiting to be taken out of {@link #entries}. */
-    private final ReferenceQueue<Entry> unheld = new ReferenceQueue<>();
+    private final Map<File, WeakReference<Entry>> entries = new HashMap<>();
 
     /** Next generation; every reading of a file's records gets its own, store-wide. */
     private long nextGeneration = 1;
@@ -245,7 +230,7 @@ public final class PixieStore {
                 return keysOf(concurrent);
             }
             Entry entry = new Entry(file, records, nextGeneration++, stamp, series);
-            entries.put(file, new Held(entry, unheld));
+            entries.put(file, new WeakReference<>(entry));
             return keysOf(entry);
         }
     }
@@ -253,8 +238,8 @@ public final class PixieStore {
     /**
      * What the file says about a series: name, point count, time span, timestep.
      *
-     * @throws IllegalArgumentException if the key's file is not open, the key is from an
-     *                                  older generation of its records, or it has no such series
+     * @throws IllegalArgumentException if the key is from an older generation of its file's
+     *                                  records, or it has no such series
      */
     public synchronized PixieReader.SeriesInfo info(PixieSeriesKey key) {
         return seriesRow(key);
@@ -265,19 +250,19 @@ public final class PixieStore {
      * the store's background thread. Concurrent requests for one series share a
      * single decode. The future fails with {@link StaleFileException} if the file
      * changed since the key's {@link #open}, whether or not it has been re-opened since,
-     * and with {@link IllegalArgumentException} if the key's file is not open or has no
-     * such series.
+     * and with {@link IllegalArgumentException} if the file has no such series.
      */
     public CompletableFuture<TimeSeriesData> get(PixieSeriesKey key) {
         synchronized (this) {
-            Entry current = current(key.file());
-            if (current != null && current.generation != key.generation()) {
+            // A key whose records are not the file's current ones is from before the file
+            // changed and was opened again. It is stale whether or not that later opening
+            // is still held by anyone.
+            Entry entry = key.entry();
+            if (!isCurrent(entry)) {
                 return CompletableFuture.failedFuture(new StaleFileException(key.file()));
             }
-            Entry entry;
             PixieReader.SeriesInfo info;
             try {
-                entry = entryFor(key);
                 info = seriesRow(key);
             } catch (IllegalArgumentException e) {
                 return CompletableFuture.failedFuture(e);
@@ -357,8 +342,11 @@ public final class PixieStore {
         }
     }
 
-    /** Whether the file is open in this store, which it is while any of its keys is held. */
-    public boolean isOpen(File pixieFile) throws IOException {
+    /**
+     * Whether the store serves this file, for tests. It does while any key from the
+     * file's latest opening is held.
+     */
+    boolean isOpen(File pixieFile) throws IOException {
         File file = pixieFile.getCanonicalFile();
         synchronized (this) {
             return current(file) != null;
@@ -380,27 +368,27 @@ public final class PixieStore {
 
     /** The open entry for a file, or null if it is not open or its keys have all been dropped. */
     private Entry current(File file) {
-        Held held = entries.get(file);
+        WeakReference<Entry> held = entries.get(file);
         return held != null ? held.get() : null;
     }
 
-    /**
-     * Takes out of the map each hold whose entry has been collected. A hold that has
-     * since been replaced by a new opening of its file is left alone.
-     */
-    private void forgetUnheld() {
-        for (Reference<? extends Entry> gone = unheld.poll(); gone != null; gone = unheld.poll()) {
-            Held held = (Held) gone;
-            entries.remove(held.file, held);
-        }
+    /** Whether {@code entry} is the one this store serves its file from. */
+    private boolean isCurrent(Entry entry) {
+        return current(entry.file) == entry;
     }
 
+    /** Takes out of the map each hold whose entry has been collected. */
+    private void forgetUnheld() {
+        entries.values().removeIf(held -> held.get() == null);
+    }
+
+    /**
+     * The key's own entry. A key holds it, so it is always there to be judged, where the
+     * map may by now hold a later opening of the file or none.
+     */
     private Entry entryFor(PixieSeriesKey key) {
-        Entry entry = current(key.file());
-        if (entry == null) {
-            throw new IllegalArgumentException("Pixie file is not open: " + key.file());
-        }
-        if (entry.generation != key.generation()) {
+        Entry entry = key.entry();
+        if (!isCurrent(entry)) {
             throw new IllegalArgumentException("Key is from an older reading of " + key.file().getName()
                 + "; the file has been re-opened since");
         }

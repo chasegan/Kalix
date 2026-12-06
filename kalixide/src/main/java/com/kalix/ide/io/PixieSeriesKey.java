@@ -28,15 +28,15 @@ public final class PixieSeriesKey {
     private final long generation;
     private final int index;
 
-    /** The store's records of the file. Held here so that the store keeps them (see the class note). */
-    private final Object records;
+    /** The store's entry for the opening this key is from. Held here so that the store keeps it (see the class note). */
+    private final PixieStore.Entry entry;
 
     /** Keys come from {@link PixieStore#open}. */
-    PixieSeriesKey(File file, long generation, int index, Object records) {
+    PixieSeriesKey(File file, long generation, int index, PixieStore.Entry entry) {
         this.file = file;
         this.generation = generation;
         this.index = index;
-        this.records = Objects.requireNonNull(records);
+        this.entry = Objects.requireNonNull(entry);
     }
 
     /** The canonical {@code .pxy} file. */
@@ -52,6 +52,11 @@ public final class PixieSeriesKey {
     /** The series' number in the file. */
     public int index() {
         return index;
+    }
+
+    /** The store's entry for the opening this key is from. */
+    PixieStore.Entry entry() {
+        return entry;
     }
 
     @Override

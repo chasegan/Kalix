@@ -222,6 +222,28 @@ class PixieStoreTest {
         assertEquals(second, store.open(pxt).get(1), "and a later open is the same opening");
     }
 
+    /**
+     * A key from before a file changed stays stale after the later opening has been
+     * forgotten. The store judges a key by the key's own records, so it never has to
+     * call a file that someone still holds a key to "not open".
+     */
+    @Test
+    void anOldKeyIsStaleAfterTheNewerOpeningIsForgotten() throws Exception {
+        File pxt = write("rewritten", List.of(new NamedSeries("s", daily(10, 1.0))));
+        PixieSeriesKey old = store.open(pxt).get(0);
+        write("rewritten", List.of(new NamedSeries("s", daily(20, 3.0))));
+        bumpModified(pxt);
+        long newer = store.open(pxt).get(0).generation();
+        assertTrue(newer > old.generation());
+
+        assertTrue(becomesTrue(() -> !store.isOpen(pxt)), "the newer opening, held by nobody, is forgotten");
+
+        ExecutionException stale = assertThrows(ExecutionException.class, () -> await(store.get(old)));
+        assertInstanceOf(PixieStore.StaleFileException.class, stale.getCause());
+        assertThrows(IllegalArgumentException.class, () -> store.info(old));
+        assertTrue(store.open(pxt).get(0).generation() > newer, "and the file opens again as a new reading");
+    }
+
     /** A file that was forgotten opens again as a new reading. */
     @Test
     void aForgottenFileOpensAgain() throws Exception {
