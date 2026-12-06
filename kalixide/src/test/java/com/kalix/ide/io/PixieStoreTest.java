@@ -22,7 +22,6 @@ import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -187,17 +186,76 @@ class PixieStoreTest {
         }
     }
 
+    /** Issue #437: a file nobody holds a key to is forgotten, records and all. */
     @Test
-    void closeForgetsTheFile() throws Exception {
-        File pxt = write("closed", List.of(new NamedSeries("s", daily(10, 1.0))));
-        PixieSeriesKey key = store.open(pxt).get(0);
+    void aFileIsForgottenWhenItsLastKeyIsDropped() throws Exception {
+        File dropped = write("dropped", List.of(new NamedSeries("s", daily(10, 1.0))));
+        File kept = write("kept", List.of(new NamedSeries("s", daily(10, 1.0))));
+        List<PixieSeriesKey> droppedKeys = store.open(dropped);
+        await(store.get(droppedKeys.get(0)));
+        List<PixieSeriesKey> keptKeys = store.open(kept);
+        assertTrue(store.isOpen(dropped));
+        assertEquals(2, store.fileCount());
+
+        droppedKeys = null;
+
+        assertTrue(becomesTrue(() -> !store.isOpen(dropped)), "the file with no keys is forgotten");
+        assertTrue(becomesTrue(() -> store.fileCount() == 1), "and the store keeps no place for it");
+        assertTrue(store.isOpen(kept));
+        assertEquals(9.0, await(store.get(keptKeys.get(0))).getValues()[9]);
+    }
+
+    /** One holder letting go of its keys never closes the file under another. */
+    @Test
+    void aFileStaysOpenWhileOneOfItsKeysIsHeld() throws Exception {
+        File pxt = write("shared", List.of(
+            new NamedSeries("a", daily(10, 1.0)), new NamedSeries("b", daily(10, 2.0))));
+        List<PixieSeriesKey> first = store.open(pxt);
+        PixieSeriesKey second = store.open(pxt).get(1);
+
+        first = null;
+        collect();
+
         assertTrue(store.isOpen(pxt));
+        assertEquals("b", store.info(second).name());
+        assertEquals(18.0, await(store.get(second)).getValues()[9]);
+        assertEquals(second, store.open(pxt).get(1), "and a later open is the same opening");
+    }
 
-        store.close(pxt);
+    /**
+     * A key from before a file changed stays stale after the later opening has been
+     * forgotten. The store judges a key by the key's own records, so it never has to
+     * call a file that someone still holds a key to "not open".
+     */
+    @Test
+    void anOldKeyIsStaleAfterTheNewerOpeningIsForgotten() throws Exception {
+        File pxt = write("rewritten", List.of(new NamedSeries("s", daily(10, 1.0))));
+        PixieSeriesKey old = store.open(pxt).get(0);
+        write("rewritten", List.of(new NamedSeries("s", daily(20, 3.0))));
+        bumpModified(pxt);
+        long newer = store.open(pxt).get(0).generation();
+        assertTrue(newer > old.generation());
 
-        assertFalse(store.isOpen(pxt));
-        ExecutionException e = assertThrows(ExecutionException.class, () -> await(store.get(key)));
-        assertInstanceOf(IllegalArgumentException.class, e.getCause());
+        assertTrue(becomesTrue(() -> !store.isOpen(pxt)), "the newer opening, held by nobody, is forgotten");
+
+        ExecutionException stale = assertThrows(ExecutionException.class, () -> await(store.get(old)));
+        assertInstanceOf(PixieStore.StaleFileException.class, stale.getCause());
+        assertThrows(IllegalArgumentException.class, () -> store.info(old));
+        assertTrue(store.open(pxt).get(0).generation() > newer, "and the file opens again as a new reading");
+    }
+
+    /** A file that was forgotten opens again as a new reading. */
+    @Test
+    void aForgottenFileOpensAgain() throws Exception {
+        File pxt = write("again", List.of(new NamedSeries("s", daily(10, 1.0))));
+        long generation = store.open(pxt).get(0).generation();
+        assertTrue(becomesTrue(() -> !store.isOpen(pxt)));
+
+        PixieSeriesKey key = store.open(pxt).get(0);
+
+        assertTrue(key.generation() > generation);
+        assertEquals(9.0, await(store.get(key)).getValues()[9]);
+        assertEquals(1, store.fileCount());
     }
 
     /** A file with its series defined and no values yet opens as empty series. */
@@ -217,6 +275,27 @@ class PixieStoreTest {
     @Test
     void aMissingFileIsRefusedOnOpen() {
         assertThrows(IOException.class, () -> store.open(tempDir.resolve("absent.pxy").toFile()));
+    }
+
+    /** A check that takes the garbage collector's say. */
+    private interface Check {
+        boolean holds() throws Exception;
+    }
+
+    /** Whether {@code check} comes to hold within a few seconds of asking for a collection. */
+    private static boolean becomesTrue(Check check) throws Exception {
+        for (int attempt = 0; attempt < 100; attempt++) {
+            collect();
+            if (check.holds()) {
+                return true;
+            }
+            Thread.sleep(50);
+        }
+        return false;
+    }
+
+    private static void collect() {
+        System.gc();
     }
 
     private File write(String name, List<NamedSeries> series) throws Exception {
