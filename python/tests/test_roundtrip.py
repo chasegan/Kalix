@@ -142,6 +142,118 @@ def test_append_replaces_nothing_and_leaves_no_gap(tmp_path):
     assert len(kalix.read_pixie(path)) == 11
 
 
+def test_list_pixie_lists_the_series_without_their_values(tmp_path):
+    df = _make_df(60)
+    path = tmp_path / "listed.pxy"
+    kalix.write_pixie(path, df[["flow"]])
+    kalix.write_pixie(path, df[["level"]].iloc[10:50], append=True)
+
+    listing = kalix.list_pixie(path)
+    assert list(listing.columns) == ["name", "values", "start", "end"]
+    assert listing["name"].tolist() == ["flow", "level"]
+    assert listing["values"].tolist() == [60, 40]
+    assert listing["start"].tolist() == [df.index[0], df.index[10]]
+    assert listing["end"].tolist() == [df.index[59], df.index[49]]
+    assert listing.attrs["step_seconds"] == (df.index[1] - df.index[0]).total_seconds()
+
+    # The values are not read: a file whose values are damaged still lists.
+    data = bytearray(path.read_bytes())
+    data[-1] ^= 0xFF
+    path.write_bytes(bytes(data))
+    with pytest.raises(ValueError):
+        kalix.read_pixie(path)
+    pd.testing.assert_frame_equal(kalix.list_pixie(path), listing)
+
+
+def test_list_pixie_shows_a_series_with_no_values(tmp_path):
+    path = tmp_path / "empty.pxy"
+    _build_pxy(path, 3600, ["nothing"], [])
+    listing = kalix.list_pixie(path)
+    assert listing["name"].tolist() == ["nothing"]
+    assert listing["values"].tolist() == [0]
+    assert listing["start"].isna().all() and listing["end"].isna().all()
+
+
+def test_read_pixie_reads_the_series_asked_for(tmp_path):
+    df = _make_df(60)
+    path = tmp_path / "some.pxy"
+    kalix.write_pixie(path, df, codec="raw")
+    names = kalix.list_pixie(path)["name"].tolist()
+    assert names == list(df.columns) and len(names) >= 2
+    first, last = names[0], names[-1]
+
+    # In the order asked for, which need not be the file's order.
+    pd.testing.assert_frame_equal(
+        kalix.read_pixie(path, series=[last, first]), df[[last, first]], check_freq=False
+    )
+    # One name on its own is taken as one series.
+    pd.testing.assert_frame_equal(kalix.read_pixie(path, series=first), df[[first]], check_freq=False)
+    # Any iterable of names will do.
+    pd.testing.assert_frame_equal(
+        kalix.read_pixie(path, series=(name for name in [first])), df[[first]], check_freq=False
+    )
+
+    # Only those series are read. With the last series' values damaged, the
+    # first still reads, and the whole file and the last series do not.
+    data = bytearray(path.read_bytes())
+    data[-1] ^= 0xFF
+    path.write_bytes(bytes(data))
+    pd.testing.assert_frame_equal(kalix.read_pixie(path, series=[first]), df[[first]], check_freq=False)
+    with pytest.raises(ValueError):
+        kalix.read_pixie(path, series=[last])
+    with pytest.raises(ValueError):
+        kalix.read_pixie(path)
+
+
+def test_read_pixie_indexes_by_the_series_asked_for(tmp_path):
+    """The index covers the series that were read, not every series in the file."""
+    df = _make_df(60)
+    path = tmp_path / "ranges.pxy"
+    kalix.write_pixie(path, df[["flow"]])
+    kalix.write_pixie(path, df[["level"]].iloc[10:50], append=True)
+    pd.testing.assert_frame_equal(
+        kalix.read_pixie(path, series=["level"]), df[["level"]].iloc[10:50], check_freq=False
+    )
+    both = kalix.read_pixie(path, series=["level", "flow"])
+    assert len(both) == 60 and both["level"].isna().sum() == 20
+
+
+def test_read_pixie_refuses_names_it_cannot_read(tmp_path):
+    path = tmp_path / "names.pxy"
+    kalix.write_pixie(path, _make_df(10))
+    with pytest.raises(kalix.KalixKeyError, match="has no series named 'flwo'"):
+        kalix.read_pixie(path, series=["flow", "flwo"])
+    with pytest.raises(KeyError):
+        kalix.read_pixie(path, series="flwo")
+    with pytest.raises(ValueError, match="Series 'flow' was asked for twice"):
+        kalix.read_pixie(path, series=["flow", "flow"])
+    with pytest.raises(ValueError, match="No series were asked for"):
+        kalix.read_pixie(path, series=[])
+    with pytest.raises(TypeError, match="series must be a name or names, and 0 is a int"):
+        kalix.read_pixie(path, series=[0])
+
+    twins = tmp_path / "twins.pxy"
+    _build_pxy(twins, 3600, ["twin", "twin", "only"], [])
+    with pytest.raises(ValueError, match="holds two series named 'twin'"):
+        kalix.read_pixie(twins, series=["twin"])
+    assert list(kalix.read_pixie(twins, series=["only"]).columns) == ["only"]
+
+
+def test_list_and_read_warn_of_a_file_that_ends_inside_a_record(tmp_path):
+    df = _make_df(200)
+    path = tmp_path / "cut.pxy"
+    kalix.write_pixie(path, df.iloc[:100])
+    whole = path.stat().st_size
+    kalix.write_pixie(path, df.iloc[100:], append=True)
+    path.write_bytes(path.read_bytes()[: whole + 20])
+    with pytest.warns(UserWarning, match="ends inside a record. Its last 20 bytes"):
+        listing = kalix.list_pixie(path)
+    assert listing["values"].tolist() == [100] * len(df.columns)
+    with pytest.warns(UserWarning, match="ends inside a record. Its last 20 bytes"):
+        some = kalix.read_pixie(path, series=["flow"])
+    pd.testing.assert_frame_equal(some, df[["flow"]].iloc[:100], check_freq=False)
+
+
 def test_append_refuses_a_name_the_file_holds_twice(tmp_path):
     path = tmp_path / "twins.pxy"
     _build_pxy(path, 3600, ["twin", "twin"], [])

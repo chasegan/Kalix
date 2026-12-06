@@ -130,14 +130,9 @@ fn _convert_file_raw(
     Ok((summary.n_series, summary.n_points, summary.outputs))
 }
 
-/// Read a Pixie file (.pxy) into (timestamps_unix_seconds, {series_name: values_array}).
-///
-/// The Python wrapper assembles this into a pandas DataFrame.
-#[pyfunction]
-fn _read_pixie_raw<'py>(
-    py: Python<'py>,
-    path: &str,
-) -> PyResult<(Bound<'py, PyArray1<i64>>, Bound<'py, PyDict>)> {
+/// Opens a Pixie file for reading: its records are walked and no values are
+/// read. Warns if the file ends inside a record.
+fn open_pixie_to_read(py: Python<'_>, path: &str) -> PyResult<pixie::PixieFile> {
     if oldpixie::is_old_pixie_path(path) {
         return Err(PyValueError::new_err(old_pair_read_refusal(path)));
     }
@@ -151,11 +146,87 @@ fn _read_pixie_raw<'py>(
             ),
         )?;
     }
-    let series_list = file.read_all().map_err(pixie_read_err_to_py)?;
+    Ok(file)
+}
 
-    if series_list.is_empty() {
-        return Err(PyValueError::new_err("No series in file"));
+/// List the series of a Pixie file (.pxy) without reading their values.
+///
+/// Returns the file's step size in seconds, and for each series in file
+/// order its name, its number of values, and the Unix seconds of its first
+/// and last values (`None` for a series with no values).
+#[pyfunction]
+#[allow(clippy::type_complexity)]
+fn _list_pixie_raw(
+    py: Python<'_>,
+    path: &str,
+) -> PyResult<(u64, Vec<String>, Vec<usize>, Vec<Option<i64>>, Vec<Option<i64>>)> {
+    let file = open_pixie_to_read(py, path)?;
+    let step = file.step_size();
+    let (mut names, mut counts, mut starts, mut ends) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    for entry in file.series() {
+        names.push(entry.name().to_string());
+        counts.push(entry.len());
+        starts.push(entry.start());
+        // The last value is one step before the series' end.
+        ends.push(entry.end(step).and_then(|end| i64::try_from(end as i128 - step as i128).ok()));
     }
+    Ok((step, names, counts, starts, ends))
+}
+
+/// Read a Pixie file (.pxy) into (timestamps_unix_seconds, {series_name: values_array}).
+///
+/// With `series`, only the series of those names are read, and they come
+/// back in the order asked for. The Python wrapper assembles the result into
+/// a pandas DataFrame.
+#[pyfunction]
+#[pyo3(signature = (path, series=None))]
+fn _read_pixie_raw<'py>(
+    py: Python<'py>,
+    path: &str,
+    series: Option<Vec<String>>,
+) -> PyResult<(Bound<'py, PyArray1<i64>>, Bound<'py, PyDict>)> {
+    let file = open_pixie_to_read(py, path)?;
+    let series_list = match series {
+        None => {
+            let all = file.read_all().map_err(pixie_read_err_to_py)?;
+            if all.is_empty() {
+                return Err(PyValueError::new_err("No series in file"));
+            }
+            all
+        }
+        Some(names) => {
+            if names.is_empty() {
+                return Err(PyValueError::new_err(
+                    "No series were asked for. Leave `series` out to read every series",
+                ));
+            }
+            // Every name is checked before any values are read.
+            let mut numbers = Vec::with_capacity(names.len());
+            for (i, name) in names.iter().enumerate() {
+                if names[..i].contains(name) {
+                    return Err(PyValueError::new_err(format!("Series '{name}' was asked for twice")));
+                }
+                let mut held = file.series().iter().enumerate().filter(|(_, entry)| entry.name() == name);
+                let Some((number, _)) = held.next() else {
+                    return Err(error::new_kalix_key_error(
+                        py,
+                        format!("'{path}' has no series named '{name}'"),
+                    ));
+                };
+                if held.next().is_some() {
+                    return Err(PyValueError::new_err(format!(
+                        "'{path}' holds two series named '{name}', so the one to read is not known"
+                    )));
+                }
+                numbers.push(number);
+            }
+            numbers
+                .into_iter()
+                .map(|number| file.read_series(number))
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(pixie_read_err_to_py)?
+        }
+    };
 
     // One DataFrame has one set of timestamps. It runs from the earliest start
     // to the latest end of the series, and a series is NaN where it has no
@@ -835,6 +906,7 @@ impl PyModel {
 #[pymodule]
 fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(_read_pixie_raw, m)?)?;
+    m.add_function(wrap_pyfunction!(_list_pixie_raw, m)?)?;
     m.add_function(wrap_pyfunction!(_write_pixie_raw, m)?)?;
     m.add_function(wrap_pyfunction!(_convert_file_raw, m)?)?;
     m.add_function(wrap_pyfunction!(_simulate_from_file, m)?)?;
