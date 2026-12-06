@@ -17,7 +17,8 @@ from kalix._native import (
     _read_pixie_raw,
     _write_pixie_raw,
 )
-from typing import Iterable, Optional
+from collections.abc import Iterable
+from typing import Optional
 
 from kalix._util import PathLike, build_time_indexed_df, index_name
 
@@ -28,13 +29,15 @@ def list_pixie(path: PathLike) -> pd.DataFrame:
     """List the series in a Pixie file (``.pxy``) without reading their values.
 
     This reads the file's records and none of its values, so it is quick and
-    needs little memory whatever the size of the file. Use it to find the
-    names to give :func:`read_pixie` as ``series``.
+    needs far less memory than the values would. The memory grows with the
+    number of chunks the file was written in. Use it to find the names to
+    give :func:`read_pixie` as ``series``.
 
     Parameters
     ----------
     path
-        Path to the ``.pxy`` file.
+        Path to the ``.pxy`` file. An old Pixie pair (``.pxt`` and ``.pxb``)
+        is refused; ``convert`` brings one into ``.pxy``.
 
     Returns
     -------
@@ -100,9 +103,10 @@ def read_pixie(
     series
         The names of the series to read, or one name. Only those series are
         read from the file, so a few series of a large file need the memory
-        of those few. The columns come back in the order asked for. Without
-        it, every series is read. :func:`list_pixie` gives the names a file
-        holds.
+        of those few and of the file's records. The columns come back in the
+        order the names are given, which for a set is no particular order.
+        Without it, every series is read, in the file's order.
+        :func:`list_pixie` gives the names a file holds.
 
     Returns
     -------
@@ -126,12 +130,14 @@ def read_pixie(
     KalixKeyError
         A name in ``series`` is not in the file. No values are read.
     ValueError
-        The file is damaged or is not a Pixie file. This is also raised when
-        the series cannot share one index. That is the case when a series
-        starts off the steps of the earliest one. It is also the case when
-        the frame would hold more than 8 times the values the file holds and
-        more than 50 million values. It is raised too when ``series`` is
-        empty, names a series twice, or names a series the file holds twice.
+        The file is damaged, is not a Pixie file, or holds no series. This is
+        also raised when the series read cannot share one index. That is the
+        case when one starts off the steps of the earliest, and when the file
+        has no timestep and they are at different times. It is also the case
+        when the frame would hold more than 8 times the values of the series
+        read and more than 50 million values. None of these reads any values.
+        It is raised too when ``series`` is empty, names a series twice, or
+        names a series the file holds twice.
     TypeError
         ``series`` is not a name or names.
     OSError
@@ -141,19 +147,28 @@ def read_pixie(
     --------
     >>> kalix.read_pixie("results.pxy", series=["node.dam.volume", "node.gauge.ds_1"])
     """
+    def not_names(what: object) -> TypeError:
+        return TypeError(
+            f"series must be a name or names, not {what!r} ({type(what).__name__})"
+        )
+
     if series is None:
         names = None
     elif isinstance(series, str):
         names = [series]
+    elif isinstance(series, (bytes, bytearray)):
+        # These iterate as numbers, which would be a puzzling thing to refuse.
+        raise not_names(series)
     else:
-        names = list(series)
+        try:
+            names = list(series)
+        except TypeError:
+            raise not_names(series) from None
         for name in names:
             if not isinstance(name, str):
-                raise TypeError(
-                    f"series must be a name or names, and {name!r} is a {type(name).__name__}"
-                )
-    timestamps_sec, series_dict = _read_pixie_raw(str(path), names)
-    return build_time_indexed_df(timestamps_sec, series_dict)
+                raise not_names(name)
+    timestamps_sec, columns = _read_pixie_raw(str(path), names)
+    return build_time_indexed_df(timestamps_sec, columns)
 
 
 def _is_default_range_index(idx: pd.Index) -> bool:

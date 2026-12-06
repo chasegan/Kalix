@@ -101,13 +101,14 @@ fn codec_from_name(name: Option<&str>) -> PyResult<Option<Codec>> {
     name.map(|name| Codec::parse(name).map_err(PyValueError::new_err)).transpose()
 }
 
-/// The message for an old Pixie pair given to `read_pixie`. The engine's own
-/// message gives the command line; a Python caller has `kalix.convert`.
+/// The message for an old Pixie pair given to `read_pixie` or `list_pixie`.
+/// The engine's own message gives the command line; a Python caller has
+/// `kalix.convert`.
 fn old_pair_read_refusal(path: &str) -> String {
     let base = &path[..path.len() - 4];
     format!(
-        "'{path}' is in the old Pixie format (.pxt and .pxb), which read_pixie does not read. \
-         Convert it with: kalix.convert('{base}.pxt', '{base}.pxy')"
+        "'{path}' is in the old Pixie format (.pxt and .pxb), which read_pixie and list_pixie \
+         do not read. Convert it with: kalix.convert('{base}.pxt', '{base}.pxy')"
     )
 }
 
@@ -173,26 +174,31 @@ fn _list_pixie_raw(
     Ok((step, names, counts, starts, ends))
 }
 
-/// Read a Pixie file (.pxy) into (timestamps_unix_seconds, {series_name: values_array}).
+/// Read a Pixie file (.pxy) into (timestamps_unix_seconds, [(series_name, values_array)]).
 ///
 /// With `series`, only the series of those names are read, and they come
-/// back in the order asked for. The Python wrapper assembles the result into
-/// a pandas DataFrame.
+/// back in the order asked for. Without it every series is read, in the
+/// file's order. The Python wrapper assembles the result into a pandas
+/// DataFrame. The series come back as pairs and not as a dict, so that two
+/// series of one name are both kept.
 #[pyfunction]
 #[pyo3(signature = (path, series=None))]
 fn _read_pixie_raw<'py>(
     py: Python<'py>,
     path: &str,
     series: Option<Vec<String>>,
-) -> PyResult<(Bound<'py, PyArray1<i64>>, Bound<'py, PyDict>)> {
+) -> PyResult<(Bound<'py, PyArray1<i64>>, Vec<(String, Bound<'py, PyArray1<f64>>)>)> {
     let file = open_pixie_to_read(py, path)?;
-    let series_list = match series {
+    let entries = file.series();
+
+    // The numbers of the series to read, in the order they come back.
+    let asked = series.is_some();
+    let numbers: Vec<usize> = match series {
         None => {
-            let all = file.read_all().map_err(pixie_read_err_to_py)?;
-            if all.is_empty() {
-                return Err(PyValueError::new_err("No series in file"));
+            if entries.is_empty() {
+                return Err(PyValueError::new_err(format!("'{path}' holds no series")));
             }
-            all
+            (0..entries.len()).collect()
         }
         Some(names) => {
             if names.is_empty() {
@@ -200,13 +206,12 @@ fn _read_pixie_raw<'py>(
                     "No series were asked for. Leave `series` out to read every series",
                 ));
             }
-            // Every name is checked before any values are read.
             let mut numbers = Vec::with_capacity(names.len());
             for (i, name) in names.iter().enumerate() {
                 if names[..i].contains(name) {
                     return Err(PyValueError::new_err(format!("Series '{name}' was asked for twice")));
                 }
-                let mut held = file.series().iter().enumerate().filter(|(_, entry)| entry.name() == name);
+                let mut held = entries.iter().enumerate().filter(|(_, entry)| entry.name() == name);
                 let Some((number, _)) = held.next() else {
                     return Err(error::new_kalix_key_error(
                         py,
@@ -221,84 +226,93 @@ fn _read_pixie_raw<'py>(
                 numbers.push(number);
             }
             numbers
-                .into_iter()
-                .map(|number| file.read_series(number))
-                .collect::<Result<Vec<_>, _>>()
-                .map_err(pixie_read_err_to_py)?
         }
     };
 
     // One DataFrame has one set of timestamps. It runs from the earliest start
-    // to the latest end of the series, and a series is NaN where it has no
-    // value. An empty series is NaN throughout.
-    let with_values = || series_list.iter().filter(|s| !s.values.is_empty());
-    let end_of = |s: &Timeseries| {
-        wrap_to_i64(s.start_timestamp) as i128 + s.values.len() as i128 * s.step_size as i128
-    };
-    let first = with_values().map(|s| wrap_to_i64(s.start_timestamp)).min();
-    let step = series_list[0].step_size;
+    // to the latest end of the series read, and a series is NaN where it has
+    // no value. An empty series is NaN throughout.
+    //
+    // All of this is worked out from the file's records, before any values
+    // are read, so a read that is refused costs nothing.
+    let step = file.step_size();
+    let chosen = || numbers.iter().map(|&number| &entries[number]);
+    let with_values = || chosen().filter_map(|entry| entry.start().map(|start| (entry, start)));
+    // What the refusals call the series: the file's, or the ones asked for.
+    let whose = if asked { "The series asked for from" } else { "The series of" };
+    let first = with_values().map(|(_, start)| start).min();
     let rows: usize = match first {
         None => 0,
         // With no step size each series has one value. They share a row only
         // if they share its timestamp.
         Some(first) if step == 0 => {
-            if let Some(other) = with_values().find(|s| wrap_to_i64(s.start_timestamp) != first) {
+            if let Some((other, _)) = with_values().find(|&(_, start)| start != first) {
                 return Err(PyValueError::new_err(format!(
                     "'{path}' has no step size and series '{}' is at another time than the first, \
                      so one DataFrame cannot hold them",
-                    other.name
+                    other.name()
                 )));
             }
             1
         }
         Some(first) => {
-            let end = with_values().map(end_of).max().unwrap_or(first as i128);
+            let end = with_values()
+                .map(|(entry, start)| start as i128 + entry.len() as i128 * step as i128)
+                .max()
+                .unwrap_or(first as i128);
             let rows = (end - first as i128) / step as i128;
-            let held: usize = with_values().map(|s| s.values.len()).sum();
+            let held: usize = chosen().map(|entry| entry.len()).sum();
             // Series far apart in time would ask for a frame that is nearly all
             // NaN. The frame holds a value for every series at every step.
-            let cells = rows * series_list.len() as i128;
+            let cells = rows * numbers.len() as i128;
             let limit = held.saturating_mul(8).max(50_000_000);
             if cells > limit as i128 {
                 return Err(PyValueError::new_err(format!(
-                    "'{path}' is too sparse to read as one DataFrame. It holds {held} values, \
-                     and a frame of its {} series over {rows} steps would hold {cells} values",
-                    series_list.len()
+                    "{whose} '{path}' are too sparse to read as one DataFrame. They hold {held} values, \
+                     and a frame of the {} series over {rows} steps would hold {cells} values",
+                    numbers.len()
                 )));
             }
-            if let Some(off) =
-                with_values().find(|s| (wrap_to_i64(s.start_timestamp) as i128 - first as i128) % step as i128 != 0)
+            if let Some((off, _)) =
+                with_values().find(|&(_, start)| (start as i128 - first as i128) % step as i128 != 0)
             {
                 return Err(PyValueError::new_err(format!(
                     "'{path}': series '{}' is not on the same steps as the earliest series, \
                      so one DataFrame cannot hold them",
-                    off.name
+                    off.name()
                 )));
             }
             rows as usize
         }
     };
     let first = first.unwrap_or(0);
+
+    let series_list = numbers
+        .iter()
+        .map(|&number| file.read_series(number))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(pixie_read_err_to_py)?;
+
     let timestamps: Vec<i64> = (0..rows).map(|i| (first as i128 + i as i128 * step as i128) as i64).collect();
     let ts_array = timestamps.into_pyarray_bound(py);
 
-    let dict = PyDict::new_bound(py);
+    let mut columns = Vec::with_capacity(series_list.len());
     for s in series_list {
         let values = if s.values.len() == rows {
             s.values
         } else {
             let mut filled = vec![f64::NAN; rows];
             if !s.values.is_empty() {
-                // `rows` fits the file's span, so this row number is within it.
+                // `rows` fits the span of the series read, so this row number is within it.
                 let at = ((wrap_to_i64(s.start_timestamp) as i128 - first as i128) / step.max(1) as i128) as usize;
                 filled[at..at + s.values.len()].copy_from_slice(&s.values);
             }
             filled
         };
-        dict.set_item(s.name, values.into_pyarray_bound(py))?;
+        columns.push((s.name, values.into_pyarray_bound(py)));
     }
 
-    Ok((ts_array, dict))
+    Ok((ts_array, columns))
 }
 
 /// Write a Pixie file (.pxy) from regularly spaced timestamps and per-series values.
