@@ -36,10 +36,12 @@ public class ProjectTreePanel extends JPanel {
     private static final String TREE_CARD = "tree";
 
     private final CardLayout cards = new CardLayout();
+    private final TreeHost host;
     private final ProjectTree tree;
     private final JLabel header = new JLabel();
 
     public ProjectTreePanel(TreeHost host, ProjectFolder projectFolder) {
+        this.host = host;
         setLayout(cards);
 
         header.setBorder(BorderFactory.createEmptyBorder(6, 10, 6, 10));
@@ -83,7 +85,7 @@ public class ProjectTreePanel extends JPanel {
         String name = root.getName();
         header.setText(name.isEmpty() ? root.getAbsolutePath() : name);
         header.setToolTipText(root.getAbsolutePath());
-        tree.selectFile(tree.activeFile());
+        tree.selectFile(host.activeFile());
         cards.show(this, TREE_CARD);
     }
 

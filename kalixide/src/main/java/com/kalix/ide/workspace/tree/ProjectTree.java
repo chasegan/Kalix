@@ -126,11 +126,6 @@ public class ProjectTree extends JTree {
         setModel(null);
     }
 
-    /** @return the active document's file, or {@code null}; the row the tree keeps selected */
-    public File activeFile() {
-        return host.activeFile();
-    }
-
     /**
      * Stops watching and releases resources. Call when disposing the host window.
      */
