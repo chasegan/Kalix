@@ -32,6 +32,10 @@ import java.util.List;
  * folder opens the next column; selecting a file truncates the trail after its column.
  * Left/Right arrows walk the trail, Up/Down move within a column, Enter activates.
  *
+ * <p>The trail ends at the folder the user last went to. Clicking a folder further back
+ * along the trail, or stepping back to it with Left, ends the trail there even though that
+ * folder was selected all along and its list reports no change of selection.
+ *
  * <p>Navigation to an arbitrary path reuses the longest matching prefix of existing columns,
  * so stepping around a subtree never re-lists directories already on screen. Rendering is
  * entirely I/O-free ({@link FileVisuals} + captured {@link FsEntry} attributes), same as the
@@ -84,13 +88,19 @@ final class ColumnsFileView {
             keep++;
         }
         truncate(keep);
+        // The last kept column draws the path now asked for, in place of anything an earlier
+        // request left waiting in it. The kept columns before it are untouched: all one of
+        // them can be waiting for is its own folder on the trail, which is still on it.
+        if (keep > 0) {
+            columns.get(keep - 1).showOnTrail(keep < chain.size() ? chain.get(keep) : null);
+        }
         for (int i = keep; i < chain.size(); i++) {
             BrowserColumn column = new BrowserColumn(chain.get(i));
             columns.add(column);
             trail.add(column.panel);
             // Pre-select the child segment so the trail reads as one continuous path.
             if (i + 1 < chain.size()) {
-                column.pendingSelection = chain.get(i + 1).getFileName().toString();
+                column.pendingSelection.request(chain.get(i + 1).getFileName().toString(), false);
             }
         }
         trail.revalidate();
@@ -117,7 +127,11 @@ final class ColumnsFileView {
     void reloadColumn(Path dir, String selectName) {
         for (BrowserColumn column : columns) {
             if (column.directory.equals(dir)) {
-                column.pendingSelection = selectName;
+                if (selectName != null) {
+                    column.pendingSelection.request(selectName, false);
+                } else {
+                    column.pendingSelection.clear();
+                }
                 column.reload();
                 return;
             }
@@ -141,21 +155,16 @@ final class ColumnsFileView {
     }
 
     /**
-     * Selects the named entry in the deepest column — now if its listing has arrived,
-     * otherwise when it does — and reports the selection to the host (pasted-path flow).
+     * Selects the named entry in the deepest column, now if its listing has arrived and
+     * otherwise when it does, and reports the selection to the host then (pasted-path flow).
      */
     void selectName(String name) {
         if (columns.isEmpty()) {
             return;
         }
         BrowserColumn last = columns.get(columns.size() - 1);
-        last.pendingSelection = name;
+        last.pendingSelection.request(name, true);
         last.refilter();
-        FsEntry selected = last.list.getSelectedValue();
-        if (selected != null && selected.name().equals(name)) {
-            host.selectionChanged(
-                !selected.directory() && host.directoriesOnly() ? null : selected);
-        }
     }
 
     void focusView() {
@@ -190,6 +199,15 @@ final class ColumnsFileView {
         });
     }
 
+    /**
+     * What going into {@code folder} gives the dialog. A dialog choosing a folder has that
+     * folder selected. A dialog choosing a file has nothing selected until a file is picked
+     * in the folder's column.
+     */
+    private FsEntry enteredFolder(FsEntry folder) {
+        return host.directoriesOnly() ? folder : null;
+    }
+
     private int indexOf(BrowserColumn column) {
         return columns.indexOf(column);
     }
@@ -204,7 +222,7 @@ final class ColumnsFileView {
 
         private final List<FsEntry> allEntries = new ArrayList<>();
         private DirectoryLister.Handle handle;
-        private String pendingSelection;
+        private final PendingSelection pendingSelection = new PendingSelection();
         private boolean programmaticSelection;
 
         BrowserColumn(Path directory) {
@@ -242,9 +260,24 @@ final class ColumnsFileView {
                 if (e.getValueIsAdjusting() || programmaticSelection) {
                     return;
                 }
+                pendingSelection.clear(); // the user's own selection stands
                 onSelection(list.getSelectedValue());
             });
             list.addMouseListener(new MouseAdapter() {
+                @Override
+                public void mouseReleased(MouseEvent e) {
+                    // A click on the folder this column already has selected changes no
+                    // selection, so the selection listener never hears of it. By release the
+                    // list has settled any change the click did make.
+                    int index = list.locationToIndex(e.getPoint());
+                    // Control-click is the context menu on macOS, and it leaves the trail alone.
+                    if (SwingUtilities.isLeftMouseButton(e) && !e.isControlDown() && index >= 0
+                            && list.isSelectedIndex(index)
+                            && list.getCellBounds(index, index).contains(e.getPoint())) {
+                        endTrailAtSelection();
+                    }
+                }
+
                 @Override
                 public void mouseClicked(MouseEvent e) {
                     if (e.getClickCount() == 2) {
@@ -295,7 +328,9 @@ final class ColumnsFileView {
                         case KeyEvent.VK_LEFT -> {
                             int i = indexOf(BrowserColumn.this);
                             if (i > 0) {
-                                columns.get(i - 1).list.requestFocusInWindow();
+                                BrowserColumn previous = columns.get(i - 1);
+                                previous.list.requestFocusInWindow();
+                                previous.endTrailAtSelection();
                             }
                             e.consume();
                         }
@@ -312,6 +347,7 @@ final class ColumnsFileView {
                 handle.cancel();
             }
             allEntries.clear();
+            pendingSelection.listingStarted();
             handle = host.lister().list(directory,
                 batch -> {
                     allEntries.clear();
@@ -319,6 +355,7 @@ final class ColumnsFileView {
                     refilter();
                 },
                 error -> {
+                    pendingSelection.listingCompleted();
                     if (error != null) {
                         host.listingFailed(error);
                     }
@@ -329,28 +366,27 @@ final class ColumnsFileView {
             // The whole selection is preserved, not just the lead: listings arrive in
             // batches, so a user selecting during enumeration must not lose earlier picks.
             List<FsEntry> selected = list.getSelectedValuesList();
+            FsEntry toReport = null;
             programmaticSelection = true;
             try {
                 model.clear();
+                List<FsEntry> showing = new ArrayList<>();
                 for (FsEntry entry : allEntries) {
                     if (!host.showHidden() && entry.hidden()) {
                         continue;
                     }
                     if (host.passesFilter(entry)) {
-                        model.addElement(entry);
+                        showing.add(entry);
                     }
                 }
-                if (pendingSelection != null) {
-                    for (int i = 0; i < model.size(); i++) {
-                        if (model.get(i).name().equals(pendingSelection)) {
-                            list.setSelectedIndex(i);
-                            list.ensureIndexIsVisible(i);
-                            break;
-                        }
+                model.addAll(showing);
+                PendingSelection.Found found = pendingSelection.take(showing);
+                if (found != null) {
+                    list.setSelectedIndex(found.index());
+                    list.ensureIndexIsVisible(found.index());
+                    if (found.reported()) {
+                        toReport = showing.get(found.index());
                     }
-                    // One-shot: consumed now, so later refilters (hidden toggle, filter
-                    // change) don't yank the selection back to this entry.
-                    pendingSelection = null;
                 } else {
                     int[] indices = selected.stream()
                         .mapToInt(model::indexOf)
@@ -360,6 +396,29 @@ final class ColumnsFileView {
                         list.setSelectedIndices(indices);
                     }
                 }
+            } finally {
+                programmaticSelection = false;
+            }
+            if (toReport != null) {
+                host.selectionChanged(host.selectable(toReport));
+            }
+        }
+
+        /**
+         * Draws this column as the trail now runs through it: {@code child} selected, once
+         * listed, when the trail goes on into it, and nothing selected when the trail ends at
+         * this column's folder. The host is not told; it already knows where the trail is.
+         */
+        void showOnTrail(Path child) {
+            if (child != null) {
+                pendingSelection.request(child.getFileName().toString(), false);
+                refilter();
+                return;
+            }
+            pendingSelection.clear();
+            programmaticSelection = true;
+            try {
+                list.clearSelection();
             } finally {
                 programmaticSelection = false;
             }
@@ -394,13 +453,39 @@ final class ColumnsFileView {
                 trail.repaint();
                 scrollToEnd();
                 host.directoryShown(entry.path());
-                host.selectionChanged(host.directoriesOnly() ? entry : null);
+                host.selectionChanged(enteredFolder(entry));
             } else {
                 truncate(myIndex + 1);
                 trail.revalidate();
                 trail.repaint();
-                host.selectionChanged(host.directoriesOnly() ? null : entry);
+                host.selectionChanged(host.selectable(entry));
             }
+        }
+
+        /**
+         * Ends the trail at the one folder selected in this column: later columns go, the
+         * folder's own column stays as listed with nothing selected in it, and the host is
+         * told as for any other move to that folder. Does nothing when the trail already ends
+         * there, or when this column's selection is not one folder with its column open.
+         */
+        private void endTrailAtSelection() {
+            int child = indexOf(this) + 1;
+            FsEntry entry = list.getSelectedValue();
+            if (entry == null || !entry.directory() || list.getSelectedIndices().length != 1
+                    || child >= columns.size()
+                    || !columns.get(child).directory.equals(entry.path())) {
+                return;
+            }
+            BrowserColumn opened = columns.get(child);
+            if (child == columns.size() - 1 && opened.list.isSelectionEmpty()) {
+                return;
+            }
+            truncate(child + 1);
+            opened.showOnTrail(null);
+            trail.revalidate();
+            trail.repaint();
+            host.directoryShown(entry.path());
+            host.selectionChanged(enteredFolder(entry));
         }
 
         private final class ColumnCellRenderer extends DefaultListCellRenderer {

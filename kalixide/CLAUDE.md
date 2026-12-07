@@ -106,11 +106,38 @@ Loaded names carry no `file.<filename>` prefix, so they collate with runs by nam
   read the format off the chosen file's name and a deliberately typed extension always wins.
   `SaveNameExtensions` holds those rules as pure, tested functions (multi-part suffixes
   like `.res.csv` make this more than "cut at the last dot").
+- **Where a dialog starts**: `.startIn(dir)` says which folder to show. `.startSelecting(entry)`
+  opens on an entry selected among its siblings, so accepting at once gives it back; Open
+  Folder uses it to reopen on the open folder.
+- **Selecting by name**: a view asked to select a name keeps the request in a
+  `PendingSelection` until the listing shows it. The request ends when the entry is found,
+  the listing completes, the user selects something, or the view moves on. Both views use it;
+  do not keep a pending name in a view's own field.
+- **The columns' trail** ends at the folder the user last went to. A folder back along the
+  trail is already selected, so clicking it fires no selection event; `endTrailAtSelection`
+  handles that click, and Left.
 - **Migration complete (August 2026)**: no `JFileChooser` remains outside this package.
   New file/folder pickers must use `KalixFileDialog` — its entry points take any
   `Component` and resolve the owning window themselves.
 
 Key files: `KalixFileDialog.java`, `DirectoryLister.java`, `FileVisuals.java`
+
+### Project folder (#512)
+- `document/ProjectFolder` holds which folder is open, and is the only thing that does. It
+  owns no window and reads no preference, so it exists before any UI is built.
+- Everything else follows it by change listener: `ProjectTreePanel` shows the folder's tree,
+  or `NoFolderPanel` when none is open; `DocumentTabPane` and `DocumentWorkspaceView` relabel,
+  because same-named documents are told apart against the project folder; one listener in
+  `KalixIDE` saves the folder for the next launch and lists it under Recent folders.
+- A consumer that only needs the folder when it acts takes `projectFolder::get`. Do not read
+  it through the tree.
+- `KalixIDE.openProjectFolder` holds only what belongs to a folder the user asked for: showing
+  the tree region, and the status line. The folder restored at launch leaves the region as
+  the user left it, so that does not belong in a listener.
+- The region is shown with no folder open (it follows `ui.treeCollapsed`), and File > Close
+  Folder returns to that state.
+
+Key files: `ProjectFolder.java`, `ProjectTreePanel.java`, `NoFolderPanel.java`
 
 ### Manager Pattern Architecture
 Comprehensive refactoring using manager pattern:

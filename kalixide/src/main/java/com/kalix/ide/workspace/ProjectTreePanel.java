@@ -2,6 +2,7 @@ package com.kalix.ide.workspace;
 
 import com.kalix.ide.components.PopupTriggerListener;
 import com.kalix.ide.components.TreeHoverHighlight;
+import com.kalix.ide.document.ProjectFolder;
 import com.kalix.ide.workspace.tree.ProjectTree;
 import com.kalix.ide.workspace.tree.TreeHost;
 
@@ -11,6 +12,7 @@ import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.UIManager;
 import java.awt.BorderLayout;
+import java.awt.CardLayout;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Font;
@@ -24,16 +26,23 @@ import java.io.File;
  * <p>The header uses the default label font in bold on the menu bar's background colour, so it
  * reads as part of the menu's solid style rather than inventing a new visual language.
  *
- * <p>There is no empty state: the region is kept collapsed whenever no folder is open, and
- * showing it always opens a folder first, so an empty tree is never displayed.
+ * <p>The panel follows the {@link ProjectFolder} and never decides which folder is open. While
+ * none is, it shows a {@link NoFolderPanel} in place of the header and tree: on a first launch,
+ * on a launch whose saved folder is gone, and after File > Close Folder.
  */
 public class ProjectTreePanel extends JPanel {
 
+    private static final String NO_FOLDER_CARD = "noFolder";
+    private static final String TREE_CARD = "tree";
+
+    private final CardLayout cards = new CardLayout();
+    private final TreeHost host;
     private final ProjectTree tree;
     private final JLabel header = new JLabel();
 
-    public ProjectTreePanel(TreeHost host) {
-        super(new BorderLayout());
+    public ProjectTreePanel(TreeHost host, ProjectFolder projectFolder) {
+        this.host = host;
+        setLayout(cards);
 
         header.setBorder(BorderFactory.createEmptyBorder(6, 10, 6, 10));
         applyHeaderStyle();
@@ -48,26 +57,36 @@ public class ProjectTreePanel extends JPanel {
         scroll.setBorder(null);
         scroll.putClientProperty("JScrollPane.smoothScrolling", Boolean.TRUE);
 
-        add(header, BorderLayout.NORTH);
-        add(TreeHoverHighlight.layerAround(scroll), BorderLayout.CENTER);
+        JPanel folder = new JPanel(new BorderLayout());
+        folder.add(header, BorderLayout.NORTH);
+        folder.add(TreeHoverHighlight.layerAround(scroll), BorderLayout.CENTER);
+
+        // The first card added is the one shown, so the region starts with no folder open.
+        add(new NoFolderPanel(host::chooseFolder, host::openFolder), NO_FOLDER_CARD);
+        add(folder, TREE_CARD);
+
+        projectFolder.addChangeListener(() -> show(projectFolder.get()));
+        show(projectFolder.get());
     }
 
-    /** Opens the given folder: loads the tree and sets the header to the folder name. */
-    public void openFolder(String root) {
-        openFolder(new File(root));
-    }
-
-    /** Opens the given folder: loads the tree and sets the header to the folder name. */
-    public void openFolder(File root) {
+    /**
+     * Shows {@code root}: its tree under a header of its name, with the active document's file
+     * selected, or the no-folder message when it is {@code null}.
+     */
+    private void show(File root) {
+        if (root == null) {
+            tree.closeFolder();
+            header.setText(null);
+            header.setToolTipText(null);
+            cards.show(this, NO_FOLDER_CARD);
+            return;
+        }
         tree.openFolder(root);
         String name = root.getName();
         header.setText(name.isEmpty() ? root.getAbsolutePath() : name);
         header.setToolTipText(root.getAbsolutePath());
-    }
-
-    /** @return the currently open root folder, or {@code null} if none */
-    public File getRootFile() {
-        return tree.getRootFile();
+        tree.selectFile(host.activeFile());
+        cards.show(this, TREE_CARD);
     }
 
     /** Reveals and selects the given file in the tree, if it lies within the open folder. */

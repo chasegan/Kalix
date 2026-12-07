@@ -66,7 +66,7 @@ class DocumentTypingTest {
     @Test
     void workspaceViewListsAndActivatesModelsOnly() {
         DocumentManager dm = new DocumentManager();
-        DocumentWorkspaceView view = new DocumentWorkspaceView(dm, () -> null);
+        DocumentWorkspaceView view = new DocumentWorkspaceView(dm, new ProjectFolder());
 
         KalixDocument model = new ModelDocument();
         KalixDocument text = new TextDocument();

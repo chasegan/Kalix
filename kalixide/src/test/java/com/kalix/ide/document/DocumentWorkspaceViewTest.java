@@ -2,8 +2,10 @@ package com.kalix.ide.document;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.File;
+import java.nio.file.Path;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
@@ -27,7 +29,7 @@ class DocumentWorkspaceViewTest {
     @DisplayName("An empty workspace offers nothing and has no active model")
     void testEmptyWorkspace() {
         DocumentManager manager = new DocumentManager();
-        DocumentWorkspaceView sources = new DocumentWorkspaceView(manager, () -> null);
+        DocumentWorkspaceView sources = new DocumentWorkspaceView(manager, new ProjectFolder());
 
         assertTrue(sources.openModels().isEmpty());
         assertNull(sources.activeModel());
@@ -37,7 +39,7 @@ class DocumentWorkspaceViewTest {
     @DisplayName("Every open model is offered, in tab order")
     void testAvailableTracksTheDocumentSet() {
         DocumentManager manager = new DocumentManager();
-        DocumentWorkspaceView sources = new DocumentWorkspaceView(manager, () -> null);
+        DocumentWorkspaceView sources = new DocumentWorkspaceView(manager, new ProjectFolder());
 
         KalixDocument first = new ModelDocument();
         KalixDocument second = new ModelDocument();
@@ -57,7 +59,7 @@ class DocumentWorkspaceViewTest {
     @DisplayName("The active model tracks the main window's selection")
     void testActiveFollowsTheActiveDocument() {
         DocumentManager manager = new DocumentManager();
-        DocumentWorkspaceView sources = new DocumentWorkspaceView(manager, () -> null);
+        DocumentWorkspaceView sources = new DocumentWorkspaceView(manager, new ProjectFolder());
 
         KalixDocument first = new ModelDocument();
         KalixDocument second = new ModelDocument();
@@ -72,7 +74,7 @@ class DocumentWorkspaceViewTest {
     @DisplayName("Opening, activating and closing each notify listeners")
     void testChangeListenerFiresForEveryDocumentSetChange() {
         DocumentManager manager = new DocumentManager();
-        DocumentWorkspaceView sources = new DocumentWorkspaceView(manager, () -> null);
+        DocumentWorkspaceView sources = new DocumentWorkspaceView(manager, new ProjectFolder());
 
         AtomicInteger notifications = new AtomicInteger();
         sources.addChangeListener(notifications::incrementAndGet);
@@ -173,10 +175,27 @@ class DocumentWorkspaceViewTest {
     @DisplayName("A null listener is ignored rather than failing on the next change")
     void testNullListenerIsIgnored() {
         DocumentManager manager = new DocumentManager();
-        DocumentWorkspaceView sources = new DocumentWorkspaceView(manager, () -> null);
+        DocumentWorkspaceView sources = new DocumentWorkspaceView(manager, new ProjectFolder());
 
         sources.addChangeListener(null);
 
         assertDoesNotThrow(() -> manager.addDocument(new ModelDocument()));
+    }
+
+    @Test
+    @DisplayName("A change of project folder is a change: labels are worked out against it")
+    void testProjectFolderChangeFires(@TempDir Path temp) {
+        ProjectFolder folder = new ProjectFolder();
+        DocumentWorkspaceView sources = new DocumentWorkspaceView(new DocumentManager(), folder);
+        int[] changes = {0};
+        sources.addChangeListener(() -> changes[0]++);
+
+        folder.open(temp.toFile());
+        assertEquals(1, changes[0]);
+        assertEquals(temp.toFile(), sources.projectRoot());
+
+        folder.close();
+        assertEquals(2, changes[0]);
+        assertNull(sources.projectRoot());
     }
 }
