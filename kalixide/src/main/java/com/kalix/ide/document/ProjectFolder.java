@@ -12,12 +12,14 @@ import java.util.List;
  * directory read it when they act. It owns no window and reads no preference, so it exists
  * before any of them is built.</p>
  *
- * <p>Used on the event dispatch thread only, like {@link DocumentManager}. Listeners run
- * before {@link #open} or {@link #close} returns.</p>
+ * <p>Opened, closed and listened to on the event dispatch thread only, like
+ * {@link DocumentManager}. Listeners run before {@link #open} or {@link #close} returns.
+ * {@link #get} may be called from any thread: the task that locates {@code kalix} for a run
+ * reads it from a worker.</p>
  */
 public final class ProjectFolder {
 
-    private File folder;
+    private volatile File folder;
     private final List<Runnable> listeners = new ArrayList<>();
 
     /** @return the open folder, or {@code null} when none is open */
