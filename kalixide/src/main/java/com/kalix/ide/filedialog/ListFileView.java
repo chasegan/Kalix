@@ -51,12 +51,7 @@ final class ListFileView {
     private Path directory;
     private DirectoryLister.Handle handle;
     private boolean programmaticSelection;
-    /**
-     * Select this name once the listing holds it. Kept across the batches of a listing still
-     * arriving, and dropped when the name is found or the listing completes without it.
-     */
-    private String pendingSelectName;
-    private boolean listingComplete;
+    private final PendingSelection pendingSelection = new PendingSelection();
 
     ListFileView(FileViewHost host) {
         this.host = host;
@@ -88,6 +83,7 @@ final class ListFileView {
             if (e.getValueIsAdjusting() || programmaticSelection) {
                 return;
             }
+            pendingSelection.clear(); // the user's own selection stands
             host.selectionChanged(selectableEntry(selectedEntry()));
         });
         table.addMouseListener(new MouseAdapter() {
@@ -124,8 +120,8 @@ final class ListFileView {
         }
         allEntries.clear();
         model.setEntries(List.of());
-        pendingSelectName = null;
-        listingComplete = false;
+        pendingSelection.clear();
+        pendingSelection.listingStarted();
         host.selectionChanged(null);
         handle = host.lister().list(dir,
             batch -> {
@@ -134,8 +130,7 @@ final class ListFileView {
                 refilter();
             },
             error -> {
-                listingComplete = true;
-                pendingSelectName = null; // the last batch has been and gone without it
+                pendingSelection.listingCompleted();
                 if (error != null) {
                     host.listingFailed(error);
                 }
@@ -160,21 +155,13 @@ final class ListFileView {
         programmaticSelection = true;
         try {
             model.setEntries(visible);
-            if (pendingSelectName != null) {
-                for (int modelRow = 0; modelRow < visible.size(); modelRow++) {
-                    if (visible.get(modelRow).name().equals(pendingSelectName)) {
-                        int viewRow = table.convertRowIndexToView(modelRow);
-                        table.setRowSelectionInterval(viewRow, viewRow);
-                        table.scrollRectToVisible(table.getCellRect(viewRow, 0, true));
-                        toNotify = visible.get(modelRow);
-                        // Found, so later refilters (hidden toggle, filter change) do not
-                        // pull the selection back to this entry.
-                        pendingSelectName = null;
-                        break;
-                    }
-                }
-            }
-            if (toNotify == null) {
+            PendingSelection.Found found = pendingSelection.take(visible);
+            if (found != null) {
+                int viewRow = table.convertRowIndexToView(found.index());
+                table.setRowSelectionInterval(viewRow, viewRow);
+                table.scrollRectToVisible(table.getCellRect(viewRow, 0, true));
+                toNotify = visible.get(found.index());
+            } else {
                 for (FsEntry entry : selected) {
                     int modelRow = visible.indexOf(entry);
                     if (modelRow >= 0) {
@@ -193,11 +180,8 @@ final class ListFileView {
 
     /** Selects the entry with this name (now, or when its listing batch arrives). */
     void selectName(String name) {
-        pendingSelectName = name;
+        pendingSelection.request(name, true);
         refilter();
-        if (listingComplete) {
-            pendingSelectName = null; // the whole listing is here and the name is not in it
-        }
     }
 
     /** Re-lists the current directory. */

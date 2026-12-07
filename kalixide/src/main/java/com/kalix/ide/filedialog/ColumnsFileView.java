@@ -88,13 +88,21 @@ final class ColumnsFileView {
             keep++;
         }
         truncate(keep);
+        // A kept column draws the path now asked for, and nothing an earlier request left
+        // waiting in it.
+        for (int i = 0; i < keep; i++) {
+            columns.get(i).pendingSelection.clear();
+        }
+        if (keep > 0) {
+            columns.get(keep - 1).showOnTrail(keep < chain.size() ? chain.get(keep) : null);
+        }
         for (int i = keep; i < chain.size(); i++) {
             BrowserColumn column = new BrowserColumn(chain.get(i));
             columns.add(column);
             trail.add(column.panel);
             // Pre-select the child segment so the trail reads as one continuous path.
             if (i + 1 < chain.size()) {
-                column.pendingSelection = chain.get(i + 1).getFileName().toString();
+                column.pendingSelection.request(chain.get(i + 1).getFileName().toString(), false);
             }
         }
         trail.revalidate();
@@ -121,7 +129,11 @@ final class ColumnsFileView {
     void reloadColumn(Path dir, String selectName) {
         for (BrowserColumn column : columns) {
             if (column.directory.equals(dir)) {
-                column.pendingSelection = selectName;
+                if (selectName != null) {
+                    column.pendingSelection.request(selectName, false);
+                } else {
+                    column.pendingSelection.clear();
+                }
                 column.reload();
                 return;
             }
@@ -153,12 +165,8 @@ final class ColumnsFileView {
             return;
         }
         BrowserColumn last = columns.get(columns.size() - 1);
-        last.pendingSelection = name;
-        last.reportPendingSelection = true;
+        last.pendingSelection.request(name, true);
         last.refilter();
-        if (last.listingComplete) {
-            last.pendingSelection = null; // the whole listing is here and the name is not in it
-        }
     }
 
     void focusView() {
@@ -207,15 +215,7 @@ final class ColumnsFileView {
 
         private final List<FsEntry> allEntries = new ArrayList<>();
         private DirectoryLister.Handle handle;
-        /**
-         * Select this name once the listing holds it. Kept across the batches of a listing
-         * still arriving, and dropped when the name is found or the listing completes
-         * without it.
-         */
-        private String pendingSelection;
-        /** Whether the host is told when {@link #pendingSelection} is applied. */
-        private boolean reportPendingSelection;
-        private boolean listingComplete;
+        private final PendingSelection pendingSelection = new PendingSelection();
         private boolean programmaticSelection;
 
         BrowserColumn(Path directory) {
@@ -253,6 +253,7 @@ final class ColumnsFileView {
                 if (e.getValueIsAdjusting() || programmaticSelection) {
                     return;
                 }
+                pendingSelection.clear(); // the user's own selection stands
                 onSelection(list.getSelectedValue());
             });
             list.addMouseListener(new MouseAdapter() {
@@ -339,7 +340,7 @@ final class ColumnsFileView {
                 handle.cancel();
             }
             allEntries.clear();
-            listingComplete = false;
+            pendingSelection.listingStarted();
             handle = host.lister().list(directory,
                 batch -> {
                     allEntries.clear();
@@ -347,8 +348,7 @@ final class ColumnsFileView {
                     refilter();
                 },
                 error -> {
-                    listingComplete = true;
-                    pendingSelection = null; // the last batch has been and gone without it
+                    pendingSelection.listingCompleted();
                     if (error != null) {
                         host.listingFailed(error);
                     }
@@ -363,33 +363,24 @@ final class ColumnsFileView {
             programmaticSelection = true;
             try {
                 model.clear();
+                List<FsEntry> showing = new ArrayList<>();
                 for (FsEntry entry : allEntries) {
                     if (!host.showHidden() && entry.hidden()) {
                         continue;
                     }
                     if (host.passesFilter(entry)) {
-                        model.addElement(entry);
+                        showing.add(entry);
                     }
                 }
-                boolean applied = false;
-                if (pendingSelection != null) {
-                    for (int i = 0; i < model.size(); i++) {
-                        if (model.get(i).name().equals(pendingSelection)) {
-                            list.setSelectedIndex(i);
-                            list.ensureIndexIsVisible(i);
-                            applied = true;
-                            if (reportPendingSelection) {
-                                toReport = model.get(i);
-                            }
-                            // Found, so later refilters (hidden toggle, filter change) do
-                            // not pull the selection back to this entry.
-                            pendingSelection = null;
-                            reportPendingSelection = false;
-                            break;
-                        }
+                model.addAll(showing);
+                PendingSelection.Found found = pendingSelection.take(showing);
+                if (found != null) {
+                    list.setSelectedIndex(found.index());
+                    list.ensureIndexIsVisible(found.index());
+                    if (found.reported()) {
+                        toReport = showing.get(found.index());
                     }
-                }
-                if (!applied) {
+                } else {
                     int[] indices = selected.stream()
                         .mapToInt(model::indexOf)
                         .filter(i -> i >= 0)
@@ -404,6 +395,26 @@ final class ColumnsFileView {
             if (toReport != null) {
                 host.selectionChanged(
                     !toReport.directory() && host.directoriesOnly() ? null : toReport);
+            }
+        }
+
+        /**
+         * Draws this column as the trail now runs through it: {@code child} selected, once
+         * listed, when the trail goes on into it, and nothing selected when the trail ends at
+         * this column's folder. The host is not told; it already knows where the trail is.
+         */
+        void showOnTrail(Path child) {
+            if (child != null) {
+                pendingSelection.request(child.getFileName().toString(), false);
+                refilter();
+                return;
+            }
+            pendingSelection.clear();
+            programmaticSelection = true;
+            try {
+                list.clearSelection();
+            } finally {
+                programmaticSelection = false;
             }
         }
 
@@ -464,12 +475,7 @@ final class ColumnsFileView {
                 return;
             }
             truncate(child + 1);
-            opened.programmaticSelection = true;
-            try {
-                opened.list.clearSelection();
-            } finally {
-                opened.programmaticSelection = false;
-            }
+            opened.showOnTrail(null);
             trail.revalidate();
             trail.repaint();
             host.directoryShown(entry.path());
