@@ -664,11 +664,14 @@ citing them when a trade is proposed.
   instruction for instruction as on main, at different addresses. Out of
   line it still measured +4.8% on test 5. Out of line and `#[cold]` it
   measured +1.2% to +2.1% on test 5 and +0.1% to +1.8% on test 4. With its
-  two helpers out of line too, it measured +1.4% on test 5, +0.8% on test 2,
-  −0.4% on test 4 and −1.0% on test 13, where main against a second build of
-  main measured −0.2% to +0.5%. Ten models of 60 loss nodes or 60
-  splitters measured −0.1% to +1.0%. By minimum of 30 interleaved runs, three
-  sessions (Apple M5). The same source built in another directory measured
+  two helpers out of line too, the build that was merged measured +0.7% on
+  test 5, +0.5% on test 4, +0.4% on test 2 and −0.9% on test 13, where main
+  against a second build of main measured −0.8% to +0.5%. Only test 5 was
+  slower in all three sessions, by 0.7% to 0.8%. Ten models of 60 loss nodes
+  or 60 splitters measured −0.1% to +0.3%. By minimum of 30 interleaved runs,
+  three sessions (Apple M5). The residual on test 5 was accepted and not
+  chased, since the change adds no instruction to a step. The same source
+  built in another directory measured
   the same, so the build path was not the cause. Before it, an unused `Table`
   field added to `LossNode` at two places in the declaration gave one memory
   layout and two binaries, one of them 1.1% and 0.9% slower on tests 2 and 4.
