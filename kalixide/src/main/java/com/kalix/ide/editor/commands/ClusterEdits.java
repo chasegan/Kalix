@@ -12,8 +12,10 @@ import com.kalix.ide.utils.ClusterKey;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -109,9 +111,16 @@ final class ClusterEdits {
     }
 
     private static List<CommandExecutor.TextEdit> editNodes(String text, Collection<String> nodes, String cluster) {
+        // Find every section in one pass, then look each node up, rather than scan the
+        // whole text once per node. A name with two sections keeps its last, as find does.
+        Map<String, NodeSection> sectionByName = new HashMap<>();
+        for (NodeSection section : NodeSectionLocator.findAll(text)) {
+            sectionByName.put(section.nodeName(), section);
+        }
+
         List<CommandExecutor.TextEdit> edits = new ArrayList<>();
         for (String node : new LinkedHashSet<>(nodes)) {
-            NodeSection section = NodeSectionLocator.find(text, node);
+            NodeSection section = sectionByName.get(node);
             if (section != null) {
                 addEdits(edits, text, NodeSectionLocator.headerBlock(text, section, AnnotationKey.CLUSTER), cluster);
             }
