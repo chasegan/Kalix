@@ -1334,22 +1334,27 @@ public class MapPanel extends JPanel {
      * and background, and without what belongs to the moment: selection, hover, and the
      * zoom and location readout.
      *
-     * @return the image, or null when the model has no nodes
+     * @return the image, or null when the model has no nodes to draw
      * @throws MapImage.TooLargeException when the diagram is too large to draw at this zoom
      */
     public BufferedImage renderImage() throws MapImage.TooLargeException {
-        if (model.getAllNodes().isEmpty()) {
-            return null;
-        }
         double minX = Double.POSITIVE_INFINITY;
         double minY = Double.POSITIVE_INFINITY;
         double maxX = Double.NEGATIVE_INFINITY;
         double maxY = Double.NEGATIVE_INFINITY;
         for (ModelNode node : model.getAllNodes()) {
+            // A location that is not a number has no place on the map, and would make
+            // the whole extent one.
+            if (!Double.isFinite(node.getX()) || !Double.isFinite(node.getY())) {
+                continue;
+            }
             minX = Math.min(minX, node.getX() * zoomLevel);
             minY = Math.min(minY, node.getY() * zoomLevel);
             maxX = Math.max(maxX, node.getX() * zoomLevel);
             maxY = Math.max(maxY, node.getY() * zoomLevel);
+        }
+        if (minX > maxX) {
+            return null;
         }
         Rectangle2D anchors = new Rectangle2D.Double(minX, minY, maxX - minX, maxY - minY);
         MapRenderer imageRenderer = MapRenderer.forImage();

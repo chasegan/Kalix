@@ -46,6 +46,19 @@ class MapPanelImageTest {
     }
 
     @Test
+    void aNodeWithNoPlaceOnTheMapDoesNotStopTheOthersBeingDrawn() throws MapImage.TooLargeException {
+        ModelDocument placed = documentWith(new ModelNode("a", "storage", 0, 0, null));
+        ModelDocument withOneLost = documentWith(
+                new ModelNode("a", "storage", 0, 0, null),
+                new ModelNode("lost", "storage", Double.NaN, Double.POSITIVE_INFINITY, null));
+
+        BufferedImage image = withOneLost.getMapPanel().renderImage();
+
+        assertArrayEquals(pixels(placed.getMapPanel().renderImage()), pixels(image));
+        assertNull(documentWith(new ModelNode("lost", "storage", Double.NaN, 0, null)).getMapPanel().renderImage());
+    }
+
+    @Test
     void theImageIsOnlyTheDiagram() throws MapImage.TooLargeException {
         // The map's zoom and location readout is drawn well away from a lone node, so
         // an image that held it would be far larger than the node and its label.
