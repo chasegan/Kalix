@@ -25,8 +25,9 @@ import com.kalix.ide.constants.UIConstants;
  * - Selection rectangle drawing
  * - Debug information overlays
  *
- * The renderer is stateless and receives all necessary rendering context
- * through method parameters, making it thread-safe and easily testable.
+ * The renderer is immutable and receives its rendering context through method
+ * parameters, making it thread-safe and easily testable. One flag, fixed at
+ * construction, says whether it draws for a live map or for an image.
  *
  * @version 1.1
  */
