@@ -2,7 +2,6 @@ package com.kalix.ide.icons;
 
 import com.kalix.ide.utils.ThemeUtils;
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.kordamp.ikonli.fontawesome6.FontAwesomeSolid;
 
@@ -41,19 +40,12 @@ class ThemedIconTest {
         return label;
     }
 
-    private Color selection;
-    private Color inactiveSelection;
-
-    @BeforeEach
-    void keepTheSelectionColours() {
-        selection = UIManager.getColor("Tree.selectionBackground");
-        inactiveSelection = UIManager.getColor("Tree.selectionInactiveBackground");
-    }
-
     @AfterEach
     void restoreTheSelectionColours() {
-        UIManager.put("Tree.selectionBackground", selection);
-        UIManager.put("Tree.selectionInactiveBackground", inactiveSelection);
+        // Null takes the test's value away, leaving the look and feel's own.
+        UIManager.put("Tree.selectionForeground", null);
+        UIManager.put("Tree.selectionInactiveForeground", null);
+        UIManager.put("Tree.selectionBackground", null);
     }
 
     private static JPanel panel(Color background) {
@@ -132,46 +124,58 @@ class ThemedIconTest {
         assertEquals(panelGrey, paintedBy(icon, null));
     }
 
+    private static final Color SELECTED_TEXT = new Color(0xfa, 0xfb, 0xfc);
+    private static final Color UNFOCUSED_TEXT = new Color(0x11, 0x12, 0x13);
+
+    /** A tree that has the focus, which no component has in a headless test. */
+    private static JTree focusedTree() {
+        return new JTree() {
+            @Override
+            public boolean hasFocus() {
+                return true;
+            }
+        };
+    }
+
     /**
      * A tree paints the selection behind a row itself, so the tree's own background says
-     * nothing of it. The glyph for a selected row takes the grey of the selection colour.
+     * nothing of it. The glyph for a selected row is drawn in the selection's text colour.
      */
     @Test
-    void aSelectedRowsGlyphTakesTheGreyOfTheSelection() {
-        UIManager.put("Tree.selectionBackground", DARK);
-        UIManager.put("Tree.selectionInactiveBackground", DARK);
-        JTree tree = new JTree();
+    void aSelectedRowsGlyphIsInTheSelectionsTextColour() {
+        UIManager.put("Tree.selectionForeground", SELECTED_TEXT);
+        UIManager.put("Tree.selectionInactiveForeground", UNFOCUSED_TEXT);
+        JTree tree = focusedTree();
         tree.setOpaque(true);
         tree.setBackground(LIGHT);
         ThemedIcon icon = ThemedIcon.of(FontAwesomeSolid.SQUARE, SIZE);
         JLabel row = labelOn(tree);
 
         assertEquals(Color.DARK_GRAY, paintedBy(icon, row));
-        assertEquals(Color.LIGHT_GRAY, paintedBy(icon.onTreeSelection(), row));
-        assertEquals(Color.LIGHT_GRAY, paintedBy(ThemedIcon.forTreeRow(icon, true), row));
+        assertEquals(SELECTED_TEXT, paintedBy(icon.onTreeSelection(), row));
+        assertEquals(SELECTED_TEXT, paintedBy(ThemedIcon.forTreeRow(icon, true), row));
         assertEquals(Color.DARK_GRAY, paintedBy(ThemedIcon.forTreeRow(icon, false), row));
     }
 
-    /** A tree without the focus paints its selection in another colour, and the glyph follows that one. */
+    /** A tree without the focus paints its selection in other colours, and the glyph follows. */
     @Test
-    void theSelectionOfATreeWithoutTheFocusIsItsUnfocusedColour() {
-        UIManager.put("Tree.selectionBackground", DARK);
-        UIManager.put("Tree.selectionInactiveBackground", LIGHT);
-        JTree tree = new JTree();
+    void aTreeWithoutTheFocusGivesItsUnfocusedTextColour() {
+        UIManager.put("Tree.selectionForeground", SELECTED_TEXT);
+        UIManager.put("Tree.selectionInactiveForeground", UNFOCUSED_TEXT);
         ThemedIcon icon = ThemedIcon.of(FontAwesomeSolid.SQUARE, SIZE).onTreeSelection();
 
-        // No component has the focus in a headless test.
-        assertEquals(Color.DARK_GRAY, paintedBy(icon, labelOn(tree)));
-        assertEquals(DARK, ThemedIcon.treeSelection(true));
-        assertEquals(LIGHT, ThemedIcon.treeSelection(false));
+        assertEquals(UNFOCUSED_TEXT, paintedBy(icon, labelOn(new JTree())));
+        assertEquals(SELECTED_TEXT, paintedBy(icon, labelOn(focusedTree())));
     }
 
-    /** A look and feel with one selection colour uses it whether or not the tree has the focus. */
+    /** A look and feel with one selection text colour uses it whether or not the tree has the focus. */
     @Test
-    void aLookAndFeelWithOneSelectionColourUsesItForBoth() {
-        UIManager.put("Tree.selectionBackground", DARK);
-        UIManager.put("Tree.selectionInactiveBackground", null);
-        assertEquals(DARK, ThemedIcon.treeSelection(false));
+    void aLookAndFeelWithOneSelectionTextColourUsesItForBoth() {
+        UIManager.put("Tree.selectionForeground", SELECTED_TEXT);
+        UIManager.put("Tree.selectionInactiveForeground", null);
+
+        assertEquals(SELECTED_TEXT, ThemedIcon.treeSelectionText(false));
+        assertEquals(SELECTED_TEXT, ThemedIcon.treeSelectionText(true));
     }
 
     /** One icon shared by components on different surfaces paints right on each. */

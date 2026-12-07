@@ -370,9 +370,9 @@ Key files: `ThemeManager.java`, `ThemeRegistry.java`, `KalixTheme.java`, `ThemeC
 ### Icon and status colours (#546)
 - A `FontIcon` built with no colour paints black on every theme. It does not follow the theme, the `Graphics` colour or the component's foreground.
 - An icon-font glyph in the icon grey (ADR-0007 §2.4) is `icons/ThemedIcon.of(ikon, size)`. It takes its colour each time it paints, from the background of the nearest opaque component at or above the one painting it, so it follows a theme switch with no rebuild and no listener.
-- That walk sees only what a component fills. A tree paints the selection behind a row itself, so a tree renderer wraps its icon in `ThemedIcon.forTreeRow(icon, selected)`. The map toolbar is not opaque and paints its own face, so its icons are still given their colour in `updateUI`.
+- That walk sees only what a component fills. A tree paints the selection behind a row itself, so a tree renderer wraps its icon in `ThemedIcon.forTreeRow(icon, selected)`, which draws a selected row's glyph in the selection's text colour (ADR-0007 §2.6). Whether the tree counts as focused is FlatLaf's own test (`FlatUIUtils.isPermanentFocusOwner`), so the glyph agrees with the selection FlatLaf paints. The map toolbar is not opaque and paints its own face, so its icons are still given their colour in `updateUI`.
 - A glyph that needs a colour of its own keeps `FontIcon.of(ikon, size, colour)`, built where the colour is read: when a menu is shown (`MenuIcons`, ADR-0025), on each render of a row, or in `updateUI`. One built once keeps the old theme's colour after a switch.
-- Status colours for the session, run and Optimiser trees come from `themes/StatusColors`, read on each call. They are light and dark pairs in Java, not theme keys. No ADR covers them; ADR-0007 is the file tree's.
+- Status colours for the session, run and Optimiser trees come from `themes/StatusColors`, read on each call. The accents are light and dark pairs in Java, not theme keys. No ADR covers them; ADR-0007 is the file tree's.
 - A test that paints a whole tree with a `CheckboxTreeCellRenderer` draws empty rows headless, because the renderer is never laid out. Test the renderer's component (`TreeRowIconTest`).
 
 Key files: `ThemedIcon.java`, `StatusColors.java`

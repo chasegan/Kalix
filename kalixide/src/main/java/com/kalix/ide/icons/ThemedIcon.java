@@ -1,5 +1,6 @@
 package com.kalix.ide.icons;
 
+import com.formdev.flatlaf.ui.FlatUIUtils;
 import com.kalix.ide.utils.ThemeUtils;
 import org.kordamp.ikonli.Ikon;
 import org.kordamp.ikonli.swing.FontIcon;
@@ -39,8 +40,9 @@ public final class ThemedIcon implements Icon {
     }
 
     /**
-     * This glyph for a selected tree row: in the icon grey of the tree's selection colour,
-     * the focused one or the unfocused one as the tree is when the row paints.
+     * This glyph for a selected tree row: in the selection's text colour, as the row's text
+     * is, so the two read alike on any selection colour (ADR-0007 §2.6, selection wins). It
+     * is the focused or the unfocused colour, as the tree is when the row paints.
      */
     public ThemedIcon onTreeSelection() {
         return new ThemedIcon(glyph, true);
@@ -53,8 +55,9 @@ public final class ThemedIcon implements Icon {
 
     @Override
     public void paintIcon(Component c, Graphics g, int x, int y) {
-        Color surface = onTreeSelection ? treeSelectionUnder(c) : surfaceUnder(c);
-        glyph.setIconColor(ThemeUtils.iconColor(surface));
+        glyph.setIconColor(onTreeSelection
+                ? treeSelectionTextUnder(c)
+                : ThemeUtils.iconColor(surfaceUnder(c)));
         glyph.paintIcon(c, g, x, y);
     }
 
@@ -78,18 +81,24 @@ public final class ThemedIcon implements Icon {
         return UIManager.getColor("Panel.background");
     }
 
-    /** The selection colour of the tree {@code c} is a row of, as that tree paints it now. */
-    private static Color treeSelectionUnder(Component c) {
+    /**
+     * The selection's text colour in the tree {@code c} is a row of, as that tree paints
+     * its selection now. Focus is FlatLaf's own test, the one its tree UI chooses the
+     * selection colours by: a tree keeps its focused colours while a menu is open over it.
+     */
+    private static Color treeSelectionTextUnder(Component c) {
         JTree tree = (JTree) SwingUtilities.getAncestorOfClass(JTree.class, c);
-        return treeSelection(tree == null || tree.isFocusOwner());
+        return treeSelectionText(tree == null || FlatUIUtils.isPermanentFocusOwner(tree));
     }
 
     /**
-     * The look and feel's selection colour for a tree that has the focus, or for one that
-     * does not. A look and feel with no colour of its own for the second uses the first.
+     * The look and feel's selection text colour for a tree that has the focus, or for one
+     * that does not. A look and feel with no colour of its own for the second uses the
+     * first, and one with neither gets the icon grey of its selection colour.
      */
-    static Color treeSelection(boolean focused) {
-        Color unfocused = focused ? null : UIManager.getColor("Tree.selectionInactiveBackground");
-        return unfocused != null ? unfocused : UIManager.getColor("Tree.selectionBackground");
+    static Color treeSelectionText(boolean focused) {
+        Color unfocused = focused ? null : UIManager.getColor("Tree.selectionInactiveForeground");
+        Color text = unfocused != null ? unfocused : UIManager.getColor("Tree.selectionForeground");
+        return text != null ? text : ThemeUtils.iconColor(UIManager.getColor("Tree.selectionBackground"));
     }
 }
