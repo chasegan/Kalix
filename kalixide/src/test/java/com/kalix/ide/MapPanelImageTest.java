@@ -1,14 +1,20 @@
 package com.kalix.ide;
 
+import com.kalix.ide.constants.UIConstants;
 import com.kalix.ide.document.ModelDocument;
+import com.kalix.ide.model.ModelLink;
 import com.kalix.ide.model.ModelNode;
 import com.kalix.ide.rendering.MapImage;
 import com.kalix.ide.rendering.NodeLabelMode;
 import org.junit.jupiter.api.Test;
 
+import java.awt.Color;
 import java.awt.image.BufferedImage;
+import java.util.Arrays;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -71,7 +77,7 @@ class MapPanelImageTest {
     }
 
     @Test
-    void selectionIsNotDrawn() throws MapImage.TooLargeException {
+    void aSelectedNodeIsNotDrawnAsSelected() throws MapImage.TooLargeException {
         ModelDocument doc = documentWith(
                 new ModelNode("a", "storage", 0, 0, null),
                 new ModelNode("b", "storage", 200, 100, null));
@@ -81,6 +87,67 @@ class MapPanelImageTest {
         doc.getModel().selectNode("a", false);
 
         assertArrayEquals(unselected, pixels(map.renderImage()));
+    }
+
+    @Test
+    void aSelectedLinkIsNotDrawnAsSelected() throws MapImage.TooLargeException {
+        ModelDocument doc = documentWith(
+                new ModelNode("a", "storage", 0, 0, null),
+                new ModelNode("b", "storage", 200, 100, null));
+        ModelLink link = new ModelLink("a", "b", true);
+        doc.getModel().addLink(link);
+        MapPanel map = doc.getMapPanel();
+        int[] unselected = pixels(map.renderImage());
+
+        doc.getModel().selectLink(link, false);
+
+        assertArrayEquals(unselected, pixels(map.renderImage()));
+    }
+
+    @Test
+    void theImageIsAtTheMapsZoom() throws MapImage.TooLargeException {
+        ModelDocument doc = documentWith(
+                new ModelNode("a", "storage", 0, 0, null),
+                new ModelNode("b", "storage", 1000, 0, null));
+        MapPanel map = doc.getMapPanel();
+        int before = map.renderImage().getWidth();
+
+        int steps = 6;
+        for (int step = 0; step < steps; step++) {
+            map.zoomIn();
+        }
+
+        // The nodes stand further apart by the zoom; the nodes and labels at each end
+        // are the size they were.
+        double zoom = Math.pow(UIConstants.Zoom.ZOOM_FACTOR, steps);
+        int grown = (int) Math.round(1000 * (zoom - 1) * MapImage.SCALE);
+        assertEquals(before + grown, map.renderImage().getWidth(), 2 * MapImage.SCALE);
+    }
+
+    @Test
+    void gridlinesAreDrawnWhenTheMapShowsThem() throws MapImage.TooLargeException {
+        ModelDocument doc = documentWith(new ModelNode("a", "storage", 0, 0, null));
+        MapPanel map = doc.getMapPanel();
+        map.setShowGridlines(false);
+        BufferedImage plain = map.renderImage();
+
+        map.setShowGridlines(true);
+        BufferedImage gridded = map.renderImage();
+
+        assertEquals(plain.getWidth(), gridded.getWidth());
+        assertEquals(plain.getHeight(), gridded.getHeight());
+        assertFalse(Arrays.equals(pixels(plain), pixels(gridded)));
+    }
+
+    @Test
+    void theBackgroundIsTheMaps() throws MapImage.TooLargeException {
+        ModelDocument doc = documentWith(new ModelNode("a", "storage", 0, 0, null));
+        MapPanel map = doc.getMapPanel();
+        map.setShowGridlines(false);
+        Color background = new Color(0x123456);
+        map.setBackground(background);
+
+        assertEquals(background.getRGB(), map.renderImage().getRGB(0, 0));
     }
 
     @Test
