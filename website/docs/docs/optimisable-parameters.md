@@ -22,7 +22,7 @@ There are two families of address:
 | Address | Meaning |
 | --- | --- |
 | `const.<name>` | A model constant from the `[const]` section |
-| `node.<name>.<param>` | A parameter of a named node. Supported by `gr4j`, `gr4jsg`, `sacramento`, `awbm`, `surm` and `routing` nodes |
+| `node.<name>.<param>` | A parameter of a named node. Supported by `gr4j`, `gr4jsg`, `sacramento`, `awbm`, `surm`, `routing`, `loss` and `splitter` nodes |
 
 KalixIDE lists the addresses the loaded model offers (via the engine's `get_optimisable_params` command), which is the quickest way to discover what a given model exposes. A few older addresses are accepted without being listed; the Sacramento section below names them.
 
@@ -249,6 +249,60 @@ node.reach_4.pwl_tt_1 = lin_range(g(2), 0, 10)
 node.reach_4.pwl_tt_2 = lin_range(g(3), 0, 10)
 node.reach_4.pwl_tt_3 = lin_range(g(4), 0, 10)
 ```
+
+## Loss and splitter nodes (`type = loss`, `type = splitter`)
+
+A loss node or a splitter with a table exposes the slope of each segment of the table. A table with n rows exposes `table_slope_0` through `table_slope_<n−2>`, in row order. Segment i runs from row i to row i+1.
+
+| Parameter | Description | Search range |
+| --- | --- | --- |
+| `table_slope_<i>` | Share of the additional upstream flow that segment i removes | 0 – 1, linear |
+
+A slope of 0 removes none of the additional flow along the segment. A slope of 1 removes all of it. For a loss node the flow removed is the loss, and for a splitter it is the effluent.
+
+The optimiser tunes the second column of the table. The upstream flows in the first column stay as the modeller wrote them, so you choose where the table bends and the optimiser sets how steeply it rises between the bends. The first row is not changed.
+
+Every slope from 0 to 1 gives a valid table, so no candidate inside those bounds is infeasible. `lin_range(g(#), 0, 1)` is the natural mapping. A narrower range is a modelling choice. An upper bound of 0.5 on a segment says that no more than half of the additional flow is removed there.
+
+```ini
+# model file
+[node.breakout]
+type = splitter
+table = 0,     0,
+        1000,  0,
+        2000,  500,
+        4000,  1000
+
+# optimisation file
+[parameters]
+node.breakout.table_slope_1 = lin_range(g(1), 0, 1)
+node.breakout.table_slope_2 = lin_range(g(2), 0, 1)
+```
+
+The slopes written in this table are 0, 0.5 and 0.25. The slope of a segment is the rise of the second column divided by the rise of the first:
+
+```
+table_slope_1 = (500 − 0) / (2000 − 1000) = 0.5
+```
+
+A slope that is not mapped keeps the value the model file gives it. Here `table_slope_0` is not mapped, so the breakout still diverts nothing below 1000.
+
+Changing one slope moves every row after its segment, because each later segment keeps its own slope. A candidate with `table_slope_1 = 0.1` and `table_slope_2 = 0.6` gives this table:
+
+```ini
+table = 0,     0,
+        1000,  0,
+        2000,  100,
+        4000,  1300
+```
+
+The saved model holds the table. The slopes are not model properties.
+
+Above the last row the last segment is extended, so the last slope is also the share removed of every higher flow. Put the last row above the highest flow you expect if the last slope should not decide what happens there.
+
+A node with no table has no slope parameters, and nor does a table of one row. A row that repeats the row before it is ignored when the segments are counted.
+
+A loss node with `loss_rate` set still exposes the slopes of its table. The table does not set the loss there, but it still translates orders (see [The order sent upstream](loss.md#the-order-sent-upstream)).
 
 ## Rainfall input parameters (`rf_bias`, `rf_d<i>`)
 
