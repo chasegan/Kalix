@@ -551,6 +551,21 @@ fn flows_are_read_from_the_table_as_written() {
     }
 }
 
+/// A table that removes nothing holds no order back at either node, even where
+/// its last two rows are closer together than rounding at their inflow. The
+/// splitter used to read those two rows as a last segment that passes no more,
+/// and held an order of 2e9 on ds_1 to 1e9, where the loss node sent 2e9.
+#[test]
+fn a_table_that_removes_nothing_holds_no_order_back() {
+    let rows = [(0.0, 0.0), (1e9, 0.0), (1000000000.0000002, 0.0)];
+    assert!(rows[2].0 > rows[1].0);
+    for x in [5e8, 1e9, 2e9, 1e12] {
+        assert_eq!(loss(&rows, x), x);
+        assert_eq!(split(&rows, x, 0.0), x);
+        assert_eq!(split(&rows, x, 7.0), x + 7.0);
+    }
+}
+
 /// How close two passing flows must be to be one (ADR-0029 §3). The second
 /// segment runs from an inflow of 100 to 1e6 and passes `gain` more at its top
 /// than at its bottom. A gain inside the tolerance of 8 * EPSILON * 1e6, about

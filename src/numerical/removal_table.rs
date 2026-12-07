@@ -145,6 +145,13 @@ impl RemovalTable {
             last_zero_inflow = flow_table.get_value(row, 0);
         }
 
+        // A table that removes nothing holds no order back, however its rows
+        // round. Its translation is the identity, which the nodes take without a
+        // lookup, so the most that can pass must be unbounded with it: two rows
+        // closer together than rounding at their inflow would otherwise read as a
+        // last segment that passes no more.
+        let max_passing = if zero_removal_limit == f64::INFINITY { f64::INFINITY } else { max_passing };
+
         Ok(RemovalTable {
             flow_table,
             order_translation: build_order_translation(&points),
