@@ -38,7 +38,7 @@ final class ClusterEdits {
     }
 
     /** Puts each node in {@code cluster}, moving it from any cluster it was in. */
-    static List<CommandExecutor.TextEdit> assign(String text, Collection<String> nodes, String cluster) {
+    static List<CommandExecutor.TextEdit> add(String text, Collection<String> nodes, String cluster) {
         return editNodes(text, nodes, cluster);
     }
 
@@ -49,11 +49,11 @@ final class ClusterEdits {
      */
     static List<CommandExecutor.TextEdit> create(String text, Collection<String> nodes, String typed) {
         String existing = ClusterIndex.of(ModelParser.parse(text).getNodes()).name(typed);
-        return assign(text, nodes, existing != null ? existing : typed);
+        return add(text, nodes, existing != null ? existing : typed);
     }
 
     /** Takes each node out of its cluster. */
-    static List<CommandExecutor.TextEdit> clear(String text, Collection<String> nodes) {
+    static List<CommandExecutor.TextEdit> remove(String text, Collection<String> nodes) {
         return editNodes(text, nodes, null);
     }
 
@@ -103,11 +103,7 @@ final class ClusterEdits {
 
     /** The cluster a section's lines put it in, read as the parser reads them. */
     private static String cluster(HeaderBlock block) {
-        if (block.lines().isEmpty()) {
-            return null;
-        }
-        String value = block.lines().getLast().value();
-        return AnnotationKey.CLUSTER.isValidValue(value) ? value : null;
+        return NodeSectionLocator.value(block, AnnotationKey.CLUSTER);
     }
 
     private static List<CommandExecutor.TextEdit> editNodes(String text, Collection<String> nodes, String cluster) {

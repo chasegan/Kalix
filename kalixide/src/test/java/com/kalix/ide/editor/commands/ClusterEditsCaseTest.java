@@ -114,9 +114,9 @@ class ClusterEditsCaseTest {
     }
 
     @Test
-    void assignRewritesALineSpelledDifferently() {
+    void addRewritesALineSpelledDifferently() {
         // The same cluster, but the line is rewritten so the spellings come back together.
         String text = member("North", "a");
-        assertEquals(member("north", "a"), applied(text, ClusterEdits.assign(text, List.of("a"), "north")));
+        assertEquals(member("north", "a"), applied(text, ClusterEdits.add(text, List.of("a"), "north")));
     }
 }

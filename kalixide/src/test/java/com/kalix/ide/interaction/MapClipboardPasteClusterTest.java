@@ -145,4 +145,11 @@ class MapClipboardPasteClusterTest {
                 section("#@cluster = first\n#@cluster = second\n[node.a]"),
                 section("#@aka = A\n[node.b]"))));
     }
+
+    @Test
+    void aLineBelowTheHeaderOrAnInvalidNameNamesNoClusterAsForTheParser() {
+        assertEquals(List.of(), MapClipboardManager.pastedClusters(List.of(
+                section("[node.a]\ntype = gauge\n#@cluster = stray\nloc = 0, 0"),
+                section("#@cluster = not a name\n[node.b]"))));
+    }
 }

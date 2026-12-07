@@ -707,7 +707,7 @@ public class EnhancedTextEditor extends JPanel {
     /** Puts the nodes in an existing cluster (the map's {@code Add to}). */
     public boolean addToCluster(java.util.Collection<String> nodeNames, String cluster) {
         CommandExecutor executor = clusterExecutor();
-        return executor != null && executor.assignToCluster(nodeNames, cluster);
+        return executor != null && executor.addToCluster(nodeNames, cluster);
     }
 
     /** Takes the nodes out of their clusters (the map's {@code Remove from cluster}). */

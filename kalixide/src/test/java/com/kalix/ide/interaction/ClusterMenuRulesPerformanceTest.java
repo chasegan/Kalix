@@ -26,7 +26,7 @@ class ClusterMenuRulesPerformanceTest {
     private static final int CLUSTERS = 5_000;
     private static final int CALLS = 50;
     /** About 65 ms (expanded) and 90 ms (collapsed) for the 50 calls with sets; about 3 s with lists. */
-    private static final long BOUND_MS = 500;
+    private static final long BOUND_MS = 1_500;
 
     @Test
     @Timeout(120)

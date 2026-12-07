@@ -136,6 +136,19 @@ public final class NodeSectionLocator {
     }
 
     /**
+     * The value of a header block's last line, or {@code null} if it has no line or that
+     * value isn't valid for {@code key}. This is how the parser reads a cluster; an empty
+     * {@code aka} it reads differently, falling back to an earlier line.
+     */
+    public static String value(HeaderBlock block, AnnotationKey key) {
+        if (block.lines().isEmpty()) {
+            return null;
+        }
+        String value = block.lines().getLast().value();
+        return key.isValidValue(value) ? value : null;
+    }
+
+    /**
      * Finds a node's section in the text. When several sections share the name, the
      * last one is returned, matching {@link ModelParser}'s last-wins resolution.
      *

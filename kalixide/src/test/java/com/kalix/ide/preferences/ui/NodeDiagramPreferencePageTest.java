@@ -23,8 +23,8 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Pins the new-map defaults for gridlines and label mode: each control starts from, and saves
- * to, its preference, and leaves open maps alone.
+ * Pins the new-map defaults for gridlines, label mode and cluster boxes: each control starts
+ * from, and saves to, its preference, and leaves open maps alone.
  */
 class NodeDiagramPreferencePageTest {
 

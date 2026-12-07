@@ -126,8 +126,8 @@ class ClusterMenuRulesTest {
 
     @Test
     void oneMemberCollapsedClusterIsAClusterNotANode() {
-        // Neither node Rename nor Rotate: the one selected thing is a cluster (clusters.md,
-        // settled decisions 12 and 17).
+        // Neither node Rename nor Rotate: the one selected thing is a cluster (clusters.md
+        // rules 12 and 17).
         assertEquals("rename[c] | disband[c] | expand[c] | collapse-all | expand-all",
                 menu(Set.of("c"), "c1"));
     }

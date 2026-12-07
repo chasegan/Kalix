@@ -27,8 +27,8 @@ public final class ClusterCollapseManager {
 
     private final HydrologicalModel model;
     private final ClusterCollapse collapse;
-    // Copy-on-write: a listener may issue a command, which tells the listeners again; a plain
-    // list would be iterated while that happens.
+    // Copy-on-write, as the model's listeners are: a listener may add a listener while it is
+    // being told, which a plain list being iterated would refuse.
     private final List<Runnable> listeners = new CopyOnWriteArrayList<>();
 
     public ClusterCollapseManager(HydrologicalModel model, ClusterCollapse collapse) {

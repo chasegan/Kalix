@@ -299,38 +299,25 @@ public class NodeShapeRenderer {
 
     /**
      * The outline of {@code shape} centred on (0, 0), as {@link #renderShape} draws it: the
-     * same points, offsets and sizes, so the reach is the drawing's.
+     * same points, offsets and sizes, so the reach is the drawing's. The switch has no
+     * default, so a new shape is a compile error here until it has an outline (ADR-0008 §2).
      */
     static Shape outline(NodeTheme.NodeShape shape) {
-        switch (shape) {
-            case CIRCLE:
-                return new Ellipse2D.Double(-NODE_RADIUS, -NODE_RADIUS, 2 * NODE_RADIUS, 2 * NODE_RADIUS);
-            case SQUARE:
-                return new Rectangle(-SQUARE_SIZE / 2, -SQUARE_SIZE / 2, SQUARE_SIZE, SQUARE_SIZE);
-            case DIAMOND:
-                return AffineTransform.getRotateInstance(Math.PI / 4).createTransformedShape(
-                        new Rectangle(-DIAMOND_SIZE / 2, -DIAMOND_SIZE / 2, DIAMOND_SIZE, DIAMOND_SIZE));
-            case TRIANGLE_DOWN:
-                return polygon(0, 0, TRIANGLE_DOWN_X, TRIANGLE_DOWN_Y);
-            case TRIANGLE_UP:
-                return polygon(0, 0, TRIANGLE_UP_X, TRIANGLE_UP_Y);
-            case TRIANGLE_RIGHT:
-                return polygon(0, 0, TRIANGLE_RIGHT_X, TRIANGLE_RIGHT_Y);
-            case TRIANGLE_LEFT:
-                return polygon(0, 0, TRIANGLE_LEFT_X, TRIANGLE_LEFT_Y);
-            case WATER_DROP:
-                return polygon(0, 0, WATER_DROP_X, WATER_DROP_Y);
-            case HEXAGON:
-                return polygon(0, 0, HEXAGON_X, HEXAGON_Y);
-            case PODIUM:
-                return polygon(PODIUM_OFFSET[0], PODIUM_OFFSET[1], PODIUM_X, PODIUM_Y);
-            case ARROW_DOWN:
-                return polygon(0, 0, ARROW_DOWN_X, ARROW_DOWN_Y);
-            case SPROUT:
-                return polygon(0, 0, SPROUT_X, SPROUT_Y);
-            default:
-                throw new IllegalArgumentException("no outline for " + shape);
-        }
+        return switch (shape) {
+            case CIRCLE -> new Ellipse2D.Double(-NODE_RADIUS, -NODE_RADIUS, 2 * NODE_RADIUS, 2 * NODE_RADIUS);
+            case SQUARE -> new Rectangle(-SQUARE_SIZE / 2, -SQUARE_SIZE / 2, SQUARE_SIZE, SQUARE_SIZE);
+            case DIAMOND -> AffineTransform.getRotateInstance(Math.PI / 4).createTransformedShape(
+                    new Rectangle(-DIAMOND_SIZE / 2, -DIAMOND_SIZE / 2, DIAMOND_SIZE, DIAMOND_SIZE));
+            case TRIANGLE_DOWN -> polygon(0, 0, TRIANGLE_DOWN_X, TRIANGLE_DOWN_Y);
+            case TRIANGLE_UP -> polygon(0, 0, TRIANGLE_UP_X, TRIANGLE_UP_Y);
+            case TRIANGLE_RIGHT -> polygon(0, 0, TRIANGLE_RIGHT_X, TRIANGLE_RIGHT_Y);
+            case TRIANGLE_LEFT -> polygon(0, 0, TRIANGLE_LEFT_X, TRIANGLE_LEFT_Y);
+            case WATER_DROP -> polygon(0, 0, WATER_DROP_X, WATER_DROP_Y);
+            case HEXAGON -> polygon(0, 0, HEXAGON_X, HEXAGON_Y);
+            case PODIUM -> polygon(PODIUM_OFFSET[0], PODIUM_OFFSET[1], PODIUM_X, PODIUM_Y);
+            case ARROW_DOWN -> polygon(0, 0, ARROW_DOWN_X, ARROW_DOWN_Y);
+            case SPROUT -> polygon(0, 0, SPROUT_X, SPROUT_Y);
+        };
     }
 
     /** The polygon {@link #renderPolygon} draws at {@code (centerX, centerY)}, points truncated as it does. */

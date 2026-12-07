@@ -53,9 +53,9 @@ class CommandExecutorClusterTest {
     }
 
     @Test
-    void assignIsOneUndoStep() {
+    void addIsOneUndoStep() {
         Fixture f = fixture();
-        assertTrue(f.executor().assignToCluster(List.of("a", "b", "c"), "dam"));
+        assertTrue(f.executor().addToCluster(List.of("a", "b", "c"), "dam"));
         assertTrue(f.area().getText().contains("#@cluster = dam\n[node.c]"));
         assertOneUndoRestoresTheText(f);
     }
@@ -92,7 +92,7 @@ class CommandExecutorClusterTest {
         area.discardAllEdits();
         area.getDocument().addDocumentListener(area);
 
-        assertTrue(new CommandExecutor(area, null, null).assignToCluster(List.of("a", "b", "c"), "dam"));
+        assertTrue(new CommandExecutor(area, null, null).addToCluster(List.of("a", "b", "c"), "dam"));
 
         assertEquals(1, area.atomicEdits, "one begin and end, however many lines change");
         assertTrue(area.changesInsideAtomicEdit > 1, "the edit should touch several lines");
@@ -108,9 +108,9 @@ class CommandExecutorClusterTest {
     }
 
     @Test
-    void assigningAnInvalidNameChangesNothing() {
+    void addingAnInvalidNameChangesNothing() {
         Fixture f = fixture();
-        assertFalse(f.executor().assignToCluster(List.of("c"), "Not Valid"));
+        assertFalse(f.executor().addToCluster(List.of("c"), "Not Valid"));
         assertEquals(MODEL, f.area().getText());
         assertFalse(f.area().canUndo());
     }
@@ -126,7 +126,7 @@ class CommandExecutorClusterTest {
     @Test
     void aNameIsTrimmedBeforeItIsWritten() {
         Fixture f = fixture();
-        assertTrue(f.executor().assignToCluster(List.of("c"), "  dam  "));
+        assertTrue(f.executor().addToCluster(List.of("c"), "  dam  "));
         assertTrue(f.area().getText().contains("#@cluster = dam\n[node.c]"));
     }
 

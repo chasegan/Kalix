@@ -1,7 +1,6 @@
 package com.kalix.ide.rendering;
 
 import com.kalix.ide.constants.UIConstants;
-import com.kalix.ide.themes.NodeTheme;
 import com.kalix.ide.model.HydrologicalModel;
 import com.kalix.ide.themes.NodeTheme;
 import org.junit.jupiter.api.Test;

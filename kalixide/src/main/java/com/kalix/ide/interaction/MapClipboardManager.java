@@ -7,7 +7,6 @@ import com.kalix.ide.model.NodeSectionLocator;
 import com.kalix.ide.model.SectionSplice;
 import com.kalix.ide.editor.EnhancedTextEditor;
 import com.kalix.ide.linter.parsing.AnnotationKey;
-import com.kalix.ide.linter.parsing.IniSyntax;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -234,19 +233,17 @@ public class MapClipboardManager {
         return names;
     }
 
-    /** The clusters the pasted sections' {@code #@cluster} lines name, the last line of each counting. */
+    /** The clusters the pasted sections name, each once, read as the parser and the cluster edits read them. */
     static List<String> pastedClusters(List<ClipboardEntry.NodeSectionData> sections) {
         List<String> clusters = new ArrayList<>();
-        for (ClipboardEntry.NodeSectionData section : sections) {
-            String cluster = null;
-            for (String line : section.sectionText().split("\\R")) {
-                IniSyntax.Annotation annotation = IniSyntax.annotation(line);
-                if (annotation != null && annotation.key().equals(AnnotationKey.CLUSTER.key())) {
-                    cluster = annotation.value();
+        for (ClipboardEntry.NodeSectionData pasted : sections) {
+            String text = pasted.sectionText();
+            for (NodeSectionLocator.NodeSection section : NodeSectionLocator.findAll(text)) {
+                String cluster = NodeSectionLocator.value(
+                    NodeSectionLocator.headerBlock(text, section, AnnotationKey.CLUSTER), AnnotationKey.CLUSTER);
+                if (cluster != null && !clusters.contains(cluster)) {
+                    clusters.add(cluster);
                 }
-            }
-            if (cluster != null && !cluster.isEmpty() && !clusters.contains(cluster)) {
-                clusters.add(cluster);
             }
         }
         return clusters;

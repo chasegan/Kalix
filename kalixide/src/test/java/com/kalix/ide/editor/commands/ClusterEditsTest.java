@@ -37,12 +37,12 @@ class ClusterEditsTest {
         return result;
     }
 
-    private static String assign(String text, String node, String cluster) {
-        return applied(text, ClusterEdits.assign(text, List.of(node), cluster));
+    private static String add(String text, String node, String cluster) {
+        return applied(text, ClusterEdits.add(text, List.of(node), cluster));
     }
 
-    private static String clear(String text, String node) {
-        return applied(text, ClusterEdits.clear(text, List.of(node)));
+    private static String remove(String text, String node) {
+        return applied(text, ClusterEdits.remove(text, List.of(node)));
     }
 
     private static String clusterOf(String text, String node) {
@@ -59,13 +59,13 @@ class ClusterEditsTest {
 
     @Test
     void aNodeWithNoLineGetsOneDirectlyAboveItsHeader() {
-        assertEquals("#@cluster = farm\n" + body("a"), assign(body("a"), "a", "farm"));
+        assertEquals("#@cluster = farm\n" + body("a"), add(body("a"), "a", "farm"));
     }
 
     @Test
     void aNewLineGoesBelowAnyCommentsSoTheSectionSpansTheSameText() {
         String text = body("a") + "\n# about b\n" + body("b");
-        String edited = assign(text, "b", "farm");
+        String edited = add(text, "b", "farm");
         assertEquals(body("a") + "\n# about b\n#@cluster = farm\n" + body("b"), edited);
 
         NodeSectionLocator.NodeSection before = NodeSectionLocator.find(text, "b");
@@ -78,79 +78,79 @@ class ClusterEditsTest {
     @Test
     void aNewLineGoesBelowOtherAnnotations() {
         assertEquals("#@aka = Farm Dam\n# note\n#@cluster = farm\n" + body("a"),
-                assign("#@aka = Farm Dam\n# note\n" + body("a"), "a", "farm"));
+                add("#@aka = Farm Dam\n# note\n" + body("a"), "a", "farm"));
     }
 
     @Test
     void anExistingLineIsRewrittenInPlaceKeepingACommentBelowItInTheSection() {
         assertEquals("#@cluster = dam\n# about a\n" + body("a"),
-                assign("#@cluster = farm\n# about a\n" + body("a"), "a", "dam"));
+                add("#@cluster = farm\n# about a\n" + body("a"), "a", "dam"));
     }
 
     @Test
     void anExistingLineKeepsItsPlaceAmongOtherAnnotations() {
         assertEquals("#@cluster = dam\n#@aka = Farm Dam\n" + body("a"),
-                assign("#@cluster = farm\n#@aka = Farm Dam\n" + body("a"), "a", "dam"));
+                add("#@cluster = farm\n#@aka = Farm Dam\n" + body("a"), "a", "dam"));
     }
 
     @Test
     void twoLinesBecomeOneTheLastRewritten() {
         assertEquals("#@aka = x\n#@cluster = new\n" + body("a"),
-                assign("#@cluster = first\n#@aka = x\n#@cluster = second\n" + body("a"), "a", "new"));
+                add("#@cluster = first\n#@aka = x\n#@cluster = second\n" + body("a"), "a", "new"));
     }
 
     @Test
     void anInvalidLineIsReplaced() {
-        String edited = assign("#@cluster = Not Valid\n" + body("a"), "a", "farm");
+        String edited = add("#@cluster = Not Valid\n" + body("a"), "a", "farm");
         assertEquals("#@cluster = farm\n" + body("a"), edited);
     }
 
     @Test
     void aNodeAlreadyInTheClusterNeedsNoEdit() {
-        assertTrue(ClusterEdits.assign("#@cluster = farm\n" + body("a"), List.of("a"), "farm").isEmpty());
+        assertTrue(ClusterEdits.add("#@cluster = farm\n" + body("a"), List.of("a"), "farm").isEmpty());
     }
 
     @Test
     void aNodeInTheClusterWithASecondLineLosesOnlyThatLine() {
         assertEquals("#@cluster = farm\n" + body("a"),
-                assign("#@cluster = old\n#@cluster = farm\n" + body("a"), "a", "farm"));
+                add("#@cluster = old\n#@cluster = farm\n" + body("a"), "a", "farm"));
     }
 
     @Test
-    void assignMovesAMemberOutOfItsOldCluster() {
-        String edited = assign("#@cluster = old\n" + body("a") + "#@cluster = old\n" + body("b"), "a", "new");
+    void addMovesAMemberOutOfItsOldCluster() {
+        String edited = add("#@cluster = old\n" + body("a") + "#@cluster = old\n" + body("b"), "a", "new");
         assertEquals("new", clusterOf(edited, "a"));
         assertEquals("old", clusterOf(edited, "b"));
     }
 
     @Test
-    void assignEditsEveryNamedNodeAndNoOther() {
+    void addEditsEveryNamedNodeAndNoOther() {
         String text = body("a") + body("b") + body("c");
         assertEquals("#@cluster = farm\n" + body("a") + body("b") + "#@cluster = farm\n" + body("c"),
-                applied(text, ClusterEdits.assign(text, List.of("a", "c"), "farm")));
+                applied(text, ClusterEdits.add(text, List.of("a", "c"), "farm")));
     }
 
     @Test
     void aNodeNamedTwiceIsEditedOnce() {
         String text = body("a");
         assertEquals("#@cluster = farm\n" + body("a"),
-                applied(text, ClusterEdits.assign(text, List.of("a", "a"), "farm")));
+                applied(text, ClusterEdits.add(text, List.of("a", "a"), "farm")));
     }
 
     @Test
     void anUnknownNodeIsSkipped() {
-        assertTrue(ClusterEdits.assign(body("a"), List.of("missing"), "farm").isEmpty());
+        assertTrue(ClusterEdits.add(body("a"), List.of("missing"), "farm").isEmpty());
     }
 
     @Test
     void aDuplicatedNodeEditsItsLastSectionAsEveryOtherEditDoes() {
-        assertEquals(body("a") + "#@cluster = farm\n" + body("a"), assign(body("a") + body("a"), "a", "farm"));
+        assertEquals(body("a") + "#@cluster = farm\n" + body("a"), add(body("a") + body("a"), "a", "farm"));
     }
 
     @Test
     void anIndentedHeaderStillGetsALineAtColumnZero() {
         String text = "  [node.a]\ntype = storage\nloc = 1, 2\n";
-        String edited = assign(text, "a", "farm");
+        String edited = add(text, "a", "farm");
         assertEquals("#@cluster = farm\n" + text, edited);
         assertEquals("farm", clusterOf(edited, "a"));
     }
@@ -158,66 +158,66 @@ class ClusterEditsTest {
     @Test
     void aDisabledAnnotationIsLeftAlone() {
         assertEquals("##@cluster = old\n#@cluster = farm\n" + body("a"),
-                assign("##@cluster = old\n" + body("a"), "a", "farm"));
+                add("##@cluster = old\n" + body("a"), "a", "farm"));
     }
 
     @Test
     void crlfTextGetsACrlfLine() {
         String text = body("a").replace("\n", "\r\n");
-        assertEquals("#@cluster = farm\r\n" + text, assign(text, "a", "farm"));
+        assertEquals("#@cluster = farm\r\n" + text, add(text, "a", "farm"));
     }
 
     @Test
     void crlfTextKeepsItsLineEndingsWhenRewritten() {
         String text = ("#@cluster = old\n#@cluster = older\n" + body("a")).replace("\n", "\r\n");
-        assertEquals(("#@cluster = farm\n" + body("a")).replace("\n", "\r\n"), assign(text, "a", "farm"));
+        assertEquals(("#@cluster = farm\n" + body("a")).replace("\n", "\r\n"), add(text, "a", "farm"));
     }
 
     @Test
     void aHeaderOnTheLastLineWithNoNewlineWorks() {
-        assertEquals("#@cluster = farm\n[node.a]", assign("[node.a]", "a", "farm"));
+        assertEquals("#@cluster = farm\n[node.a]", add("[node.a]", "a", "farm"));
     }
 
     @Test
     void aHeaderOnALastCrlfLineWithNoNewlineTakesTheFilesLineEnding() {
         String text = "[kalix]\r\n[node.a]";
-        assertEquals("[kalix]\r\n#@cluster = farm\r\n[node.a]", assign(text, "a", "farm"));
+        assertEquals("[kalix]\r\n#@cluster = farm\r\n[node.a]", add(text, "a", "farm"));
     }
 
     // --- Remove ---
 
     @Test
-    void clearDeletesTheLineAndNothingElse() {
-        assertEquals("# note\n" + body("a"), clear("# note\n#@cluster = farm\n" + body("a"), "a"));
+    void removeDeletesTheLineAndNothingElse() {
+        assertEquals("# note\n" + body("a"), remove("# note\n#@cluster = farm\n" + body("a"), "a"));
     }
 
     @Test
-    void clearDeletesEveryLineSoNoEarlierLineComesBack() {
-        String edited = clear("#@cluster = first\n#@aka = x\n#@cluster = second\n" + body("a"), "a");
+    void removeDeletesEveryLineSoNoEarlierLineComesBack() {
+        String edited = remove("#@cluster = first\n#@aka = x\n#@cluster = second\n" + body("a"), "a");
         assertEquals("#@aka = x\n" + body("a"), edited);
         assertNull(clusterOf(edited, "a"));
     }
 
     @Test
-    void clearKeepsCrlf() {
+    void removeKeepsCrlf() {
         String text = ("#@cluster = farm\n" + body("a")).replace("\n", "\r\n");
-        assertEquals(body("a").replace("\n", "\r\n"), clear(text, "a"));
+        assertEquals(body("a").replace("\n", "\r\n"), remove(text, "a"));
     }
 
     @Test
-    void clearOnALooseNodeNeedsNoEdit() {
-        assertTrue(ClusterEdits.clear(body("a"), List.of("a")).isEmpty());
+    void removeOnALooseNodeNeedsNoEdit() {
+        assertTrue(ClusterEdits.remove(body("a"), List.of("a")).isEmpty());
     }
 
     @Test
-    void clearOnANodeWithOnlyAnInvalidLineRemovesIt() {
-        assertEquals(body("a"), clear("#@cluster = Not Valid\n" + body("a"), "a"));
+    void removeOnANodeWithOnlyAnInvalidLineRemovesIt() {
+        assertEquals(body("a"), remove("#@cluster = Not Valid\n" + body("a"), "a"));
     }
 
     @Test
-    void assignThenClearRestoresTheTextExactly() {
+    void addThenRemoveRestoresTheTextExactly() {
         String text = body("a") + "\n# about b\n#@aka = Bee\n" + body("b");
-        assertEquals(text, clear(assign(text, "b", "farm"), "b"));
+        assertEquals(text, remove(add(text, "b", "farm"), "b"));
     }
 
     // --- Rename ---

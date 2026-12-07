@@ -12,9 +12,9 @@ import java.util.Set;
 
 /**
  * The one place that decides which cluster items the map's context menu offers for a
- * selection (ADR-0002 §4: an item that can't apply is absent). Pure, so every case can be
- * tested without a menu. It names clusters; {@link ClusterLabels} turns names into labels
- * (ADR-0003 §2).
+ * selection (ADR-0002 §4: an item that can't apply is absent), and which of the selected
+ * nodes Add and Remove act on. Pure, so every case can be tested without a menu. It names
+ * clusters; {@link ClusterLabels} turns names into labels (ADR-0003 §2).
  *
  * <p>The selection is sorted into three kinds. A <em>collapsed</em> cluster with every
  * member selected counts as one selected thing (clusters.md rule 10). A <em>member</em> is

@@ -690,9 +690,9 @@ public class CommandExecutor {
      *
      * @return false if the name is invalid (reported) or nothing needed changing
      */
-    public boolean assignToCluster(Collection<String> nodes, String cluster) {
+    public boolean addToCluster(Collection<String> nodes, String cluster) {
         String name = cluster == null ? "" : cluster.trim();
-        return applyClusterEdit(ClusterEdits.nameError(name), () -> ClusterEdits.assign(editor.getText(), nodes, name));
+        return applyClusterEdit(ClusterEdits.nameError(name), () -> ClusterEdits.add(editor.getText(), nodes, name));
     }
 
     /**
@@ -711,7 +711,7 @@ public class CommandExecutor {
      * @return false if nothing needed changing
      */
     public boolean removeFromCluster(Collection<String> nodes) {
-        return applyClusterEdit(null, () -> ClusterEdits.clear(editor.getText(), nodes));
+        return applyClusterEdit(null, () -> ClusterEdits.remove(editor.getText(), nodes));
     }
 
     /**
