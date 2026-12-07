@@ -67,7 +67,8 @@ public class RunTreeCellRenderer extends CheckboxTreeCellRenderer {
         }
 
         // Set layer-group icon for loaded datasets
-        setIcon(ThemedIcon.forTreeRow(ThemedIcon.of(FontAwesomeSolid.LAYER_GROUP, TREE_ICON_SIZE), selected));
+        setIcon(ThemedIcon.forTreeRow(
+                ThemedIcon.of(FontAwesomeSolid.LAYER_GROUP, TREE_ICON_SIZE), selected));
     }
 
     /**

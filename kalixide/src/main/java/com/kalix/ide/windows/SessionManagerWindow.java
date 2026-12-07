@@ -929,7 +929,8 @@ public class SessionManagerWindow extends JFrame {
                     // Set icon based on session state
                     int iconSize = 12;
                     Ikon glyph = stateGlyph(state);
-                    setIcon(glyph == null ? null : ThemedIcon.forTreeRow(ThemedIcon.of(glyph, iconSize), sel));
+                    setIcon(glyph == null ? null
+                            : ThemedIcon.forTreeRow(ThemedIcon.of(glyph, iconSize), sel));
                 } else if (userObject instanceof ForeignProcessInfo foreignInfo) {
                     // Display foreign process with muted color and warning icon
                     setText(foreignInfo.toString());

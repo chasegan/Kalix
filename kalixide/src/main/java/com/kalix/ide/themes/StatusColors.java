@@ -6,9 +6,10 @@ import javax.swing.UIManager;
 import java.awt.Color;
 
 /**
- * Status colours for the session, run and optimisation trees, read from the current theme on
- * each call: for a row's text, and for an icon that carries its status in its colour. An accent keeps its light-theme value on a light tree and brightens on a dark one,
- * so it stays legible.
+ * Status colours for the session, run and optimisation trees, read from the current theme
+ * on each call: for a row's text, and for an icon that carries its status in its colour.
+ * An accent keeps its light-theme value on a light tree and brightens on a dark one, so it
+ * stays legible.
  */
 public final class StatusColors {
 
