@@ -55,12 +55,13 @@ A routing node can also lose water along its reach, as evaporation from a water 
 
 The table gives the loss at each upstream flow. Between two rows the loss is interpolated. Above the last row, the last segment is extended.
 
-A table must follow these rules. A table that breaks one stops the run with an error naming the node and the row.
+A table must follow these rules. A table that breaks one stops the run with an error naming the node.
 
 - The first row is at an upstream flow of zero.
 - No value is negative.
 - The loss never exceeds the upstream flow.
-- Both columns rise from row to row, and the loss rises no faster than the upstream flow.
+- Neither column falls from one row to the next.
+- The loss rises no faster than the upstream flow.
 
 The table is optional. A node without one loses nothing. A table of one row can only be `0, 0`, and it also loses nothing.
 
@@ -88,6 +89,8 @@ table = 0,   0,
 Any upstream flow from 100 to 200 ML leaves 100 ML on ds\_1. An order of 100 ML is sent upstream as 100 ML, the smallest flow that meets it. An order of 125 ML is sent upstream as 250 ML.
 
 If the last segment of the table loses all additional flow, no upstream flow can deliver more on ds\_1 than the start of that segment does. An order above that is capped at the start of the segment, because releasing more would only be lost.
+
+A segment loses all additional flow when the flow left on ds\_1 is the same at both of its ends. Two such flows count as the same when they differ only by floating-point rounding. The table `0, 0, 36.1, 8.3, 83.4, 55.6` leaves 27.8 ML at both of its last two rows, although `83.4 − 55.6` evaluates to 27.800000000000004.
 
 Upstream orders are translated through the loss table even when `loss_rate` is set. A `loss_rate` expression overrides how much water is lost, but ordering cannot foresee the value of an expression. Supply a representative table alongside `loss_rate` if downstream orders should account for expected losses. With no table, ordering assumes zero loss.
 

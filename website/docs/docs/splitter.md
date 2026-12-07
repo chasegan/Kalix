@@ -54,12 +54,13 @@ The flow on the secondary link is determined by interpolating the provided split
 
 ### The splitter table
 
-A table must follow these rules. A table that breaks one stops the run with an error naming the node and the row.
+A table must follow these rules. A table that breaks one stops the run with an error naming the node.
 
 - The first row is at an upstream flow of zero.
 - No value is negative.
 - The effluent never exceeds the upstream flow.
-- Both columns rise from row to row, and the effluent rises no faster than the upstream flow.
+- Neither column falls from one row to the next.
+- The effluent rises no faster than the upstream flow.
 
 A row that repeats the row before it is ignored. A table of one row can only be `0, 0`, and the splitter treats it as [no table](#a-splitter-with-no-table).
 
@@ -107,9 +108,9 @@ Take a table that sends 10% of the upstream flow to ds\_2, and an order of 100 M
 
 - With an order of 20 ML on ds\_2, the splitter orders 120 ML. The table would send 12 ML to ds\_2, the order raises that to 20 ML, and ds\_1 receives 100 ML.
 
-Where the table diverts nothing at regulated flows, as for a high-flow breakout, the order sent upstream is simply the sum of the two orders.
+Where the table diverts nothing at regulated flows, as for a high-flow breakout, the order sent upstream is the sum of the two orders.
 
-If the table sends all additional flow down the effluent above some point, no upstream flow can deliver more than that on ds\_1. The order on ds\_1 is capped there, as it is at a [loss node](loss.md#the-order-sent-upstream), and the order on ds\_2 is added to the capped order.
+If the table sends all additional flow down the effluent above some point, no upstream flow can deliver more than that on ds\_1. The order on ds\_1 is capped there, as it is at a [loss node](loss.md#the-order-sent-upstream). In the formula above, `ds_1_order` is then the capped order.
 
 ## References
 

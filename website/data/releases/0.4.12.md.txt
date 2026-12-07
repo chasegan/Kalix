@@ -21,7 +21,7 @@ pip: "pip install kalix==0.4.12"
     - 'ds_2', 'ds_3', 'ds_4', flows are only considered to exist when those outlets are linked. 'ds_1' is always considered to exist.
     - 'ds_flow' is the sum of flows on ds_1 (always) plus any other links that are connected (ds_2+).
     - See [Outlets](https://kalix.org/docs/conventions/#outlets).
-- Fixed orders through loss and splitter tables. A table that loses (or diverts) all additional flow over part of its range could send a huge or negative order upstream. A loss table of one row (`0, 0`) now loses nothing. See [Loss](https://kalix.org/docs/loss/#the-order-sent-upstream).
+- Fixed orders through loss and splitter tables. A table that loses (or diverts) all additional flow over part of its range could send a huge or negative order upstream. A loss table of one row (`0, 0`) now loses nothing, and a row that repeats the row before it is ignored. See [Loss](https://kalix.org/docs/loss/#the-order-sent-upstream).
 - Minor performance work in `latch` and the `*_since` functions.
 - KalixIDE:
     - File tree now visible even if no folder is open.
