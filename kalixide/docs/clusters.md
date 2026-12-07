@@ -306,6 +306,11 @@ and cluster text by its label mode (rule 8). Like the rest of the image it leave
 belongs to the moment: no icon or proxy is drawn as selected, and no icon's name is shown
 by hover.
 
+**A member with no place on the map** has a location that is not a finite number: the
+parser reads `loc = 1e999, 0` as infinity. It is left out of the icon's position and of the
+box (`MapLayers.hasPlace`), so the other members stay on the map, and it still counts as a
+member. No link is drawn to a node with no place, in a cluster or not. A cluster with no placed member has no icon and no box.
+
 **Hit-testing** (`MapPanel`), in order: icon; node; proxy or box name, topmost first; a
 node's link ring (#435); link; empty space. Members of a collapsed cluster and their links
 drop out of every hit-test, hover and rectangle selection included. Rectangle selection

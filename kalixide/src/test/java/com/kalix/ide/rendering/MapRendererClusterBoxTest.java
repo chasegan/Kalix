@@ -253,4 +253,23 @@ class MapRendererClusterBoxTest {
         int x = X + (int) (ClusterBox.SHAPE_CLEARANCE + ClusterBox.GAP) + 2;
         assertEquals(pixel(node(false), x, Y), pixel(node(true), x, Y));
     }
+
+    /** A member of {@code cluster} whose location the parser reads as infinite. */
+    private static String lostMember(String cluster) {
+        return "#@cluster = " + cluster + "\n[node.lost]\ntype = storage\nloc = 1e999, 100\n";
+    }
+
+    @Test
+    void aMemberWithNoPlaceOnTheMapIsLeftOutOfTheBox() {
+        // The box of a and b, whatever a third member at an infinite location would add.
+        assertEquals(drawNamed(NAMED_TWO, NodeLabelMode.NAMES, List.of()).box(),
+                drawNamed(NAMED_TWO + lostMember("f"), NodeLabelMode.NAMES, List.of()).box());
+    }
+
+    @Test
+    void aClusterWithNoMemberThatHasAPlaceHasNoBox() {
+        // Loose a alone, and loose a beside a cluster whose one member has no place: no box,
+        // box name or proxy, so every pixel is the same.
+        assertArrayEquals(namesImage(node(false), true), namesImage(node(false) + lostMember("farm"), true));
+    }
 }

@@ -354,7 +354,9 @@ public class MapRenderer {
             return icon == null ? null : new double[] {icon.x(), icon.y()};
         }
         ModelNode node = model.getNode(end.node());
-        return node == null ? null : new double[] {node.getX(), node.getY()};
+        // A node with no place on the map has no link drawn to it: the line would run off
+        // the edge of any view, and an image of the diagram would be too large to draw.
+        return node == null || !MapLayers.hasPlace(node) ? null : new double[] {node.getX(), node.getY()};
     }
 
     /**
@@ -433,7 +435,9 @@ public class MapRenderer {
             Rectangle2D box = null;
             if (layer.clusterName() != null && showBoxes) {
                 box = clusterBox(layer, fm, metrics, labelMode, zoomLevel, panX, panY);
-                renderClusterBox(g2d, box);
+                if (box != null) {
+                    renderClusterBox(g2d, box);
+                }
             }
             for (ModelNode node : layer.nodes()) {
                 renderNodeShape(g2d, node, model, nodeTheme, zoomLevel, panX, panY, originalTransform);
@@ -503,12 +507,18 @@ public class MapRenderer {
     /**
      * The box of a cluster's layer, in screen pixels, from what its members show without
      * the mouse over them: hover-only labels don't widen it (clusters.md, "Box bounds").
+     * Null when no member has a place on the map.
      */
     static Rectangle2D clusterBox(MapLayers.Layer layer, FontMetrics fm,
                                   ClusterBox.TextMetrics metrics, NodeLabelMode labelMode,
                                   double zoomLevel, double panX, double panY) {
         List<ClusterBox.Member> members = new ArrayList<>(layer.nodes().size());
         for (ModelNode node : layer.nodes()) {
+            // A member with no place on the map is left out: with it the box has no place
+            // either, and its name is drawn at the edge of whatever view is painted.
+            if (!MapLayers.hasPlace(node)) {
+                continue;
+            }
             List<String> lines = labelMode.labelLines(node, false);
             List<Integer> widths = new ArrayList<>(lines.size());
             for (String line : lines) {
@@ -516,6 +526,9 @@ public class MapRenderer {
             }
             members.add(new ClusterBox.Member(node.getX() * zoomLevel + panX,
                     node.getY() * zoomLevel + panY, widths));
+        }
+        if (members.isEmpty()) {
+            return null;
         }
         OptionalInt nameWidth = labelMode.drawsLabels()
                 ? OptionalInt.of(fm.stringWidth(layer.clusterName())) : OptionalInt.empty();

@@ -123,6 +123,17 @@ class ClusterHandlesTest {
     }
 
     @Test
+    void aClusterWithNoMemberThatHasAPlaceHasNoBoxName() {
+        // The parser reads this location as infinite, so the cluster has no box to name.
+        HydrologicalModel model = new HydrologicalModel();
+        model.parseFromIniText("#@cluster = far\n[node.lost]\ntype = gauge\nloc = 1e999, 100\n");
+        assertEquals(1, model.getAllNodes().size());
+
+        assertTrue(ClusterHandles.boxNames(model, AllExpanded.of(model), FM, STYLE, NodeLabelMode.NAMES,
+                true, 1, 0, 0).isEmpty());
+    }
+
+    @Test
     void ofOverlappingHandlesTheOneDrawnLastIsFound() {
         List<ClusterHandles.Handle> icons = ClusterHandles.icons(model(), collapsed(true), 1, 0, 0);
         // north's icon at (120, 100) and south's at (140, 100) overlap at (130, 100).

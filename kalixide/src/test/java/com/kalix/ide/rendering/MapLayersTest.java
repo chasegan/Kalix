@@ -153,4 +153,32 @@ class MapLayersTest {
         HydrologicalModel model = threeClusters();
         assertTrue(MapLayers.icons(model, AllExpanded.of(model)).isEmpty());
     }
+
+    /** A member of {@code cluster} whose location the parser reads as infinite. */
+    private static String lostMember(String cluster) {
+        return "#@cluster = " + cluster + "\n[node.lost]\ntype = storage\nloc = 1e999, 20\n\n";
+    }
+
+    @Test
+    void anIconIsPlacedByTheMembersThatHaveAPlaceAndCountsThemAll() {
+        HydrologicalModel model = new HydrologicalModel();
+        model.parseFromIniText(
+                "#@cluster = farm\n[node.f1]\ntype = storage\nloc = 10, 20\n\n"
+                + lostMember("farm")
+                + "#@cluster = farm\n[node.f2]\ntype = storage\nloc = 30, 20\n\n");
+        assertTrue(Double.isInfinite(model.getNode("lost").getX()));
+
+        // Between f1 and f2, where it would be without the third member.
+        assertEquals(List.of(new MapLayers.Icon("farm", 20, 20, 3, false)),
+                MapLayers.icons(model, new ClusterCollapse()));
+    }
+
+    @Test
+    void aClusterWithNoMemberThatHasAPlaceHasNoIcon() {
+        HydrologicalModel model = new HydrologicalModel();
+        model.parseFromIniText(lostMember("farm"));
+        assertEquals(1, model.getAllNodes().size());
+
+        assertTrue(MapLayers.icons(model, new ClusterCollapse()).isEmpty());
+    }
 }

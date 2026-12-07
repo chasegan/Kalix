@@ -27,9 +27,10 @@ public final class MapLayers {
     }
 
     /**
-     * A collapsed cluster as drawn: at its members' centroid, in map coordinates, with the
-     * number of its members on the map. {@code clusterName} is the spelling shown under it.
-     * {@code selected} when all of those members are (clusters.md rule 10).
+     * A collapsed cluster as drawn: at the centroid of its members that have a place on the
+     * map ({@link #hasPlace}), in map coordinates, with the number of its members on the map.
+     * {@code clusterName} is the spelling shown under it. {@code selected} when all of those
+     * members are (clusters.md rule 10).
      */
     public record Icon(String clusterName, double x, double y, int count, boolean selected) {
 
@@ -128,7 +129,10 @@ public final class MapLayers {
         return false;
     }
 
-    /** The icons of {@code model}'s collapsed clusters, in order of first mention. */
+    /**
+     * The icons of {@code model}'s collapsed clusters, in order of first mention. A cluster
+     * with no member that has a place on the map has no icon.
+     */
     public static List<Icon> icons(HydrologicalModel model, ClusterCollapse collapse) {
         List<Icon> icons = new ArrayList<>();
         for (String cluster : model.getClusters().names()) {
@@ -136,16 +140,34 @@ public final class MapLayers {
             if (!members.isEmpty() && collapse.isCollapsed(cluster)) {
                 double x = 0;
                 double y = 0;
+                int placed = 0;
                 boolean selected = true;
                 for (ModelNode member : members) {
-                    x += member.getX();
-                    y += member.getY();
+                    // A member with no place is still counted and selected with the rest, but
+                    // it can't say where the icon goes: one infinite location would make the
+                    // centroid infinite, and take the whole cluster off the map.
+                    if (hasPlace(member)) {
+                        x += member.getX();
+                        y += member.getY();
+                        placed++;
+                    }
                     selected &= model.isNodeSelected(member.getName());
                 }
-                icons.add(new Icon(cluster, x / members.size(), y / members.size(), members.size(), selected));
+                if (placed > 0) {
+                    icons.add(new Icon(cluster, x / placed, y / placed, members.size(), selected));
+                }
             }
         }
         return icons;
+    }
+
+    /**
+     * Whether a node's location is a finite number. One that isn't has no place on the map,
+     * can't help place an icon or a box, and has no link drawn to it. The parser reads a {@code loc} whose exponent is
+     * too large to hold, such as {@code 1e999}, as infinity.
+     */
+    static boolean hasPlace(ModelNode node) {
+        return Double.isFinite(node.getX()) && Double.isFinite(node.getY());
     }
 
     private static List<ModelNode> membersOnTheMap(HydrologicalModel model, String cluster) {

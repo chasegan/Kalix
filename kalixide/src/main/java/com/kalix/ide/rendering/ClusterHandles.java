@@ -56,6 +56,9 @@ public final class ClusterHandles {
         List<Handle> handles = new ArrayList<>();
         for (MapLayers.Layer layer : MapLayers.clusterLayers(model, collapse)) {
             Rectangle2D box = MapRenderer.clusterBox(layer, fm, metrics, labelMode, zoomLevel, panX, panY);
+            if (box == null) {
+                continue;
+            }
             List<Rectangle2D> shapes = new ArrayList<>();
             if (ClusterBox.showsProxy()) {
                 Rectangle2D proxy = ClusterBox.proxyFace(box.getX(), box.getY(), metrics);

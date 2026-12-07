@@ -120,6 +120,27 @@ class MapPanelImageClusterTest {
     }
 
     @Test
+    void aMemberWithNoPlaceOnTheMapDoesNotStopTheImage() throws MapImage.TooLargeException {
+        // The parser reads this location as infinite. The icon and the box are placed by
+        // n1 and n2 alone, so the image is as wide as it is without the third member.
+        int collapsedWithout = image().getWidth();
+        // It is linked to n1, and a link drawn to it would run off any image.
+        model.parseFromIniText(MODEL
+                + "\n#@cluster = north\n[node.lost]\ntype = gauge\nloc = 1e999, 100\nds_1 = n1\n");
+        assertEquals(1, model.getAllLinks().size());
+        assertEquals(3, model.getAllNodes().size());
+        assertTrue(map.getClusterCollapse().isCollapsed("north"));
+        int collapsed = image().getWidth();
+
+        expand();
+        int expanded = image().getWidth();
+        model.parseFromIniText(MODEL);
+
+        assertEquals(collapsedWithout, collapsed);
+        assertEquals(image().getWidth(), expanded);
+    }
+
+    @Test
     void aSelectedIconIsNotDrawnAsSelected() throws MapImage.TooLargeException {
         int[] unselected = pixels();
 
