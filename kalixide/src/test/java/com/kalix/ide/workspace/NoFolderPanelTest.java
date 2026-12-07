@@ -24,9 +24,16 @@ class NoFolderPanelTest {
     }
 
     @Test
-    void aFileIsNotAFolder() throws IOException {
+    void aFileOpensTheFolderItIsIn() throws IOException {
         File file = Files.createFile(temp.resolve("model.ini")).toFile();
-        assertNull(NoFolderPanel.folderToOpen(List.of(file)));
+        assertEquals(temp.toFile(), NoFolderPanel.folderToOpen(List.of(file)));
+    }
+
+    @Test
+    void severalFilesNameNoSingleFolder() throws IOException {
+        File a = Files.createFile(temp.resolve("a.ini")).toFile();
+        File b = Files.createFile(temp.resolve("b.ini")).toFile();
+        assertNull(NoFolderPanel.folderToOpen(List.of(a, b)));
     }
 
     @Test

@@ -20,7 +20,7 @@ import java.util.function.Consumer;
 /**
  * What the project region shows while no folder is open: a line saying so and a button that
  * asks for a folder, centred in the region. A folder dragged in from the operating system is
- * opened too (issue #512). It is what a new user sees on the left of the window, so that the
+ * opened too, and a file dragged in opens the folder it is in (issue #512). It is what a new user sees on the left of the window, so that the
  * file tree does not have to be discovered.
  *
  * <p>The panel is painted in the tree's background colour, so the region is the same surface
@@ -72,18 +72,22 @@ class NoFolderPanel extends JPanel {
     }
 
     /**
-     * The folder a drop of {@code dropped} opens: the one entry dropped, if it is a folder.
-     * Null for anything else; a drop of files, or of several folders, names no single folder.
+     * The folder a drop of {@code dropped} opens: the one entry dropped if it is a folder, and
+     * the folder it is in if it is a file. Null for a drop of several entries, which names no
+     * single folder, and for an entry that is gone.
      */
     static File folderToOpen(List<File> dropped) {
         if (dropped.size() != 1) {
             return null;
         }
         File only = dropped.get(0);
-        return only.isDirectory() ? only : null;
+        if (only.isDirectory()) {
+            return only;
+        }
+        return only.isFile() ? only.getAbsoluteFile().getParentFile() : null;
     }
 
-    /** Opens a folder dropped from the operating system. Nothing is copied or moved. */
+    /** Opens the folder a drop from the operating system names. Nothing is copied or moved. */
     private static final class FolderDropHandler extends TransferHandler {
 
         private final Consumer<File> openFolder;
@@ -104,9 +108,11 @@ class NoFolderPanel extends JPanel {
             }
             support.setDropAction(COPY);
             // An OS file list is not readable before the drop is accepted, so a drag is
-            // accepted on its flavour alone and importData decides once the list can be read.
+            // accepted on its flavour alone, or on being one entry where the list can be read.
+            // The file system is asked nothing during the drag: this runs on every move of the
+            // pointer, and the entry may be on a network drive. importData decides.
             List<File> dropped = droppedFiles(support);
-            return dropped == null || folderToOpen(dropped) != null;
+            return dropped == null || dropped.size() == 1;
         }
 
         @Override
