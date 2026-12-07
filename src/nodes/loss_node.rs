@@ -1,4 +1,5 @@
 use super::{recorder, single_outlet_node_impls, Node};
+use crate::numerical::removal_table::{RemovalTable, Wording};
 use crate::numerical::table::Table;
 use crate::data_management::data_cache::DataCache;
 use crate::hydrology::accounts::account_manager::AccountManager;
@@ -7,14 +8,16 @@ use crate::model_inputs::DynamicInput;
 use crate::numerical::table_discontinuous::TableDiscontinuous;
 
 const MAX_DS_LINKS: usize = 1;
+const WORDING: Wording = Wording { table: "loss", removed: "loss", passing: "outflow" };
 
 #[derive(Default, Clone)]
 pub struct LossNode {
     pub name: String,
     pub location: Location,
     pub internal_mbal: f64,
-    pub loss_table: Table,  // Columns: Inflow ML, Loss ML
-    pub order_translation_table: TableDiscontinuous,
+    pub loss_table: Table,  // As the modeller wrote it, and optional. Columns: Inflow ML, Loss ML
+    flow_table: Table,      // The table the node runs on, built from loss_table in initialise().
+    pub order_translation_table: TableDiscontinuous, // Required ds_1 flow -> smallest inflow that delivers it past the table. Built in initialise().
     pub loss_rate: DynamicInput,
 
     // Internal state only
@@ -71,71 +74,19 @@ impl Node for LossNode {
         // recorded all-NaN series says so honestly.
         self.loss_rate_value = f64::NAN;
 
-        // If the loss table is incomplete, fix it.
-        match self.loss_table.nrows() {
-            0 => {
-                //Make a table with 0 loss.
-                self.loss_table = Table::new(2);
-                //(0, 0)
-                self.loss_table.set_value(0, 0, 0.0);
-                self.loss_table.set_value(0, 1, 0.0);
-                //(100, 0)
-                self.loss_table.set_value(1, 0, 100.0);
-                self.loss_table.set_value(1, 1, 0.0);
-            }
-            1 => {
-                //A table was defined but only includes one row.
-                //Add another row to make explicit that we are assuming constant loss
-                let flow0 = self.loss_table.get_value(0, 0);
-                let loss0 = self.loss_table.get_value(0, 1);
-                self.loss_table.set_value(1, 0, flow0 + 100.0);
-                self.loss_table.set_value(1, 1, loss0 + 100.0);
-            }
-            _ => { }
-        }
-
-        // Check the loss table is well-behaved (see the matching Table assertions):
-        //  - it must be monotonically increasing
-        //  - it must start at zero inflow
-        //  - it must not have negative values
-        //  - it must not have loss > inflow
-        //  - its slope must not exceed 1:1, i.e. outflow must not decrease
-        if let Err(e) = self.loss_table.assert_monotonically_increasing(0, 1) {
-            return Err(format!("Node '{}' loss table. {}", self.name, e));
-        }
-        if let Err(e) = self.loss_table.assert_starts_at_zero(0) {
-            return Err(format!("Node '{}' loss table. {}", self.name, e));
-        }
-        if let Err(e) = self.loss_table.assert_non_negative() {
-            return Err(format!("Node '{}' loss table. {}", self.name, e));
-        }
-        if let Err(e) = self.loss_table.assert_col_not_exceeding(1, 0) {
-            return Err(format!("Node '{}' loss table has loss exceeding inflow. {}", self.name, e));
-        }
-        if let Err(e) = self.loss_table.assert_slope_not_exceeding_one(0, 1) {
-            return Err(format!("Node '{}' loss table slope exceeds 1:1 (outflow would decrease). {}", self.name, e));
-        }
-
+        // The node runs on a working copy of the table, so that loss_table stays as
+        // the modeller wrote it and a model saved after a run does not gain rows
+        // nobody wrote. RemovalTable checks the table and says what it means for
+        // orders, for this node and for the splitter alike (ADR-0029).
+        //
         // Many loss tables lose nothing until the inflow passes some threshold, and a
-        // node with no table loses nothing at all. Up to that threshold the table loss
-        // is zero and the order translation is the identity, so find it once here and
-        // let both phases skip their lookup beneath it. It is the inflow of the last leading row whose loss is zero (interpolating
-        // between two zero rows gives zero). A table whose loss is zero in every row
-        // loses nothing at any inflow - its last segment extends at zero - so the limit
-        // is infinite.
-        self.zero_loss_limit = f64::INFINITY;
-        let mut last_zero_inflow = 0.0;
-        for row in 0..self.loss_table.nrows() {
-            if self.loss_table.get_value(row, 1) > 0.0 {
-                self.zero_loss_limit = last_zero_inflow;
-                break;
-            }
-            last_zero_inflow = self.loss_table.get_value(row, 0);
-        }
-
-        // Build order_translation_table from loss_table (for lookups during ordering):
-        // the smallest inflow that delivers a required outflow. Relies on the checks above.
-        self.order_translation_table = TableDiscontinuous::order_translation(&self.loss_table);
+        // node with no table loses nothing at all. Up to zero_loss_limit the table
+        // loss is zero and the order translation is the identity, so both phases skip
+        // their lookup beneath it.
+        let built = RemovalTable::build(&self.loss_table, &self.name, &WORDING)?;
+        self.flow_table = built.flow_table;
+        self.order_translation_table = built.order_translation;
+        self.zero_loss_limit = built.zero_removal_limit;
 
         // Initialize result recorders
         self.recorder_idx_usflow = recorder(data_cache, &self.name, "usflow");
@@ -162,7 +113,7 @@ impl Node for LossNode {
 
         // Calculate usorders 
         // Note: order_translation_table is well-formed and non-negative by
-        // construction, see `initialise()`, so cannot return negative orders
+        // construction, see `RemovalTable::build`, so cannot return negative orders
         //
         // Beneath zero_loss_limit the table loses nothing and the lookup would return
         // the order unchanged (or zero for a negative order, hence the max), so skip
@@ -194,7 +145,7 @@ impl Node for LossNode {
             DynamicInput::None { .. } => if self.usflow <= self.zero_loss_limit {
                 0.0
             } else {
-                self.loss_table.interpolate_or_extrapolate(0, 1, self.usflow)
+                self.flow_table.interpolate_or_extrapolate(0, 1, self.usflow)
             },
             _ => {
                 self.loss_rate_value = self.loss_rate.get_value(data_cache);
