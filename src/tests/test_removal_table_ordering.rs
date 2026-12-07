@@ -589,6 +589,50 @@ fn a_gain_within_rounding_is_no_gain_and_a_larger_one_is() {
     let q = loss(&beyond, 100.0 + 0.5 * gain);
     assert!((q - 500_050.0).abs() < 1.0, "half the gain should be ordered from halfway along: {q}");
     assert_eq!(split(&beyond, 100.0 + 0.5 * gain, 0.0), q);
+
+    // Eight times the tolerance is a gain too, so the tolerance is no wider
+    // than that. The segment is steep, and the order comes back within a few
+    // ML of halfway.
+    let just_beyond = table_with(64.0 * f64::EPSILON * 1e6);
+    let gain = (just_beyond[2].0 - just_beyond[2].1) - 100.0;
+    let q = loss(&just_beyond, 100.0 + 0.5 * gain);
+    assert!(q > 400_000.0 && q < 600_000.0, "half the gain should be ordered from about halfway along: {q}");
+}
+
+/// A row passes more only if it also clears the most passed so far (ADR-0029
+/// §3). Here 200 rows each pass a little less than the row before, inside the
+/// tolerance each time, and then one row passes more than the row before it
+/// while still passing less than the first did. That row is no gain. Read as
+/// one, the passing flow would fall from one row to the next, and the order
+/// translation would hold a segment that runs backwards.
+#[test]
+fn a_rise_after_a_drift_downward_does_not_lower_the_most_passed() {
+    let mut rows = vec![(0.0, 0.0), (1e6, 5e5)];
+    let (mut q, mut r) = (1e6_f64, 5e5_f64);
+    for _ in 0..200 {
+        q += 1e-6;
+        r += 1e-6 + 1.2e-9;
+        rows.push((q, r));
+    }
+    q += 1e-6;
+    r += 1e-6 - 1e-8;
+    rows.push((q, r));
+
+    let n = rows.len();
+    let passing = |i: usize| rows[i].0 - rows[i].1;
+    assert!(passing(n - 1) > passing(n - 2) + 8.0 * f64::EPSILON * 1e6, "the last row clears the row before it");
+    assert!(passing(n - 1) < passing(1), "and still passes less than the run began with");
+
+    let mut l = loss_node(&rows).expect("each fall is inside the slope check's tolerance");
+    let mut previous = 0.0;
+    for x in [1.0, 250_000.0, 499_999.0, 500_000.0, 500_000.5, 600_000.0, 1e9] {
+        let sent = loss_order(&mut l, x);
+        assert!(sent.is_finite() && sent >= previous, "order {x} sent {sent} after {previous}");
+        assert!(sent <= 1e6, "nothing more passes above an inflow of 1e6: order {x} sent {sent}");
+        assert_eq!(split(&rows, x, 0.0), sent, "order {x}");
+        previous = sent;
+    }
+    assert_eq!(loss(&rows, 600_000.0), 1e6);
 }
 
 /// The checks on a table, and their messages, for both node types. A table of
