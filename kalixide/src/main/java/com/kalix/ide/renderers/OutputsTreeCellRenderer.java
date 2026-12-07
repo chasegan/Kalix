@@ -4,7 +4,6 @@ import com.kalix.ide.icons.ThemedIcon;
 import com.kalix.ide.managers.OutputsTreeBuilder;
 import org.kordamp.ikonli.fontawesome6.FontAwesomeSolid;
 
-import javax.swing.Icon;
 import javax.swing.JTree;
 import javax.swing.tree.DefaultMutableTreeNode;
 import javax.swing.tree.DefaultTreeCellRenderer;
@@ -28,7 +27,7 @@ public class OutputsTreeCellRenderer extends CheckboxTreeCellRenderer {
 
             // Only add icons to leaf nodes (exclude special message nodes)
             if (leaf && !OutputsTreeBuilder.isSpecialMessageNode(node)) {
-                setIcon(getIconForVariable(variableName));
+                setIcon(ThemedIcon.forTreeRow(getIconForVariable(variableName), sel));
             } else {
                 // No icon for non-leaf nodes
                 setIcon(null);
@@ -44,7 +43,7 @@ public class OutputsTreeCellRenderer extends CheckboxTreeCellRenderer {
      * @param variableName The name of the timeseries variable
      * @return The FontAwesome icon appropriate for the variable type
      */
-    private Icon getIconForVariable(String variableName) {
+    private ThemedIcon getIconForVariable(String variableName) {
         // Water flow variables
         if (variableName.equals("dsflow") || variableName.equals("usflow") || variableName.matches("ds_\\d+")) {
             return ThemedIcon.of(FontAwesomeSolid.WATER, TREE_ICON_SIZE);

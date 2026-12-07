@@ -6,7 +6,6 @@ import com.kalix.ide.managers.RunContextMenuManager;
 import com.kalix.ide.themes.StatusColors;
 import org.kordamp.ikonli.fontawesome6.FontAwesomeSolid;
 
-import javax.swing.Icon;
 import javax.swing.JTree;
 import javax.swing.tree.DefaultMutableTreeNode;
 import javax.swing.tree.DefaultTreeCellRenderer;
@@ -53,7 +52,7 @@ public class RunTreeCellRenderer extends CheckboxTreeCellRenderer {
         }
 
         // Set appropriate FontAwesome icon based on run status
-        setIcon(getIconForStatus(runStatus));
+        setIcon(ThemedIcon.forTreeRow(getIconForStatus(runStatus), selected));
     }
 
     /**
@@ -68,7 +67,7 @@ public class RunTreeCellRenderer extends CheckboxTreeCellRenderer {
         }
 
         // Set layer-group icon for loaded datasets
-        setIcon(ThemedIcon.of(FontAwesomeSolid.LAYER_GROUP, TREE_ICON_SIZE));
+        setIcon(ThemedIcon.forTreeRow(ThemedIcon.of(FontAwesomeSolid.LAYER_GROUP, TREE_ICON_SIZE), selected));
     }
 
     /**
@@ -92,7 +91,7 @@ public class RunTreeCellRenderer extends CheckboxTreeCellRenderer {
     /**
      * Gets the icon for a run status.
      */
-    private Icon getIconForStatus(RunContextMenuManager.RunStatus status) {
+    private ThemedIcon getIconForStatus(RunContextMenuManager.RunStatus status) {
         switch (status) {
             case DONE:
                 return ThemedIcon.of(FontAwesomeSolid.GRIP_HORIZONTAL, TREE_ICON_SIZE);

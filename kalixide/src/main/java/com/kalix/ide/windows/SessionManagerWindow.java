@@ -16,6 +16,7 @@ import com.kalix.ide.components.TreeHoverHighlight;
 import com.kalix.ide.utils.DialogUtils;
 import com.kalix.ide.utils.StatusReporter;
 import org.fife.ui.rtextarea.RTextScrollPane;
+import org.kordamp.ikonli.Ikon;
 import org.kordamp.ikonli.fontawesome6.FontAwesomeSolid;
 import org.kordamp.ikonli.swing.FontIcon;
 
@@ -927,26 +928,8 @@ public class SessionManagerWindow extends JFrame {
 
                     // Set icon based on session state
                     int iconSize = 12;
-                    switch (state) {
-                        case STARTING:
-                            setIcon(ThemedIcon.of(FontAwesomeSolid.SUN, iconSize));
-                            break;
-                        case RUNNING:
-                            setIcon(ThemedIcon.of(FontAwesomeSolid.ROCKET, iconSize));
-                            break;
-                        case READY:
-                            setIcon(ThemedIcon.of(FontAwesomeSolid.GRIP_HORIZONTAL, iconSize));
-                            break;
-                        case ERROR:
-                            setIcon(ThemedIcon.of(FontAwesomeSolid.BUG, iconSize));
-                            break;
-                        case TERMINATED:
-                            setIcon(ThemedIcon.of(FontAwesomeSolid.STOP_CIRCLE, iconSize));
-                            break;
-                        default:
-                            setIcon(null);
-                            break;
-                    }
+                    Ikon glyph = stateGlyph(state);
+                    setIcon(glyph == null ? null : ThemedIcon.forTreeRow(ThemedIcon.of(glyph, iconSize), sel));
                 } else if (userObject instanceof ForeignProcessInfo foreignInfo) {
                     // Display foreign process with muted color and warning icon
                     setText(foreignInfo.toString());
@@ -962,6 +945,24 @@ public class SessionManagerWindow extends JFrame {
             }
 
             return this;
+        }
+
+        /** The glyph for a session state, or null for a state that has none. */
+        private static Ikon stateGlyph(SessionManager.SessionState state) {
+            switch (state) {
+                case STARTING:
+                    return FontAwesomeSolid.SUN;
+                case RUNNING:
+                    return FontAwesomeSolid.ROCKET;
+                case READY:
+                    return FontAwesomeSolid.GRIP_HORIZONTAL;
+                case ERROR:
+                    return FontAwesomeSolid.BUG;
+                case TERMINATED:
+                    return FontAwesomeSolid.STOP_CIRCLE;
+                default:
+                    return null;
+            }
         }
 
         /** Status colour for a session state. */
