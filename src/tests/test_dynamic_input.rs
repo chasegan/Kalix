@@ -4,7 +4,9 @@
 /// constants, data references, or complex function expressions.
 
 use crate::model_inputs::DynamicInput;
+use crate::model_inputs::dynamic_input::{FoldOp, OptimizedExpressionNode};
 use crate::data_management::data_cache::DataCache;
+use crate::numerical::opt::optimisable_component::OptimisableComponent;
 use crate::timeseries::Timeseries;
 use crate::tid::utils::wrap_to_u64;
 
@@ -468,7 +470,9 @@ fn test_dynamic_input_unassigned_constant_registers() {
     // Validation should now pass
     assert!(data_cache.constants.assert_all_constants_have_assigned_values().is_ok());
 
-    // And the expression should evaluate correctly
+    // And the expression should evaluate correctly, once its run-constant
+    // value is recomputed (Model::run does this at every run start)
+    data_cache.refresh_hoisted();
     assert_eq!(input.get_value(&mut data_cache), 50.0); // 5.0 * 10
 }
 
@@ -1527,6 +1531,175 @@ fn eval_x(expression: &str, x: f64) -> f64 {
     input.get_value(&mut data_cache)
 }
 
+/// A Function's step-0 read list holds every zero-offset reference, from
+/// every branch, in tree order; offset references are not in it.
+#[test]
+fn test_function_read_list_in_tree_order() {
+    let mut data_cache = cache_with_x(&[1.0]);
+    for name in ["data.y", "data.z"] {
+        data_cache.get_or_add_new_series(name, true);
+    }
+    let input = DynamicInput::from_string(
+        "if(data.x > 0, data.y, data.z + data.x[-1, 0])", &mut data_cache, true, None).unwrap();
+    let idx = |n: &str| data_cache.get_existing_series_idx(n).unwrap();
+    match input {
+        DynamicInput::Function { reads, .. } =>
+            assert_eq!(&*reads, &[idx("data.x"), idx("data.y"), idx("data.z")]),
+        other => panic!("expected Function, got {:?}", other),
+    }
+}
+
+/// Subtrees of literals fold to their value at load; anything that reads the
+/// run stays in the tree.
+#[test]
+fn test_literal_subtrees_fold() {
+    let mut data_cache = cache_with_x(&[3.0]);
+    let input = DynamicInput::from_string("0.01 * 2 * data.x + sqrt(16)", &mut data_cache, true, None).unwrap();
+    match &input {
+        DynamicInput::Function { optimised_ast: OptimizedExpressionNode::BinaryOp { left, right, .. }, .. } => {
+            assert!(matches!(**right, OptimizedExpressionNode::Constant { value } if value == 4.0));
+            match &**left {
+                OptimizedExpressionNode::BinaryOp { left, .. } =>
+                    assert!(matches!(**left, OptimizedExpressionNode::Constant { value } if value == 0.01 * 2.0)),
+                other => panic!("expected 0.02 * data.x, got {:?}", other),
+            }
+        }
+        other => panic!("expected a Function sum, got {:?}", other),
+    }
+    assert_eq!(input.get_value(&mut data_cache), 0.01 * 2.0 * 3.0 + 4.0);
+
+    // The calendar is read every step, even with a literal offset.
+    let month = DynamicInput::from_string("month_at(3) + data.x", &mut data_cache, true, None).unwrap();
+    assert!(matches!(month, DynamicInput::Function { optimised_ast: OptimizedExpressionNode::BinaryOp { ref left, .. }, .. }
+        if matches!(**left, OptimizedExpressionNode::CalendarAt { .. })), "{:?}", month);
+}
+
+/// A literal `if` condition keeps only the branch it takes, but the step-0
+/// read list still holds the dropped branch's references.
+#[test]
+fn test_literal_if_keeps_taken_branch_and_all_reads() {
+    let mut data_cache = cache_with_x(&[3.0]);
+    let y = data_cache.get_or_add_new_series("data.y", true);
+    let x = data_cache.get_existing_series_idx("data.x").unwrap();
+    let input = DynamicInput::from_string("if(1 - 1, data.y, data.x)", &mut data_cache, true, None).unwrap();
+    match input {
+        DynamicInput::Function { optimised_ast: OptimizedExpressionNode::DataCacheReference { cache_index }, reads, .. } => {
+            assert_eq!(cache_index, x);
+            assert_eq!(&*reads, &[y, x]);
+        }
+        other => panic!("expected the else branch alone, got {:?}", other),
+    }
+
+    // Folded to a literal with nothing left to validate: a plain Constant.
+    let input = DynamicInput::from_string("if(1, 5, sim.month)", &mut data_cache, true, None).unwrap();
+    assert!(matches!(input, DynamicInput::Constant { value, .. } if value == 5.0), "{:?}", input);
+}
+
+/// A multi-node subtree of constants is computed once into an arena slot;
+/// a lone constant read, and anything that reads the run, stays in the tree.
+#[test]
+fn test_run_constant_subtrees_are_hoisted() {
+    let mut data_cache = cache_with_x(&[3.0]);
+    data_cache.constants.set_value("const.a", 7.5);
+    let input = DynamicInput::from_string("(const.a - 5.5)^2 + data.x * const.a", &mut data_cache, true, None).unwrap();
+    match &input {
+        DynamicInput::Function { optimised_ast: OptimizedExpressionNode::BinaryOp { left, right, .. }, .. } => {
+            assert!(matches!(**left, OptimizedExpressionNode::Local { .. }), "{:?}", left);
+            assert!(matches!(**right, OptimizedExpressionNode::BinaryOp { .. }), "{:?}", right);
+        }
+        other => panic!("expected a Function sum, got {:?}", other),
+    }
+    assert_eq!(input.get_value(&mut data_cache), (7.5f64 - 5.5).powf(2.0) + 3.0 * 7.5);
+
+    // Re-initialising the cache discards the hoisted list with the arena
+    // slots it points into.
+    assert!(!data_cache.hoisted.entries.is_empty());
+    let mut fresh = data_cache.clone();
+    fresh.initialize(wrap_to_u64(1577836800));
+    assert!(fresh.hoisted.entries.is_empty() && fresh.expr_state.f.is_empty());
+
+    // Hoisting a plain function does not make it stateful.
+    let whole = DynamicInput::from_string("const.a * 2 + const.a", &mut data_cache, true, None).unwrap();
+    assert!(matches!(whole, DynamicInput::Function { optimised_ast: OptimizedExpressionNode::Local { .. }, .. }),
+        "{:?}", whole);
+}
+
+/// Static properties are fixed for the run, so subtrees over them hoist too.
+#[test]
+fn test_static_property_subtree_is_hoisted() {
+    let mut data_cache = cache_with_x(&[3.0]);
+    data_cache.static_properties.set_value("node.c.area", 50.0);
+    let input = DynamicInput::from_string("node.c.area * 0.5 + data.x", &mut data_cache, true, None).unwrap();
+    assert!(matches!(&input, DynamicInput::Function { optimised_ast: OptimizedExpressionNode::BinaryOp { left, .. }, .. }
+        if matches!(**left, OptimizedExpressionNode::Local { .. })), "{:?}", input);
+    assert_eq!(input.get_value(&mut data_cache), 28.0);
+}
+
+/// `set_param` recomputes hoisted subtrees, so the new constant is seen
+/// without a run.
+#[test]
+fn test_set_param_refreshes_hoisted_subtrees() {
+    let mut data_cache = cache_with_x(&[3.0]);
+    data_cache.constants.set_value("const.a", 3.0);
+    let input = DynamicInput::from_string("(const.a - 1) * 2 + data.x", &mut data_cache, true, None).unwrap();
+    assert!(!data_cache.hoisted.entries.is_empty());
+    assert_eq!(input.get_value(&mut data_cache), 7.0);
+    data_cache.set_param("const.a", 6.0).unwrap();
+    assert_eq!(input.get_value(&mut data_cache), 13.0);
+}
+
+/// `set_param` recomputes only the hoisted subtrees that read the constant,
+/// and leaves the cache current.
+#[test]
+fn test_set_param_refreshes_only_readers() {
+    let mut data_cache = cache_with_x(&[3.0]);
+    data_cache.constants.set_value("const.a", 1.0);
+    data_cache.constants.set_value("const.b", 2.0);
+    let with_a = DynamicInput::from_string("(const.a + 1) * 2 + data.x", &mut data_cache, true, None).unwrap();
+    let _with_b = DynamicInput::from_string("(const.b + 1) * 2 + data.x", &mut data_cache, true, None).unwrap();
+    // A sentinel in b's slot survives a's refresh only if b is not recomputed.
+    let b_slot = data_cache.hoisted.entries[1].0;
+    data_cache.expr_state.f[b_slot] = -99.0;
+    data_cache.set_param("const.a", 4.0).unwrap();
+    assert_eq!(data_cache.expr_state.f[b_slot], -99.0);
+    assert!(data_cache.hoisted_is_current());
+    assert_eq!(with_a.get_value(&mut data_cache), 13.0);
+}
+
+/// A direct write leaves hoisted values stale until the next refresh: a
+/// set_param, a later lowering, or a run start. Debug builds refuse to
+/// evaluate in between.
+#[test]
+fn test_direct_constant_write_marks_hoisted_stale() {
+    let mut data_cache = cache_with_x(&[3.0]);
+    data_cache.constants.set_value("const.a", 1.0);
+    let first = DynamicInput::from_string("(const.a + 1) * 2 + data.x", &mut data_cache, true, None).unwrap();
+    data_cache.constants.set_value("const.a", 5.0);
+    assert!(!data_cache.hoisted_is_current());
+
+    // Lowering another expression brings every hoisted value up to date.
+    let _second = DynamicInput::from_string("const.a * 3 + data.x", &mut data_cache, true, None).unwrap();
+    assert!(data_cache.hoisted_is_current());
+    assert_eq!(first.get_value(&mut data_cache), 15.0);
+
+    // A stale set_param refreshes everything, not only the constant's readers.
+    data_cache.constants.set_value("const.a", 2.0);
+    data_cache.set_param("const.b", 0.0).unwrap();
+    assert!(data_cache.hoisted_is_current());
+    assert_eq!(first.get_value(&mut data_cache), 9.0);
+}
+
+#[cfg(debug_assertions)]
+#[test]
+#[should_panic(expected = "hoisted expression values are stale")]
+fn test_stale_hoisted_value_panics_in_debug() {
+    let mut data_cache = cache_with_x(&[3.0]);
+    data_cache.constants.set_value("const.a", 1.0);
+    let input = DynamicInput::from_string("(const.a + 1) * 2 + data.x", &mut data_cache, true, None).unwrap();
+    data_cache.constants.set_value("const.a", 5.0);
+    input.get_value(&mut data_cache);
+}
+
 /// Unknown function names must be rejected at model load, not at runtime.
 #[test]
 fn test_unknown_function_errors_at_load() {
@@ -1561,10 +1734,69 @@ fn test_lowered_builtin_values() {
 fn test_fold_builtin_values() {
     assert_eq!(eval_x("min(data.x, 3, 7)", 5.0), 3.0);
     assert_eq!(eval_x("max(data.x, 3, 7)", 5.0), 7.0);
+    assert_eq!(eval_x("min(data.x, 2)", 5.0), 2.0);
+    assert_eq!(eval_x("max(data.x, 2)", 5.0), 5.0);
+    assert_eq!(eval_x("max(2, data.x)", 1.0), 2.0);
     assert_eq!(eval_x("sum(data.x, 1, 2)", 5.0), 8.0);
     assert_eq!(eval_x("mean(data.x, 3)", 5.0), 4.0);
     // NaN handling matches f64::min/max (the non-NaN operand wins), as before.
     assert_eq!(eval_x("min(data.x, 2)", f64::NAN), 2.0);
+    assert_eq!(eval_x("max(2, data.x)", f64::NAN), 2.0);
+    assert_eq!(eval_x("min(data.x, 3, 7)", f64::NAN), 3.0);
+}
+
+/// The two-argument forms give the same bits as the two-argument Fold they
+/// replace (built here by hand), signed zeros and NaN included, on every
+/// target CI runs.
+#[test]
+fn test_two_argument_min_max_clamp_match_fold() {
+    let fold = |op, args| OptimizedExpressionNode::Fold { op, args };
+    let values = [0.0, -0.0, f64::NAN, 1.0, -1.0];
+    // NaN has no literal; 0/0 lowers to it.
+    let text = |v: f64| if v.is_nan() { "0/0".to_string() } else { format!("{:?}", v) };
+    for x in values {
+        let mut data_cache = cache_with_x(&[x]);
+        let x_idx = data_cache.get_existing_series_idx("data.x").unwrap();
+        let x_ref = || OptimizedExpressionNode::DataCacheReference { cache_index: x_idx };
+        // The literal's bits as the expression produces them (0/0's NaN sign).
+        let mut scratch = cache_with_x(&[0.0]);
+        let mut lit = |v: f64| OptimizedExpressionNode::Constant {
+            value: DynamicInput::from_string(&text(v), &mut scratch, true, None).unwrap().get_value(&mut scratch),
+        };
+        for k in values {
+            let k_text = text(k);
+            let mut cases = vec![];
+            for (name, op) in [("min", FoldOp::Min), ("max", FoldOp::Max)] {
+                cases.push((format!("{}(data.x, {})", name, k_text), fold(op, vec![x_ref(), lit(k)])));
+                cases.push((format!("{}({}, data.x)", name, k_text), fold(op, vec![lit(k), x_ref()])));
+            }
+            for (lo, hi) in [(k, 1.0), (-1.0, k)] {
+                let old = fold(FoldOp::Min, vec![fold(FoldOp::Max, vec![x_ref(), lit(lo)]), lit(hi)]);
+                cases.push((format!("clamp(data.x, {}, {})", text(lo), text(hi)), old));
+            }
+            for (expr, old) in cases {
+                let new = DynamicInput::from_string(&expr, &mut data_cache, true, None).unwrap();
+                assert_eq!(new.get_value(&mut data_cache).to_bits(), old.evaluate(&data_cache).to_bits(),
+                    "{} at x = {:?}", expr, x);
+            }
+        }
+    }
+}
+
+/// Two-argument min/max and clamp lower to plain two-argument calls, not a Fold.
+#[test]
+fn test_two_argument_min_max_clamp_lower_without_fold() {
+    for expr in ["min(data.x, 2)", "max(data.x, 2)", "clamp(data.x, 0, 10)"] {
+        let mut data_cache = cache_with_x(&[1.0]);
+        let input = DynamicInput::from_string(expr, &mut data_cache, true, None).unwrap();
+        match input {
+            DynamicInput::Function { optimised_ast: OptimizedExpressionNode::Func2 { a, .. }, .. } => {
+                // clamp's inner max must not be a Fold either.
+                assert!(!matches!(*a, OptimizedExpressionNode::Fold { .. }), "'{}' kept a Fold", expr);
+            }
+            other => panic!("'{}' should lower to Func2, got {:?}", expr, other),
+        }
+    }
 }
 
 /// if() short-circuits: only the taken branch is evaluated. Division by zero in

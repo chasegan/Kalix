@@ -20,6 +20,7 @@
 //!   C. Composition (fn inside moving_*/if, in-model assert, round-trip).
 
 use crate::model_inputs::DynamicInput;
+use crate::model_inputs::dynamic_input::OptimizedExpressionNode;
 use crate::data_management::data_cache::DataCache;
 use crate::timeseries::Timeseries;
 use crate::tid::utils::wrap_to_u64;
@@ -115,20 +116,51 @@ fn test_expression_body_over_steps() {
 }
 
 /// A2. A zero-argument expression-body function (`two() = 2`) evaluates to its
-/// constant, and — because inlining leaves no statements — the plain-expression
-/// path unwraps it to a `Function` variant, NOT a `Program`. (It is a `Function`
-/// rather than a `Constant`: the empty-statement unwrap recovers the plain
-/// function variants, it does not constant-fold.)
+/// constant. Inlining leaves no statements, so the plain-expression path
+/// unwraps it to a plain function, NOT a `Program`, and literal folding then
+/// makes that a `Constant`.
 #[test]
-fn test_zero_arg_lowers_to_function() {
+fn test_zero_arg_lowers_to_constant() {
     let mut dc = cache_with_x(&[0.0, 0.0, 0.0]);
     dc.fns.parse_and_insert("two()", "2").unwrap();
     let input = DynamicInput::from_string("fn.two()", &mut dc, true, None)
         .expect("fn.two() should lower");
-    assert!(matches!(input, DynamicInput::Function { .. }),
-        "fn.two() should unwrap to a Function variant, got {:?}", input);
+    assert!(matches!(input, DynamicInput::Constant { value, .. } if value == 2.0),
+        "fn.two() should unwrap and fold to a Constant, got {:?}", input);
     let got = run_steps(&input, &mut dc, 3);
     assert_series(&got, &[2.0, 2.0, 2.0], "fn.two");
+}
+
+/// A2b. The unwrapped Function's step-0 read list includes references in
+/// branches of the inlined body that never run.
+#[test]
+fn test_unwrapped_function_reads_include_untaken_branch() {
+    let mut dc = cache_with_x(&[0.0]);
+    let y = add_series(&mut dc, "data.y", &[0.0], true);
+    dc.fns.parse_and_insert("ghost()", "if(0, data.y, 1)").unwrap();
+    let input = DynamicInput::from_string("fn.ghost()", &mut dc, true, None)
+        .expect("fn.ghost() should lower");
+    match input {
+        DynamicInput::Function { reads, .. } => assert_eq!(&*reads, &[y]),
+        other => panic!("fn.ghost() should unwrap to a Function, got {:?}", other),
+    }
+}
+
+/// A2c. A zero-argument function body made of constants is hoisted like a
+/// pasted expression, and follows a constant change after a refresh.
+#[test]
+fn test_unwrapped_function_constant_body_is_hoisted() {
+    let mut dc = cache_with_x(&[4.0]);
+    dc.constants.set_value("const.a", 2.0);
+    dc.fns.parse_and_insert("k()", "const.a * 3 + 1").unwrap();
+    let input = DynamicInput::from_string("fn.k() + data.x", &mut dc, true, None)
+        .expect("fn.k() + data.x should lower");
+    assert!(matches!(&input, DynamicInput::Function { optimised_ast: OptimizedExpressionNode::BinaryOp { left, .. }, .. }
+        if matches!(**left, OptimizedExpressionNode::Local { .. })), "{:?}", input);
+    assert_eq!(input.get_value(&mut dc), 11.0);
+    dc.constants.set_value("const.a", 5.0);
+    dc.refresh_hoisted();
+    assert_eq!(input.get_value(&mut dc), 20.0);
 }
 
 /// A3. Hygiene: a block-body function's local `m` cannot collide with the

@@ -1233,6 +1233,34 @@ action  = set(min(self.balance, 20))
     assert_eq!(balance(&model, "a2"), 10.0, "a2 already under the cap");
 }
 
+/// A constant-only part of a self.* argument is hoisted next to the self
+/// slots, and [const] declared after the action still reaches the first run.
+#[test]
+fn test_self_argument_with_hoisted_constant_part() {
+    let ini = format!(r#"
+[kalix]
+start = 2020-01-01
+end = 2020-01-02
+
+[acc.g1]
+accounts = name, size, initial,
+           a1, 100, 60,
+           a2, 100, 10,
+
+[ras.cap]
+targets = acc.g1
+trigger = every_step
+action  = set(min(self.balance, const.cap * 2 - 5))
+
+[const]
+const.cap = 10
+{TAIL}"#);
+    let model = run(&ini);
+    assert!(!model.data_cache.hoisted.entries.is_empty(), "the constant part should be hoisted");
+    assert_eq!(balance(&model, "a1"), 15.0, "a1 capped at 2 * 10 - 5");
+    assert_eq!(balance(&model, "a2"), 10.0, "a2 already under the cap");
+}
+
 /// The derivable-sugar identity behind the design: set(self.size) is
 /// set_full, and credit(clamp(x, 0, self.size - self.balance)) is a credit
 /// with per-account headroom. One-day run: every_step compounds.
