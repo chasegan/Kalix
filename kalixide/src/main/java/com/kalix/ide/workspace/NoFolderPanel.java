@@ -8,18 +8,23 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
 import javax.swing.TransferHandler;
-import java.awt.BorderLayout;
+import javax.swing.UIManager;
+import java.awt.Color;
 import java.awt.Component;
+import java.awt.GridBagLayout;
 import java.awt.datatransfer.DataFlavor;
 import java.io.File;
 import java.util.List;
 import java.util.function.Consumer;
 
 /**
- * What the project region shows while no folder is open: a line saying so, a button that asks
- * for a folder, and a drop target that opens a folder dragged in from the operating system
- * (issue #512). It is what a new user sees on the left of the window, so that the file tree
- * does not have to be discovered.
+ * What the project region shows while no folder is open: a line saying so and a button that
+ * asks for a folder, centred in the region. A folder dragged in from the operating system is
+ * opened too (issue #512). It is what a new user sees on the left of the window, so that the
+ * file tree does not have to be discovered.
+ *
+ * <p>The panel is painted in the tree's background colour, so the region is the same surface
+ * with a folder open and without.
  */
 class NoFolderPanel extends JPanel {
 
@@ -28,30 +33,42 @@ class NoFolderPanel extends JPanel {
      * @param openFolder   opens the given folder
      */
     NoFolderPanel(Runnable chooseFolder, Consumer<File> openFolder) {
-        super(new BorderLayout());
+        // A grid bag centres its one component in both directions.
+        super(new GridBagLayout());
+        applyBackground();
 
         JLabel message = new JLabel("No folder open");
         JButton open = new JButton("Open Folder…");
         open.addActionListener(e -> chooseFolder.run());
-        // The disabled foreground is the theme's muted text colour, and follows a theme change.
-        JLabel hint = new JLabel("or drop a folder here");
-        hint.setEnabled(false);
-
         JPanel column = new JPanel();
         column.setLayout(new BoxLayout(column, BoxLayout.Y_AXIS));
-        column.setBorder(BorderFactory.createEmptyBorder(24, 10, 10, 10));
-        for (JLabel label : List.of(message, hint)) {
-            label.setAlignmentX(Component.CENTER_ALIGNMENT);
-        }
+        column.setOpaque(false);
+        column.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
+        message.setAlignmentX(Component.CENTER_ALIGNMENT);
         open.setAlignmentX(Component.CENTER_ALIGNMENT);
         column.add(message);
         column.add(Box.createVerticalStrut(10));
         column.add(open);
-        column.add(Box.createVerticalStrut(8));
-        column.add(hint);
-        add(column, BorderLayout.NORTH);
+        add(column);
 
         setTransferHandler(new FolderDropHandler(openFolder));
+    }
+
+    @Override
+    public void updateUI() {
+        super.updateUI();
+        applyBackground(); // an explicitly set colour does not follow a theme change by itself
+    }
+
+    /**
+     * Paints the panel in the tree's background. The colour is copied into a plain (non-
+     * UIResource) instance so the panel UI does not replace it with its own default.
+     */
+    private void applyBackground() {
+        Color background = UIManager.getColor("Tree.background");
+        if (background != null) {
+            setBackground(new Color(background.getRGB()));
+        }
     }
 
     /**
