@@ -11,11 +11,11 @@ import com.kalix.ide.flowviz.style.SeriesStyleResolver;
 import com.kalix.ide.flowviz.models.StatsTableModel;
 import com.kalix.ide.flowviz.stats.MaskMode;
 import com.kalix.ide.flowviz.transform.AggregationPipeline;
+import com.kalix.ide.icons.ThemedIcon;
 import com.kalix.ide.preferences.PreferenceKeys;
 
 import com.formdev.flatlaf.FlatClientProperties;
 import org.kordamp.ikonli.fontawesome6.FontAwesomeSolid;
-import org.kordamp.ikonli.swing.FontIcon;
 
 import javax.swing.JButton;
 import javax.swing.JComponent;
@@ -281,11 +281,7 @@ public class VisualizationTabManager {
      * lets the button keep its preferred size at the trailing edge.</p>
      */
     private JComponent createNewPlotTrailing() {
-        // No explicit icon colour: an uncoloured FontIcon leaves the Graphics colour
-        // alone and so paints in the component's foreground, which follows the theme
-        // and survives updateComponentTreeUI. Setting one here would bake a colour
-        // that goes stale on the next theme switch.
-        FontIcon icon = FontIcon.of(FontAwesomeSolid.PLUS, UIConstants.NEW_TAB_ICON_SIZE);
+        ThemedIcon icon = ThemedIcon.of(FontAwesomeSolid.PLUS, UIConstants.NEW_TAB_ICON_SIZE);
 
         JButton button = new JButton(icon);
         button.setToolTipText("New plot tab");
