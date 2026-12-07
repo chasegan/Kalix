@@ -51,8 +51,12 @@ final class ListFileView {
     private Path directory;
     private DirectoryLister.Handle handle;
     private boolean programmaticSelection;
-    /** One-shot: select this name on the next refilter (pasted-path selection). */
+    /**
+     * Select this name once the listing holds it. Kept across the batches of a listing still
+     * arriving, and dropped when the name is found or the listing completes without it.
+     */
     private String pendingSelectName;
+    private boolean listingComplete;
 
     ListFileView(FileViewHost host) {
         this.host = host;
@@ -120,6 +124,8 @@ final class ListFileView {
         }
         allEntries.clear();
         model.setEntries(List.of());
+        pendingSelectName = null;
+        listingComplete = false;
         host.selectionChanged(null);
         handle = host.lister().list(dir,
             batch -> {
@@ -128,6 +134,8 @@ final class ListFileView {
                 refilter();
             },
             error -> {
+                listingComplete = true;
+                pendingSelectName = null; // the last batch has been and gone without it
                 if (error != null) {
                     host.listingFailed(error);
                 }
@@ -159,12 +167,14 @@ final class ListFileView {
                         table.setRowSelectionInterval(viewRow, viewRow);
                         table.scrollRectToVisible(table.getCellRect(viewRow, 0, true));
                         toNotify = visible.get(modelRow);
+                        // Found, so later refilters (hidden toggle, filter change) do not
+                        // pull the selection back to this entry.
+                        pendingSelectName = null;
                         break;
                     }
                 }
-                // One-shot: consumed even when not found (the name may not exist here).
-                pendingSelectName = null;
-            } else {
+            }
+            if (toNotify == null) {
                 for (FsEntry entry : selected) {
                     int modelRow = visible.indexOf(entry);
                     if (modelRow >= 0) {
@@ -185,6 +195,9 @@ final class ListFileView {
     void selectName(String name) {
         pendingSelectName = name;
         refilter();
+        if (listingComplete) {
+            pendingSelectName = null; // the whole listing is here and the name is not in it
+        }
     }
 
     /** Re-lists the current directory. */

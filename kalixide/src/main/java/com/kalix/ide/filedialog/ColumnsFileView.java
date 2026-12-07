@@ -145,8 +145,8 @@ final class ColumnsFileView {
     }
 
     /**
-     * Selects the named entry in the deepest column — now if its listing has arrived,
-     * otherwise when it does — and reports the selection to the host (pasted-path flow).
+     * Selects the named entry in the deepest column, now if its listing has arrived and
+     * otherwise when it does, and reports the selection to the host then (pasted-path flow).
      */
     void selectName(String name) {
         if (columns.isEmpty()) {
@@ -154,11 +154,10 @@ final class ColumnsFileView {
         }
         BrowserColumn last = columns.get(columns.size() - 1);
         last.pendingSelection = name;
+        last.reportPendingSelection = true;
         last.refilter();
-        FsEntry selected = last.list.getSelectedValue();
-        if (selected != null && selected.name().equals(name)) {
-            host.selectionChanged(
-                !selected.directory() && host.directoriesOnly() ? null : selected);
+        if (last.listingComplete) {
+            last.pendingSelection = null; // the whole listing is here and the name is not in it
         }
     }
 
@@ -208,7 +207,15 @@ final class ColumnsFileView {
 
         private final List<FsEntry> allEntries = new ArrayList<>();
         private DirectoryLister.Handle handle;
+        /**
+         * Select this name once the listing holds it. Kept across the batches of a listing
+         * still arriving, and dropped when the name is found or the listing completes
+         * without it.
+         */
         private String pendingSelection;
+        /** Whether the host is told when {@link #pendingSelection} is applied. */
+        private boolean reportPendingSelection;
+        private boolean listingComplete;
         private boolean programmaticSelection;
 
         BrowserColumn(Path directory) {
@@ -332,6 +339,7 @@ final class ColumnsFileView {
                 handle.cancel();
             }
             allEntries.clear();
+            listingComplete = false;
             handle = host.lister().list(directory,
                 batch -> {
                     allEntries.clear();
@@ -339,6 +347,8 @@ final class ColumnsFileView {
                     refilter();
                 },
                 error -> {
+                    listingComplete = true;
+                    pendingSelection = null; // the last batch has been and gone without it
                     if (error != null) {
                         host.listingFailed(error);
                     }
@@ -349,6 +359,7 @@ final class ColumnsFileView {
             // The whole selection is preserved, not just the lead: listings arrive in
             // batches, so a user selecting during enumeration must not lose earlier picks.
             List<FsEntry> selected = list.getSelectedValuesList();
+            FsEntry toReport = null;
             programmaticSelection = true;
             try {
                 model.clear();
@@ -360,18 +371,25 @@ final class ColumnsFileView {
                         model.addElement(entry);
                     }
                 }
+                boolean applied = false;
                 if (pendingSelection != null) {
                     for (int i = 0; i < model.size(); i++) {
                         if (model.get(i).name().equals(pendingSelection)) {
                             list.setSelectedIndex(i);
                             list.ensureIndexIsVisible(i);
+                            applied = true;
+                            if (reportPendingSelection) {
+                                toReport = model.get(i);
+                            }
+                            // Found, so later refilters (hidden toggle, filter change) do
+                            // not pull the selection back to this entry.
+                            pendingSelection = null;
+                            reportPendingSelection = false;
                             break;
                         }
                     }
-                    // One-shot: consumed now, so later refilters (hidden toggle, filter
-                    // change) don't yank the selection back to this entry.
-                    pendingSelection = null;
-                } else {
+                }
+                if (!applied) {
                     int[] indices = selected.stream()
                         .mapToInt(model::indexOf)
                         .filter(i -> i >= 0)
@@ -382,6 +400,10 @@ final class ColumnsFileView {
                 }
             } finally {
                 programmaticSelection = false;
+            }
+            if (toReport != null) {
+                host.selectionChanged(
+                    !toReport.directory() && host.directoriesOnly() ? null : toReport);
             }
         }
 

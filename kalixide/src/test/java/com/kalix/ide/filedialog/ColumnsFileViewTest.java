@@ -92,6 +92,24 @@ class ColumnsFileViewTest {
         });
     }
 
+    @Test
+    void aNameAskedForBeforeItsListingArrivesIsSelectedWhenItDoes(@TempDir Path temp) throws Exception {
+        Path a = Files.createDirectory(temp.resolve("a"));
+        ColumnsFileView[] view = new ColumnsFileView[1];
+        onEdt(() -> {
+            view[0] = new ColumnsFileView(host);
+            view[0].navigateTo(temp);
+            view[0].selectName("a"); // no listing can have arrived: they come by the EDT
+        });
+
+        long deadline = System.nanoTime() + 10_000_000_000L;
+        while (host.selected == null && System.nanoTime() < deadline) {
+            Thread.sleep(20);
+            onEdt(() -> { });
+        }
+        onEdt(() -> assertEquals(a, host.selected.path()));
+    }
+
     /**
      * A view navigated to {@code dir}, once every folder from {@code temp} down to it has been
      * listed by its parent's column. Listings arrive on the EDT from the lister's thread.
