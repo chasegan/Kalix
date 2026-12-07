@@ -2,7 +2,6 @@ package com.kalix.ide.themes;
 
 import com.kalix.ide.managers.optimisation.OptimisationStatus;
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import javax.swing.UIManager;
@@ -19,22 +18,12 @@ class StatusColorsTest {
     private static final Color LIGHT_TREE = Color.WHITE;
     private static final Color DARK_TREE = new Color(0x1e, 0x1e, 0x2e);
 
-    private Color treeBackground;
-    private Color treeForeground;
-    private Color disabledForeground;
-
-    @BeforeEach
-    void keepTheTheme() {
-        treeBackground = UIManager.getColor("Tree.background");
-        treeForeground = UIManager.getColor("Tree.foreground");
-        disabledForeground = UIManager.getColor("Label.disabledForeground");
-    }
-
     @AfterEach
     void restoreTheTheme() {
-        UIManager.put("Tree.background", treeBackground);
-        UIManager.put("Tree.foreground", treeForeground);
-        UIManager.put("Label.disabledForeground", disabledForeground);
+        // Null takes the test's value away, leaving the look and feel's own.
+        UIManager.put("Tree.background", null);
+        UIManager.put("Tree.foreground", null);
+        UIManager.put("Label.disabledForeground", null);
     }
 
     /** The light shades are the ones the run tree always had; a light theme must not change. */

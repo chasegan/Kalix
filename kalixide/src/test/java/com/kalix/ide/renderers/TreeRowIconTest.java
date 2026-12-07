@@ -2,7 +2,10 @@ package com.kalix.ide.renderers;
 
 import com.kalix.ide.cli.SessionManager;
 import com.kalix.ide.icons.ThemedIcon;
+import com.kalix.ide.managers.DatasetLoaderManager;
 import com.kalix.ide.managers.RunContextMenuManager;
+import com.kalix.ide.managers.optimisation.OptimisationInfo;
+import com.kalix.ide.managers.optimisation.OptimisationStatus;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -13,17 +16,17 @@ import javax.swing.JTree;
 import javax.swing.UIManager;
 import javax.swing.tree.DefaultMutableTreeNode;
 import javax.swing.tree.DefaultTreeCellRenderer;
+import javax.swing.tree.TreeCellRenderer;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
-import java.util.HashSet;
-import java.util.Set;
+import java.io.File;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The run and outputs trees draw their row icons in the icon grey of what is behind the
@@ -35,19 +38,20 @@ class TreeRowIconTest {
     private static final Color DARK = new Color(0x1e, 0x1e, 0x2e);
     private static final Color LIGHT = Color.WHITE;
 
-    private Color selection;
-    private Color inactiveSelection;
+    private static final Color SELECTED_TEXT = new Color(0xfa, 0xfb, 0xfc);
 
     @BeforeEach
-    void keepTheSelectionColours() {
-        selection = UIManager.getColor("Tree.selectionBackground");
-        inactiveSelection = UIManager.getColor("Tree.selectionInactiveBackground");
+    void setTheSelectionsTextColour() {
+        UIManager.put("Tree.selectionForeground", SELECTED_TEXT);
+        UIManager.put("Tree.selectionInactiveForeground", SELECTED_TEXT);
     }
 
     @AfterEach
-    void restoreTheSelectionColours() {
-        UIManager.put("Tree.selectionBackground", selection);
-        UIManager.put("Tree.selectionInactiveBackground", inactiveSelection);
+    void restoreTheTheme() {
+        // Null takes the test's value away, leaving the look and feel's own.
+        UIManager.put("Tree.selectionForeground", null);
+        UIManager.put("Tree.selectionInactiveForeground", null);
+        UIManager.put("Tree.background", null);
     }
 
     private static JTree tree(Color background) {
@@ -55,11 +59,6 @@ class TreeRowIconTest {
         tree.setOpaque(true);
         tree.setBackground(background);
         return tree;
-    }
-
-    private static void selectionIs(Color color) {
-        UIManager.put("Tree.selectionBackground", color);
-        UIManager.put("Tree.selectionInactiveBackground", color);
     }
 
     private static DefaultMutableTreeNode run(RunContextMenuManager.RunStatus status) {
@@ -82,9 +81,12 @@ class TreeRowIconTest {
     }
 
     /** The row as the tree would paint it: the renderer's component, placed in the tree. */
-    private static JLabel row(JTree tree, CheckboxTreeCellRenderer renderer, Object node, boolean selected) {
+    private static JLabel row(JTree tree, TreeCellRenderer renderer, Object node, boolean selected) {
         Component component = renderer.getTreeCellRendererComponent(tree, node, selected, false, true, 0, false);
         tree.add(component);
+        if (component instanceof DefaultTreeCellRenderer label) {
+            return label;
+        }
         for (Component child : ((Container) component).getComponents()) {
             if (child instanceof DefaultTreeCellRenderer label) {
                 return label;
@@ -93,26 +95,53 @@ class TreeRowIconTest {
         throw new AssertionError("the row has no label");
     }
 
-    /** The one colour of the glyph's solid pixels, as {@code label} paints its icon. */
-    private static Color glyphColour(JLabel label) {
+    /**
+     * Checks the colour {@code label} paints its icon's glyph in. The glyph's edge pixels
+     * are part clear, which rounds their colour by a step or two, so each channel is
+     * allowed that much.
+     */
+    private static void assertGlyph(Color expected, JLabel label, String what) {
         Icon icon = label.getIcon();
-        assertNotNull(icon);
+        assertNotNull(icon, what);
         BufferedImage image = new BufferedImage(icon.getIconWidth(), icon.getIconHeight(),
                 BufferedImage.TYPE_INT_ARGB);
         Graphics2D g = image.createGraphics();
         icon.paintIcon(label, g, 0, 0);
         g.dispose();
-        Set<Color> solid = new HashSet<>();
+        int painted = 0;
         for (int y = 0; y < image.getHeight(); y++) {
             for (int x = 0; x < image.getWidth(); x++) {
-                int argb = image.getRGB(x, y);
-                if ((argb >>> 24) == 0xFF) {
-                    solid.add(new Color(argb));
+                Color pixel = new Color(image.getRGB(x, y), true);
+                if (pixel.getAlpha() < 0x80) {
+                    continue;
                 }
+                painted++;
+                boolean close = Math.abs(pixel.getRed() - expected.getRed()) <= 2
+                        && Math.abs(pixel.getGreen() - expected.getGreen()) <= 2
+                        && Math.abs(pixel.getBlue() - expected.getBlue()) <= 2;
+                assertTrue(close, what + ": expected " + expected + " but a glyph pixel is " + pixel);
             }
         }
-        assertEquals(1, solid.size(), "solid colours in the glyph: " + solid);
-        return solid.iterator().next();
+        assertTrue(painted > 0, what + ": the glyph painted nothing");
+    }
+
+    private static void assertGlyph(Color expected, JLabel label) {
+        assertGlyph(expected, label, "glyph");
+    }
+
+    /** An optimisation with a given status, which a real one works out from its session. */
+    private static DefaultMutableTreeNode optimisation(OptimisationStatus status) {
+        return new DefaultMutableTreeNode(new OptimisationInfo("Calibration", null) {
+            @Override
+            public OptimisationStatus getStatus() {
+                return status;
+            }
+
+            @Override
+            public String toString() {
+                return getName();
+            }
+        });
     }
 
     @Test
@@ -121,21 +150,29 @@ class TreeRowIconTest {
         for (RunContextMenuManager.RunStatus status : RunContextMenuManager.RunStatus.values()) {
             JLabel onDark = row(tree(DARK), renderer, run(status), false);
             assertInstanceOf(ThemedIcon.class, onDark.getIcon(), status.name());
-            assertEquals(Color.LIGHT_GRAY, glyphColour(onDark), status.name());
+            assertGlyph(Color.LIGHT_GRAY, onDark, status.name());
 
-            assertEquals(Color.DARK_GRAY, glyphColour(row(tree(LIGHT), renderer, run(status), false)), status.name());
+            assertGlyph(Color.DARK_GRAY, row(tree(LIGHT), renderer, run(status), false), status.name());
         }
     }
 
-    /** The Light theme's case: a white tree with a dark blue selection. */
     @Test
-    void aSelectedRunsIconFollowsTheSelectionNotTheTree() {
-        selectionIs(new Color(0x26, 0x75, 0xbf));
+    void aSelectedRunsIconIsInTheSelectionsTextColour() {
         RunTreeCellRenderer renderer = new RunTreeCellRenderer();
 
-        JLabel selected = row(tree(LIGHT), renderer, run(RunContextMenuManager.RunStatus.DONE), true);
+        for (RunContextMenuManager.RunStatus status : RunContextMenuManager.RunStatus.values()) {
+            assertGlyph(SELECTED_TEXT, row(tree(LIGHT), renderer, run(status), true), status.name());
+        }
+    }
 
-        assertEquals(Color.LIGHT_GRAY, glyphColour(selected));
+    @Test
+    void aLoadedDatasetsIconFollowsTheTreeAndTheSelection() {
+        RunTreeCellRenderer renderer = new RunTreeCellRenderer();
+        DefaultMutableTreeNode dataset = new DefaultMutableTreeNode(
+                new DatasetLoaderManager.LoadedDatasetInfo("flows.csv", new File("flows.csv")));
+
+        assertGlyph(Color.LIGHT_GRAY, row(tree(DARK), renderer, dataset, false));
+        assertGlyph(SELECTED_TEXT, row(tree(DARK), renderer, dataset, true));
     }
 
     @Test
@@ -143,11 +180,34 @@ class TreeRowIconTest {
         OutputsTreeCellRenderer renderer = new OutputsTreeCellRenderer();
         for (String variable : new String[]{"dsflow", "storage", "runoff_depth", "demand", "diversion", "inflow", "x"}) {
             DefaultMutableTreeNode node = new DefaultMutableTreeNode(variable);
-            assertEquals(Color.LIGHT_GRAY, glyphColour(row(tree(DARK), renderer, node, false)), variable);
+            assertGlyph(Color.LIGHT_GRAY, row(tree(DARK), renderer, node, false), variable);
+            assertGlyph(SELECTED_TEXT, row(tree(DARK), renderer, node, true), variable);
         }
+    }
 
-        selectionIs(new Color(0xdb, 0xea, 0xfe));
-        DefaultMutableTreeNode node = new DefaultMutableTreeNode("dsflow");
-        assertEquals(Color.DARK_GRAY, glyphColour(row(tree(DARK), renderer, node, true)));
+    /**
+     * The Optimiser's icons carry the status colour, in the shade for the tree they are on,
+     * and give it up on a selected row as the row's text does.
+     */
+    @Test
+    void anOptimisationsIconHasItsStatusColourUntilTheRowIsSelected() {
+        OptimisationTreeCellRenderer renderer = new OptimisationTreeCellRenderer();
+        DefaultMutableTreeNode node = optimisation(OptimisationStatus.DONE);
+
+        UIManager.put("Tree.background", DARK);
+        assertGlyph(new Color(96, 198, 118), row(tree(DARK), renderer, node, false));
+        UIManager.put("Tree.background", LIGHT);
+        assertGlyph(new Color(0, 120, 0), row(tree(LIGHT), renderer, node, false));
+        assertGlyph(SELECTED_TEXT, row(tree(LIGHT), renderer, node, true));
+    }
+
+    /** An optimisation being configured has no status colour: the icon grey, as a run's icon has. */
+    @Test
+    void anOptimisationBeingConfiguredHasTheIconGrey() {
+        OptimisationTreeCellRenderer renderer = new OptimisationTreeCellRenderer();
+        DefaultMutableTreeNode node = optimisation(OptimisationStatus.CONFIGURING);
+
+        assertGlyph(Color.LIGHT_GRAY, row(tree(DARK), renderer, node, false));
+        assertGlyph(SELECTED_TEXT, row(tree(DARK), renderer, node, true));
     }
 }
