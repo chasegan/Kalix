@@ -54,6 +54,34 @@ class MapImageTest {
     }
 
     @Test
+    void drawingThatRunsFarToTheRightAndBelowIsStillInside() throws MapImage.TooLargeException {
+        BufferedImage image = MapImage.render(ORIGIN, BACKGROUND,
+                boxes(new Rectangle(0, 0, 900, 10), new Rectangle(0, 0, 10, 700)));
+
+        assertEquals((900 + 2 * MapImage.MARGIN) * MapImage.SCALE, image.getWidth());
+        assertEquals((700 + 2 * MapImage.MARGIN) * MapImage.SCALE, image.getHeight());
+    }
+
+    @Test
+    void aDiagramThatFitsIsDrawnThoughTheSearchForItIsWider() throws MapImage.TooLargeException {
+        // The image holds under the limit; the first search, a reach wider on every side, does not.
+        Rectangle2D anchors = new Rectangle2D.Double(0, 0, 7600, 7600);
+        BufferedImage image = MapImage.render(anchors, BACKGROUND, boxes(new Rectangle(-300, 0, 7900, 7600)));
+
+        assertEquals(7900 + 2 * MapImage.MARGIN, image.getWidth());
+        assertEquals(7600 + 2 * MapImage.MARGIN, image.getHeight());
+    }
+
+    @Test
+    void drawingIsMeasuredAcrossTheStripsOfATallSearch() throws MapImage.TooLargeException {
+        BufferedImage image = MapImage.render(new Rectangle2D.Double(0, 0, 6000, 6000), BACKGROUND,
+                boxes(new Rectangle(0, 0, 10, 10), new Rectangle(5990, 5990, 10, 10)));
+
+        assertEquals(6000 + 2 * MapImage.MARGIN, image.getWidth());
+        assertEquals(6000 + 2 * MapImage.MARGIN, image.getHeight());
+    }
+
+    @Test
     void theAnchorsDoNotHaveToBeAtTheOrigin() throws MapImage.TooLargeException {
         Rectangle2D anchors = new Rectangle2D.Double(-40_000.5, 70_000.25, 100, 50);
         BufferedImage image = MapImage.render(anchors, BACKGROUND,

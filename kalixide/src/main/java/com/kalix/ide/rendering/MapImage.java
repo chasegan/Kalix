@@ -1,5 +1,6 @@
 package com.kalix.ide.rendering;
 
+import java.awt.AlphaComposite;
 import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
@@ -30,14 +31,20 @@ public final class MapImage {
     /** The most pixels an image may hold. At four bytes each this is 256 MB. */
     static final long MAX_PIXELS = 64_000_000L;
 
+    /** The most pixels a search for the drawing may cover. */
+    private static final long SEARCH_PIXELS = 4 * MAX_PIXELS;
+
+    /** The most pixels of a search held at once. */
+    private static final long STRIP_PIXELS = 8_000_000L;
+
     /**
-     * The first reach beyond the anchors that is searched for drawing, in map pixels. It
-     * covers a node's shape and a label of ordinary length, so most diagrams are measured
-     * in one pass.
+     * How far beyond the anchors drawing is first searched for on each side, in map
+     * pixels. It covers a node's shape and a label of ordinary length, so most diagrams
+     * are measured in one pass.
      */
     private static final int FIRST_REACH = 256;
 
-    /** How many times the reach is doubled before the drawing found so far is taken. */
+    /** How many passes are made, doubling the reach, before the drawing found so far is taken. */
     private static final int MAX_PASSES = 6;
 
     private MapImage() {
@@ -91,7 +98,7 @@ public final class MapImage {
         requireFits(width, height);
 
         // The pan differs from the measuring pass by whole pixels, so every shape lands
-        // on the same pixels it was measured on.
+        // where it was measured.
         double panX = measured.panX - measured.painted.x + MARGIN;
         double panY = measured.panY - measured.painted.y + MARGIN;
 
@@ -128,24 +135,20 @@ public final class MapImage {
         if (!(anchors.getWidth() <= MAX_PIXELS && anchors.getHeight() <= MAX_PIXELS)) {
             throw new TooLargeException();
         }
-        int reach = FIRST_REACH;
+        long reach = FIRST_REACH;
         for (int pass = 1; ; pass++) {
-            long width = (long) Math.ceil(anchors.getWidth()) + 2L * reach;
-            long height = (long) Math.ceil(anchors.getHeight()) + 2L * reach;
-            requireFits(width, height);
-
+            long width = (long) Math.ceil(anchors.getWidth()) + 2 * reach;
+            long height = (long) Math.ceil(anchors.getHeight()) + 2 * reach;
+            // The search is wider than the image it leads to, and is held a strip at a
+            // time, so it is allowed more than an image is. The image is checked when
+            // its own size is known.
+            if (width > MAX_PIXELS || width * height > SEARCH_PIXELS) {
+                throw new TooLargeException();
+            }
             double panX = reach - Math.floor(anchors.getX());
             double panY = reach - Math.floor(anchors.getY());
-            BufferedImage canvas = new BufferedImage((int) width, (int) height, BufferedImage.TYPE_INT_ARGB);
-            Graphics2D g = canvas.createGraphics();
-            try {
-                applyHints(g);
-                painter.paint(g, (int) width, (int) height, panX, panY, false);
-            } finally {
-                g.dispose();
-            }
 
-            Rectangle painted = paintedBounds(canvas);
+            Rectangle painted = paintedBounds((int) width, (int) height, panX, panY, painter);
             if (painted == null) {
                 return null;
             }
@@ -156,6 +159,37 @@ public final class MapImage {
             }
             reach *= 2;
         }
+    }
+
+    /**
+     * The box of what the painter draws in a view of the given size, or null if it draws
+     * nothing. The view is drawn a strip at a time on one transparent image, so a wide
+     * search costs time and not memory.
+     */
+    private static Rectangle paintedBounds(int width, int height, double panX, double panY, Painter painter) {
+        int stripHeight = (int) Math.max(1, Math.min(height, STRIP_PIXELS / width));
+        BufferedImage strip = new BufferedImage(width, stripHeight, BufferedImage.TYPE_INT_ARGB);
+        Rectangle all = null;
+        for (int y = 0; y < height; y += stripHeight) {
+            Graphics2D g = strip.createGraphics();
+            try {
+                g.setComposite(AlphaComposite.Clear);
+                g.fillRect(0, 0, width, stripHeight);
+                g.setComposite(AlphaComposite.SrcOver);
+                g.translate(0, -y);
+                applyHints(g);
+                painter.paint(g, width, height, panX, panY, false);
+            } finally {
+                g.dispose();
+            }
+            Rectangle painted = paintedBounds(strip);
+            if (painted != null) {
+                // The last strip may hang below the view; nothing is drawn there to count.
+                painted.translate(0, y);
+                all = all == null ? painted : all.union(painted);
+            }
+        }
+        return all == null ? null : all.intersection(new Rectangle(0, 0, width, height));
     }
 
     private static boolean fits(long width, long height) {
