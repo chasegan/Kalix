@@ -37,6 +37,9 @@ public final class ClusterCollapse {
      * renderer, the layers and every hit-test ask.
      */
     public boolean isHidden(String node, ClusterIndex index) {
+        if (index.isEmpty()) {
+            return false;
+        }
         String cluster = index.clusterOf(node);
         return cluster != null && isCollapsed(cluster);
     }

@@ -990,16 +990,26 @@ public class MapPanel extends JPanel {
             return null;
         }
 
-        ModelNode top = MapLayers.topmost(model, clusterCollapse, node -> {
-            double dx = screenPoint.x - toScreenX(node.getX());
-            double dy = screenPoint.y - toScreenY(node.getY());
-            return Math.sqrt(dx * dx + dy * dy) <= NODE_SIZE / 2.0;
-        });
+        ModelNode top = MapLayers.topmost(model, clusterCollapse, node -> isOnNode(screenPoint, node));
         return top == null ? null : top.getName();
+    }
+
+    /** Whether any node that isn't hidden is at the screen point; cheaper than {@link #getNodeAtPoint}. */
+    public boolean isNodeAtPoint(Point screenPoint) {
+        return model != null && MapLayers.any(model, clusterCollapse, node -> isOnNode(screenPoint, node));
+    }
+
+    private boolean isOnNode(Point screenPoint, ModelNode node) {
+        double dx = screenPoint.x - toScreenX(node.getX());
+        double dy = screenPoint.y - toScreenY(node.getY());
+        return Math.sqrt(dx * dx + dy * dy) <= NODE_SIZE / 2.0;
     }
 
     /** The collapsed cluster whose icon is drawn on top at the screen point, or null. */
     public String getIconAtPoint(Point screenPoint) {
+        if (model == null || model.getClusters().isEmpty()) {
+            return null;
+        }
         return ClusterHandles.at(ClusterHandles.icons(model, clusterCollapse, zoomLevel, panX, panY), screenPoint);
     }
 
@@ -1008,6 +1018,9 @@ public class MapPanel extends JPanel {
      * null; none with boxes or labels hidden.
      */
     public String getBoxNameAtPoint(Point screenPoint) {
+        if (model == null || model.getClusters().isEmpty()) {
+            return null;
+        }
         NodeTheme.TextStyle textStyle = nodeTheme.getCurrentTextStyle();
         return ClusterHandles.at(ClusterHandles.boxNames(model, clusterCollapse,
             getFontMetrics(textStyle.getFont()), textStyle, labelMode, showClusterBoxes,
@@ -1046,7 +1059,7 @@ public class MapPanel extends JPanel {
      */
     public String getClusterAtPoint(Point screenPoint) {
         String icon = getIconAtPoint(screenPoint);
-        if (icon != null || getNodeAtPoint(screenPoint) != null) {
+        if (icon != null || isNodeAtPoint(screenPoint)) {
             return icon;
         }
         return getBoxNameAtPoint(screenPoint);

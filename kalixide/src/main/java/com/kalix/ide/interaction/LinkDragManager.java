@@ -88,7 +88,7 @@ public class LinkDragManager {
      */
     public boolean updateHover(Point screenPoint) {
         String near = screenPoint != null ? ringNodeAt(screenPoint) : null;
-        String hover = near != null && mapPanel.getNodeAtPoint(screenPoint) == null ? near : null;
+        String hover = near != null && !mapPanel.isNodeAtPoint(screenPoint) ? near : null;
         if (Objects.equals(hover, hoverNode)) {
             return false;
         }

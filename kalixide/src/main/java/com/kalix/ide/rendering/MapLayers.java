@@ -64,8 +64,10 @@ public final class MapLayers {
     }
 
     /**
-     * The expanded clusters' layers, in drawing order: {@link #of} without the loose nodes,
-     * for a caller that needs only the boxes. It costs nothing on a model with no clusters.
+     * One layer for each expanded cluster with members on the map, in the order they are drawn
+     * (the order of first mention): the layers {@link #of} returns after its layer of loose
+     * nodes. Hit-tests that run on every mouse move use this, so they don't build a list of
+     * every loose node only to ignore it.
      */
     public static List<Layer> clusterLayers(HydrologicalModel model, ClusterCollapse collapse) {
         List<Layer> layers = new ArrayList<>();
@@ -95,6 +97,11 @@ public final class MapLayers {
                 top = node;
             }
         }
+        // Only for speed: on every mouse move, a model with no clusters pays nothing for them.
+        // The same applies to the other returns on an empty index in the map's hit-tests.
+        if (clusters.isEmpty()) {
+            return top;
+        }
         // Expanded clusters are drawn after the loose nodes, so over them.
         for (Layer layer : clusterLayers(model, collapse)) {
             for (ModelNode node : layer.nodes()) {
@@ -104,6 +111,21 @@ public final class MapLayers {
             }
         }
         return top;
+    }
+
+    /**
+     * Whether {@code hit} accepts a node that isn't hidden. The same answer as asking
+     * {@link #topmost} for null, but it stops at the first such node, so it suits a caller
+     * asked on every mouse move that doesn't need to know which node.
+     */
+    public static boolean any(HydrologicalModel model, ClusterCollapse collapse, Predicate<ModelNode> hit) {
+        ClusterIndex clusters = model.getClusters();
+        for (ModelNode node : model.getAllNodes()) {
+            if (hit.test(node) && !collapse.isHidden(node.getName(), clusters)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** The icons of {@code model}'s collapsed clusters, in order of first mention. */
