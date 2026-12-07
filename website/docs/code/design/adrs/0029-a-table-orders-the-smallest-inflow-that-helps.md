@@ -67,10 +67,13 @@ removes there.
    passes the most. A table that removes everything at every inflow orders
    nothing.
 3. **Two passing flows within rounding of each other are one passing flow.**
-   The tolerance is the one the table's slope check allows, taken from one
-   function (`difference_tolerance`), so the check and the order translation
-   cannot disagree. The amounts the flow phase removes are the modeller's
-   numbers, unchanged.
+   A row passes more than the rows before it only if it clears, by more than
+   the tolerance, both the row before it and the most passed so far. Against
+   the row before, each segment is judged on its own rounding, so a long run
+   of 1:1 rows cannot drift into a rise. The tolerance is the one the table's
+   slope check allows, taken from one function (`difference_tolerance`), so
+   the check and the order translation cannot disagree. The amounts the flow
+   phase removes are the modeller's numbers, unchanged.
 4. **No table removes nothing, and nor does a table of one row.** The checks
    leave `0, 0` as the only table of one row there can be. Both node types
    read it as no table.
@@ -80,31 +83,34 @@ removes there.
 6. **A splitter orders for both outlets.** It sends upstream the larger of
    the inflow that §1 and §2 give for `ds_1`, and the sum of the two orders,
    with the order on `ds_1` held as §2 holds it.
-7. **An order is never negative.** Every node that makes or changes an order
-   floors it at zero, and a node that passes an order on relies on that.
-   Nothing in the ordering system tests the sign, and no node adds a test for
-   it to its order phase.
-8. **A node does not test an order for NaN or infinity.** The simulation
-   stays fast, and the modeller is expected to notice bad values (Manifesto
-   §2.4).
-9. **Both node types build what they run on in one place**
+7. **Neither node tests the order it is given.** An order arrives
+   non-negative, because every node that makes or changes an order floors it
+   at zero, and a test for sign, NaN or infinity would be paid for on every
+   step by models that never need it (Manifesto §2.4). A modeller is expected
+   to notice bad values.
+8. **Both node types build what they run on in one place**
    (`RemovalTable::build`), from a working copy. The table in the model is
    not changed by a run.
-10. **Rejected: refusing or rounding the table** (options 2 and 3). A modeller
-    who writes `36.1, 8.3` then `83.4, 55.6` has written a valid 1:1 segment,
-    and should neither be refused nor have the numbers changed.
+9. **Rejected: refusing or rounding the table** (options 2 and 3). A modeller
+   who writes `36.1, 8.3` then `83.4, 55.6` has written a valid 1:1 segment,
+   and should neither be refused nor have the numbers changed.
 
 ### Consequences
 
-- ✅ An order through a 1:1 segment is right whatever the breakpoints are.
+- ✅ An order through a 1:1 segment no longer depends on how its rows round.
 - ✅ A loss node and a splitter give the same order for the same table.
 - ✅ A model saved after a run holds the table as written.
 - ❌ A loss node with a table of one row, `0, 0`, used to lose everything and
   now loses nothing. No model in the repository has one.
-- ❌ A table that ends on a repeated row used to remove a constant amount
-  above it. It now extends its last segment, as every other table does.
+- ❌ A table that ends on a repeated row changes. Its flows used to remove a
+  constant amount above that row, and its orders were capped there. Both now
+  extend the last segment, as for every other table. A splitter table of
+  `0, 0` twice used to hold every order on `ds_1` to zero.
 - ❌ A segment that gains less than about one part in 1e15 of its inflow is
   read as gaining nothing.
+- ❌ A gain only just above the tolerance gives an order that is wrong in its
+  last digits for orders within rounding of the level. The lookup's
+  arithmetic is unchanged, because changing it would move existing results.
 
 ## Pros and cons of the options
 
@@ -127,8 +133,8 @@ removes there.
 
 ### Option 4: Read passing flows within rounding as one
 
-- ✅ Flows are bit-identical to before for every table of two or more
-  distinct rows.
+- ✅ Flows are bit-identical to before for every table that does not end on
+  a repeated row.
 - ✅ The tolerance is already the table's own.
 - ❌ One more rule to document.
 
@@ -159,11 +165,16 @@ above the node released all it held in one step.
 the only maker of the table a loss node or a splitter runs on, and of its
 order translation. `src/tests/test_removal_table_ordering.rs` holds both
 nodes to an oracle that works the order out from the rows alone: over each
-shape of table, over a seeded sweep of 5,000 tables built from slopes, and in
-whole models. It also pins that a saved model holds the table as written.
+shape of table, over seeded sweeps of 6,000 tables built from slopes, and in
+whole models. It also pins the tolerance, the flows, the messages of a refused
+table, and that a saved model holds the table as written.
 
-**Advisory.** §7 and §8 are held by review. §7 rests on each node's own
-floor, which tests pin for accounts, fields, confluences and storages.
+**Advisory.** §7 is held by review. It rests on each other node's own floor:
+`test_negative_order_is_no_order_with_accounts`,
+`test_negative_order_is_no_order`,
+`test_expected_inflow_exceeding_order_clamps_to_zero` and
+`k68_negative_order_is_zero` pin it for accounts, fields, confluences and
+storages.
 
 ## Links and references
 
