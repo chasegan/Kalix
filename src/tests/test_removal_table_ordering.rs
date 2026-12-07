@@ -179,6 +179,20 @@ fn splitter_order(n: &mut SplitterNode, x: f64, ds_2: f64) -> f64 {
     n.usorders
 }
 
+/// What the node sends down ds_1 from an inflow of `q`, with no orders.
+fn loss_flow(rows: &Rows, q: f64) -> f64 {
+    let mut n = loss_node(rows).expect("table should be accepted");
+    n.add_usflow(q, 0);
+    n.run_flow_phase(&mut DataCache::new(), &mut AccountManager::new());
+    n.remove_dsflow_primary()
+}
+fn splitter_flow(rows: &Rows, q: f64) -> f64 {
+    let mut n = splitter_node(rows).expect("table should be accepted");
+    n.add_usflow(q, 0);
+    n.run_flow_phase(&mut DataCache::new(), &mut AccountManager::new());
+    n.remove_dsflow_primary()
+}
+
 /// One-shot conveniences for the named cases.
 fn loss(rows: &Rows, x: f64) -> f64 {
     loss_order(&mut loss_node(rows).expect("table should be accepted"), x)
@@ -500,6 +514,99 @@ fn shape_11_a_repeated_row_is_left_out() {
     // A repeated inflow with a different amount removed is still refused.
     assert!(loss_node(&[(0.0, 0.0), (100.0, 10.0), (100.0, 20.0)]).is_err());
     assert!(splitter_node(&[(0.0, 0.0), (100.0, 10.0), (100.0, 20.0)]).is_err());
+}
+
+/// The flow phase reads the working copy, so a repeated row is left out of the
+/// flows as it is of the orders (ADR-0029 §5). Above a repeated final row the
+/// last segment extends: 10% here, where the flow phase used to remove 10 at
+/// every inflow above 100.
+#[test]
+fn shape_11_a_repeated_row_is_left_out_of_the_flows() {
+    let once: &Rows = &[(0.0, 0.0), (100.0, 10.0)];
+    let twice: &Rows = &[(0.0, 0.0), (100.0, 10.0), (100.0, 10.0)];
+    let middle: &Rows = &[(0.0, 0.0), (100.0, 10.0), (100.0, 10.0), (200.0, 60.0)];
+    let middle_once: &Rows = &[(0.0, 0.0), (100.0, 10.0), (200.0, 60.0)];
+    for q in [0.0, 50.0, 99.99999999999999, 100.0, 100.00000000000001, 150.0, 510.0, 1e6] {
+        assert_eq!(loss_flow(twice, q), loss_flow(once, q), "inflow {q}");
+        assert_eq!(splitter_flow(twice, q), splitter_flow(once, q), "inflow {q}");
+        assert_eq!(loss_flow(middle, q), loss_flow(middle_once, q), "inflow {q}");
+        assert_eq!(splitter_flow(middle, q), splitter_flow(middle_once, q), "inflow {q}");
+    }
+    assert_eq!(loss_flow(twice, 510.0), 459.0);
+}
+
+/// The flows are the table's own: what passes at each inflow is the inflow less
+/// the modeller's table interpolated there, bit for bit, on tables with 1:1
+/// segments that do and do not subtract to one passing flow (ADR-0029 §3).
+#[test]
+fn flows_are_read_from_the_table_as_written() {
+    let shapes: [&Rows; 6] = [&[(0.0, 0.0), (100.0, 10.0)], &THRESHOLD_BREAKOUT, &FLAT_MIDDLE, &ONE_TO_ONE_TAIL, &FP_A, &FP_B];
+    for rows in shapes {
+        let written = table(rows);
+        for q in [0.0, 0.5, 1.0, 36.1, 60.0, 83.4, 100.0, 150.0, 1500.0, 5e8] {
+            let expected = q - written.interpolate_or_extrapolate(0, 1, q).max(0.0).min(q);
+            assert_eq!(loss_flow(rows, q), expected, "{rows:?} inflow {q}");
+            assert_eq!(splitter_flow(rows, q), expected, "{rows:?} inflow {q}");
+        }
+    }
+}
+
+/// How close two passing flows must be to be one (ADR-0029 §3). The second
+/// segment runs from an inflow of 100 to 1e6 and passes `gain` more at its top
+/// than at its bottom. A gain inside the tolerance of 8 * EPSILON * 1e6, about
+/// 1.8e-9, is no gain: an order just above 100 is met on the segment after. A
+/// gain of 1e-3 is a gain, and half of it is ordered from halfway along.
+#[test]
+fn a_gain_within_rounding_is_no_gain_and_a_larger_one_is() {
+    let table_with = |gain: f64| [(0.0, 0.0), (100.0, 0.0), (1e6, 1e6 - 100.0 - gain), (2e6, 1.5e6)];
+
+    let within = table_with(4.0 * f64::EPSILON * 1e6);
+    assert!(within[2].0 - within[2].1 > 100.0, "the table does gain, by less than the tolerance");
+    assert_eq!(loss(&within, 100.0), 100.0);
+    for x in [100.0000000001, 100.000001, 100.5] {
+        let q = loss(&within, x);
+        assert!(q >= 1e6 && q < 1e6 + 2.0, "order {x} gave {q}");
+        assert_eq!(split(&within, x, 0.0), q);
+    }
+
+    let beyond = table_with(1e-3);
+    let gain = (beyond[2].0 - beyond[2].1) - 100.0;
+    let q = loss(&beyond, 100.0 + 0.5 * gain);
+    assert!((q - 500_050.0).abs() < 1.0, "half the gain should be ordered from halfway along: {q}");
+    assert_eq!(split(&beyond, 100.0 + 0.5 * gain, 0.0), q);
+}
+
+/// The checks on a table, and their messages, for both node types. A table of
+/// one row passes them only as `0, 0` (ADR-0029 §4).
+#[test]
+fn an_invalid_table_is_refused_with_a_message_naming_the_node() {
+    let cases: [(&Rows, &str, &str); 7] = [
+        (&[(0.0, 5.0)],
+         "loss table has loss exceeding inflow. Table column 1 exceeds column 0 at row 1",
+         "splitter table has effluent exceeding inflow. Table column 1 exceeds column 0 at row 1"),
+        (&[(5.0, 0.0)],
+         "loss table. Table must start at zero but starts at 5",
+         "splitter table. Table must start at zero but starts at 5"),
+        (&[(0.0, 0.0), (100.0, 10.0), (50.0, 20.0)],
+         "loss table. Table is not monotonically increasing at row 3",
+         "splitter table. Table is not monotonically increasing at row 3"),
+        (&[(0.0, 0.0), (100.0, 10.0), (100.0, 20.0)],
+         "loss table. Table is discontinuous at row 3",
+         "splitter table. Table is discontinuous at row 3"),
+        (&[(0.0, -1.0), (100.0, 0.0)],
+         "loss table. Table contains a negative value at row 1",
+         "splitter table. Table contains a negative value at row 1"),
+        (&[(0.0, 0.0), (100.0, 110.0)],
+         "loss table has loss exceeding inflow. Table column 1 exceeds column 0 at row 2",
+         "splitter table has effluent exceeding inflow. Table column 1 exceeds column 0 at row 2"),
+        (&[(0.0, 0.0), (100.0, 10.0), (200.0, 150.0)],
+         "loss table slope exceeds 1:1 (outflow would decrease). Table slope between column 0 and column 1 exceeds 1:1 at row 3",
+         "splitter table slope exceeds 1:1 (ds_1 flow would decrease). Table slope between column 0 and column 1 exceeds 1:1 at row 3"),
+    ];
+    for (rows, loss_message, splitter_message) in cases {
+        assert_eq!(loss_node(rows).err().unwrap(), format!("Node 'loss' {loss_message}"), "{rows:?}");
+        assert_eq!(splitter_node(rows).err().unwrap(), format!("Node 'split' {splitter_message}"), "{rows:?}");
+    }
 }
 
 /// The splitter's two terms and its cap, on a table with a capped tail and one
