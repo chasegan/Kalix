@@ -41,6 +41,10 @@ public class ParameterExpressionLibrary {
         Map.entry("nlm_m", "lin_range(g(#),0.5,1)"),
         Map.entry("pwl_tt_", "lin_range(g(#),0,5)"),
 
+        // Loss and splitter tables: the slope of each segment (table_slope_0,
+        // table_slope_1, ...). Every value from 0 to 1 gives a valid table.
+        Map.entry("table_slope_", "lin_range(g(#),0,1)"),
+
         // Sacramento parameters. The engine offers the ratios lzpkonlzsk and
         // sarvaonpctim in place of lzpk and sarva.
         Map.entry("adimp", "log_range(g(#),1E-05,0.15)"),
@@ -97,15 +101,15 @@ public class ParameterExpressionLibrary {
      * Parameter families whose members are numbered, so that every member shares
      * a single expression template keyed on the prefix.
      */
-    private static final String[] INDEXED_TYPE_PREFIXES = {"rf_d", "pwl_tt_"};
+    private static final String[] INDEXED_TYPE_PREFIXES = {"rf_d", "pwl_tt_", "table_slope_"};
 
     /**
      * Detects the parameter type from the parameter name.
      *
      * Rules:
      * - If name starts with "const." → type is "constant"
-     * - If type is an indexed family member (e.g. "rf_d2", "pwl_tt_3") → normalize
-     *   to the family prefix ("rf_d", "pwl_tt_")
+     * - If type is an indexed family member (e.g. "rf_d2", "pwl_tt_3", "table_slope_1")
+     *   → normalize to the family prefix ("rf_d", "pwl_tt_", "table_slope_")
      * - Otherwise, type is the substring after the last "."
      *
      * @param paramName The full parameter name (e.g., "node.mygr4jnode.x1")
@@ -123,7 +127,7 @@ public class ParameterExpressionLibrary {
         if (lastDot >= 0 && lastDot < paramName.length() - 1) {
             String type = paramName.substring(lastDot + 1);
 
-            // Collapse rf_d0/rf_d1/... and pwl_tt_0/pwl_tt_1/... onto their prefix
+            // Collapse rf_d0/rf_d1/..., pwl_tt_0/pwl_tt_1/... and table_slope_0/... onto their prefix
             for (String prefix : INDEXED_TYPE_PREFIXES) {
                 if (type.length() > prefix.length()
                         && type.startsWith(prefix)
