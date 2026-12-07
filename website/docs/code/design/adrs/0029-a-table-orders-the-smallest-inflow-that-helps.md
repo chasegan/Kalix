@@ -68,15 +68,17 @@ removes there.
    nothing.
 3. **Two passing flows within rounding of each other are one passing flow.**
    A row passes more than the rows before it only if it clears, by more than
-   the tolerance, both the row before it and the most passed so far. Against
-   the row before, each segment is judged on its own rounding, so a long run
-   of 1:1 rows cannot drift into a rise. The tolerance is the one the table's
+   the tolerance, both the row before it and the passing flow held so far.
+   Otherwise it takes the passing flow held so far. Against the row before,
+   each segment is judged on its own rounding, so a long run of 1:1 rows
+   cannot drift into a rise. The tolerance is the one the table's
    slope check allows, taken from one function (`difference_tolerance`), so
    the check and the order translation cannot disagree. The amounts the flow
    phase removes are the modeller's numbers, unchanged.
 4. **No table removes nothing, and nor does a table of one row.** The checks
    leave `0, 0` as the only table of one row there can be. Both node types
-   read it as no table.
+   read it as no table. A table that removes nothing in any row holds no
+   order back, whatever its rows.
 5. **A row that repeats the row before it is left out.** It adds nothing to
    the table, and it is still written when the model is saved. An inflow
    repeated with a different amount removed is refused, as before.
@@ -107,7 +109,10 @@ removes there.
   extend the last segment, as for every other table. A splitter table of
   `0, 0` twice used to hold every order on `ds_1` to zero.
 - ❌ A segment that gains less than about one part in 1e15 of its inflow is
-  read as gaining nothing.
+  read as gaining nothing. Where it is the last segment, the order is held
+  there. Two rows closer together than that are such a segment whatever they
+  remove. A row that follows a run of rows each passing a little less is
+  compared with the passing flow the run began with.
 - ❌ A gain only just above the tolerance gives an order that is wrong in its
   last digits for orders within rounding of the level. The lookup's
   arithmetic is unchanged, because changing it would move existing results.
