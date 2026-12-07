@@ -91,6 +91,7 @@ public final class KalixFileDialog implements FileViewHost {
     private final Window owner;
     private String title;
     private Path startDir;
+    private Path startEntry;
     private final List<FileDialogFilter> filters = new ArrayList<>();
     private String suggestedName = "";
     private boolean multiSelect;
@@ -202,6 +203,19 @@ public final class KalixFileDialog implements FileViewHost {
         return this;
     }
 
+    /**
+     * Starting selection: the dialog opens on this file or folder, selected among its
+     * siblings, so accepting at once gives it back. Used to reopen a dialog on the answer it
+     * gave last time. Takes the place of {@link #startIn}. Null, a missing entry, and an entry
+     * with no parent folder are ignored.
+     */
+    public KalixFileDialog startAt(File entry) {
+        if (entry != null && entry.exists() && entry.getAbsoluteFile().getParentFile() != null) {
+            this.startEntry = entry.getAbsoluteFile().toPath();
+        }
+        return this;
+    }
+
     public KalixFileDialog filters(FileDialogFilter... specs) {
         filters.addAll(List.of(specs));
         return this;
@@ -258,7 +272,11 @@ public final class KalixFileDialog implements FileViewHost {
         if (start == null || !Files.isDirectory(start)) {
             start = Path.of(System.getProperty("user.home"));
         }
-        navigateTo(start);
+        if (startEntry != null) {
+            showSelected(startEntry);
+        } else {
+            navigateTo(start);
+        }
         if (mode == Mode.SAVE_FILE) {
             pendingSaveName = suggestedName;
             pathField.setText(suggestedName);
@@ -752,6 +770,33 @@ public final class KalixFileDialog implements FileViewHost {
             listView.navigateTo(dir);
         }
         updateOkEnablement();
+    }
+
+    /**
+     * Shows {@code entry} selected among its siblings. In the columns a folder is selected by
+     * the trail ending at it, with its own column open. Otherwise the entry's parent is shown
+     * and the entry selected in it.
+     *
+     * <p>The entry is the dialog's selection from the start, before the listing that will
+     * highlight it has arrived, so that accepting at once on a slow drive still gives it.</p>
+     */
+    private void showSelected(Path entry) {
+        boolean directory = Files.isDirectory(entry);
+        if (columnsMode && directory) {
+            navigateTo(entry);
+            return;
+        }
+        navigateTo(entry.getParent());
+        String name = entry.getFileName().toString();
+        if (columnsMode) {
+            columnsView.selectName(name);
+        } else {
+            listView.selectName(name);
+        }
+        if (directory || mode != Mode.CHOOSE_FOLDER) {
+            selectedEntry = new FsEntry(entry, name, directory, 0, 0);
+            updateOkEnablement();
+        }
     }
 
     // --- Back / forward history ---

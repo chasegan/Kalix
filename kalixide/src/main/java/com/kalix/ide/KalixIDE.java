@@ -1252,10 +1252,11 @@ public class KalixIDE extends JFrame implements MenuBarBuilder.MenuBarCallbacks 
      */
     @Override
     public void openFolder() {
-        File current = projectFolder.get();
+        // The dialog opens on the open folder, selected among its siblings: choosing at once
+        // changes nothing, and a sibling is one click away.
         KalixFileDialog.chooseFolder(this)
             .title("Open Folder")
-            .startIn(current != null ? current.getParentFile() : null)
+            .startAt(projectFolder.get())
             .show()
             .ifPresent(this::openProjectFolder);
     }
