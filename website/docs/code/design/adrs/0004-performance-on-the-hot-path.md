@@ -654,3 +654,22 @@ citing them when a trade is proposed.
   +0.3% on the suite mean, with single models moving up to 3.4% between two
   builds of main, and a guard that writes only on unwind measured −0.1%. The
   thread-local stays. Sources: issue #525, pull request #538, `35d6475f`.
+- *2026-12-08* — seventeenth data point, for §3.4: cold code inlined beside hot
+  code. `RemovalTable::build` checks a loss or splitter table and builds what
+  the node runs on, once per run
+  ([ADR-0029](0029-a-table-orders-the-smallest-inflow-that-helps.md)).
+  Inlined into the two nodes' `initialise`, it ran speed test 5 4.0% to 6.2%
+  slower, test 13 1.9% to 3.1% slower and test 4 1.5% to 2.5% slower. Test 4
+  has neither node. Every function of the flow and order phases was the same
+  instruction for instruction as on main, at different addresses. Out of
+  line it still measured +4.8% on test 5. Out of line and `#[cold]` it
+  measured +1.2% to +2.1% on test 5 and +0.1% to +1.8% on test 4. With its
+  two helpers out of line too, it measured +1.4% on test 5, +0.8% on test 2,
+  −0.4% on test 4 and −1.0% on test 13, where main against a second build of
+  main measured −0.2% to +0.5%. Ten models of 60 loss nodes or 60
+  splitters measured −0.1% to +1.0%. By minimum of 30 interleaved runs, three
+  sessions (Apple M5). The same source built in another directory measured
+  the same, so the build path was not the cause. Before it, an unused `Table`
+  field added to `LossNode` at two places in the declaration gave one memory
+  layout and two binaries, one of them 1.1% and 0.9% slower on tests 2 and 4.
+  Source: `fix/removal-table-ordering`.
