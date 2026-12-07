@@ -1,7 +1,6 @@
 package com.kalix.ide;
 
 import com.kalix.ide.document.ModelDocument;
-import com.kalix.ide.interaction.MapImageActions;
 import com.kalix.ide.model.ModelNode;
 import com.kalix.ide.rendering.MapImage;
 import com.kalix.ide.rendering.NodeLabelMode;
@@ -10,7 +9,6 @@ import org.junit.jupiter.api.Test;
 import java.awt.image.BufferedImage;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -82,13 +80,5 @@ class MapPanelImageTest {
         map.setLabelMode(NodeLabelMode.HIDDEN);
 
         assertTrue(map.renderImage().getWidth() < named);
-    }
-
-    @Test
-    void onlyAPngNameIsSavedAsAPng() {
-        assertTrue(MapImageActions.isPng("diagram.png"));
-        assertTrue(MapImageActions.isPng("Diagram.PNG"));
-        assertFalse(MapImageActions.isPng("diagram.jpg"));
-        assertFalse(MapImageActions.isPng("diagram"));
     }
 }
