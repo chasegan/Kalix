@@ -177,9 +177,10 @@ sits in its ADR-0002 §1 block and is absent when it can't apply (§4).
 | ⑧ View / state | `Collapse all clusters`, `Expand all clusters` | Every map menu while the model has a cluster. All collapsed: Expand all only. All expanded: Collapse all only. Mixed: both |
 
 Add's targets are the selected collapsed clusters if there are any, otherwise every
-cluster except one that already holds all the selected nodes. When a label names a cluster
-and a node has the same name, the label adds `(cluster)` after the name:
-`Rename "farm_3" (cluster)…`. One helper makes every cluster label (ADR-0003 §2.3).
+cluster except one that already holds all the selected nodes. Add and Remove act on the
+visible nodes only: the members of a selected collapsed cluster stay where they are. When
+a label names a cluster and a node has the same name, the label adds `(cluster)` after the
+name: `Rename "farm_3" (cluster)…`. One helper makes every cluster label (ADR-0003 §2.3).
 
 To check at user testing: the word "Disband"; leaving "cluster" out of labels; Add across
 clusters; Create moving members; the `Cluster` child label; the wording of the "all" items.

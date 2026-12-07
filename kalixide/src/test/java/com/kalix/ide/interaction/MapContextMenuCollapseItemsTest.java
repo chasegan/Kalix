@@ -1,13 +1,16 @@
 package com.kalix.ide.interaction;
 
+import com.kalix.ide.editor.EnhancedTextEditor;
 import com.kalix.ide.model.ClusterCollapse;
 import com.kalix.ide.model.HydrologicalModel;
 import org.junit.jupiter.api.Test;
 
+import javax.swing.JMenu;
 import javax.swing.JMenuItem;
 import javax.swing.JPopupMenu;
 import java.awt.Component;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Set;
 
@@ -20,7 +23,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * show for the collapse state and the selection, and what they do. Collapsing keeps a
  * wholly selected cluster selected, as a selected icon, and deselects the links it hides
  * (clusters.md rule 10); Create, Add and a merging Rename that put nodes into a collapsed
- * cluster that isn't selected deselect them (rule 15).
+ * cluster that isn't selected deselect them (rule 15). Add and Remove are handed the
+ * visible nodes only, never the members of a selected icon.
  *
  * <p>The model: cluster north (n1, n2), cluster south (s1), and loose x, linked to n1.
  * Not covered: that the menu's Create, Add and Rename items call the writer after their
@@ -94,6 +98,52 @@ class MapContextMenuCollapseItemsTest {
             }
         }
         throw new AssertionError("no item " + label + " in " + labels(model, collapse));
+    }
+
+    /** An editor that records the nodes the menu hands Add and Remove, and edits nothing. */
+    private static final class RecordingEditor extends EnhancedTextEditor {
+        private Collection<String> nodes;
+        private String cluster;
+
+        @Override
+        public boolean addToCluster(Collection<String> nodeNames, String target) {
+            nodes = nodeNames;
+            cluster = target;
+            return false;
+        }
+
+        @Override
+        public boolean removeFromCluster(Collection<String> nodeNames) {
+            nodes = nodeNames;
+            return false;
+        }
+    }
+
+    /** Clicks the cluster edit at {@code path}: an item, or a submenu and then its child. */
+    private static void clickEdit(HydrologicalModel model, ClusterCollapse collapse,
+                                  EnhancedTextEditor editor, String... path) {
+        MapContextMenuManager manager = new MapContextMenuManager(null, null, model,
+                new ClusterCollapseManager(model, collapse));
+        manager.setTextEditor(editor);
+        Component[] components = manager.buildMenu().getComponents();
+        JMenuItem found = null;
+        for (String label : path) {
+            found = null;
+            for (Component component : components) {
+                if (component instanceof JMenuItem item && item.getText().equals(label)) {
+                    found = item;
+                }
+            }
+            if (found == null) {
+                throw new AssertionError("no item " + label);
+            }
+            if (found instanceof JMenu submenu) {
+                components = submenu.getMenuComponents();
+            }
+        }
+        for (var listener : found.getActionListeners()) {
+            listener.actionPerformed(null);
+        }
     }
 
     @Test
@@ -191,6 +241,35 @@ class MapContextMenuCollapseItemsTest {
         afterEdit(model, collapsed("north"), List.of("x"), "NORTH");
 
         assertTrue(model.getSelectedNodes().isEmpty());
+    }
+
+    @Test
+    void addIsHandedTheVisibleNodesNotTheMembersOfASelectedIcon() {
+        RecordingEditor editor = new RecordingEditor();
+
+        clickEdit(model("n1", "n2", "s1", "x"), collapsed("north", "south"), editor, "Add to cluster", "north");
+
+        assertEquals(List.of("x"), List.copyOf(editor.nodes), "south's members stay in south");
+        assertEquals("north", editor.cluster);
+    }
+
+    @Test
+    void addToTheOneSelectedIconIsHandedTheVisibleNodes() {
+        RecordingEditor editor = new RecordingEditor();
+
+        clickEdit(model("n1", "n2", "x"), collapsed("north"), editor, "Add to \"north\"");
+
+        assertEquals(List.of("x"), List.copyOf(editor.nodes));
+        assertEquals("north", editor.cluster);
+    }
+
+    @Test
+    void removeIsHandedTheVisibleNodesNotTheMembersOfASelectedIcon() {
+        RecordingEditor editor = new RecordingEditor();
+
+        clickEdit(model("n1", "n2", "s1"), collapsed("north"), editor, "Remove from cluster");
+
+        assertEquals(List.of("s1"), List.copyOf(editor.nodes), "north's icon keeps its members");
     }
 
     @Test

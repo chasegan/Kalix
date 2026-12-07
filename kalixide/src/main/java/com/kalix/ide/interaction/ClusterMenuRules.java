@@ -23,6 +23,7 @@ import java.util.Set;
  */
 final class ClusterMenuRules {
 
+    private final List<String> visibleNodes;
     private final boolean create;
     private final List<String> addTargets;
     private final boolean remove;
@@ -44,6 +45,7 @@ final class ClusterMenuRules {
         List<String> collapsedSelected = new ArrayList<>();
         Set<ClusterKey> collapsedSelectedKeys = new HashSet<>();
         Set<ClusterKey> memberClusters = new HashSet<>();
+        List<String> visibleSelected = new ArrayList<>();
         int members = 0;
         int loose = 0;
         for (String cluster : index.names()) {
@@ -57,14 +59,17 @@ final class ClusterMenuRules {
             String cluster = index.clusterOf(node);
             if (cluster == null) {
                 loose++;
+                visibleSelected.add(node);
             } else if (!collapsedSelectedKeys.contains(new ClusterKey(cluster))) {
                 members++;
                 memberClusters.add(new ClusterKey(cluster));
+                visibleSelected.add(node);
             }
         }
         boolean visible = loose + members > 0;
         boolean anyLoose = loose > 0;
 
+        visibleNodes = List.copyOf(visibleSelected);
         create = visible && collapsedSelected.isEmpty();
         addTargets = !visible ? List.of()
                 : !collapsedSelected.isEmpty() ? List.copyOf(collapsedSelected)
@@ -103,6 +108,15 @@ final class ClusterMenuRules {
         }
         List<String> members = index.members(cluster);
         return members.size() == selected.size() && selected.containsAll(members) ? cluster : null;
+    }
+
+    /**
+     * The selected nodes {@code Add to} and {@code Remove from cluster} act on, in the order
+     * given: every one but the members of a selected collapsed cluster, which stay where
+     * they are.
+     */
+    List<String> visibleNodes() {
+        return visibleNodes;
     }
 
     /** {@code Create cluster…}: visible nodes selected, and no collapsed cluster. */

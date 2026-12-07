@@ -59,6 +59,11 @@ class ClusterMenuRulesTest {
         return String.join(" | ", offered).replace(", ", ",");
     }
 
+    private static List<String> visible(Set<String> collapsed, String... selected) {
+        return ClusterMenuRules.of(List.of(selected), INDEX,
+                collapsed.stream().map(ClusterKey::new).collect(Collectors.toSet())).visibleNodes();
+    }
+
     @Test
     void oneLooseNode() {
         assertEquals("create | add[a,b,c,d] | node-rename | collapse-all", menu("x"));
@@ -149,6 +154,16 @@ class ClusterMenuRulesTest {
     void aCollapsedClusterPlusAMemberOfAnExpandedOne() {
         assertEquals("add[a] | remove | disband[a,b] | collapse[b] | expand[a] | select-cluster"
                 + " | rotate | collapse-all | expand-all", menu(Set.of("a"), "a1", "a2", "a3", "b1"));
+    }
+
+    @Test
+    void addAndRemoveActOnTheVisibleNodesNotOnTheMembersOfASelectedCollapsedCluster() {
+        assertEquals(List.of("x", "a1"), visible(Set.of(), "x", "a1"), "all expanded: every node");
+        assertEquals(List.of("x"), visible(Set.of("a", "b"), "a1", "a2", "a3", "b1", "b2", "x"),
+                "two collapsed clusters and a loose node");
+        assertEquals(List.of("b1"), visible(Set.of("a"), "a1", "a2", "a3", "b1"),
+                "a collapsed cluster and a member of an expanded one");
+        assertEquals(List.of("a1"), visible(Set.of("a"), "a1"), "part of a collapsed cluster expands it");
     }
 
     @Test

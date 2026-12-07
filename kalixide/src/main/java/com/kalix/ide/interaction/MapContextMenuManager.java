@@ -266,19 +266,22 @@ public class MapContextMenuManager {
 
         // Cluster edits, Disband at their foot. One cluster to add to is a direct item;
         // several are the objects of "Add to cluster" (ADR-0002 §6).
+        // Add and Remove act on the visible nodes: the members of a selected collapsed
+        // cluster stay where they are.
+        List<String> visibleNodes = clusterRules.visibleNodes();
         List<String> addTargets = clusterRules.addTargets();
         if (addTargets.size() == 1) {
             String target = addTargets.get(0);
-            menu.add(clusterItem(clusterLabels.addTo(target), () -> addTo(selectedNodes, target)));
+            menu.add(clusterItem(clusterLabels.addTo(target), () -> addTo(visibleNodes, target)));
         } else if (!addTargets.isEmpty()) {
             JMenu addMenu = new JMenu("Add to cluster");
             for (String target : addTargets) {
-                addMenu.add(clusterItem(clusterLabels.name(target), () -> addTo(selectedNodes, target)));
+                addMenu.add(clusterItem(clusterLabels.name(target), () -> addTo(visibleNodes, target)));
             }
             menu.add(addMenu);
         }
         if (clusterRules.offersRemove()) {
-            menu.add(clusterItem("Remove from cluster", () -> textEditor.removeFromCluster(selectedNodes)));
+            menu.add(clusterItem("Remove from cluster", () -> textEditor.removeFromCluster(visibleNodes)));
         }
         String renameCluster = clusterRules.renameTarget();
         if (renameCluster != null) {
