@@ -253,6 +253,15 @@ public class MapContextMenuManager {
         });
         menu.add(copyLocationItem);
 
+        // An image of the whole diagram at this zoom, for reports and slides (#550)
+        JMenuItem copyImageItem = new JMenuItem("Copy image");
+        copyImageItem.addActionListener(e -> MapImageActions.copy(mapPanel));
+        menu.add(copyImageItem);
+
+        JMenuItem saveImageItem = new JMenuItem("Save image…");
+        saveImageItem.addActionListener(e -> MapImageActions.save(mapPanel));
+        menu.add(saveImageItem);
+
         // Find - the map is the menu's own context, so no "on Map" needed (ADR-0002 §2.3)
         JMenuItem findNodeItem = new JMenuItem("Find…");
         findNodeItem.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_F, shortcutMask));

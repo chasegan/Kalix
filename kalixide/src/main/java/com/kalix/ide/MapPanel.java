@@ -23,6 +23,7 @@ import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
 import java.awt.geom.Arc2D;
 import java.awt.geom.Point2D;
+import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
 import java.util.Objects;
 
@@ -38,6 +39,7 @@ import com.kalix.ide.interaction.TextCoordinateUpdater;
 import com.kalix.ide.interaction.WheelNavigation;
 import com.kalix.ide.editor.EnhancedTextEditor;
 import com.kalix.ide.themes.NodeTheme;
+import com.kalix.ide.rendering.MapImage;
 import com.kalix.ide.rendering.MapRenderer;
 import com.kalix.ide.rendering.NodeLabelMode;
 import com.kalix.ide.constants.AppShortcut;
@@ -1324,5 +1326,36 @@ public class MapPanel extends JPanel {
         double u = -((x1 - x2) * (y1 - y3) - (y1 - y2) * (x1 - x3)) / denom;
 
         return t >= 0 && t <= 1 && u >= 0 && u <= 1;
+    }
+
+    /**
+     * The whole diagram as an image, at the current zoom and however much of it the map
+     * shows (#550). It is drawn as the map draws it, with this map's gridlines, label mode
+     * and background, and without what belongs to the moment: selection, hover, and the
+     * zoom and location readout.
+     *
+     * @return the image, or null when the model has no nodes
+     * @throws MapImage.TooLargeException when the diagram is too large to draw at this zoom
+     */
+    public BufferedImage renderImage() throws MapImage.TooLargeException {
+        if (model.getAllNodes().isEmpty()) {
+            return null;
+        }
+        double minX = Double.POSITIVE_INFINITY;
+        double minY = Double.POSITIVE_INFINITY;
+        double maxX = Double.NEGATIVE_INFINITY;
+        double maxY = Double.NEGATIVE_INFINITY;
+        for (ModelNode node : model.getAllNodes()) {
+            minX = Math.min(minX, node.getX() * zoomLevel);
+            minY = Math.min(minY, node.getY() * zoomLevel);
+            maxX = Math.max(maxX, node.getX() * zoomLevel);
+            maxY = Math.max(maxY, node.getY() * zoomLevel);
+        }
+        Rectangle2D anchors = new Rectangle2D.Double(minX, minY, maxX - minX, maxY - minY);
+        MapRenderer imageRenderer = MapRenderer.forImage();
+        return MapImage.render(anchors, getBackground(), (g, width, height, imagePanX, imagePanY, gridlines) ->
+                imageRenderer.renderMap(g, width, height, zoomLevel, imagePanX, imagePanY,
+                        gridlines && showGridlines, model, nodeTheme, null, null,
+                        0, 0, false, labelMode, null));
     }
 }
