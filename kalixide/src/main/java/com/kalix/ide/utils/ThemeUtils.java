@@ -45,7 +45,11 @@ public final class ThemeUtils {
         return isDark(background) ? Color.LIGHT_GRAY : Color.DARK_GRAY;
     }
 
-    /** {@link #iconColor} for a toolbar button, read from the current theme on each call. */
+    /**
+     * {@link #iconColor} for a toolbar button, read from the current theme on each call.
+     * For an icon that must be given its colour, as the map toolbar's are; an icon on an
+     * ordinary toolbar is a {@code ThemedIcon} and needs none.
+     */
     public static Color toolBarIconColor() {
         return iconColor(UIManager.getColor("ToolBar.background"));
     }

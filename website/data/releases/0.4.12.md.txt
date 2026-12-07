@@ -29,3 +29,4 @@ pip: "pip install kalix==0.4.12"
     - Right-click, double-click and tooltips in the Run Manager and Optimiser trees work anywhere along a row, not only on its name.
     - Every tree highlights the row under the pointer, as the file tree does.
     - Right-clicking a cell in a data table or the Table View selects it first, so the menu acts on the cell you clicked.
+    - On a dark theme, the status colours in the Run Manager and Optimiser are brighter and the icons in the Run Manager, Session Manager, Outputs tree, plot toolbar and Optimiser are light instead of black.

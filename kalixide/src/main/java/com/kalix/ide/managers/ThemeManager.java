@@ -163,8 +163,8 @@ public class ThemeManager {
      * Updates every open window with the new theme. FlatLaf walks every window, frames
      * and dialogs alike, and each component re-resolves its own colours in
      * {@code updateUI}: the editors through {@code EditorTheme}, the map and the data
-     * view through their own. The toolbar's icons are recoloured here because they are
-     * built, not themed.
+     * view through their own. The toolbar's logo and the status bar's error-log icon take
+     * the theme's colours when they are built, so they are rebuilt here.
      */
     private void updateAllWindows() {
         FlatLaf.updateUI();

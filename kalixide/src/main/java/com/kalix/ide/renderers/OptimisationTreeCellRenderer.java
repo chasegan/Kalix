@@ -1,8 +1,11 @@
 package com.kalix.ide.renderers;
 
+import com.kalix.ide.icons.ThemedIcon;
 import com.kalix.ide.managers.optimisation.OptimisationInfo;
 import com.kalix.ide.managers.optimisation.OptimisationStatus;
 import com.kalix.ide.managers.optimisation.OptimisationResult;
+import com.kalix.ide.themes.StatusColors;
+import org.kordamp.ikonli.Ikon;
 import org.kordamp.ikonli.fontawesome6.FontAwesomeSolid;
 import org.kordamp.ikonli.swing.FontIcon;
 
@@ -69,38 +72,43 @@ public class OptimisationTreeCellRenderer extends DefaultTreeCellRenderer {
             setForeground(status.getStatusColor());
         }
 
-        setIcon(getIconForStatus(status));
+        setIcon(getIconForStatus(status, selected));
     }
 
     /**
-     * Gets the appropriate icon for an optimisation status.
+     * Gets the appropriate icon for an optimisation status. Unlike the run tree's, these
+     * icons carry the status colour, in the current theme's shade of it ({@link StatusColors}).
+     * They are built on each call, so they follow a theme switch. On a selected row the icon
+     * gives up its colour for the selection's text colour, as the row's text does.
      *
      * @param status The optimisation status
+     * @param selected Whether the row is selected
      * @return The icon to display
      */
-    private Icon getIconForStatus(OptimisationStatus status) {
+    private Icon getIconForStatus(OptimisationStatus status, boolean selected) {
         switch (status) {
             case DONE:
-                return FontIcon.of(FontAwesomeSolid.CHECK_CIRCLE, ICON_SIZE,
-                    new Color(0, 120, 0));
+                return icon(FontAwesomeSolid.CHECK_CIRCLE, StatusColors.green(), selected);
             case RUNNING:
-                return FontIcon.of(FontAwesomeSolid.COG, ICON_SIZE,
-                    new Color(0, 0, 200));
+                return icon(FontAwesomeSolid.COG, StatusColors.blue(), selected);
             case ERROR:
-                return FontIcon.of(FontAwesomeSolid.EXCLAMATION_TRIANGLE, ICON_SIZE,
-                    new Color(200, 0, 0));
+                return icon(FontAwesomeSolid.EXCLAMATION_TRIANGLE, StatusColors.red(), selected);
             case STARTING:
             case LOADING:
-                return FontIcon.of(FontAwesomeSolid.HOURGLASS_HALF, ICON_SIZE,
-                    new Color(150, 150, 0));
+                return icon(FontAwesomeSolid.HOURGLASS_HALF, StatusColors.yellow(), selected);
             case STOPPED:
-                return FontIcon.of(FontAwesomeSolid.STOP_CIRCLE, ICON_SIZE,
-                    Color.GRAY);
+                return icon(FontAwesomeSolid.STOP_CIRCLE, StatusColors.muted(), selected);
             case CONFIGURING:
-                return FontIcon.of(FontAwesomeSolid.EDIT, ICON_SIZE,
-                    new Color(100, 100, 100));
+                // Not a status colour: an optimisation still being set up has the plain icon grey.
+                return ThemedIcon.forTreeRow(ThemedIcon.of(FontAwesomeSolid.EDIT, ICON_SIZE), selected);
             default:
                 return null;
         }
+    }
+
+    private static Icon icon(Ikon glyph, Color statusColour, boolean selected) {
+        return selected
+                ? ThemedIcon.of(glyph, ICON_SIZE).onTreeSelection()
+                : FontIcon.of(glyph, ICON_SIZE, statusColour);
     }
 }
