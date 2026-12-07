@@ -99,6 +99,21 @@ struct Window {
     known_in_full: Vec<usize>,
 }
 
+/// Run-constant expression subtrees, read at load, run start and in
+/// `set_param`, never for a step.
+#[derive(Default, Clone)]
+pub struct Hoisted {
+    /// Each subtree and the expr_state slot its value lives in.
+    pub entries: Vec<(usize, OptimizedExpressionNode)>,
+
+    /// For each constant index, the `entries` that read it.
+    by_const: FxHashMap<usize, Vec<usize>>,
+
+    /// Constants and static-property versions the values were computed from
+    /// (see `hoisted_is_current`).
+    from: (u64, u64),
+}
+
 // Fields are grouped for reading, hot then cold; the order sets no layout.
 // With the default repr, rustc chooses the offsets (per ADR-0004 §3.4).
 #[derive(Default)]
@@ -188,16 +203,9 @@ pub struct DataCache {
     /// keep the places they had before a run could stream.
     window: Box<Window>,
 
-    /// Run-constant expression subtrees and the expr_state slot each one's
-    /// value lives in; recomputed at every run start (refresh_hoisted).
-    pub hoisted: Vec<(usize, OptimizedExpressionNode)>,
-
-    /// For each constant index, the `hoisted` entries that read it.
-    hoisted_by_const: FxHashMap<usize, Vec<usize>>,
-
-    /// Constants and static-property versions the hoisted values were
-    /// computed from (see `hoisted_is_current`).
-    hoisted_from: (u64, u64),
+    /// Run-constant expression subtrees; recomputed at every run start
+    /// (refresh_hoisted). Behind a pointer: no step reads it (ADR-0028).
+    pub hoisted: Box<Hoisted>,
 }
 
 
@@ -277,8 +285,8 @@ impl DataCache {
         self.window.held_whole.clear();
         self.window.is_held_whole.clear();
         self.window.known_in_full.clear();
-        self.hoisted.clear();
-        self.hoisted_by_const.clear();
+        self.hoisted.entries.clear();
+        self.hoisted.by_const.clear();
 
         // Set up the timing
         self.start_timestamp = start_timestamp;
@@ -357,34 +365,34 @@ impl DataCache {
     /// and evaluates without a run must call this first; debug builds check.
     pub fn refresh_hoisted(&mut self) {
         // By index, so a panicking evaluation cannot leave the list taken.
-        for i in 0..self.hoisted.len() {
+        for i in 0..self.hoisted.entries.len() {
             self.refresh_hoisted_entry(i);
         }
-        self.hoisted_from = self.hoisted_sources();
+        self.hoisted.from = self.hoisted_sources();
     }
 
     fn refresh_hoisted_entry(&mut self, i: usize) {
-        let value = self.hoisted[i].1.evaluate(self);
-        let slot = self.hoisted[i].0;
+        let value = self.hoisted.entries[i].1.evaluate(self);
+        let slot = self.hoisted.entries[i].0;
         self.expr_state.f[slot] = value;
     }
 
     /// Register a hoisted subtree, whose value is already in `slot`.
     pub fn push_hoisted(&mut self, slot: usize, node: OptimizedExpressionNode) {
-        let entry = self.hoisted.len();
+        let entry = self.hoisted.entries.len();
         node.for_each_constant_ref(&mut |idx| {
-            let entries = self.hoisted_by_const.entry(idx).or_default();
+            let entries = self.hoisted.by_const.entry(idx).or_default();
             if entries.last() != Some(&entry) {
                 entries.push(entry);
             }
         });
-        self.hoisted.push((slot, node));
+        self.hoisted.entries.push((slot, node));
     }
 
     /// Were the hoisted values computed from the constants and static
     /// properties as they are now?
     pub fn hoisted_is_current(&self) -> bool {
-        self.hoisted.is_empty() || self.hoisted_from == self.hoisted_sources()
+        self.hoisted.entries.is_empty() || self.hoisted.from == self.hoisted_sources()
     }
 
     fn hoisted_sources(&self) -> (u64, u64) {
@@ -1020,12 +1028,12 @@ impl OptimisableComponent for DataCache {
             self.refresh_hoisted();
             return Ok(());
         }
-        let n = self.hoisted_by_const.get(&idx).map_or(0, Vec::len);
+        let n = self.hoisted.by_const.get(&idx).map_or(0, Vec::len);
         for k in 0..n {
-            let entry = self.hoisted_by_const[&idx][k];
+            let entry = self.hoisted.by_const[&idx][k];
             self.refresh_hoisted_entry(entry);
         }
-        self.hoisted_from = self.hoisted_sources();
+        self.hoisted.from = self.hoisted_sources();
         Ok(())
     }
 

@@ -1256,7 +1256,7 @@ action  = set(min(self.balance, const.cap * 2 - 5))
 const.cap = 10
 {TAIL}"#);
     let model = run(&ini);
-    assert!(!model.data_cache.hoisted.is_empty(), "the constant part should be hoisted");
+    assert!(!model.data_cache.hoisted.entries.is_empty(), "the constant part should be hoisted");
     assert_eq!(balance(&model, "a1"), 15.0, "a1 capped at 2 * 10 - 5");
     assert_eq!(balance(&model, "a2"), 10.0, "a2 already under the cap");
 }

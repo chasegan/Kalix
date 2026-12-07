@@ -1613,10 +1613,10 @@ fn test_run_constant_subtrees_are_hoisted() {
 
     // Re-initialising the cache discards the hoisted list with the arena
     // slots it points into.
-    assert!(!data_cache.hoisted.is_empty());
+    assert!(!data_cache.hoisted.entries.is_empty());
     let mut fresh = data_cache.clone();
     fresh.initialize(wrap_to_u64(1577836800));
-    assert!(fresh.hoisted.is_empty() && fresh.expr_state.f.is_empty());
+    assert!(fresh.hoisted.entries.is_empty() && fresh.expr_state.f.is_empty());
 
     // Hoisting a plain function does not make it stateful.
     let whole = DynamicInput::from_string("const.a * 2 + const.a", &mut data_cache, true, None).unwrap();
@@ -1642,7 +1642,7 @@ fn test_set_param_refreshes_hoisted_subtrees() {
     let mut data_cache = cache_with_x(&[3.0]);
     data_cache.constants.set_value("const.a", 3.0);
     let input = DynamicInput::from_string("(const.a - 1) * 2 + data.x", &mut data_cache, true, None).unwrap();
-    assert!(!data_cache.hoisted.is_empty());
+    assert!(!data_cache.hoisted.entries.is_empty());
     assert_eq!(input.get_value(&mut data_cache), 7.0);
     data_cache.set_param("const.a", 6.0).unwrap();
     assert_eq!(input.get_value(&mut data_cache), 13.0);
@@ -1658,7 +1658,7 @@ fn test_set_param_refreshes_only_readers() {
     let with_a = DynamicInput::from_string("(const.a + 1) * 2 + data.x", &mut data_cache, true, None).unwrap();
     let _with_b = DynamicInput::from_string("(const.b + 1) * 2 + data.x", &mut data_cache, true, None).unwrap();
     // A sentinel in b's slot survives a's refresh only if b is not recomputed.
-    let b_slot = data_cache.hoisted[1].0;
+    let b_slot = data_cache.hoisted.entries[1].0;
     data_cache.expr_state.f[b_slot] = -99.0;
     data_cache.set_param("const.a", 4.0).unwrap();
     assert_eq!(data_cache.expr_state.f[b_slot], -99.0);

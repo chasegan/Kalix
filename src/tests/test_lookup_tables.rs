@@ -514,7 +514,7 @@ fn test_exact_2d_lookup_is_not_hoisted() {
     let input = DynamicInput::from_string(
         "if(data.stage > -1000, 1, table.grid(const.col, 0))", &mut data_cache, true, None)
         .expect("an unreachable missing column must not fail at load");
-    assert!(data_cache.hoisted.is_empty());
+    assert!(data_cache.hoisted.entries.is_empty());
     data_cache.refresh_hoisted();
     data_cache.set_current_step(0);
     assert_eq!(input.get_value(&mut data_cache), 1.0);
