@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -102,12 +103,54 @@ class ColumnsFileViewTest {
             view[0].selectName("a"); // no listing can have arrived: they come by the EDT
         });
 
+        awaitSelection();
+        assertEquals(a, host.selected.path());
+    }
+
+    @Test
+    void inAFileDialogGoingBackToAFolderLeavesNothingSelected(@TempDir Path temp) throws Exception {
+        host.directoriesOnly = false;
+        Path a = Files.createDirectory(temp.resolve("a"));
+        Path file = Files.createFile(a.resolve("model.ini"));
+        ColumnsFileView view = showing(file, temp, a);
+        onEdt(() -> view.selectName("model.ini"));
+        awaitSelection();
+        assertEquals(file, host.selected.path());
+
+        onEdt(() -> click(listShowing(view, temp, "a")));
+
+        onEdt(() -> {
+            assertEquals(a, view.deepestDirectory());
+            assertEquals(a, host.shown);
+            assertNull(host.selected, "a folder gone into is not a file dialog's selection");
+            assertNull(listShowing(view, a, "model.ini").getSelectedValue());
+        });
+    }
+
+    @Test
+    void navigatingBackUpTheTrailLeavesTheEndFolderWithNothingSelected(@TempDir Path temp)
+            throws Exception {
+        Path a = Files.createDirectory(temp.resolve("a"));
+        Path b = Files.createDirectory(a.resolve("b"));
+        Files.createDirectory(b.resolve("c"));
+        ColumnsFileView view = showing(b.resolve("c"), temp);
+
+        onEdt(() -> view.navigateTo(a));
+
+        onEdt(() -> {
+            assertEquals(a, view.deepestDirectory());
+            assertNull(listShowing(view, a, "b").getSelectedValue(), "the trail ends at a");
+            assertEquals("a", listShowing(view, temp, "a").getSelectedValue().name());
+        });
+    }
+
+    /** Waits for the view to report a selection to the host. */
+    private void awaitSelection() throws Exception {
         long deadline = System.nanoTime() + 10_000_000_000L;
         while (host.selected == null && System.nanoTime() < deadline) {
             Thread.sleep(20);
-            onEdt(() -> { });
         }
-        onEdt(() -> assertEquals(a, host.selected.path()));
+        assertNotNull(host.selected, "the host was never told of a selection");
     }
 
     /**
@@ -115,13 +158,21 @@ class ColumnsFileViewTest {
      * listed by its parent's column. Listings arrive on the EDT from the lister's thread.
      */
     private ColumnsFileView showing(Path dir, Path temp) throws Exception {
+        return showing(dir, temp, dir);
+    }
+
+    /**
+     * A view navigated to {@code navigated}, once every entry from {@code temp} down to
+     * {@code deepest} has been listed by its parent's column.
+     */
+    private ColumnsFileView showing(Path deepest, Path temp, Path navigated) throws Exception {
         ColumnsFileView[] view = new ColumnsFileView[1];
         onEdt(() -> {
             view[0] = new ColumnsFileView(host);
-            view[0].navigateTo(dir);
+            view[0].navigateTo(navigated);
         });
         List<Path> awaited = new ArrayList<>();
-        for (Path p = dir; !p.equals(temp); p = p.getParent()) {
+        for (Path p = deepest; !p.equals(temp); p = p.getParent()) {
             awaited.add(p);
         }
         long deadline = System.nanoTime() + 10_000_000_000L;
@@ -191,8 +242,10 @@ class ColumnsFileViewTest {
 
     /** A folder-choosing host that records what the view last told it. */
     private final class RecordingHost implements FileViewHost {
-        Path shown;
-        FsEntry selected;
+        // Written on the EDT and read by the waiting test thread.
+        volatile Path shown;
+        volatile FsEntry selected;
+        volatile boolean directoriesOnly = true;
 
         @Override
         public DirectoryLister lister() {
@@ -211,7 +264,7 @@ class ColumnsFileViewTest {
 
         @Override
         public boolean directoriesOnly() {
-            return true;
+            return directoriesOnly;
         }
 
         @Override

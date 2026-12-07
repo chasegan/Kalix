@@ -2,8 +2,10 @@ package com.kalix.ide.document;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.File;
+import java.nio.file.Path;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
@@ -178,5 +180,22 @@ class DocumentWorkspaceViewTest {
         sources.addChangeListener(null);
 
         assertDoesNotThrow(() -> manager.addDocument(new ModelDocument()));
+    }
+
+    @Test
+    @DisplayName("A change of project folder is a change: labels are worked out against it")
+    void testProjectFolderChangeFires(@TempDir Path temp) {
+        ProjectFolder folder = new ProjectFolder();
+        DocumentWorkspaceView sources = new DocumentWorkspaceView(new DocumentManager(), folder);
+        int[] changes = {0};
+        sources.addChangeListener(() -> changes[0]++);
+
+        folder.open(temp.toFile());
+        assertEquals(1, changes[0]);
+        assertEquals(temp.toFile(), sources.projectRoot());
+
+        folder.close();
+        assertEquals(2, changes[0]);
+        assertNull(sources.projectRoot());
     }
 }
