@@ -1,9 +1,9 @@
 package com.kalix.ide.components;
 
 import com.kalix.ide.flowviz.stats.SeasonalMaskMode;
+import com.kalix.ide.icons.ThemedIcon;
 
 import org.kordamp.ikonli.fontawesome6.FontAwesomeSolid;
-import org.kordamp.ikonli.swing.FontIcon;
 
 import javax.swing.JButton;
 import javax.swing.JPopupMenu;
@@ -162,7 +162,7 @@ public class SeasonalMaskButton extends JButton {
     private void showMode(SeasonalMaskMode current) {
         boolean active = isActive(current);
         setSelected(active);
-        setIcon(FontIcon.of(active ? ICON_ACTIVE : ICON_INACTIVE, iconSize));
+        setIcon(ThemedIcon.of(active ? ICON_ACTIVE : ICON_INACTIVE, iconSize));
     }
 
     /**

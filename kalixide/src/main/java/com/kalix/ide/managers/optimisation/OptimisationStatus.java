@@ -1,5 +1,9 @@
 package com.kalix.ide.managers.optimisation;
 
+import com.kalix.ide.themes.StatusColors;
+
+import java.awt.Color;
+
 /**
  * Enum representing the status of an optimisation run.
  * Provides display-friendly names for UI presentation.
@@ -29,27 +33,27 @@ public enum OptimisationStatus {
     }
 
     /**
-     * Gets the appropriate color for this status.
-     * Used for UI rendering in trees and labels.
+     * The text colour for this status in the current theme, read on each call: the colours
+     * the session and run trees share ({@link StatusColors}).
      *
      * @return A color appropriate for this status
      */
-    public java.awt.Color getStatusColor() {
+    public Color getStatusColor() {
         switch (this) {
             case DONE:
-                return new java.awt.Color(0, 120, 0);     // Dark green
+                return StatusColors.green();
             case RUNNING:
             case LOADING:
-                return new java.awt.Color(0, 0, 200);     // Blue
+                return StatusColors.blue();
             case ERROR:
-                return new java.awt.Color(200, 0, 0);     // Red
+                return StatusColors.red();
             case STARTING:
             case CONFIGURING:
-                return new java.awt.Color(150, 150, 0);   // Dark yellow
+                return StatusColors.yellow();
             case STOPPED:
-                return new java.awt.Color(128, 128, 128); // Gray
+                return StatusColors.muted();
             default:
-                return java.awt.Color.BLACK;
+                return StatusColors.plain();
         }
     }
 }

@@ -27,3 +27,4 @@ pip: "pip install kalix==0.4.12"
     - Button cleanup: each map now has its own toolbar for gridlines and node labels, and the linting button has been removed (still in `File → Preferences`).
     - Tree interactions made better and more consistent.
     - Table cell interactions made better and more consistent.
+    - Icons and status colours now follow dark themes in the Run Manager, Session Manager, Outputs tree, plot toolbar and Optimiser.

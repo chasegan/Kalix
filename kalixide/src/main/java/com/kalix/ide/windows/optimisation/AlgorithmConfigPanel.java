@@ -1,8 +1,8 @@
 package com.kalix.ide.windows.optimisation;
 
 import org.kordamp.ikonli.fontawesome6.FontAwesomeSolid;
-import org.kordamp.ikonli.swing.FontIcon;
 
+import com.kalix.ide.icons.ThemedIcon;
 import com.kalix.ide.utils.DialogUtils;
 
 import javax.swing.BorderFactory;
@@ -86,7 +86,7 @@ public class AlgorithmConfigPanel extends JPanel {
         gbc.gridx = 2;
         gbc.weightx = 0.0;
         gbc.insets = new Insets(0, 2, 0, 5);
-        JButton settingsButton = new JButton(FontIcon.of(FontAwesomeSolid.COG, 14));
+        JButton settingsButton = new JButton(ThemedIcon.of(FontAwesomeSolid.COG, 14));
         settingsButton.setToolTipText("Algorithm settings (threads, random seed, metaparameters)");
         settingsButton.addActionListener(e -> openSettingsDialog());
         row.add(settingsButton, gbc);

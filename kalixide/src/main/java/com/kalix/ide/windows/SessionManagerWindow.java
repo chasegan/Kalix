@@ -6,15 +6,17 @@ import com.kalix.ide.cli.OptimisationProgram;
 import com.kalix.ide.cli.RunModelProgram;
 import com.kalix.ide.cli.SessionManager;
 import com.kalix.ide.constants.UIConstants;
+import com.kalix.ide.icons.ThemedIcon;
 import com.kalix.ide.managers.StdioTaskManager;
+import com.kalix.ide.themes.StatusColors;
 import com.kalix.ide.utils.JsonUtils;
-import com.kalix.ide.utils.ThemeUtils;
 
 import com.kalix.ide.components.KalixPlainTextArea;
 import com.kalix.ide.components.TreeHoverHighlight;
 import com.kalix.ide.utils.DialogUtils;
 import com.kalix.ide.utils.StatusReporter;
 import org.fife.ui.rtextarea.RTextScrollPane;
+import org.kordamp.ikonli.Ikon;
 import org.kordamp.ikonli.fontawesome6.FontAwesomeSolid;
 import org.kordamp.ikonli.swing.FontIcon;
 
@@ -30,7 +32,6 @@ import javax.swing.JSplitPane;
 import javax.swing.JTree;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
-import javax.swing.UIManager;
 import javax.swing.tree.DefaultMutableTreeNode;
 import javax.swing.tree.DefaultTreeCellRenderer;
 import javax.swing.tree.DefaultTreeModel;
@@ -927,81 +928,60 @@ public class SessionManagerWindow extends JFrame {
 
                     // Set icon based on session state
                     int iconSize = 12;
-                    switch (state) {
-                        case STARTING:
-                            setIcon(FontIcon.of(FontAwesomeSolid.SUN, iconSize));
-                            break;
-                        case RUNNING:
-                            setIcon(FontIcon.of(FontAwesomeSolid.ROCKET, iconSize));
-                            break;
-                        case READY:
-                            setIcon(FontIcon.of(FontAwesomeSolid.GRIP_HORIZONTAL, iconSize));
-                            break;
-                        case ERROR:
-                            setIcon(FontIcon.of(FontAwesomeSolid.BUG, iconSize));
-                            break;
-                        case TERMINATED:
-                            setIcon(FontIcon.of(FontAwesomeSolid.STOP_CIRCLE, iconSize));
-                            break;
-                        default:
-                            setIcon(null);
-                            break;
-                    }
+                    Ikon glyph = stateGlyph(state);
+                    setIcon(glyph == null ? null
+                            : ThemedIcon.forTreeRow(ThemedIcon.of(glyph, iconSize), sel));
                 } else if (userObject instanceof ForeignProcessInfo foreignInfo) {
                     // Display foreign process with muted color and warning icon
                     setText(foreignInfo.toString());
 
                     if (!sel) {
-                        setForeground(mutedForeground());
+                        setForeground(StatusColors.muted());
                     }
 
                     // Set warning icon for foreign process
                     int iconSize = 12;
-                    setIcon(FontIcon.of(FontAwesomeSolid.EXCLAMATION_TRIANGLE, iconSize,
-                        accent(new Color(200, 150, 0), new Color(222, 179, 90))));
+                    setIcon(FontIcon.of(FontAwesomeSolid.EXCLAMATION_TRIANGLE, iconSize, StatusColors.amber()));
                 }
             }
 
             return this;
         }
 
-        /**
-         * Theme-aware status colour for a session state. Accents keep their
-         * historical light-theme values and brighten on dark trees so they stay
-         * legible (per the toolbar/menu-icon light-dark heuristic in ThemeUtils).
-         */
-        private static Color stateColor(SessionManager.SessionState state) {
+        /** The glyph for a session state, or null for a state that has none. */
+        private static Ikon stateGlyph(SessionManager.SessionState state) {
             switch (state) {
-                case READY:
-                    return accent(new Color(0, 120, 0), new Color(96, 198, 118));   // Green
-                case RUNNING:
-                    return accent(new Color(0, 0, 200), new Color(115, 160, 255));  // Blue
-                case ERROR:
-                    return accent(new Color(200, 0, 0), new Color(240, 115, 105));  // Red
                 case STARTING:
-                    return accent(new Color(150, 150, 0), new Color(206, 192, 94)); // Yellow
+                    return FontAwesomeSolid.SUN;
+                case RUNNING:
+                    return FontAwesomeSolid.ROCKET;
+                case READY:
+                    return FontAwesomeSolid.GRIP_HORIZONTAL;
+                case ERROR:
+                    return FontAwesomeSolid.BUG;
                 case TERMINATED:
-                    return mutedForeground();
+                    return FontAwesomeSolid.STOP_CIRCLE;
                 default:
-                    return treeForeground();
+                    return null;
             }
         }
 
-        /** {@code light} on light trees, {@code dark} on dark ones. */
-        private static Color accent(Color light, Color dark) {
-            return ThemeUtils.isDark(UIManager.getColor("Tree.background")) ? dark : light;
-        }
-
-        /** The theme's disabled/muted text colour; historical gray as fallback. */
-        private static Color mutedForeground() {
-            Color c = UIManager.getColor("Label.disabledForeground");
-            return c != null ? c : new Color(128, 128, 128);
-        }
-
-        /** The theme's default tree text colour; black as fallback. */
-        private static Color treeForeground() {
-            Color c = UIManager.getColor("Tree.foreground");
-            return c != null ? c : Color.BLACK;
+        /** Status colour for a session state. */
+        private static Color stateColor(SessionManager.SessionState state) {
+            switch (state) {
+                case READY:
+                    return StatusColors.green();
+                case RUNNING:
+                    return StatusColors.blue();
+                case ERROR:
+                    return StatusColors.red();
+                case STARTING:
+                    return StatusColors.yellow();
+                case TERMINATED:
+                    return StatusColors.muted();
+                default:
+                    return StatusColors.plain();
+            }
         }
     }
 }
