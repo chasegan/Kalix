@@ -1252,7 +1252,7 @@ public class KalixIDE extends JFrame implements MenuBarBuilder.MenuBarCallbacks 
         // changes nothing, and a sibling is one click away.
         KalixFileDialog.chooseFolder(this)
             .title("Open Folder")
-            .startAt(projectFolder.get())
+            .startSelecting(projectFolder.get())
             .show()
             .ifPresent(this::openProjectFolder);
     }

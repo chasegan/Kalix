@@ -206,10 +206,11 @@ public final class KalixFileDialog implements FileViewHost {
     /**
      * Starting selection: the dialog opens on this file or folder, selected among its
      * siblings, so accepting at once gives it back. Used to reopen a dialog on the answer it
-     * gave last time. Takes the place of {@link #startIn}. Null, a missing entry, and an entry
-     * with no parent folder are ignored.
+     * gave last time. Where {@link #startIn} says only which folder to show, this says what
+     * is selected, and it wins when both are given. Null, a missing entry, and an entry with
+     * no parent folder are ignored.
      */
-    public KalixFileDialog startAt(File entry) {
+    public KalixFileDialog startSelecting(File entry) {
         if (entry != null && entry.exists() && entry.getAbsoluteFile().getParentFile() != null) {
             this.startEntry = entry.getAbsoluteFile().toPath();
         }
@@ -268,13 +269,13 @@ public final class KalixFileDialog implements FileViewHost {
 
     private List<File> runDialog() {
         buildUi();
-        Path start = startDir != null ? startDir : FileDialogHistory.lastDirectory();
-        if (start == null || !Files.isDirectory(start)) {
-            start = Path.of(System.getProperty("user.home"));
-        }
         if (startEntry != null) {
             showSelected(startEntry);
         } else {
+            Path start = startDir != null ? startDir : FileDialogHistory.lastDirectory();
+            if (start == null || !Files.isDirectory(start)) {
+                start = Path.of(System.getProperty("user.home"));
+            }
             navigateTo(start);
         }
         if (mode == Mode.SAVE_FILE) {
@@ -793,10 +794,8 @@ public final class KalixFileDialog implements FileViewHost {
         } else {
             listView.selectName(name);
         }
-        if (directory || mode != Mode.CHOOSE_FOLDER) {
-            selectedEntry = new FsEntry(entry, name, directory, 0, 0);
-            updateOkEnablement();
-        }
+        selectedEntry = selectable(FsEntry.unlisted(entry, directory));
+        updateOkEnablement();
     }
 
     // --- Back / forward history ---
