@@ -38,7 +38,7 @@ class NoFolderPanel extends JPanel {
         applyBackground();
 
         JLabel message = new JLabel("No folder open");
-        JButton open = new JButton("Open Folder…");
+        JButton open = new JButton("Open Folder...");
         open.addActionListener(e -> chooseFolder.run());
         JPanel column = new JPanel();
         column.setLayout(new BoxLayout(column, BoxLayout.Y_AXIS));
