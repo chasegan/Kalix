@@ -26,8 +26,8 @@ import java.io.File;
  * reads as part of the menu's solid style rather than inventing a new visual language.
  *
  * <p>While no folder is open the region shows a {@link NoFolderPanel} in place of the header
- * and tree. No folder is open on a first launch, and on a launch whose saved folder is gone.
- * Nothing closes a folder, so once one is open the tree stays.
+ * and tree. No folder is open on a first launch, on a launch whose saved folder is gone, and
+ * after File > Close Folder.
  */
 public class ProjectTreePanel extends JPanel {
 
@@ -78,6 +78,14 @@ public class ProjectTreePanel extends JPanel {
         header.setText(name.isEmpty() ? root.getAbsolutePath() : name);
         header.setToolTipText(root.getAbsolutePath());
         cards.show(this, TREE_CARD);
+    }
+
+    /** Closes the open folder and shows the no-folder message in place of the tree. */
+    public void closeFolder() {
+        tree.closeFolder();
+        header.setText(null);
+        header.setToolTipText(null);
+        cards.show(this, NO_FOLDER_CARD);
     }
 
     /** @return the currently open root folder, or {@code null} if none */

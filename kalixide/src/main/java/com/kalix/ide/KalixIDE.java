@@ -1257,6 +1257,26 @@ public class KalixIDE extends JFrame implements MenuBarBuilder.MenuBarCallbacks 
             .ifPresent(this::openProjectFolder);
     }
 
+    /**
+     * Closes the project folder and forgets it, so the next launch opens none. The tree region
+     * stays as it is, shown or hidden, and open documents are untouched.
+     */
+    @Override
+    public void closeFolder() {
+        File folder = projectTreePanel.getRootFile();
+        if (folder == null) {
+            return;
+        }
+        projectTreePanel.closeFolder();
+        PreferenceKeys.UI_WORKSPACE_FOLDER.set("");
+        updateStatus("Closed folder: " + folder.getName());
+    }
+
+    @Override
+    public boolean isFolderOpen() {
+        return projectTreePanel != null && projectTreePanel.getRootFile() != null;
+    }
+
     /** Opens a folder the user picked or dropped, and lists it under File > Recent folders. */
     private void openProjectFolder(File folder) {
         loadModelFolder(folder.getAbsolutePath());
