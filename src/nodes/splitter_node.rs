@@ -177,7 +177,7 @@ impl Node for SplitterNode {
         // passes the ds_1 order through the table (as at a loss node), and the plain
         // sum of the two orders.
         // Note: order_translation_table is well-formed and non-negative by
-        // construction, see `initialise()`, so cannot return negative orders
+        // construction, see `RemovalTable::build`, so cannot return negative orders
         let ds_1_order = self.dsorders[DS_1_OUTLET as usize].min(self.max_ds_1_flow);
         let ds_2_order = self.dsorders[DS_2_OUTLET as usize];
         // Beneath zero_effluent_limit the table diverts nothing and the lookup would

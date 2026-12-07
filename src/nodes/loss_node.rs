@@ -113,7 +113,7 @@ impl Node for LossNode {
 
         // Calculate usorders 
         // Note: order_translation_table is well-formed and non-negative by
-        // construction, see `initialise()`, so cannot return negative orders
+        // construction, see `RemovalTable::build`, so cannot return negative orders
         //
         // Beneath zero_loss_limit the table loses nothing and the lookup would return
         // the order unchanged (or zero for a negative order, hence the max), so skip

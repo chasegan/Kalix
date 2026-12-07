@@ -52,8 +52,8 @@ impl RemovalTable {
     ///
     /// Out of line and cold on measurement, and its two helpers out of line with
     /// it. Inlined into the nodes' `initialise` this function moved models that
-    /// never call it: speed test 5 ran 4 to 6% slower and tests 4 and 13 about 2
-    /// to 3% slower, with every function of the flow and order phases the same
+    /// never call it: speed test 5 ran 4 to 6% slower, test 13 about 2 to 3% and
+    /// test 4 about 2%, with every function of the flow and order phases the same
     /// instruction for instruction as before (ADR-0004 §3.4, 2026-12-08).
     #[cold]
     #[inline(never)]
@@ -63,7 +63,8 @@ impl RemovalTable {
         }
 
         // The rows the node runs on. The checks allow an inflow to repeat only
-        // with the same amount removed, so comparing inflows finds a repeated row.
+        // with the same amount removed, within rounding, so comparing inflows finds
+        // a repeated row.
         let mut flow_table = Table::new(2);
         let mut n = 0;
         for row in 0..written.nrows() {
@@ -146,7 +147,7 @@ impl RemovalTable {
 
         Ok(RemovalTable {
             flow_table,
-            order_translation: order_translation(&points),
+            order_translation: build_order_translation(&points),
             zero_removal_limit,
             max_passing,
         })
@@ -154,6 +155,7 @@ impl RemovalTable {
 
     /// The checks on a table as written. The row numbers in the messages are the
     /// modeller's rows.
+    // Out of line with `build`: see there.
     #[inline(never)]
     fn check(written: &Table, node_name: &str, wording: &Wording) -> Result<(), String> {
         let Wording { table, removed, passing } = wording;
@@ -185,15 +187,16 @@ impl RemovalTable {
 /// inflow that passes the required flow (ADR-0029 §1). Where the last segment is
 /// one of these, no inflow passes more, and the translation is capped at the
 /// inflow where the most was first passed (ADR-0029 §2).
+// Out of line with `build`: see there.
 #[inline(never)]
-fn order_translation(points: &[(f64, f64)]) -> TableDiscontinuous {
+fn build_order_translation(points: &[(f64, f64)]) -> TableDiscontinuous {
     // The passing flow never falls, so the last point holds the most.
-    let max_passing = points.last().map_or(0.0, |&(passing, _)| passing);
+    let most_passed = points.last().map_or(0.0, |&(passing, _)| passing);
 
     let mut translation = TableDiscontinuous::new();
     translation.add_point(-1.0, 0.0);
     translation.add_point(0.0, 0.0);
-    if max_passing > 0.0 {
+    if most_passed > 0.0 {
         for &(passing, inflow) in points {
             translation.add_point(passing, inflow);
         }

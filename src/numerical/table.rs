@@ -10,7 +10,7 @@ use crate::misc::misc_functions::starts_with_numeric_char;
 /// `Table::assert_slope_not_exceeding_one` allows a difference to fall by this
 /// much, and `RemovalTable` reads two differences this close as equal. They share
 /// this function so that the two can never disagree.
-pub fn difference_tolerance(x: f64, y: f64, prev_x: f64, prev_y: f64) -> f64 {
+pub(crate) fn difference_tolerance(x: f64, y: f64, prev_x: f64, prev_y: f64) -> f64 {
     8.0 * f64::EPSILON * x.abs().max(y.abs()).max(prev_x.abs()).max(prev_y.abs())
 }
 
