@@ -88,11 +88,9 @@ final class ColumnsFileView {
             keep++;
         }
         truncate(keep);
-        // A kept column draws the path now asked for, and nothing an earlier request left
-        // waiting in it.
-        for (int i = 0; i < keep; i++) {
-            columns.get(i).pendingSelection.clear();
-        }
+        // The last kept column draws the path now asked for, in place of anything an earlier
+        // request left waiting in it. The kept columns before it are untouched: all one of
+        // them can be waiting for is its own folder on the trail, which is still on it.
         if (keep > 0) {
             columns.get(keep - 1).showOnTrail(keep < chain.size() ? chain.get(keep) : null);
         }

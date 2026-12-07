@@ -144,6 +144,45 @@ class ColumnsFileViewTest {
         });
     }
 
+    @Test
+    void aNameStillWaitedForIsDroppedWhenTheViewNavigatesOn(@TempDir Path temp) throws Exception {
+        Path sub = Files.createDirectory(temp.resolve("sub"));
+        Files.createFile(temp.resolve("model.ini"));
+        ColumnsFileView[] view = new ColumnsFileView[1];
+        onEdt(() -> {
+            view[0] = new ColumnsFileView(host);
+            view[0].navigateTo(temp);
+            view[0].selectName("model.ini");
+            view[0].navigateTo(sub); // before any listing: the column for temp is kept
+        });
+        awaitListed(view[0], List.of(sub, temp.resolve("model.ini")));
+
+        onEdt(() -> {
+            assertNull(host.selected, "the file was never the selection of a view that moved on");
+            assertEquals("sub", listShowing(view[0], temp, "sub").getSelectedValue().name());
+        });
+    }
+
+    @Test
+    void columnsKeptByANavigationStillDrawTheTrail(@TempDir Path temp) throws Exception {
+        Path a = Files.createDirectory(temp.resolve("a"));
+        Path b = Files.createDirectory(a.resolve("b"));
+        Path c = Files.createDirectory(b.resolve("c"));
+        ColumnsFileView[] view = new ColumnsFileView[1];
+        onEdt(() -> {
+            view[0] = new ColumnsFileView(host);
+            view[0].navigateTo(c);
+            view[0].navigateTo(b); // before any listing: every column down to b is kept
+        });
+        awaitListed(view[0], List.of(a, b, c));
+
+        onEdt(() -> {
+            assertEquals("a", listShowing(view[0], temp, "a").getSelectedValue().name());
+            assertEquals("b", listShowing(view[0], a, "b").getSelectedValue().name());
+            assertNull(listShowing(view[0], b, "c").getSelectedValue(), "the trail ends at b");
+        });
+    }
+
     /** Waits for the view to report a selection to the host. */
     private void awaitSelection() throws Exception {
         long deadline = System.nanoTime() + 10_000_000_000L;
@@ -175,14 +214,19 @@ class ColumnsFileViewTest {
         for (Path p = deepest; !p.equals(temp); p = p.getParent()) {
             awaited.add(p);
         }
+        awaitListed(view[0], awaited);
+        return view[0];
+    }
+
+    /** Waits until each of {@code awaited} is listed by its parent's column. */
+    private static void awaitListed(ColumnsFileView view, List<Path> awaited) throws Exception {
         long deadline = System.nanoTime() + 10_000_000_000L;
         boolean[] listed = new boolean[1];
         while (!listed[0] && System.nanoTime() < deadline) {
             Thread.sleep(20);
-            onEdt(() -> listed[0] = awaited.stream().allMatch(p -> isListed(view[0], p)));
+            onEdt(() -> listed[0] = awaited.stream().allMatch(p -> isListed(view, p)));
         }
         assertTrue(listed[0], "listings did not arrive");
-        return view[0];
     }
 
     private static boolean isListed(ColumnsFileView view, Path path) {
