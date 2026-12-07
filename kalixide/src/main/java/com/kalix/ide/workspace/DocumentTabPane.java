@@ -5,6 +5,7 @@ import com.kalix.ide.components.TabDragReorderer;
 import com.kalix.ide.document.DocumentLabels;
 import com.kalix.ide.document.DocumentManager;
 import com.kalix.ide.document.KalixDocument;
+import com.kalix.ide.document.ProjectFolder;
 
 import javax.swing.JPanel;
 import javax.swing.JTabbedPane;
@@ -23,7 +24,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
-import java.util.function.Supplier;
 
 /**
  * The centre region: a tab strip with one tab per open {@link KalixDocument}.
@@ -49,7 +49,7 @@ public class DocumentTabPane extends JPanel {
     private final DocumentManager documentManager;
     private final Consumer<KalixDocument> closeRequestHandler;
     private final ContextMenuRequestHandler contextMenuRequestHandler;
-    private final Supplier<java.io.File> projectDirectorySupplier;
+    private final ProjectFolder projectFolder;
     private final ContextSplitCoordinator contextSplitCoordinator;
 
     /** Suppresses selection-change feedback while we mutate the tab strip programmatically. */
@@ -75,7 +75,7 @@ public class DocumentTabPane extends JPanel {
         DocumentManager documentManager,
         Consumer<KalixDocument> closeRequestHandler,
         ContextMenuRequestHandler contextMenuRequestHandler,
-        Supplier<java.io.File> projectDirectorySupplier,
+        ProjectFolder projectFolder,
         ContextSplitCoordinator contextSplitCoordinator
     ) {
         super(new BorderLayout());
@@ -83,7 +83,13 @@ public class DocumentTabPane extends JPanel {
         this.closeRequestHandler = closeRequestHandler;
         this.contextMenuRequestHandler = contextMenuRequestHandler;
         this.tabNames = new ArrayList<>();
-        this.projectDirectorySupplier = projectDirectorySupplier;
+        this.projectFolder = projectFolder;
+        // Tabs that share a file name are told apart against the project folder, so a change
+        // of folder can change their names.
+        projectFolder.addChangeListener(() -> {
+            rebuildTabNames();
+            refreshTabs();
+        });
         this.contextSplitCoordinator = contextSplitCoordinator;
 
         tabbedPane = new JTabbedPane();
@@ -403,7 +409,7 @@ public class DocumentTabPane extends JPanel {
      */
     private void rebuildTabNames() {
         this.tabNames = DocumentLabels.labelsFor(
-            documentManager.getDocuments(), projectDirectorySupplier.get());
+            documentManager.getDocuments(), projectFolder.get());
     }
 
     private void refreshTabs() {

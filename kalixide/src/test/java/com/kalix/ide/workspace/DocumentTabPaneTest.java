@@ -3,16 +3,23 @@ package com.kalix.ide.workspace;
 import com.kalix.ide.document.DocumentManager;
 import com.kalix.ide.document.KalixDocument;
 import com.kalix.ide.document.ModelDocument;
+import com.kalix.ide.document.ProjectFolder;
 import com.kalix.ide.document.TextDocument;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.awt.Component;
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -29,7 +36,7 @@ class DocumentTabPaneTest {
     }
 
     private static DocumentTabPane pane(DocumentManager dm, ContextSplitCoordinator coordinator) {
-        return new DocumentTabPane(dm, doc -> { }, (files, invoker, x, y) -> { }, () -> null, coordinator);
+        return new DocumentTabPane(dm, doc -> { }, (files, invoker, x, y) -> { }, new ProjectFolder(), coordinator);
     }
 
     @Test
@@ -108,5 +115,32 @@ class DocumentTabPaneTest {
         assertFalse(persistedCollapsed[0]);
         assertEquals(800 - 420 - root.getSplit().getDividerSize(), root.getSplit().getDividerLocation(),
             "active tab expands immediately to the shared width");
+    }
+
+    /**
+     * Tabs that share a file name are told apart against the project folder, so opening or
+     * closing the folder renames them without waiting for a document to open or close.
+     */
+    @Test
+    void tabNamesFollowTheProjectFolder(@TempDir Path temp) throws IOException {
+        File inFolder = Files.createFile(temp.resolve("m.ini")).toFile();
+        File below = Files.createFile(Files.createDirectory(temp.resolve("a")).resolve("m.ini")).toFile();
+        DocumentManager dm = new DocumentManager();
+        ProjectFolder folder = new ProjectFolder();
+        DocumentTabPane pane = new DocumentTabPane(dm, doc -> { }, (files, invoker, x, y) -> { },
+            folder, new ContextSplitCoordinator(420, false, (w, c) -> { }));
+        for (File file : List.of(inFolder, below)) {
+            KalixDocument document = new TextDocument();
+            document.setFile(file);
+            dm.setActiveDocument(document);
+        }
+        String withoutFolder = pane.getTabbedPane().getTitleAt(0);
+        assertNotEquals("m.ini", withoutFolder, "no folder: the path is walked past the folder");
+
+        folder.open(temp.toFile());
+        assertEquals("m.ini", pane.getTabbedPane().getTitleAt(0));
+
+        folder.close();
+        assertEquals(withoutFolder, pane.getTabbedPane().getTitleAt(0));
     }
 }

@@ -3,30 +3,26 @@ package com.kalix.ide.document;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.Supplier;
 
 /**
  * The {@link WorkspaceView} backed by the open documents.
  *
  * <p>A thin adapter: {@link KalixDocument} already <em>is</em> a {@link OpenModel},
  * so this only forwards the document set and folds the three
- * {@link DocumentManager} events (opened / closed / active-changed) into the single
- * "something changed" signal auxiliary windows care about.</p>
+ * {@link DocumentManager} events (opened / closed / active-changed) and a change of the
+ * {@link ProjectFolder} into the single "something changed" signal auxiliary windows care
+ * about. The project folder counts because labels are worked out against it.</p>
  */
 public class DocumentWorkspaceView implements WorkspaceView {
 
     private final DocumentManager documentManager;
-    private final Supplier<File> projectRootSupplier;
+    private final ProjectFolder projectFolder;
     private final List<Runnable> listeners = new ArrayList<>();
 
-    /**
-     * @param projectRootSupplier the open project folder, read on demand (the project
-     *                            tree it comes from is built after this registry)
-     */
-    public DocumentWorkspaceView(DocumentManager documentManager,
-                                Supplier<File> projectRootSupplier) {
+    public DocumentWorkspaceView(DocumentManager documentManager, ProjectFolder projectFolder) {
         this.documentManager = documentManager;
-        this.projectRootSupplier = projectRootSupplier;
+        this.projectFolder = projectFolder;
+        projectFolder.addChangeListener(this::fireChanged);
         documentManager.addDocumentOpenedListener(doc -> fireChanged());
         documentManager.addDocumentClosedListener(doc -> fireChanged());
         documentManager.addActiveDocumentChangeListener(doc -> fireChanged());
@@ -53,7 +49,7 @@ public class DocumentWorkspaceView implements WorkspaceView {
 
     @Override
     public File projectRoot() {
-        return projectRootSupplier != null ? projectRootSupplier.get() : null;
+        return projectFolder.get();
     }
 
     @Override

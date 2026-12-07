@@ -2,6 +2,7 @@ package com.kalix.ide.workspace;
 
 import com.kalix.ide.components.PopupTriggerListener;
 import com.kalix.ide.components.TreeHoverHighlight;
+import com.kalix.ide.document.ProjectFolder;
 import com.kalix.ide.workspace.tree.ProjectTree;
 import com.kalix.ide.workspace.tree.TreeHost;
 
@@ -25,9 +26,9 @@ import java.io.File;
  * <p>The header uses the default label font in bold on the menu bar's background colour, so it
  * reads as part of the menu's solid style rather than inventing a new visual language.
  *
- * <p>While no folder is open the region shows a {@link NoFolderPanel} in place of the header
- * and tree. No folder is open on a first launch, on a launch whose saved folder is gone, and
- * after File > Close Folder.
+ * <p>The panel follows the {@link ProjectFolder} and never decides which folder is open. While
+ * none is, it shows a {@link NoFolderPanel} in place of the header and tree: on a first launch,
+ * on a launch whose saved folder is gone, and after File > Close Folder.
  */
 public class ProjectTreePanel extends JPanel {
 
@@ -38,7 +39,7 @@ public class ProjectTreePanel extends JPanel {
     private final ProjectTree tree;
     private final JLabel header = new JLabel();
 
-    public ProjectTreePanel(TreeHost host) {
+    public ProjectTreePanel(TreeHost host, ProjectFolder projectFolder) {
         setLayout(cards);
 
         header.setBorder(BorderFactory.createEmptyBorder(6, 10, 6, 10));
@@ -61,36 +62,29 @@ public class ProjectTreePanel extends JPanel {
         // The first card added is the one shown, so the region starts with no folder open.
         add(new NoFolderPanel(host::chooseFolder, host::openFolder), NO_FOLDER_CARD);
         add(folder, TREE_CARD);
-    }
 
-    /** Opens the given folder: loads the tree and sets the header to the folder name. */
-    public void openFolder(String root) {
-        openFolder(new File(root));
+        projectFolder.addChangeListener(() -> show(projectFolder.get()));
+        show(projectFolder.get());
     }
 
     /**
-     * Opens the given folder: loads the tree, sets the header to the folder name, and shows
-     * both in place of the no-folder message.
+     * Shows {@code root}: its tree under a header of its name, with the active document's file
+     * selected, or the no-folder message when it is {@code null}.
      */
-    public void openFolder(File root) {
+    private void show(File root) {
+        if (root == null) {
+            tree.closeFolder();
+            header.setText(null);
+            header.setToolTipText(null);
+            cards.show(this, NO_FOLDER_CARD);
+            return;
+        }
         tree.openFolder(root);
         String name = root.getName();
         header.setText(name.isEmpty() ? root.getAbsolutePath() : name);
         header.setToolTipText(root.getAbsolutePath());
+        tree.selectFile(tree.activeFile());
         cards.show(this, TREE_CARD);
-    }
-
-    /** Closes the open folder and shows the no-folder message in place of the tree. */
-    public void closeFolder() {
-        tree.closeFolder();
-        header.setText(null);
-        header.setToolTipText(null);
-        cards.show(this, NO_FOLDER_CARD);
-    }
-
-    /** @return the currently open root folder, or {@code null} if none */
-    public File getRootFile() {
-        return tree.getRootFile();
     }
 
     /** Reveals and selects the given file in the tree, if it lies within the open folder. */
