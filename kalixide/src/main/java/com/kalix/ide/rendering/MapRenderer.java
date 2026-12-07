@@ -25,8 +25,9 @@ import com.kalix.ide.constants.UIConstants;
  * - Selection rectangle drawing
  * - Debug information overlays
  *
- * The renderer is stateless and receives all necessary rendering context
- * through method parameters, making it thread-safe and easily testable.
+ * The renderer is immutable and receives its rendering context through method
+ * parameters, making it thread-safe and easily testable. One flag, fixed at
+ * construction, says whether it draws for a live map or for an image.
  *
  * @version 1.1
  */
@@ -81,10 +82,26 @@ public class MapRenderer {
     private static final double CHEVRON_ANGLE = Math.PI / 6; // 30 degrees
 
     /**
+     * Whether this renderer draws for a live map. One that does not draws the diagram
+     * alone: nothing as selected, and no zoom and location readout (#550).
+     */
+    private final boolean interactive;
+
+    /**
      * Creates a new MapRenderer with shape rendering capabilities.
      */
     public MapRenderer() {
+        this(true);
+    }
+
+    private MapRenderer(boolean interactive) {
         this.shapeRenderer = new NodeShapeRenderer();
+        this.interactive = interactive;
+    }
+
+    /** A renderer for an image of the diagram, which shows no state of the map it came from. */
+    public static MapRenderer forImage() {
+        return new MapRenderer(false);
     }
 
     /**
@@ -143,7 +160,9 @@ public class MapRenderer {
             renderSelectionRectangle(g2d, selectionStart, selectionCurrent);
         }
 
-        renderDebugInfo(g2d, width, height, zoomLevel, mouseWorldX, mouseWorldY, mouseInPanel);
+        if (interactive) {
+            renderDebugInfo(g2d, width, height, zoomLevel, mouseWorldX, mouseWorldY, mouseInPanel);
+        }
     }
 
     /**
@@ -273,7 +292,7 @@ public class MapRenderer {
         }
 
         // Check if link is selected and set appropriate color and stroke
-        boolean isSelected = model.isLinkSelected(link);
+        boolean isSelected = interactive && model.isLinkSelected(link);
         if (isSelected) {
             g2d.setColor(UIConstants.Selection.NODE_SELECTED_BORDER);
             // Use solid or dashed stroke based on link type, but with selected width
@@ -403,7 +422,7 @@ public class MapRenderer {
         g2d.setTransform(originalTransform);
 
         // Determine selection state and border styling
-        boolean isSelected = model.isNodeSelected(node.getName());
+        boolean isSelected = interactive && model.isNodeSelected(node.getName());
         Color borderColor = isSelected ? UIConstants.Selection.NODE_SELECTED_BORDER : UIConstants.Selection.NODE_UNSELECTED_BORDER;
         BasicStroke borderStroke = isSelected ? SELECTED_NODE_STROKE : UNSELECTED_NODE_STROKE;
 
