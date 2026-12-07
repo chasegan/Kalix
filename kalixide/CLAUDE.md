@@ -198,18 +198,15 @@ Key files: `NodeTheme.java`, `TextCoordinateUpdater.java`
 A `#@key = value` line at column zero is an annotation: a comment the IDE reads and
 the engine never does. `IniSyntax.annotation()` is the only lexer for it, and to every
 other `IniSyntax` rule the line is still a comment, so parsers that strip comments are
-untouched. `AnnotationKey` owns which values a key accepts. `ModelParser` attaches an
-`aka` above a `[node.*]` header to that node (`ModelNode.getAka()`); a code line in between
-orphans it. A `cluster` attaches the same way (`ModelNode.getCluster()`).
-`HydrologicalModel.getClusters()` holds the `ClusterIndex` rebuilt at each parse;
-`ClusterKey` (in `utils`) is what every map of clusters is keyed by (ADR-0003 §2).
-`ClusterLabels` and `ClusterMenuRules` make the cluster menu items as pure functions, and
-`MapContextMenuManager.buildMenu()` lets a test read the real menu without a display. The
-rest of the cluster design, and which class owns each rule, is in `docs/clusters.md`,
-Architecture. `NodeLabelMode` owns what the map draws per node (names / aka only / hidden,
-with the hover rule) and the label button on the map's toolbar (`MapToolBar`) cycles it;
-`MapRenderer` draws the lines it is given. The editor tokenises annotation lines as
-`Token.ANNOTATION`.
+untouched. `ModelParser` attaches an `aka` above a `[node.*]` header to that node
+(`ModelNode.getAka()`); a code line in between orphans it. `NodeLabelMode` owns what
+the map draws per node (names / aka only / hidden, with the hover rule) and the label
+button on the map's toolbar (`MapToolBar`) cycles it; `MapRenderer` draws the lines it
+is given. The editor tokenises annotation lines as `Token.ANNOTATION`. `AnnotationKey`
+owns which values a key accepts. A `cluster` attaches to a node as an `aka` does
+(`ModelNode.getCluster()`); the cluster design, and which class owns each rule, is in
+`docs/clusters.md`, Architecture. `MapContextMenuManager.buildMenu()` lets a test read
+the real menu without a display.
 
 Key files: `IniSyntax.java`, `AnnotationKey.java`, `ModelParser.java`, `NodeLabelMode.java`, `MapToolBar.java`, `ClusterIndex.java`, `ClusterCollapseManager.java`, `MapLayers.java`
 

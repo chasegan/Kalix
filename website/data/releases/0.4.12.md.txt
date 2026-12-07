@@ -16,13 +16,13 @@ pip: "pip install kalix==0.4.12"
 - New! Each map has its own toolbar for gridlines and node labels, so two open models can be drawn differently. See [Annotations](https://kalix.org/docs/conventions/#annotations).
 - New! A user's own take goes down `ds_2` when `ds_2` has a link, so it can be carried on into the model. **Breaking:** a node already on a user's `ds_2` now receives the user's own take as well; move it to `ds_3` to keep them apart. See [regulated user](https://kalix.org/docs/regulated-user/#the-users-own-take-goes-down-ds_2).
 - New! `ds_2` and above exist only where they have a link, and a splitter has a new `effluent` result. **Breaking:** a splitter, storage or field no longer has results for an outlet above `ds_1` that has no link, and its `dsflow` no longer counts water sent there; an expression that reads them stops the run. Link the outlet to a blackhole to keep them. See [Outlets](https://kalix.org/docs/conventions/#outlets).
-- New! Node clusters (#476). A `#@cluster` annotation groups nodes, and the schematic collapses a cluster into one icon. See [clusters](https://kalix.org/docs/ide/#clusters).
+- New! Node clusters (#476). A `#@cluster` annotation groups nodes, and the schematic collapses a cluster into one icon. See [Clusters](https://kalix.org/docs/ide/#clusters).
     - Create, add to, rename, disband, collapse and expand clusters from the map's context menu.
     - Click or drag a cluster to select or move all its nodes.
     - A button on each map's toolbar shows or hides its cluster boxes.
 - Performance! `latch` and the `*_since` functions are about twice as fast.
 - IDE:
-    - A node's label is drawn over the shapes of the nodes around it, and the label under the mouse over everything (#495).
+    - A node's label is drawn over the shapes of the nodes around it (#495). A label that appears when the mouse is over a node is drawn over everything.
     - The linting button has left the main toolbar. Switch linting in `File → Preferences`.
     - Right-click, double-click and tooltips in the Run Manager and Optimiser trees work anywhere along a row, not only on its name.
     - Every tree highlights the row under the pointer, as the file tree does.

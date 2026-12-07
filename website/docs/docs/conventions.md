@@ -118,7 +118,7 @@ type = storage
 ...
 ```
 
-- **`cluster`** puts a node in a cluster, a group the schematic can collapse into one icon (see [Clusters](ide.md#clusters)). The value is the cluster's name, which follows the [node name](#node-names) rule. Nodes with the same name are in one cluster:
+- **`cluster`** puts a node in a cluster, a group the schematic can collapse into one icon (see [Clusters](ide.md#clusters)). The value is the cluster's name, which follows the [node name](#node-names) rule. Case is ignored, so `teemburra` and `Teemburra` are the same cluster. Nodes that give the same cluster name are in one cluster:
 
 ```ini
 #@cluster = teemburra
@@ -128,7 +128,7 @@ type = storage
 
 #@cluster = teemburra
 [node.teemburra_offtake]
-type = user
+type = regulated_user
 ...
 ```
 

@@ -1,12 +1,12 @@
 # Node Clusters
 
 Status: **built.** The user docs are `website/docs/docs/ide.md`, Clusters. Issue
-[#476](https://github.com/chasegan/Kalix/issues/476). A few choices are marked for checking
-at user testing (see Context menu); what waits is under Later.
+[#476](https://github.com/chasegan/Kalix/issues/476). A few choices are open to change once
+modellers have used clusters (see Context menu); what waits is under Later.
 
 Clusters group nodes on the schematic map, so a modeller can collapse part of a large model
 into one icon and expand it again. A cluster has no section of its own: it is a name, in
-a `#@cluster` annotation above the header of each node in it (ADR-0010 §6.2). It is
+a `#@cluster` annotation above the header of each node in it (ADR-0010 §3, §6.2). It is
 IDE-only: no simulation code reads it (ADR-0010 §1).
 
 ```ini
@@ -16,7 +16,7 @@ type = storage
 
 #@cluster = teemburra
 [node.teemburra_offtake]
-type = user
+type = regulated_user
 ```
 
 A modeller works with clusters through the map's context menu: create, add to, remove
@@ -25,7 +25,7 @@ dragged like a node, and an expanded one by its name or proxy. A button on the m
 hides cluster boxes.
 
 A collapsed cluster draws as one icon at its members' centroid, a small stacked-card
-shape with its node count on it and its name below. Links to its members are drawn to the
+shape with its member count on it and its name below. Links to its members are drawn to the
 icon. An expanded cluster draws its members as usual on a translucent grey box, with a
 small copy of its icon and its name at the box's top left.
 
@@ -37,15 +37,15 @@ small copy of its icon and its name at the box's top left.
 - **Collapsed cluster:** a cluster drawn as one icon.
 - **Expanded cluster:** a cluster drawn as its members on a box.
 - **Icon:** the shape drawn for a collapsed cluster.
-- **Node count:** the number of members, drawn on the icon.
+- **Member count:** the number of members, drawn on the icon.
 - **Icon label:** the cluster's name, drawn under the icon.
 - **Box:** the translucent grey rectangle under an expanded cluster's members.
 - **Box name:** the cluster's name, drawn at the box's top left, after the proxy, looking
   like a node label.
-- **Proxy:** a small copy of the icon, node count included, drawn before the box name. The
-  user docs call it that, a small copy of the icon, and don't use "proxy".
+- **Proxy:** a small copy of the icon, member count included, drawn before the box name. The
+  user docs don't use "proxy": they say "a small copy of the icon", then "small icon".
 
-## Settled decisions (discussed October and November 2026)
+## Settled decisions
 
 ### Rules every case answers to
 
@@ -74,7 +74,7 @@ small copy of its icon and its name at the box's top left.
    Proposed). Everything starts collapsed on load, and so does a new cluster, even one
    just made from the map, since people may make several in a row. The nodes turning
    into an icon shows it worked. A three-state collapse button with a remembered
-   arrangement was dropped; it may return if user testing misses it. "Load" means
+   arrangement was dropped; it may return if modellers miss it. "Load" means
    opening a file: a reload in place keeps the state, as undo does. That is the
    auto-reload of a file changed on disk, and the optimiser's `Copy to Main Window`; both
    usually bring back the same clusters.
@@ -82,7 +82,7 @@ small copy of its icon and its name at the box's top left.
 6. **Showing or hiding boxes is view state built like node-label mode:** each map holds
    its own (`MapPanel`'s bound property), changed by a button on its `MapToolBar` or by
    View > Show Cluster Boxes, and never saved (ADR-0015 §3). The preference is only the
-   default for new maps, set in Preferences > Node Diagram.
+   default for new maps, set in File > Preferences > Editor > Node Diagram.
    With boxes hidden, an expanded cluster has no box, box name or proxy, so only its
    members draw and only they can be clicked. Collapsed icons still show. The context
    menu doesn't change: those members still offer `Remove from cluster`.
@@ -93,7 +93,7 @@ small copy of its icon and its name at the box's top left.
 
 8. **Cluster text follows the map's node-label mode.** In the "names" and "akas only"
    modes, the box name, proxy and icon label show. In the "hidden" mode there is no box
-   name or proxy, and the icon label shows on hover, like a node's. The node count is
+   name or proxy, and the icon label shows on hover, like a node's. The member count is
    always on the icon, like the text inside a node's shape.
 
 9. **No markers for overlapping boxes.** Numbered markers showing which box a node
@@ -119,7 +119,8 @@ small copy of its icon and its name at the box's top left.
 
 11. **The box name and proxy stand for the cluster** and behave like the icon: a click
     selects (all the members, when expanded) and takes the editor to the section of the
-    cluster's first member in the file; Shift-click adds; a drag moves.
+    cluster's first member in the file; Shift-click adds the cluster, or takes it away if
+    it is already selected; a drag moves.
 
 12. **Not offered:**
     - selecting a link drawn to an icon (several real links can share the line; expand
@@ -158,20 +159,20 @@ small copy of its icon and its name at the box's top left.
 
 ## Context menu
 
-The menu acts on the existing selection: a right-click doesn't change it. Each new item
-sits in its ADR-0002 §1 block and is absent when it can't apply (§4).
+The menu acts on the existing selection: a right-click doesn't change it. Each cluster
+item sits in its ADR-0002 §1 block and is absent when it can't apply (§4).
 
 | Block | Item | Shown when |
 |---|---|---|
-| ③ Clipboard | Cut, Copy *(existing)* | Unchanged; act on a collapsed cluster's members |
+| ③ Clipboard | Cut, Copy | As without clusters; they act on a collapsed cluster's members |
 | ④ Selection | `Select nodes ▸ Cluster` | A selected member of an expanded cluster |
 | ⑤ Create | `Create cluster…` | Visible nodes selected, and no collapsed cluster selected |
-| ⑥ Modify | `Rename` *(existing, node)* | Shown as now; enabled only when the one selected thing is a visible node |
+| ⑥ Modify | `Rename` (a node) | Always shown; enabled only when the one selected thing is a visible node |
 | ⑥ Modify | `Add to "x"`, or `Add to cluster ▸` with several targets | Visible nodes selected, and a target exists |
 | ⑥ Modify | `Remove from cluster` | A selected member of an expanded cluster, across any number of clusters |
 | ⑥ Modify | `Rename "x"…` | The selection is exactly one whole cluster |
 | ⑥ Modify | `Disband cluster(s)`, at the foot of the block | The selection holds a collapsed cluster, or a member of an expanded one |
-| ⑦ Destructive | Delete *(existing)* | Unchanged; acts on a collapsed cluster's members |
+| ⑦ Destructive | Delete | As without clusters; it acts on a collapsed cluster's members |
 | ⑧ View / state | `Collapse cluster(s)` | A selected member of an expanded cluster |
 | ⑧ View / state | `Expand cluster(s)` | A collapsed cluster selected |
 | ⑧ View / state | `Collapse all clusters`, `Expand all clusters` | Every map menu while the model has a cluster. All collapsed: Expand all only. All expanded: Collapse all only. Mixed: both |
@@ -180,16 +181,18 @@ Add's targets are the selected collapsed clusters if there are any, otherwise ev
 cluster except one that already holds all the selected nodes. Add and Remove act on the
 visible nodes only: the members of a selected collapsed cluster stay where they are. When
 a label names a cluster and a node has the same name, the label adds `(cluster)` after the
-name: `Rename "farm_3" (cluster)…`. One helper makes every cluster label (ADR-0003 §2.3).
+name: `Rename "farm_3" (cluster)…`. One helper makes every label that names or counts
+clusters (ADR-0003 §2.3).
 
-To check at user testing: the word "Disband"; leaving "cluster" out of labels; Add across
-clusters; Create moving members; the `Cluster` child label; the wording of the "all" items.
+Open to change once modellers have used clusters: the word "Disband"; leaving "cluster"
+out of labels; Add across clusters; Create moving members; the `Cluster` child label; the
+wording of the "all" items.
 
 ## Architecture
 
-Nothing is stored that isn't derived from the text at each reparse, except a session map
-of collapse state. Parsing, edits, menu rules and the cluster items the real menu holds
-are headless-tested; drawing and interaction sit on the existing map panel.
+Nothing is stored that isn't derived from the text at each reparse, except view state:
+which clusters are collapsed, and whether boxes show. Parsing, edits, menu rules, the
+cluster items the real menu holds, drawing and interaction are headless-tested.
 
 **Parsing** (`ModelParser`, `ModelNode`, `AnnotationKey`). `#@cluster` is read as `#@aka`
 is. With two lines on a node the last counts, and the linter says so. Unlike an empty
@@ -219,10 +222,10 @@ mention spelled differently from the first, naming it, so a stray spelling is fo
 
 **Edits** (`ClusterEdits`, `CommandExecutor`). Each is a pure function from text to text
 edits; `CommandExecutor` is the one place that applies them, once inside
-`beginAtomicEdit()`/`endAtomicEdit()`. Create and Add are one function. They read the text
-through `NodeSectionLocator`, not the model, so Rename and Disband reach a section that
-isn't on the map. An invalid name is refused with an error stating the rule, and never
-corrected. Edits match a cluster by its key. Create with a name that exists with other
+`beginAtomicEdit()`/`endAtomicEdit()`. Create is Add after a lookup of the existing
+spelling. They read the text through `NodeSectionLocator`, not the model, so Rename and
+Disband reach a section that isn't on the map. An invalid name is refused with an error
+stating the rule, and never corrected. Edits match a cluster by its key. Create with a name that exists with other
 capitalisation joins that cluster and writes its existing spelling, not the typed one, so
 mistyped capitals never rewrite a whole cluster. A Rename that merges into another cluster
 does the same. The existing spelling is the index's, so it is found only among clusters
@@ -238,6 +241,13 @@ comments; those comments belong to the section above, with or without the new li
 its first annotation (`NodeSectionLocator`), so the clipboard and Delete already carry
 `#@cluster`.
 
+**Menu** (`ClusterMenuRules`, `ClusterLabels`, `MapContextMenuManager`). `ClusterMenuRules`
+decides, as a pure function of the selection and the collapse state, which cluster items
+are offered and which nodes Add and Remove act on. It also says whether a rotation can
+start (rule 17). `ClusterLabels` makes the labels that name or count clusters.
+`MapContextMenuManager.buildMenu()` places the items in their blocks, and is what the tests
+read.
+
 **Collapse state** (`ClusterCollapse`, one per map panel, since only the map shows it) is
 a session map keyed by `ClusterKey`, not by a spelling, so a rename that changes only
 capitalisation keeps its state; entries are **never removed when a cluster vanishes**. Undo
@@ -245,14 +255,17 @@ is the editor's own text undo followed by a reparse, so a cluster that undo brin
 finds its old state. Create and Rename write entries explicitly: a new name starts
 collapsed, a rename to a new name copies the old name's state, and joining an existing
 cluster leaves its state alone. A paste on the map expands the clusters it pastes into
-(rule 16). **The state has one writer**, `ClusterCollapseManager` on the
-map panel: every collapse or expand, from the menu or from the selection rule, goes through
-it. It listens to the model and runs rule 10 after every selection event and reparse; a
-command writes the state, keeps the selection to rule 10, and tells the map once, after the
-selection is final; the menu only issues commands. A command that changes several nodes'
-selection does it in one batch (`HydrologicalModel.selectNodes`, `deselectNodes`), so the
-rule never sees it half made; rectangle selection is one such batch. Create and Rename hand it
-the index as it was before the edit, since only that says whether a name is new.
+(rule 16).
+
+**The state has one writer**, `ClusterCollapseManager` on the map panel: every collapse or
+expand, from the menu or from the selection rule, goes through it. It listens to the model
+and runs rule 10 after every selection event and reparse. A command writes the state,
+keeps the selection to rule 10, and tells the map once, after the selection is final; the
+menu only issues commands. Add is the exception: it writes no state, so it only deselects
+(rule 15). A command that changes several nodes' selection does it in one batch
+(`HydrologicalModel.selectNodes`, `deselectNodes`), so the rule never sees it half made;
+rectangle selection is one such batch. Create and Rename hand it the index as it was before
+the edit, since only that says whether a name is new.
 
 **Drawing order** (`MapRenderer`): links; loose nodes; for each cluster in order of its
 first mention in the file, its box and then its members; collapsed icons. Loose nodes draw
@@ -262,16 +275,18 @@ earlier cluster inside a later box is tinted too. Within each layer every shape 
 before any label, so no shape covers a label in its own layer; a loose node's label can
 still lie under a member's shape, the cost of keeping loose nodes under the boxes.
 `MapLayers` decides this order. Icons come after every layer: all their cards, then all
-their names. The label of the node under the mouse is held back and drawn last, over
-everything, so the label being read is never covered.
+their names. In the two label modes where hovering shows a label (akas only, hidden), that
+label is held back and drawn last, over everything, so the label being read is never
+covered. In names mode no label is held back.
 
 **Box bounds** are computed in screen space on every repaint. Nodes and labels are drawn at
 a fixed screen size and only positions scale, so a box's size relative to the map changes
 with zoom. Padding has to: keep selection halos clear of the border; keep rounded corners
 clear of the contents; cover each member's drawn label, with a small gap; and stay
-symmetric about the members. The room kept for a shape is the shape renderer's own stated
-reach, the furthest any node's selected border extends (the water drop's mitred tip), not a
-figure guessed elsewhere. Labels shown only on hover don't widen a box. The proxy and then
+symmetric about the members. The room kept for a shape is the greater of two reaches. One
+is the shape renderer's own stated reach, the furthest any node's selected border extends
+(the water drop's mitred tip), not a figure guessed elsewhere. The other is the link
+ring's. Labels shown only on hover don't widen a box. The proxy and then
 the box name sit in a band along the top, as tall as the taller of the two and mirrored at
 the bottom to keep the symmetry; a long name widens the box, and in hidden label mode there
 is no band. The proxy is 22 × 15 px with a 2 px stack and a 9 px count: about a name's
@@ -288,22 +303,20 @@ drawn once: solid if any of them is primary, and highlighted if any of them is s
 **Hit-testing** (`MapPanel`), in order: icon; node; proxy or box name, topmost first; a
 node's link ring (#435); link; empty space. Members of a collapsed cluster and their links
 drop out of every hit-test, hover and rectangle selection included. Rectangle selection
-picks an icon if the point it is drawn at lies inside. A selection made after an edit waits
-for the reparse, as Insert node's does. Where node shapes overlap, a click picks the one
-drawn on top. Icons, box names and proxies are found where they are drawn: `ClusterHandles`
-lays them out from the same `ClusterIcon` and `ClusterBox` geometry as `MapRenderer`, so a
-proxy that isn't drawn, or a box name with boxes hidden or in hidden label mode, is never
-hit. The panel measures
-text with its own font metrics, not the paint's, so a name's edge may differ by a pixel, and
-cards are hit as rectangles though drawn with rounded corners. No link ring is offered over
-an icon, box name or proxy.
+picks an icon if the point it is drawn at lies inside. Where node shapes overlap, a click
+picks the one drawn on top. Icons, box names and proxies are found where they are drawn:
+`ClusterHandles` lays them out from the same `ClusterIcon` and `ClusterBox` geometry as
+`MapRenderer`, so a proxy that isn't drawn, or a box name with boxes hidden or in hidden
+label mode, is never hit. The panel measures text with its own font metrics, not the
+paint's, so a name's edge may differ by a pixel, and cards are hit as rectangles though
+drawn with rounded corners. No link ring is offered over an icon, box name or proxy.
 
 **Locations** (`TextCoordinateUpdater.updateNodeCoordinates`). A drag moves each member by
 the same offset, as one atomic edit. It starts from a selected node, or from the icon, box
 name or proxy of a selected cluster, and the release after it doesn't move the editor. While
 dragging or rotating, members hidden in a collapsed cluster show as dotted ghosts in their
-shapes; an expanded cluster's members are visible, so they need none. For now a drag writes
-the `loc` property; once the IDE implements ADR-0010 §8, it writes whichever form each
+shapes; an expanded cluster's members are visible, so they need none. Until the IDE
+implements ADR-0010 §8, a drag writes the `loc` property; after that, whichever form each
 member has.
 
 ## Limitations (known, accepted)
@@ -322,6 +335,12 @@ member has.
   map expands (rule 16).
 - A `#@region` above a member is cut or deleted with it, invisibly when the cluster is
   collapsed. True for single nodes today.
+- The linter and the index can disagree on a cluster's first spelling when an earlier
+  section is malformed or incomplete: the index skips it, the linter doesn't.
+- Mouse moves and paints cost more with clusters, since each move lays out every collapsed
+  cluster's icon and every expanded cluster's box again, and each paint does the same. On a
+  5,000-node model with 50 clusters of 50, that is at most about 0.1 ms a move and 9 ms a
+  paint, with every cluster expanded; it grows with the clusters.
 
 ## Later
 

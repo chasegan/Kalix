@@ -173,7 +173,7 @@ A **cluster** groups nodes on the schematic. Like a window you minimise, a clust
 
 **Collapsed and expanded.** A collapsed cluster is drawn as one icon at the centre of its members: a small stack of cards showing how many members it has, with the cluster's name below. Links to its members are drawn to the icon. An expanded cluster draws its members as usual, on a grey box with its name and a small copy of the icon at the top left. Every cluster is collapsed when a file is opened, and so is a new one. Right-click for **Collapse cluster**, **Expand cluster**, **Collapse all clusters** and **Expand all clusters**. Which clusters are expanded is not saved.
 
-<figure markdown>
+<figure markdown class="kx-figure--plain">
 ![](../assets/docs-using-ide/clusters.png)
 <figcaption>farm collapsed into one icon; dam expanded on its box, with its name and a small icon at the top left.</figcaption>
 </figure>
@@ -184,7 +184,7 @@ With node labels or cluster boxes hidden, an expanded cluster has no name or sma
 
 **Paste** on the map keeps the `#@cluster` line: a pasted node joins the cluster of that name, which expands to show it. Text pasted into the editor joins the cluster too, but doesn't expand it.
 
-**Show or hide cluster boxes** with the button beside the node-label button on the map's own toolbar, or with View > Show Cluster Boxes. With boxes hidden, an expanded cluster shows only its nodes; collapsed clusters are unchanged. Each open map keeps its own setting, and it isn't saved; File > Preferences > Editor > Node Diagram sets whether a new map starts with boxes shown. Cluster names follow the node-label button: with labels hidden, a collapsed cluster shows its name when the mouse is over it.
+**Show or hide cluster boxes** with the button beside the node-label button on the map's own toolbar, or with View > Show Cluster Boxes. With boxes hidden, an expanded cluster shows only its nodes; collapsed clusters are unchanged. Each open map keeps its own setting, and it isn't saved; File > Preferences > Editor > Node Diagram sets whether a new map starts with boxes shown. A cluster's name shows and hides with the node-label button: with labels hidden, a collapsed cluster shows its name when the mouse is over it.
 
 Cluster names follow the [node name](conventions.md#node-names) rule. They are matched ignoring case, so `teemburra` and `Teemburra` are one cluster. The linter warns about an invalid cluster name, a node with two `#@cluster` lines, and one cluster spelled with different capitals.
 
