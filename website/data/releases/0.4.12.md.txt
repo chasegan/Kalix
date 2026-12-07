@@ -18,7 +18,7 @@ pip: "pip install kalix==0.4.12"
 - New! `ds_2` and above exist only where they have a link, and a splitter has a new `effluent` result. **Breaking:** a splitter, storage or field no longer has results for an outlet above `ds_1` that has no link, and its `dsflow` no longer counts water sent there; an expression that reads them stops the run. Link the outlet to a blackhole to keep them. See [Outlets](https://kalix.org/docs/conventions/#outlets).
 - Performance! `latch` and the `*_since` functions are about twice as fast.
 - IDE:
-    - `Copy image` and `Save image…` in the schematic's context menu give the whole node diagram at the current zoom, for reports and slides.
+    - `Copy image` and `Save image…` in the schematic's context menu give an image of the whole schematic at the current zoom, for reports and presentations.
     - The file tree shows from the first launch, with an Open Folder button while no folder is open. `File → Close Folder` closes the folder.
     - The linting button has left the main toolbar. Switch linting in `File → Preferences`.
     - Right-click, double-click and tooltips in the Run Manager and Optimiser trees work anywhere along a row, not only on its name.
