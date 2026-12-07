@@ -20,8 +20,8 @@ import java.util.function.Consumer;
 /**
  * What the project region shows while no folder is open: a line saying so and a button that
  * asks for a folder, centred in the region. A folder dragged in from the operating system is
- * opened too, and a file dragged in opens the folder it is in (issue #512). It is what a new user sees on the left of the window, so that the
- * file tree does not have to be discovered.
+ * opened too, and a file dragged in opens the folder it is in (issue #512). It is what a new
+ * user sees on the left of the window, so that the file tree does not have to be discovered.
  *
  * <p>The panel is painted in the tree's background colour, so the region is the same surface
  * with a folder open and without.
