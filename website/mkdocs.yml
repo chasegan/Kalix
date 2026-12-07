@@ -237,6 +237,7 @@ nav:
               - "0026 ds_2 and above exist only where defined": code/design/adrs/0026-outlets-above-ds-1-exist-only-where-defined.md
               - "0027 A past value is read only through a written offset": code/design/adrs/0027-a-past-value-is-read-only-through-a-written-offset.md
               - "0028 A run can stream its results": code/design/adrs/0028-a-run-can-stream-its-results.md
+              - "0030 Accept any case in the model file; store names lowercase": code/design/adrs/0030-accept-any-case-in-the-model-file.md
           - Website:
               - code/design/website/index.md
   # Contact (docs/contact.md) runs inside the Material theme but hides both
