@@ -21,6 +21,15 @@ interface FileViewHost {
     /** Whether the dialog is choosing a folder (files render disabled and unselectable). */
     boolean directoriesOnly();
 
+    /**
+     * What selecting {@code entry} gives the dialog: the entry itself, or {@code null} for a
+     * file while the dialog is choosing a folder, where files are shown for context only.
+     * The one statement of that rule, for both views and the dialog.
+     */
+    default FsEntry selectable(FsEntry entry) {
+        return entry != null && !entry.directory() && directoriesOnly() ? null : entry;
+    }
+
     /** Whether several entries may be selected at once (open mode only). */
     boolean allowsMultiSelect();
 

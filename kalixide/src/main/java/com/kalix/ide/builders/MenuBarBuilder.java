@@ -44,6 +44,8 @@ public class MenuBarBuilder {
         void newModel();
         void openModel();
         void openFolder();
+        void closeFolder();
+        boolean isFolderOpen();
         void saveModel();
         void saveAsModel();
         void saveAllModels();
@@ -220,6 +222,22 @@ public class MenuBarBuilder {
         fileMenu.add(createMenuItem("Open Model...", AppShortcut.OPEN_MODEL, e -> callbacks.openModel()));
         fileMenu.add(createMenuItem("Open Folder...", AppShortcut.OPEN_FOLDER,
                 e -> callbacks.openFolder()));
+        JMenuItem closeFolderItem = createMenuItem("Close Folder", e -> callbacks.closeFolder());
+        fileMenu.add(closeFolderItem);
+        fileMenu.addMenuListener(new MenuListener() {
+            @Override
+            public void menuSelected(MenuEvent e) {
+                closeFolderItem.setEnabled(callbacks.isFolderOpen());
+            }
+
+            @Override
+            public void menuDeselected(MenuEvent e) {
+            }
+
+            @Override
+            public void menuCanceled(MenuEvent e) {
+            }
+        });
 
         fileMenu.addSeparator();
         recentFilesSubmenu = new JMenu("Recent files");

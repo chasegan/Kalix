@@ -37,6 +37,14 @@ public record FsEntry(Path path, String name, boolean directory, long size, long
         return NaturalSortUtils.naturalCompare(a.name, b.name);
     };
 
+    /**
+     * An entry known by its path alone, before any listing has supplied its size and time,
+     * which are zero here. It stands for the entry until the listed one replaces it.
+     */
+    public static FsEntry unlisted(Path path, boolean directory) {
+        return new FsEntry(path, path.getFileName().toString(), directory, 0, 0);
+    }
+
     /** Hidden by the dot-prefix convention (consistent with the project tree; zero I/O). */
     public boolean hidden() {
         return name.startsWith(".");

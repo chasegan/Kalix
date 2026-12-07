@@ -13,6 +13,12 @@ import java.io.File;
  */
 public interface TreeHost {
 
+    /** Asks the user for a folder and opens it as the project folder. */
+    void chooseFolder();
+
+    /** Opens the given folder as the project folder. */
+    void openFolder(File folder);
+
     /** Opens the given file (e.g. as an editor tab). */
     void openFile(File file);
 

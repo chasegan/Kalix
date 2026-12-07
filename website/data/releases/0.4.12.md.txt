@@ -23,6 +23,8 @@ pip: "pip install kalix==0.4.12"
 - Performance! `latch` and the `*_since` functions are about twice as fast.
 - IDE:
     - A node's label is drawn over the shapes of the nodes around it (#495). A label that appears when the mouse is over a node is drawn over everything.
+    - `Copy image` and `Save image…` in the schematic's context menu give an image of the whole schematic at the current zoom, for reports and presentations.
+    - The file tree shows from the first launch, with an Open Folder button while no folder is open. `File → Close Folder` closes the folder.
     - The linting button has left the main toolbar. Switch linting in `File → Preferences`.
     - Right-click, double-click and tooltips in the Run Manager and Optimiser trees work anywhere along a row, not only on its name.
     - Every tree highlights the row under the pointer, as the file tree does.

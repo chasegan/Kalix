@@ -106,11 +106,38 @@ Loaded names carry no `file.<filename>` prefix, so they collate with runs by nam
   read the format off the chosen file's name and a deliberately typed extension always wins.
   `SaveNameExtensions` holds those rules as pure, tested functions (multi-part suffixes
   like `.res.csv` make this more than "cut at the last dot").
+- **Where a dialog starts**: `.startIn(dir)` says which folder to show. `.startSelecting(entry)`
+  opens on an entry selected among its siblings, so accepting at once gives it back; Open
+  Folder uses it to reopen on the open folder.
+- **Selecting by name**: a view asked to select a name keeps the request in a
+  `PendingSelection` until the listing shows it. The request ends when the entry is found,
+  the listing completes, the user selects something, or the view moves on. Both views use it;
+  do not keep a pending name in a view's own field.
+- **The columns' trail** ends at the folder the user last went to. A folder back along the
+  trail is already selected, so clicking it fires no selection event; `endTrailAtSelection`
+  handles that click, and Left.
 - **Migration complete (August 2026)**: no `JFileChooser` remains outside this package.
   New file/folder pickers must use `KalixFileDialog` — its entry points take any
   `Component` and resolve the owning window themselves.
 
 Key files: `KalixFileDialog.java`, `DirectoryLister.java`, `FileVisuals.java`
+
+### Project folder (#512)
+- `document/ProjectFolder` holds which folder is open, and is the only thing that does. It
+  owns no window and reads no preference, so it exists before any UI is built.
+- Everything else follows it by change listener: `ProjectTreePanel` shows the folder's tree,
+  or `NoFolderPanel` when none is open; `DocumentTabPane` and `DocumentWorkspaceView` relabel,
+  because same-named documents are told apart against the project folder; one listener in
+  `KalixIDE` saves the folder for the next launch and lists it under Recent folders.
+- A consumer that only needs the folder when it acts takes `projectFolder::get`. Do not read
+  it through the tree.
+- `KalixIDE.openProjectFolder` holds only what belongs to a folder the user asked for: showing
+  the tree region, and the status line. The folder restored at launch leaves the region as
+  the user left it, so that does not belong in a listener.
+- The region is shown with no folder open (it follows `ui.treeCollapsed`), and File > Close
+  Folder returns to that state.
+
+Key files: `ProjectFolder.java`, `ProjectTreePanel.java`, `NoFolderPanel.java`
 
 ### Manager Pattern Architecture
 Comprehensive refactoring using manager pattern:
@@ -216,6 +243,16 @@ Key files: `IniSyntax.java`, `AnnotationKey.java`, `ModelParser.java`, `NodeLabe
 - Nothing saves a map's gridlines, label mode or cluster boxes (ADR-0015 §3). The preferences `map.showGridlines`, `map.labelMode` and `map.showClusterBoxes` are only the defaults for new maps: Preferences > Node Diagram writes them and `KalixIDE.configureDocument` applies them once per document.
 
 Key files: `MapView.java`, `MapToolBar.java`, `MapPanel.java`
+
+### Node diagram image (#550)
+- Copy image and Save image… in the map's context menu give the whole diagram at the map's zoom, with its gridlines, label mode and background ("what you see"), at two image pixels to the map pixel. PNG is the only format.
+- `rendering/MapImage` measures the extent by drawing: one pass on a transparent image with gridlines off, then the box of painted pixels. It knows nothing of nodes or labels, so anything the renderer draws near the nodes is inside the image. Do not work the extent out from geometry.
+- `MapRenderer.forImage()` is a renderer that draws nothing as selected and no zoom and location readout. `MapPanel.renderImage` is the one caller, and passes no hover or selection rectangle.
+- An image holds at most `MapImage.MAX_PIXELS`. A diagram too large at two pixels is drawn at one, and one too large for that is refused with a message to zoom out. The search that measures the diagram is wider than the image, so it is drawn a strip at a time and has its own larger limit.
+- The two items are not offered for a model with no nodes (ADR-0002 §4). `MapImageActions.writePng` writes beside the file and moves over it, so a failed save leaves the old file.
+- A saved PNG records its pixels to the inch (`MapImage.Drawn.pixelsPerInch`: 192 at two image pixels to the map pixel, 96 at one), so a document places it at the size the map draws the diagram. It is written through PNG's own metadata; the JDK's PNG writer misreads the pixel size in the standard metadata. The clipboard carries no density.
+
+Key files: `MapImage.java`, `MapImageActions.java`, `ImageSelection.java`
 
 ### Context menus on rows and cells (#533)
 What a right-click selects is ADR-0002 §4 (amendment of 2026-12-02). The shared pieces:

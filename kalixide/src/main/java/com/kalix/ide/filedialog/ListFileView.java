@@ -51,8 +51,7 @@ final class ListFileView {
     private Path directory;
     private DirectoryLister.Handle handle;
     private boolean programmaticSelection;
-    /** One-shot: select this name on the next refilter (pasted-path selection). */
-    private String pendingSelectName;
+    private final PendingSelection pendingSelection = new PendingSelection();
 
     ListFileView(FileViewHost host) {
         this.host = host;
@@ -84,7 +83,8 @@ final class ListFileView {
             if (e.getValueIsAdjusting() || programmaticSelection) {
                 return;
             }
-            host.selectionChanged(selectableEntry(selectedEntry()));
+            pendingSelection.clear(); // the user's own selection stands
+            host.selectionChanged(host.selectable(selectedEntry()));
         });
         table.addMouseListener(new MouseAdapter() {
             @Override
@@ -120,6 +120,8 @@ final class ListFileView {
         }
         allEntries.clear();
         model.setEntries(List.of());
+        pendingSelection.clear();
+        pendingSelection.listingStarted();
         host.selectionChanged(null);
         handle = host.lister().list(dir,
             batch -> {
@@ -128,6 +130,7 @@ final class ListFileView {
                 refilter();
             },
             error -> {
+                pendingSelection.listingCompleted();
                 if (error != null) {
                     host.listingFailed(error);
                 }
@@ -152,18 +155,12 @@ final class ListFileView {
         programmaticSelection = true;
         try {
             model.setEntries(visible);
-            if (pendingSelectName != null) {
-                for (int modelRow = 0; modelRow < visible.size(); modelRow++) {
-                    if (visible.get(modelRow).name().equals(pendingSelectName)) {
-                        int viewRow = table.convertRowIndexToView(modelRow);
-                        table.setRowSelectionInterval(viewRow, viewRow);
-                        table.scrollRectToVisible(table.getCellRect(viewRow, 0, true));
-                        toNotify = visible.get(modelRow);
-                        break;
-                    }
-                }
-                // One-shot: consumed even when not found (the name may not exist here).
-                pendingSelectName = null;
+            PendingSelection.Found found = pendingSelection.take(visible);
+            if (found != null) {
+                int viewRow = table.convertRowIndexToView(found.index());
+                table.setRowSelectionInterval(viewRow, viewRow);
+                table.scrollRectToVisible(table.getCellRect(viewRow, 0, true));
+                toNotify = visible.get(found.index());
             } else {
                 for (FsEntry entry : selected) {
                     int modelRow = visible.indexOf(entry);
@@ -177,13 +174,13 @@ final class ListFileView {
             programmaticSelection = false;
         }
         if (toNotify != null) {
-            host.selectionChanged(selectableEntry(toNotify));
+            host.selectionChanged(host.selectable(toNotify));
         }
     }
 
     /** Selects the entry with this name (now, or when its listing batch arrives). */
     void selectName(String name) {
-        pendingSelectName = name;
+        pendingSelection.request(name, true);
         refilter();
     }
 
@@ -258,14 +255,6 @@ final class ListFileView {
         if (modelRow < model.entries.size()) {
             host.showEntryContextMenu(model.entries.get(modelRow), table, e.getX(), e.getY());
         }
-    }
-
-    /** In folder mode files render greyed and never count as the selection. */
-    private FsEntry selectableEntry(FsEntry entry) {
-        if (entry != null && !entry.directory() && host.directoriesOnly()) {
-            return null;
-        }
-        return entry;
     }
 
     /** Every column's value IS the entry, so the sorter compares real sizes/dates, not text. */

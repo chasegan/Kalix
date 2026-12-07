@@ -70,6 +70,8 @@ Ctrl+f in the model editor for **find**, or Ctrl+h for **find-and-replace**
 <figcaption>Copy Location in the schematic's context menu.</figcaption>
 </figure>
 
+**Copy image** and **Save image…** in the schematic map context menu give an image of the whole schematic for a report or a presentation. Copy image puts the image on the clipboard, and Save image… writes it to a PNG file. The image holds every node and label, including those outside the window. It is drawn at the current zoom, so zoom in first to spread the nodes out, or zoom out to bring them together. It is drawn with the map's gridlines, node labels and theme as they are set, and without the selection. A schematic too large to draw at the current zoom is refused with a message, and zooming out makes it smaller.
+
 Use the **Navigate Back** and **Navigate Forward** buttons to flick back and forth between locations you have visited in the model file.
 
 <figure markdown>

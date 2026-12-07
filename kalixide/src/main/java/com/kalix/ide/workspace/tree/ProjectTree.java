@@ -119,6 +119,13 @@ public class ProjectTree extends JTree {
         fsWatcher.watch(root.toPath());
     }
 
+    /** Closes the open folder: stops the watcher and empties the tree. */
+    public void closeFolder() {
+        fsWatcher.stop();
+        model = null;
+        setModel(null);
+    }
+
     /**
      * Stops watching and releases resources. Call when disposing the host window.
      */

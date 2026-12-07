@@ -25,6 +25,7 @@ import com.kalix.ide.document.DocumentWorkspaceView;
 import com.kalix.ide.document.ErrorLogDocument;
 import com.kalix.ide.document.KalixDocument;
 import com.kalix.ide.document.OpenModel;
+import com.kalix.ide.document.ProjectFolder;
 import com.kalix.ide.editor.EnhancedTextEditor;
 import com.kalix.ide.handlers.FileDropHandler;
 import com.kalix.ide.logging.Logging;
@@ -152,6 +153,8 @@ public class KalixIDE extends JFrame implements MenuBarBuilder.MenuBarCallbacks 
     private Supplier<INIModelParser.ParsedModel> modelSupplier;
     private ParameterSheetWindow parameterSheetWindow;
     private WorkspacePanel workspacePanel;
+    /** Which folder is open. The tree, the tabs and the managers follow it. */
+    private final ProjectFolder projectFolder = new ProjectFolder();
     private ProjectTreePanel projectTreePanel;
     private DocumentTabPane documentTabPane;
     private JLabel statusLabel;
@@ -229,7 +232,6 @@ public class KalixIDE extends JFrame implements MenuBarBuilder.MenuBarCallbacks 
         setupWindowListeners();
         setupGlobalKeyBindings();
 
-        finaliseComponents();
         
         // Note: Split pane divider position loading removed - using simple grid layout now
 
@@ -251,13 +253,9 @@ public class KalixIDE extends JFrame implements MenuBarBuilder.MenuBarCallbacks 
         // Restore the last opened project folder, if any.
         String savedFolder = PreferenceKeys.UI_WORKSPACE_FOLDER.get();
         if (!savedFolder.isEmpty()) {
-            File folder = new File(savedFolder);
-            if (folder.isDirectory()) {
-                projectTreePanel.openFolder(folder);
-                recentFoldersManager.addRecentFile(folder.getAbsolutePath());
-                // Reveal the active document in the just-loaded tree.
-                revealActiveFileInTree();
-            }
+            // A saved folder that is gone is not opened, and the tree shows its no-folder
+            // state. It stays saved, so a drive that is mounted again is found next launch.
+            projectFolder.open(new File(savedFolder));
         }
     }
     
@@ -307,7 +305,7 @@ public class KalixIDE extends JFrame implements MenuBarBuilder.MenuBarCallbacks 
         );
         recentFoldersManager = new RecentFilesManager(
             prefs,
-            this::loadModelFolder,
+            path -> openProjectFolder(new File(path)),
             () -> updateStatus(AppConstants.STATUS_RECENT_FOLDERS_CLEARED),
             AppConstants.RECENT_FOLDER_PREF_PREFIX,
             "Folder"
@@ -346,7 +344,7 @@ public class KalixIDE extends JFrame implements MenuBarBuilder.MenuBarCallbacks 
 
         // The enumerable view of the open models, for windows that must let the user
         // choose a target rather than silently assume the active tab (the Optimiser).
-        workspace = new DocumentWorkspaceView(documentManager, this::projectRootForLabels);
+        workspace = new DocumentWorkspaceView(documentManager, projectFolder);
 
         statusLabel = new JLabel(AppConstants.STATUS_READY);
         statusLabel.setBorder(BorderFactory.createEmptyBorder(
@@ -383,7 +381,15 @@ public class KalixIDE extends JFrame implements MenuBarBuilder.MenuBarCallbacks 
             this::onActiveDocumentFileChanged,
             fileWatcherManager
         );
-        // NOTE: projectDirectorySupplier is registered in the finaliseComponents step
+        // Remember the open folder for the next launch and list it under File > Recent
+        // folders, however it came to be open. Forget it for the next launch when it is closed.
+        projectFolder.addChangeListener(() -> {
+            File folder = projectFolder.get();
+            PreferenceKeys.UI_WORKSPACE_FOLDER.set(folder != null ? folder.getAbsolutePath() : "");
+            if (folder != null) {
+                recentFoldersManager.addRecentFile(folder.getAbsolutePath());
+            }
+        });
 
         fileDropHandler = new FileDropHandler(fileOperations, statusReporter);
         versionChecker = new VersionChecker(statusReporter);
@@ -395,7 +401,7 @@ public class KalixIDE extends JFrame implements MenuBarBuilder.MenuBarCallbacks 
             progressBar,
             this,
             fileOperations::getCurrentWorkingDirectory,
-            fileOperations::getCurrentProjectDirectory
+            projectFolder::get
         );
 
         // Kill resident kalixcli sessions on ANY JVM exit - exitApplication is only one
@@ -427,10 +433,6 @@ public class KalixIDE extends JFrame implements MenuBarBuilder.MenuBarCallbacks 
         // Keep the file watcher tracking every open document's file (all tabs auto-reload).
         documentManager.addDocumentOpenedListener(doc -> refreshWatchedFiles());
         documentManager.addDocumentClosedListener(doc -> refreshWatchedFiles());
-    }
-
-    private void finaliseComponents() {
-        fileOperations.registerProjectDirectorySupplier(projectTreePanel::getRootFile);
     }
 
     /**
@@ -821,6 +823,16 @@ public class KalixIDE extends JFrame implements MenuBarBuilder.MenuBarCallbacks 
     private WorkspacePanel buildWorkspacePanel() {
         projectTreePanel = new ProjectTreePanel(new TreeHost() {
             @Override
+            public void chooseFolder() {
+                KalixIDE.this.openFolder();
+            }
+
+            @Override
+            public void openFolder(File folder) {
+                openProjectFolder(folder);
+            }
+
+            @Override
             public void openFile(File file) {
                 fileOperations.loadModelFile(file);
             }
@@ -855,7 +867,7 @@ public class KalixIDE extends JFrame implements MenuBarBuilder.MenuBarCallbacks 
             public void pathMoved(File oldPath, File newPath) {
                 relinkOpenDocuments(oldPath, newPath);
             }
-        });
+        }, projectFolder);
         // Apply the persisted "show hidden files" choice before any folder is restored into the tree.
         projectTreePanel.setShowHidden(isShowHiddenFiles());
         // The contextual-view region's width and collapsed state are shared across all
@@ -874,13 +886,13 @@ public class KalixIDE extends JFrame implements MenuBarBuilder.MenuBarCallbacks 
             documentManager,
             this::requestCloseDocument,
             this::showTabContextMenu,
-            projectTreePanel::getRootFile,
+            projectFolder,
             contextSplitCoordinator
         );
 
         workspacePanel = new WorkspacePanel(
             projectTreePanel, documentTabPane,
-            PreferenceKeys.UI_TREE_WIDTH.get(), computeInitialTreeCollapsed());
+            PreferenceKeys.UI_TREE_WIDTH.get(), PreferenceKeys.UI_TREE_COLLAPSED.get());
 
         workspacePanel.setLayoutChangeListener((treeWidth, treeCollapsed) -> {
             PreferenceKeys.UI_TREE_WIDTH.set(treeWidth);
@@ -888,25 +900,6 @@ public class KalixIDE extends JFrame implements MenuBarBuilder.MenuBarCallbacks 
         });
 
         return workspacePanel;
-    }
-
-    /**
-     * The tree region's initial collapsed state: collapsed whenever there is no valid saved
-     * folder to restore (regardless of the saved collapse preference); otherwise the saved
-     * preference. Passing this as the {@code WorkspacePanel} constructor's initial state means
-     * a folderless launch does not overwrite the user's saved collapse preference.
-     */
-    private boolean computeInitialTreeCollapsed() {
-        if (!savedFolderIsValid()) {
-            return true;
-        }
-        return PreferenceKeys.UI_TREE_COLLAPSED.get();
-    }
-
-    /** @return true if the saved workspace folder preference points at an existing directory */
-    private boolean savedFolderIsValid() {
-        String folder = PreferenceKeys.UI_WORKSPACE_FOLDER.get();
-        return !folder.isEmpty() && new File(folder).isDirectory();
     }
 
     /**
@@ -1214,21 +1207,18 @@ public class KalixIDE extends JFrame implements MenuBarBuilder.MenuBarCallbacks 
     }
 
     /**
-     * Loads a model folder into the project tree and syncs the surrounding UI state.
-     * Shared by the "Open Folder..." action and the recent folders manager callback.
-     *
-     * @param folderPath The absolute path to the folder to load
+     * Opens a folder the user asked for and shows the tree region: a folder picked in the
+     * Open Folder dialog, dropped on the region, or taken from File > Recent folders. Showing
+     * the region is for a folder the user asked for. The folder restored at launch leaves the
+     * region as the user left it.
      */
-    private void loadModelFolder(String folderPath) {
-        projectTreePanel.openFolder(folderPath);
-        PreferenceKeys.UI_WORKSPACE_FOLDER.set(folderPath);
-        // Always auto-expand the tree region on opening a folder, and sync the toolbar toggle.
-        if (workspacePanel != null) {
-            workspacePanel.setTreeCollapsed(false);
+    private void openProjectFolder(File folder) {
+        if (!projectFolder.open(folder)) {
+            updateStatus("Folder not found: " + folder.getAbsolutePath());
+            return;
         }
+        workspacePanel.setTreeCollapsed(false);
         syncToggleButtonStates();
-        revealActiveFileInTree();
-        File folder = new File(folderPath);
         updateStatus("Opened folder: " + folder.getName());
     }
 
@@ -1259,15 +1249,32 @@ public class KalixIDE extends JFrame implements MenuBarBuilder.MenuBarCallbacks 
      */
     @Override
     public void openFolder() {
-        File current = projectTreePanel.getRootFile();
+        // The dialog opens on the open folder, selected among its siblings: choosing at once
+        // changes nothing, and a sibling is one click away.
         KalixFileDialog.chooseFolder(this)
             .title("Open Folder")
-            .startIn(current != null ? current.getParentFile() : null)
+            .startSelecting(projectFolder.get())
             .show()
-            .ifPresent(folder -> {
-                loadModelFolder(folder.getAbsolutePath());
-                recentFoldersManager.addRecentFile(folder.getAbsolutePath());
-            });
+            .ifPresent(this::openProjectFolder);
+    }
+
+    /**
+     * Closes the project folder and forgets it, so the next launch opens none. The tree region
+     * stays as it is, shown or hidden, and open documents are untouched.
+     */
+    @Override
+    public void closeFolder() {
+        File folder = projectFolder.get();
+        if (folder == null) {
+            return;
+        }
+        projectFolder.close();
+        updateStatus("Closed folder: " + folder.getName());
+    }
+
+    @Override
+    public boolean isFolderOpen() {
+        return projectFolder.get() != null;
     }
 
     /**
@@ -1573,17 +1580,9 @@ public class KalixIDE extends JFrame implements MenuBarBuilder.MenuBarCallbacks 
         if (workspacePanel == null) {
             return;
         }
-        if (workspacePanel.isTreeCollapsed()) {
-            // Showing the tree: if no folder is open, prompt for one (which expands on success);
-            // otherwise just expand. So an empty tree is never shown.
-            if (projectTreePanel.getRootFile() == null) {
-                openFolder();
-            } else {
-                workspacePanel.setTreeCollapsed(false);
-            }
-        } else {
-            workspacePanel.setTreeCollapsed(true);
-        }
+        // A plain show/hide: with no folder open the region shows its no-folder message, which
+        // offers to open one.
+        workspacePanel.setTreeCollapsed(!workspacePanel.isTreeCollapsed());
         syncToggleButtonStates();
         updateStatus(workspacePanel.isTreeCollapsed() ? "File tree hidden" : "File tree shown");
     }
@@ -1592,7 +1591,7 @@ public class KalixIDE extends JFrame implements MenuBarBuilder.MenuBarCallbacks 
     public boolean isFileTreeVisible() {
         // Before the workspace panel exists (toolbar build), fall back to the effective initial
         // state so the toolbar button starts correct.
-        return workspacePanel != null ? !workspacePanel.isTreeCollapsed() : !computeInitialTreeCollapsed();
+        return workspacePanel != null ? !workspacePanel.isTreeCollapsed() : !PreferenceKeys.UI_TREE_COLLAPSED.get();
     }
 
     @Override
@@ -1861,7 +1860,7 @@ public class KalixIDE extends JFrame implements MenuBarBuilder.MenuBarCallbacks 
     public void showOptimisation() {
         OptimisationWindow.showOptimisationWindow(this, stdioTaskManager, statusReporter,
             progressBar,
-            fileOperations::getCurrentProjectDirectory,
+            projectFolder::get,
             workspace,
             this::writeModelTextTo);
     }
@@ -1875,16 +1874,6 @@ public class KalixIDE extends JFrame implements MenuBarBuilder.MenuBarCallbacks 
      *
      * @return {@code false} if the target is no longer an open document
      */
-    /**
-     * The open project folder for label disambiguation, or {@code null} if there is none.
-     *
-     * <p>Read on demand rather than captured: the model registry is built before the
-     * project tree exists.</p>
-     */
-    private File projectRootForLabels() {
-        return projectTreePanel != null ? projectTreePanel.getRootFile() : null;
-    }
-
     private boolean writeModelTextTo(OpenModel target, String text) {
         KalixDocument document = documentManager.resolve(target);
         if (document == null) {
