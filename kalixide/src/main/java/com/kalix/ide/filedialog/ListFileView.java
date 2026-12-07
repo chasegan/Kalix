@@ -84,7 +84,7 @@ final class ListFileView {
                 return;
             }
             pendingSelection.clear(); // the user's own selection stands
-            host.selectionChanged(selectableEntry(selectedEntry()));
+            host.selectionChanged(host.selectable(selectedEntry()));
         });
         table.addMouseListener(new MouseAdapter() {
             @Override
@@ -174,7 +174,7 @@ final class ListFileView {
             programmaticSelection = false;
         }
         if (toNotify != null) {
-            host.selectionChanged(selectableEntry(toNotify));
+            host.selectionChanged(host.selectable(toNotify));
         }
     }
 
@@ -255,14 +255,6 @@ final class ListFileView {
         if (modelRow < model.entries.size()) {
             host.showEntryContextMenu(model.entries.get(modelRow), table, e.getX(), e.getY());
         }
-    }
-
-    /** In folder mode files render greyed and never count as the selection. */
-    private FsEntry selectableEntry(FsEntry entry) {
-        if (entry != null && !entry.directory() && host.directoriesOnly()) {
-            return null;
-        }
-        return entry;
     }
 
     /** Every column's value IS the entry, so the sorter compares real sizes/dates, not text. */

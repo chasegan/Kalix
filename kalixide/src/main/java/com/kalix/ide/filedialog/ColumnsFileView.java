@@ -201,6 +201,15 @@ final class ColumnsFileView {
         });
     }
 
+    /**
+     * What going into {@code folder} gives the dialog. A dialog choosing a folder has that
+     * folder selected. A dialog choosing a file has nothing selected until a file is picked
+     * in the folder's column.
+     */
+    private FsEntry enteredFolder(FsEntry folder) {
+        return host.directoriesOnly() ? folder : null;
+    }
+
     private int indexOf(BrowserColumn column) {
         return columns.indexOf(column);
     }
@@ -393,8 +402,7 @@ final class ColumnsFileView {
                 programmaticSelection = false;
             }
             if (toReport != null) {
-                host.selectionChanged(
-                    !toReport.directory() && host.directoriesOnly() ? null : toReport);
+                host.selectionChanged(host.selectable(toReport));
             }
         }
 
@@ -447,12 +455,12 @@ final class ColumnsFileView {
                 trail.repaint();
                 scrollToEnd();
                 host.directoryShown(entry.path());
-                host.selectionChanged(host.directoriesOnly() ? entry : null);
+                host.selectionChanged(enteredFolder(entry));
             } else {
                 truncate(myIndex + 1);
                 trail.revalidate();
                 trail.repaint();
-                host.selectionChanged(host.directoriesOnly() ? null : entry);
+                host.selectionChanged(host.selectable(entry));
             }
         }
 
@@ -479,7 +487,7 @@ final class ColumnsFileView {
             trail.revalidate();
             trail.repaint();
             host.directoryShown(entry.path());
-            host.selectionChanged(host.directoriesOnly() ? entry : null);
+            host.selectionChanged(enteredFolder(entry));
         }
 
         private final class ColumnCellRenderer extends DefaultListCellRenderer {
