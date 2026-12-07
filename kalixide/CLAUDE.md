@@ -240,6 +240,14 @@ Key files: `IniSyntax.java`, `ModelParser.java`, `NodeLabelMode.java`, `MapToolB
 
 Key files: `MapView.java`, `MapToolBar.java`, `MapPanel.java`
 
+### Node diagram image (#550)
+- Copy image and Save image… in the map's context menu give the whole diagram at the map's zoom, with its gridlines, label mode and background ("what you see"), at two image pixels to the map pixel. PNG is the only format.
+- `rendering/MapImage` measures the extent by drawing: one pass on a transparent image with gridlines off, then the box of painted pixels. It knows nothing of nodes or labels, so anything the renderer draws near the nodes is inside the image. Do not work the extent out from geometry.
+- `MapRenderer.forImage()` is a renderer that draws nothing as selected and no zoom and location readout. `MapPanel.renderImage` is the one caller, and passes no hover or selection rectangle.
+- An image holds at most `MapImage.MAX_PIXELS`. A diagram too large at two pixels is drawn at one, and one too large for that is refused with a message to zoom out.
+
+Key files: `MapImage.java`, `MapImageActions.java`, `ImageSelection.java`
+
 ### Context menus on rows and cells (#533)
 What a right-click selects is ADR-0002 §4 (amendment of 2026-12-02). The shared pieces:
 - A menu that acts on rows or cells is opened from a listener: select, then show. It is not set as a component popup menu, which Swing opens before any mouse listener can move the selection. `components/PopupTriggerListener` is the one popup-trigger check (press and release); do not hand-roll the pair.
