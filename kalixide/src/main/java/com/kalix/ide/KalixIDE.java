@@ -820,6 +820,16 @@ public class KalixIDE extends JFrame implements MenuBarBuilder.MenuBarCallbacks 
     private WorkspacePanel buildWorkspacePanel() {
         projectTreePanel = new ProjectTreePanel(new TreeHost() {
             @Override
+            public void chooseFolder() {
+                KalixIDE.this.openFolder();
+            }
+
+            @Override
+            public void openFolder(File folder) {
+                openProjectFolder(folder);
+            }
+
+            @Override
             public void openFile(File file) {
                 fileOperations.loadModelFile(file);
             }
@@ -879,7 +889,7 @@ public class KalixIDE extends JFrame implements MenuBarBuilder.MenuBarCallbacks 
 
         workspacePanel = new WorkspacePanel(
             projectTreePanel, documentTabPane,
-            PreferenceKeys.UI_TREE_WIDTH.get(), computeInitialTreeCollapsed());
+            PreferenceKeys.UI_TREE_WIDTH.get(), PreferenceKeys.UI_TREE_COLLAPSED.get());
 
         workspacePanel.setLayoutChangeListener((treeWidth, treeCollapsed) -> {
             PreferenceKeys.UI_TREE_WIDTH.set(treeWidth);
@@ -887,25 +897,6 @@ public class KalixIDE extends JFrame implements MenuBarBuilder.MenuBarCallbacks 
         });
 
         return workspacePanel;
-    }
-
-    /**
-     * The tree region's initial collapsed state: collapsed whenever there is no valid saved
-     * folder to restore (regardless of the saved collapse preference); otherwise the saved
-     * preference. Passing this as the {@code WorkspacePanel} constructor's initial state means
-     * a folderless launch does not overwrite the user's saved collapse preference.
-     */
-    private boolean computeInitialTreeCollapsed() {
-        if (!savedFolderIsValid()) {
-            return true;
-        }
-        return PreferenceKeys.UI_TREE_COLLAPSED.get();
-    }
-
-    /** @return true if the saved workspace folder preference points at an existing directory */
-    private boolean savedFolderIsValid() {
-        String folder = PreferenceKeys.UI_WORKSPACE_FOLDER.get();
-        return !folder.isEmpty() && new File(folder).isDirectory();
     }
 
     /**
@@ -1263,10 +1254,13 @@ public class KalixIDE extends JFrame implements MenuBarBuilder.MenuBarCallbacks 
             .title("Open Folder")
             .startIn(current != null ? current.getParentFile() : null)
             .show()
-            .ifPresent(folder -> {
-                loadModelFolder(folder.getAbsolutePath());
-                recentFoldersManager.addRecentFile(folder.getAbsolutePath());
-            });
+            .ifPresent(this::openProjectFolder);
+    }
+
+    /** Opens a folder the user picked or dropped, and lists it under File > Recent folders. */
+    private void openProjectFolder(File folder) {
+        loadModelFolder(folder.getAbsolutePath());
+        recentFoldersManager.addRecentFile(folder.getAbsolutePath());
     }
 
     /**
@@ -1572,17 +1566,9 @@ public class KalixIDE extends JFrame implements MenuBarBuilder.MenuBarCallbacks 
         if (workspacePanel == null) {
             return;
         }
-        if (workspacePanel.isTreeCollapsed()) {
-            // Showing the tree: if no folder is open, prompt for one (which expands on success);
-            // otherwise just expand. So an empty tree is never shown.
-            if (projectTreePanel.getRootFile() == null) {
-                openFolder();
-            } else {
-                workspacePanel.setTreeCollapsed(false);
-            }
-        } else {
-            workspacePanel.setTreeCollapsed(true);
-        }
+        // A plain show/hide: with no folder open the region shows its no-folder message, which
+        // offers to open one.
+        workspacePanel.setTreeCollapsed(!workspacePanel.isTreeCollapsed());
         syncToggleButtonStates();
         updateStatus(workspacePanel.isTreeCollapsed() ? "File tree hidden" : "File tree shown");
     }
@@ -1591,7 +1577,7 @@ public class KalixIDE extends JFrame implements MenuBarBuilder.MenuBarCallbacks 
     public boolean isFileTreeVisible() {
         // Before the workspace panel exists (toolbar build), fall back to the effective initial
         // state so the toolbar button starts correct.
-        return workspacePanel != null ? !workspacePanel.isTreeCollapsed() : !computeInitialTreeCollapsed();
+        return workspacePanel != null ? !workspacePanel.isTreeCollapsed() : !PreferenceKeys.UI_TREE_COLLAPSED.get();
     }
 
     @Override

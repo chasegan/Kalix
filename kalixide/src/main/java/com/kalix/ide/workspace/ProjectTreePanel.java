@@ -11,6 +11,7 @@ import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.UIManager;
 import java.awt.BorderLayout;
+import java.awt.CardLayout;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Font;
@@ -24,16 +25,21 @@ import java.io.File;
  * <p>The header uses the default label font in bold on the menu bar's background colour, so it
  * reads as part of the menu's solid style rather than inventing a new visual language.
  *
- * <p>There is no empty state: the region is kept collapsed whenever no folder is open, and
- * showing it always opens a folder first, so an empty tree is never displayed.
+ * <p>While no folder is open the region shows a {@link NoFolderPanel} in place of the header
+ * and tree. No folder is open on a first launch, and on a launch whose saved folder is gone.
+ * Nothing closes a folder, so once one is open the tree stays.
  */
 public class ProjectTreePanel extends JPanel {
 
+    private static final String NO_FOLDER_CARD = "noFolder";
+    private static final String TREE_CARD = "tree";
+
+    private final CardLayout cards = new CardLayout();
     private final ProjectTree tree;
     private final JLabel header = new JLabel();
 
     public ProjectTreePanel(TreeHost host) {
-        super(new BorderLayout());
+        setLayout(cards);
 
         header.setBorder(BorderFactory.createEmptyBorder(6, 10, 6, 10));
         applyHeaderStyle();
@@ -48,8 +54,13 @@ public class ProjectTreePanel extends JPanel {
         scroll.setBorder(null);
         scroll.putClientProperty("JScrollPane.smoothScrolling", Boolean.TRUE);
 
-        add(header, BorderLayout.NORTH);
-        add(TreeHoverHighlight.layerAround(scroll), BorderLayout.CENTER);
+        JPanel folder = new JPanel(new BorderLayout());
+        folder.add(header, BorderLayout.NORTH);
+        folder.add(TreeHoverHighlight.layerAround(scroll), BorderLayout.CENTER);
+
+        // The first card added is the one shown, so the region starts with no folder open.
+        add(new NoFolderPanel(host::chooseFolder, host::openFolder), NO_FOLDER_CARD);
+        add(folder, TREE_CARD);
     }
 
     /** Opens the given folder: loads the tree and sets the header to the folder name. */
@@ -57,12 +68,16 @@ public class ProjectTreePanel extends JPanel {
         openFolder(new File(root));
     }
 
-    /** Opens the given folder: loads the tree and sets the header to the folder name. */
+    /**
+     * Opens the given folder: loads the tree, sets the header to the folder name, and shows
+     * both in place of the no-folder message.
+     */
     public void openFolder(File root) {
         tree.openFolder(root);
         String name = root.getName();
         header.setText(name.isEmpty() ? root.getAbsolutePath() : name);
         header.setToolTipText(root.getAbsolutePath());
+        cards.show(this, TREE_CARD);
     }
 
     /** @return the currently open root folder, or {@code null} if none */

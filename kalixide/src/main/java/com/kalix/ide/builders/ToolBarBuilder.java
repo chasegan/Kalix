@@ -204,9 +204,9 @@ public class ToolBarBuilder {
     }
 
     /**
-     * Creates the file-tree toggle. Selected = tree visible. Because showing the tree with no
-     * folder open triggers an open-folder dialog, the button's state is read back from the
-     * callback after toggling rather than simply inverted.
+     * Creates the file-tree toggle. Selected = tree visible. The button's state is read back
+     * from the callback after toggling rather than simply inverted, so it cannot drift from
+     * the region it shows and hides.
      */
     private JToggleButton createFileTreeToggleButton() {
         FontIcon icon = FontIcon.of(KalixIcon.FOLDER_TREE, AppConstants.TOOLBAR_ICON_SIZE);
