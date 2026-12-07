@@ -253,11 +253,9 @@ public class KalixIDE extends JFrame implements MenuBarBuilder.MenuBarCallbacks 
         // Restore the last opened project folder, if any.
         String savedFolder = PreferenceKeys.UI_WORKSPACE_FOLDER.get();
         if (!savedFolder.isEmpty()) {
-            // A saved folder that is gone is not opened, and the tree shows its no-folder state.
-            File folder = new File(savedFolder);
-            if (projectFolder.open(folder)) {
-                recentFoldersManager.addRecentFile(folder.getAbsolutePath());
-            }
+            // A saved folder that is gone is not opened, and the tree shows its no-folder
+            // state. It stays saved, so a drive that is mounted again is found next launch.
+            projectFolder.open(new File(savedFolder));
         }
     }
     
@@ -307,7 +305,7 @@ public class KalixIDE extends JFrame implements MenuBarBuilder.MenuBarCallbacks 
         );
         recentFoldersManager = new RecentFilesManager(
             prefs,
-            this::loadModelFolder,
+            path -> openProjectFolder(new File(path)),
             () -> updateStatus(AppConstants.STATUS_RECENT_FOLDERS_CLEARED),
             AppConstants.RECENT_FOLDER_PREF_PREFIX,
             "Folder"
@@ -384,10 +382,14 @@ public class KalixIDE extends JFrame implements MenuBarBuilder.MenuBarCallbacks 
             fileWatcherManager
         );
         fileOperations.registerProjectDirectorySupplier(projectFolder::get);
-        // Remember the open folder for the next launch, and forget it when it is closed.
+        // Remember the open folder for the next launch and list it under File > Recent
+        // folders, however it came to be open. Forget it for the next launch when it is closed.
         projectFolder.addChangeListener(() -> {
             File folder = projectFolder.get();
             PreferenceKeys.UI_WORKSPACE_FOLDER.set(folder != null ? folder.getAbsolutePath() : "");
+            if (folder != null) {
+                recentFoldersManager.addRecentFile(folder.getAbsolutePath());
+            }
         });
 
         fileDropHandler = new FileDropHandler(fileOperations, statusReporter);
@@ -1205,22 +1207,17 @@ public class KalixIDE extends JFrame implements MenuBarBuilder.MenuBarCallbacks 
     }
 
     /**
-     * Opens a folder the user asked for and shows the tree region. Shared by the "Open
-     * Folder..." action, a folder dropped on the region, and the recent folders manager
-     * callback. Showing the region is for a folder the user asked for: the folder restored at
-     * launch leaves the region as the user left it.
-     *
-     * @param folderPath The absolute path to the folder to load
+     * Opens a folder the user asked for and shows the tree region: a folder picked in the
+     * Open Folder dialog, dropped on the region, or taken from File > Recent folders. Showing
+     * the region is for a folder the user asked for. The folder restored at launch leaves the
+     * region as the user left it.
      */
-    private void loadModelFolder(String folderPath) {
-        File folder = new File(folderPath);
+    private void openProjectFolder(File folder) {
         if (!projectFolder.open(folder)) {
-            updateStatus("Folder not found: " + folderPath);
+            updateStatus("Folder not found: " + folder.getAbsolutePath());
             return;
         }
-        if (workspacePanel != null) {
-            workspacePanel.setTreeCollapsed(false);
-        }
+        workspacePanel.setTreeCollapsed(false);
         syncToggleButtonStates();
         updateStatus("Opened folder: " + folder.getName());
     }
@@ -1278,12 +1275,6 @@ public class KalixIDE extends JFrame implements MenuBarBuilder.MenuBarCallbacks 
     @Override
     public boolean isFolderOpen() {
         return projectFolder.get() != null;
-    }
-
-    /** Opens a folder the user picked or dropped, and lists it under File > Recent folders. */
-    private void openProjectFolder(File folder) {
-        loadModelFolder(folder.getAbsolutePath());
-        recentFoldersManager.addRecentFile(folder.getAbsolutePath());
     }
 
     /**
