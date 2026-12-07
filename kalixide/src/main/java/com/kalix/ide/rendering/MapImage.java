@@ -25,6 +25,12 @@ public final class MapImage {
      */
     public static final int SCALE = 2;
 
+    /**
+     * Map pixels to the inch, for placing an image on a page: the density Windows and the
+     * web give a screen pixel.
+     */
+    private static final int MAP_PIXELS_PER_INCH = 96;
+
     /** Clear space around the diagram, in map pixels. */
     static final int MARGIN = 16;
 
@@ -65,6 +71,20 @@ public final class MapImage {
         void paint(Graphics2D g, int width, int height, double panX, double panY, boolean gridlines);
     }
 
+    /**
+     * A diagram as drawn.
+     *
+     * @param image the image
+     * @param scale image pixels per map pixel: {@link #SCALE}, or one for a large diagram
+     */
+    public record Drawn(BufferedImage image, int scale) {
+
+        /** Image pixels to the inch at which the image is the size the map draws the diagram. */
+        public int pixelsPerInch() {
+            return MAP_PIXELS_PER_INCH * scale;
+        }
+    }
+
     /** The diagram is larger than an image may be at the zoom it was asked for at. */
     public static final class TooLargeException extends Exception {
         private static final long serialVersionUID = 1L;
@@ -82,11 +102,11 @@ public final class MapImage {
      *                   (world coordinates times the zoom); only where to look for drawing
      * @param background the colour behind the diagram
      * @param painter    draws the diagram
-     * @return the image, or null when the painter draws nothing
+     * @return the diagram as drawn, or null when the painter draws nothing
      * @throws TooLargeException when the image would hold more than {@link #MAX_PIXELS}
      *                           even at one image pixel to the map pixel
      */
-    public static BufferedImage render(Rectangle2D anchors, Color background, Painter painter)
+    public static Drawn render(Rectangle2D anchors, Color background, Painter painter)
             throws TooLargeException {
         Measured measured = measure(anchors, painter);
         if (measured == null) {
@@ -113,7 +133,7 @@ public final class MapImage {
         } finally {
             g.dispose();
         }
-        return image;
+        return new Drawn(image, scale);
     }
 
     /** Where the diagram's drawing fell in a measuring pass, and the pan of that pass. */

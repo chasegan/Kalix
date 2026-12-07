@@ -246,6 +246,7 @@ Key files: `MapView.java`, `MapToolBar.java`, `MapPanel.java`
 - `MapRenderer.forImage()` is a renderer that draws nothing as selected and no zoom and location readout. `MapPanel.renderImage` is the one caller, and passes no hover or selection rectangle.
 - An image holds at most `MapImage.MAX_PIXELS`. A diagram too large at two pixels is drawn at one, and one too large for that is refused with a message to zoom out. The search that measures the diagram is wider than the image, so it is drawn a strip at a time and has its own larger limit.
 - The two items are not offered for a model with no nodes (ADR-0002 §4). `MapImageActions.writePng` writes beside the file and moves over it, so a failed save leaves the old file.
+- A saved PNG records its pixels to the inch (`MapImage.Drawn.pixelsPerInch`: 192 at two image pixels to the map pixel, 96 at one), so a document places it at the size the map draws the diagram. It is written through PNG's own metadata; the JDK's PNG writer misreads the pixel size in the standard metadata. The clipboard carries no density.
 
 Key files: `MapImage.java`, `MapImageActions.java`, `ImageSelection.java`
 

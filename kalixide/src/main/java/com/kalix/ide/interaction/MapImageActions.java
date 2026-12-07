@@ -9,7 +9,13 @@ import com.kalix.ide.utils.ImageSelection;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import javax.imageio.IIOImage;
 import javax.imageio.ImageIO;
+import javax.imageio.ImageTypeSpecifier;
+import javax.imageio.ImageWriter;
+import javax.imageio.metadata.IIOMetadata;
+import javax.imageio.metadata.IIOMetadataNode;
+import javax.imageio.stream.ImageOutputStream;
 import javax.swing.SwingWorker;
 import java.awt.Toolkit;
 import java.awt.image.BufferedImage;
@@ -21,6 +27,7 @@ import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.Iterator;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.concurrent.ExecutionException;
@@ -35,6 +42,8 @@ public final class MapImageActions {
     private static final Logger logger = LoggerFactory.getLogger(MapImageActions.class);
 
     private static final String PNG = "png";
+    private static final String PNG_METADATA = "javax_imageio_png_1.0";
+    private static final double METRES_PER_INCH = 0.0254;
     private static final String COPY_TITLE = "Copy Image";
     private static final String SAVE_TITLE = "Save Image";
     private static final String TOO_LARGE = "The diagram is too large to draw at this zoom. Zoom out and try again.";
@@ -44,12 +53,13 @@ public final class MapImageActions {
 
     /** Puts an image of the map's whole diagram on the clipboard. */
     public static void copy(MapPanel map) {
-        BufferedImage image = render(map, COPY_TITLE);
-        if (image == null) {
+        MapImage.Drawn drawn = render(map, COPY_TITLE);
+        if (drawn == null) {
             return;
         }
         try {
-            Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new ImageSelection(image), null);
+            // The clipboard takes pixels alone, so a pasted image has no size on the page.
+            Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new ImageSelection(drawn.image()), null);
         } catch (IllegalStateException e) {
             // Another program holds the clipboard.
             DialogUtils.showWarning(map, "The clipboard is not available right now.", COPY_TITLE);
@@ -63,8 +73,8 @@ public final class MapImageActions {
     public static void save(MapPanel map) {
         // Drawn before the dialog opens, so a diagram that cannot be drawn says so before
         // the user has chosen a file for it.
-        BufferedImage image = render(map, SAVE_TITLE);
-        if (image == null) {
+        MapImage.Drawn drawn = render(map, SAVE_TITLE);
+        if (drawn == null) {
             return;
         }
         Optional<File> chosen = KalixFileDialog.saveFile(map)
@@ -87,7 +97,7 @@ public final class MapImageActions {
         new SwingWorker<Void, Void>() {
             @Override
             protected Void doInBackground() throws IOException {
-                writePng(image, file.toPath());
+                writePng(drawn.image(), drawn.pixelsPerInch(), file.toPath());
                 return null;
             }
 
@@ -112,21 +122,48 @@ public final class MapImageActions {
     }
 
     /**
-     * Writes the image as a PNG. It is written beside the file and moved over it once
-     * whole, so a write that fails leaves a file already there as it was.
+     * Writes the image as a PNG that records its pixels to the inch, so a document it is
+     * placed in gives it the size the map draws the diagram and not one that grows with the
+     * image's scale. It is written beside the file and moved over it once whole, so a write
+     * that fails leaves a file already there as it was.
      */
-    static void writePng(BufferedImage image, Path file) throws IOException {
+    static void writePng(BufferedImage image, int pixelsPerInch, Path file) throws IOException {
         Path folder = file.toAbsolutePath().getParent();
         Path part = Files.createTempFile(folder, file.getFileName().toString(), ".part");
         try {
             try (OutputStream out = Files.newOutputStream(part)) {
-                if (!ImageIO.write(image, PNG, out)) {
-                    throw new IOException("No PNG writer is available.");
-                }
+                encodePng(image, pixelsPerInch, out);
             }
             Files.move(part, file, StandardCopyOption.REPLACE_EXISTING);
         } finally {
             Files.deleteIfExists(part);
+        }
+    }
+
+    private static void encodePng(BufferedImage image, int pixelsPerInch, OutputStream out) throws IOException {
+        Iterator<ImageWriter> writers = ImageIO.getImageWritersByFormatName(PNG);
+        if (!writers.hasNext()) {
+            throw new IOException("No PNG writer is available.");
+        }
+        ImageWriter writer = writers.next();
+        try (ImageOutputStream stream = ImageIO.createImageOutputStream(out)) {
+            // PNG's own metadata, which counts pixels to the metre. The metadata every
+            // format shares is not used: the JDK's PNG writer misreads its pixel size.
+            IIOMetadata metadata = writer.getDefaultImageMetadata(
+                    ImageTypeSpecifier.createFromRenderedImage(image), null);
+            String pixelsPerMetre = Long.toString(Math.round(pixelsPerInch / METRES_PER_INCH));
+            IIOMetadataNode density = new IIOMetadataNode("pHYs");
+            density.setAttribute("pixelsPerUnitXAxis", pixelsPerMetre);
+            density.setAttribute("pixelsPerUnitYAxis", pixelsPerMetre);
+            density.setAttribute("unitSpecifier", "meter");
+            IIOMetadataNode root = new IIOMetadataNode(PNG_METADATA);
+            root.appendChild(density);
+            metadata.mergeTree(PNG_METADATA, root);
+
+            writer.setOutput(stream);
+            writer.write(null, new IIOImage(image, null, metadata), null);
+        } finally {
+            writer.dispose();
         }
     }
 
@@ -144,14 +181,14 @@ public final class MapImageActions {
         return cause.getMessage() != null ? cause.getMessage() : cause.getClass().getSimpleName();
     }
 
-    /** The image, or null once the user has been told why there is none. */
-    private static BufferedImage render(MapPanel map, String title) {
+    /** The diagram as drawn, or null once the user has been told why it was not. */
+    private static MapImage.Drawn render(MapPanel map, String title) {
         try {
-            BufferedImage image = map.renderImage();
-            if (image == null) {
+            MapImage.Drawn drawn = map.renderImage();
+            if (drawn == null) {
                 DialogUtils.showWarning(map, "The model has no nodes to draw.", title);
             }
-            return image;
+            return drawn;
         } catch (MapImage.TooLargeException | OutOfMemoryError e) {
             DialogUtils.showWarning(map, TOO_LARGE, title);
             return null;

@@ -45,7 +45,7 @@ class MapPanelImageTest {
                 new ModelNode("upstream", "inflow", -1500, 0, null),
                 new ModelNode("downstream", "storage", 1500, 800, null));
 
-        BufferedImage image = doc.getMapPanel().renderImage();
+        BufferedImage image = doc.getMapPanel().renderImage().image();
 
         assertTrue(image.getWidth() >= 3000 * MapImage.SCALE, "width " + image.getWidth());
         assertTrue(image.getHeight() >= 800 * MapImage.SCALE, "height " + image.getHeight());
@@ -58,9 +58,9 @@ class MapPanelImageTest {
                 new ModelNode("a", "storage", 0, 0, null),
                 new ModelNode("lost", "storage", Double.NaN, Double.POSITIVE_INFINITY, null));
 
-        BufferedImage image = withOneLost.getMapPanel().renderImage();
+        BufferedImage image = withOneLost.getMapPanel().renderImage().image();
 
-        assertArrayEquals(pixels(placed.getMapPanel().renderImage()), pixels(image));
+        assertArrayEquals(pixels(placed.getMapPanel().renderImage().image()), pixels(image));
         assertNull(documentWith(new ModelNode("lost", "storage", Double.NaN, 0, null)).getMapPanel().renderImage());
     }
 
@@ -70,7 +70,7 @@ class MapPanelImageTest {
         // an image that held it would be far larger than the node and its label.
         ModelDocument doc = documentWith(new ModelNode("a", "storage", 0, 0, null));
 
-        BufferedImage image = doc.getMapPanel().renderImage();
+        BufferedImage image = doc.getMapPanel().renderImage().image();
 
         assertTrue(image.getWidth() < 150 * MapImage.SCALE, "width " + image.getWidth());
         assertTrue(image.getHeight() < 150 * MapImage.SCALE, "height " + image.getHeight());
@@ -82,11 +82,11 @@ class MapPanelImageTest {
                 new ModelNode("a", "storage", 0, 0, null),
                 new ModelNode("b", "storage", 200, 100, null));
         MapPanel map = doc.getMapPanel();
-        int[] unselected = pixels(map.renderImage());
+        int[] unselected = pixels(map.renderImage().image());
 
         doc.getModel().selectNode("a", false);
 
-        assertArrayEquals(unselected, pixels(map.renderImage()));
+        assertArrayEquals(unselected, pixels(map.renderImage().image()));
     }
 
     @Test
@@ -97,11 +97,11 @@ class MapPanelImageTest {
         ModelLink link = new ModelLink("a", "b", true);
         doc.getModel().addLink(link);
         MapPanel map = doc.getMapPanel();
-        int[] unselected = pixels(map.renderImage());
+        int[] unselected = pixels(map.renderImage().image());
 
         doc.getModel().selectLink(link, false);
 
-        assertArrayEquals(unselected, pixels(map.renderImage()));
+        assertArrayEquals(unselected, pixels(map.renderImage().image()));
     }
 
     @Test
@@ -110,7 +110,7 @@ class MapPanelImageTest {
                 new ModelNode("a", "storage", 0, 0, null),
                 new ModelNode("b", "storage", 1000, 0, null));
         MapPanel map = doc.getMapPanel();
-        int before = map.renderImage().getWidth();
+        int before = map.renderImage().image().getWidth();
 
         int steps = 6;
         for (int step = 0; step < steps; step++) {
@@ -121,7 +121,7 @@ class MapPanelImageTest {
         // are the size they were.
         double zoom = Math.pow(UIConstants.Zoom.ZOOM_FACTOR, steps);
         int grown = (int) Math.round(1000 * (zoom - 1) * MapImage.SCALE);
-        assertEquals(before + grown, map.renderImage().getWidth(), 2 * MapImage.SCALE);
+        assertEquals(before + grown, map.renderImage().image().getWidth(), 2 * MapImage.SCALE);
     }
 
     @Test
@@ -129,10 +129,10 @@ class MapPanelImageTest {
         ModelDocument doc = documentWith(new ModelNode("a", "storage", 0, 0, null));
         MapPanel map = doc.getMapPanel();
         map.setShowGridlines(false);
-        BufferedImage plain = map.renderImage();
+        BufferedImage plain = map.renderImage().image();
 
         map.setShowGridlines(true);
-        BufferedImage gridded = map.renderImage();
+        BufferedImage gridded = map.renderImage().image();
 
         assertEquals(plain.getWidth(), gridded.getWidth());
         assertEquals(plain.getHeight(), gridded.getHeight());
@@ -147,7 +147,7 @@ class MapPanelImageTest {
         Color background = new Color(0x123456);
         map.setBackground(background);
 
-        assertEquals(background.getRGB(), map.renderImage().getRGB(0, 0));
+        assertEquals(background.getRGB(), map.renderImage().image().getRGB(0, 0));
     }
 
     @Test
@@ -155,10 +155,10 @@ class MapPanelImageTest {
         ModelDocument doc = documentWith(new ModelNode("a_node_with_a_long_name", "storage", 0, 0, null));
         MapPanel map = doc.getMapPanel();
         map.setLabelMode(NodeLabelMode.NAMES);
-        int named = map.renderImage().getWidth();
+        int named = map.renderImage().image().getWidth();
 
         map.setLabelMode(NodeLabelMode.HIDDEN);
 
-        assertTrue(map.renderImage().getWidth() < named);
+        assertTrue(map.renderImage().image().getWidth() < named);
     }
 }

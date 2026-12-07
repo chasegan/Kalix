@@ -32,7 +32,7 @@ class MapImageTest {
 
     @Test
     void theImageIsTheDrawingAndAMargin() throws MapImage.TooLargeException {
-        BufferedImage image = MapImage.render(ORIGIN, BACKGROUND, boxes(new Rectangle(-5, -5, 10, 20)));
+        BufferedImage image = MapImage.render(ORIGIN, BACKGROUND, boxes(new Rectangle(-5, -5, 10, 20))).image();
 
         assertEquals((10 + 2 * MapImage.MARGIN) * MapImage.SCALE, image.getWidth());
         assertEquals((20 + 2 * MapImage.MARGIN) * MapImage.SCALE, image.getHeight());
@@ -47,7 +47,7 @@ class MapImageTest {
     void drawingThatRunsFarBeyondTheAnchorsIsStillInside() throws MapImage.TooLargeException {
         // Both boxes start at the anchors and run past the first reach, on opposite sides.
         BufferedImage image = MapImage.render(ORIGIN, BACKGROUND,
-                boxes(new Rectangle(-1000, 0, 1000, 10), new Rectangle(0, 300, 510, 10)));
+                boxes(new Rectangle(-1000, 0, 1000, 10), new Rectangle(0, 300, 510, 10))).image();
 
         assertEquals((1510 + 2 * MapImage.MARGIN) * MapImage.SCALE, image.getWidth());
         assertEquals((310 + 2 * MapImage.MARGIN) * MapImage.SCALE, image.getHeight());
@@ -56,7 +56,7 @@ class MapImageTest {
     @Test
     void drawingThatRunsFarToTheRightAndBelowIsStillInside() throws MapImage.TooLargeException {
         BufferedImage image = MapImage.render(ORIGIN, BACKGROUND,
-                boxes(new Rectangle(0, 0, 900, 10), new Rectangle(0, 0, 10, 700)));
+                boxes(new Rectangle(0, 0, 900, 10), new Rectangle(0, 0, 10, 700))).image();
 
         assertEquals((900 + 2 * MapImage.MARGIN) * MapImage.SCALE, image.getWidth());
         assertEquals((700 + 2 * MapImage.MARGIN) * MapImage.SCALE, image.getHeight());
@@ -66,7 +66,7 @@ class MapImageTest {
     void aDiagramThatFitsIsDrawnThoughTheSearchForItIsWider() throws MapImage.TooLargeException {
         // The image holds under the limit; the first search, a reach wider on every side, does not.
         Rectangle2D anchors = new Rectangle2D.Double(0, 0, 7600, 7600);
-        BufferedImage image = MapImage.render(anchors, BACKGROUND, boxes(new Rectangle(-300, 0, 7900, 7600)));
+        BufferedImage image = MapImage.render(anchors, BACKGROUND, boxes(new Rectangle(-300, 0, 7900, 7600))).image();
 
         assertEquals(7900 + 2 * MapImage.MARGIN, image.getWidth());
         assertEquals(7600 + 2 * MapImage.MARGIN, image.getHeight());
@@ -75,7 +75,7 @@ class MapImageTest {
     @Test
     void drawingIsMeasuredAcrossTheStripsOfATallSearch() throws MapImage.TooLargeException {
         BufferedImage image = MapImage.render(new Rectangle2D.Double(0, 0, 6000, 6000), BACKGROUND,
-                boxes(new Rectangle(0, 0, 10, 10), new Rectangle(5990, 5990, 10, 10)));
+                boxes(new Rectangle(0, 0, 10, 10), new Rectangle(5990, 5990, 10, 10))).image();
 
         assertEquals(6000 + 2 * MapImage.MARGIN, image.getWidth());
         assertEquals(6000 + 2 * MapImage.MARGIN, image.getHeight());
@@ -85,7 +85,7 @@ class MapImageTest {
     void theAnchorsDoNotHaveToBeAtTheOrigin() throws MapImage.TooLargeException {
         Rectangle2D anchors = new Rectangle2D.Double(-40_000.5, 70_000.25, 100, 50);
         BufferedImage image = MapImage.render(anchors, BACKGROUND,
-                boxes(new Rectangle(-40_000, 70_000, 100, 50)));
+                boxes(new Rectangle(-40_000, 70_000, 100, 50))).image();
 
         assertEquals((100 + 2 * MapImage.MARGIN) * MapImage.SCALE, image.getWidth());
         assertEquals((50 + 2 * MapImage.MARGIN) * MapImage.SCALE, image.getHeight());
@@ -108,7 +108,7 @@ class MapImageTest {
             boxes(new Rectangle(0, 0, 10, 10)).paint(g, width, height, panX, panY, gridlines);
         };
 
-        BufferedImage image = MapImage.render(ORIGIN, BACKGROUND, painter);
+        BufferedImage image = MapImage.render(ORIGIN, BACKGROUND, painter).image();
 
         assertEquals(List.of(false, true), asked);
         assertEquals((10 + 2 * MapImage.MARGIN) * MapImage.SCALE, image.getWidth());
@@ -117,11 +117,21 @@ class MapImageTest {
 
     @Test
     void aDiagramTooLargeForTheFullScaleIsDrawnAtOne() throws MapImage.TooLargeException {
-        BufferedImage image = MapImage.render(new Rectangle2D.Double(0, 0, 5000, 5000), BACKGROUND,
+        MapImage.Drawn drawn = MapImage.render(new Rectangle2D.Double(0, 0, 5000, 5000), BACKGROUND,
                 boxes(new Rectangle(0, 0, 5000, 5000)));
 
-        assertEquals(5000 + 2 * MapImage.MARGIN, image.getWidth());
-        assertEquals(5000 + 2 * MapImage.MARGIN, image.getHeight());
+        assertEquals(5000 + 2 * MapImage.MARGIN, drawn.image().getWidth());
+        assertEquals(5000 + 2 * MapImage.MARGIN, drawn.image().getHeight());
+        assertEquals(1, drawn.scale());
+        assertEquals(96, drawn.pixelsPerInch());
+    }
+
+    @Test
+    void anImageAtTheFullScaleHasTwiceThePixelsToTheInch() throws MapImage.TooLargeException {
+        MapImage.Drawn drawn = MapImage.render(ORIGIN, BACKGROUND, boxes(new Rectangle(0, 0, 10, 10)));
+
+        assertEquals(MapImage.SCALE, drawn.scale());
+        assertEquals(192, drawn.pixelsPerInch());
     }
 
     @Test

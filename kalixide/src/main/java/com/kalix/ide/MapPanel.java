@@ -1334,10 +1334,10 @@ public class MapPanel extends JPanel {
      * and background, and without what belongs to the moment: selection, hover, and the
      * zoom and location readout.
      *
-     * @return the image, or null when the model has no nodes to draw
+     * @return the diagram as drawn, or null when the model has no nodes to draw
      * @throws MapImage.TooLargeException when the diagram is too large to draw at this zoom
      */
-    public BufferedImage renderImage() throws MapImage.TooLargeException {
+    public MapImage.Drawn renderImage() throws MapImage.TooLargeException {
         double minX = Double.POSITIVE_INFINITY;
         double minY = Double.POSITIVE_INFINITY;
         double maxX = Double.NEGATIVE_INFINITY;

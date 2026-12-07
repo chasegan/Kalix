@@ -2,8 +2,11 @@ package com.kalix.ide.interaction;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.w3c.dom.Element;
 
 import javax.imageio.ImageIO;
+import javax.imageio.ImageReader;
+import javax.imageio.stream.ImageInputStream;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.nio.file.AccessDeniedException;
@@ -44,7 +47,7 @@ class MapImageActionsTest {
     void theImageIsWrittenAsAPngAndNothingElseIsLeft(@TempDir Path folder) throws IOException {
         Path file = folder.resolve("diagram.png");
 
-        MapImageActions.writePng(image(4, 3), file);
+        MapImageActions.writePng(image(4, 3), 192, file);
 
         BufferedImage read = ImageIO.read(file.toFile());
         assertEquals(4, read.getWidth());
@@ -54,11 +57,31 @@ class MapImageActionsTest {
     }
 
     @Test
+    void thePngRecordsItsPixelsToTheInch(@TempDir Path folder) throws IOException {
+        Path file = folder.resolve("diagram.png");
+
+        MapImageActions.writePng(image(4, 3), 192, file);
+
+        try (ImageInputStream in = ImageIO.createImageInputStream(file.toFile())) {
+            ImageReader reader = ImageIO.getImageReaders(in).next();
+            reader.setInput(in);
+            Element root = (Element) reader.getImageMetadata(0).getAsTree("javax_imageio_png_1.0");
+            Element density = (Element) root.getElementsByTagName("pHYs").item(0);
+            reader.dispose();
+
+            // PNG counts pixels to the metre: 192 to the inch is 7559.
+            assertEquals("7559", density.getAttribute("pixelsPerUnitXAxis"));
+            assertEquals("7559", density.getAttribute("pixelsPerUnitYAxis"));
+            assertEquals("meter", density.getAttribute("unitSpecifier"));
+        }
+    }
+
+    @Test
     void aFileAlreadyThereIsReplaced(@TempDir Path folder) throws IOException {
         Path file = folder.resolve("diagram.png");
-        MapImageActions.writePng(image(4, 3), file);
+        MapImageActions.writePng(image(4, 3), 192, file);
 
-        MapImageActions.writePng(image(8, 6), file);
+        MapImageActions.writePng(image(8, 6), 192, file);
 
         assertEquals(8, ImageIO.read(file.toFile()).getWidth());
         assertEquals(List.of("diagram.png"), names(folder));
@@ -68,7 +91,7 @@ class MapImageActionsTest {
     void aFolderThatIsNotThereIsAnErrorThatNamesIt(@TempDir Path folder) {
         Path file = folder.resolve("missing").resolve("diagram.png");
 
-        IOException thrown = assertThrows(IOException.class, () -> MapImageActions.writePng(image(4, 3), file));
+        IOException thrown = assertThrows(IOException.class, () -> MapImageActions.writePng(image(4, 3), 192, file));
 
         assertEquals("The folder does not exist.", MapImageActions.reason(thrown));
     }
