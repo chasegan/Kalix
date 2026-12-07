@@ -238,6 +238,7 @@ nav:
               - "0027 A past value is read only through a written offset": code/design/adrs/0027-a-past-value-is-read-only-through-a-written-offset.md
               - "0028 A run can stream its results": code/design/adrs/0028-a-run-can-stream-its-results.md
               - "0029 A table orders the smallest inflow that helps": code/design/adrs/0029-a-table-orders-the-smallest-inflow-that-helps.md
+              - "0030 Calibrate a table by the slope of each segment": code/design/adrs/0030-calibrate-a-table-by-the-slope-of-each-segment.md
           - Website:
               - code/design/website/index.md
   # Contact (docs/contact.md) runs inside the Material theme but hides both

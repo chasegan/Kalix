@@ -90,6 +90,7 @@ repository has the complete record.
 
 Newest first.
 
+- [ADR-0030 — Calibrate a loss or splitter table by the slope of each segment](0030-calibrate-a-table-by-the-slope-of-each-segment.md)
 - [ADR-0029 — A loss or splitter table orders the smallest inflow that helps](0029-a-table-orders-the-smallest-inflow-that-helps.md)
 - [ADR-0028 — A run can stream its results, and a run that does not is unchanged](0028-a-run-can-stream-its-results.md)
 - [ADR-0027 — A past value is read only through a written offset](0027-a-past-value-is-read-only-through-a-written-offset.md)
