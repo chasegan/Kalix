@@ -1,6 +1,19 @@
 use std::fs;
 use crate::misc::misc_functions::starts_with_numeric_char;
 
+/// The rounding allowed when the difference `x - y` on one row is compared with
+/// the difference on the row before. On a segment whose slope is 1:1 the two
+/// differences are equal in real arithmetic, but neither the stored values nor the
+/// subtractions are exact in binary, so they can come out a few ULPs apart. The
+/// tolerance scales with the operands, so it serves small and large tables alike.
+///
+/// `Table::assert_slope_not_exceeding_one` allows a difference to fall by this
+/// much, and `RemovalTable` reads two differences this close as equal. They share
+/// this function so that the two can never disagree.
+pub fn difference_tolerance(x: f64, y: f64, prev_x: f64, prev_y: f64) -> f64 {
+    8.0 * f64::EPSILON * x.abs().max(y.abs()).max(prev_x.abs()).max(prev_y.abs())
+}
+
 /// This is a 2d table which has a fixed number of columns but may grow
 /// in length. The internal data structure is a 1d vector that is wrapped
 /// around to make a table.
@@ -387,8 +400,7 @@ impl Table {
                 // 0.2999...998). A strict `<` would then reject a legal table. Scale
                 // the tolerance to the operand magnitudes so it works for both small
                 // and large breakpoints.
-                let tol = 8.0 * f64::EPSILON
-                    * x.abs().max(y.abs()).max(prev_x.abs()).max(prev_y.abs());
+                let tol = difference_tolerance(x, y, prev_x, prev_y);
                 if diff < prev_diff - tol {
                     return Err(format!("Table slope between column {} and column {} exceeds 1:1 at row {}", x_col, y_col, row + 1));
                 }

@@ -1,5 +1,6 @@
 pub mod lookup_table;
 pub mod table;
+pub mod removal_table;
 pub mod mathfn;
 pub mod opt;
 pub mod fifo_buffer;
