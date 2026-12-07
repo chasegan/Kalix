@@ -2197,8 +2197,9 @@ public class KalixIDE extends JFrame implements MenuBarBuilder.MenuBarCallbacks 
     }
 
     /**
-     * Updates the toolbar with theme-appropriate icon colors.
-     * Called when the theme changes.
+     * Rebuilds the toolbar for the new theme's logo, and gives the error-log button its
+     * icon in the new accent colour. Called when the theme changes. The toolbar's other
+     * icons need no rebuild: they take their colour when they paint ({@code ThemedIcon}).
      */
     public void updateToolBar() {
         if (toolBar != null) {
@@ -2206,7 +2207,7 @@ public class KalixIDE extends JFrame implements MenuBarBuilder.MenuBarCallbacks 
             // Remove the old toolbar
             remove(toolBar);
             
-            // Create a new toolbar with updated theme colors
+            // Create a new toolbar, for the new theme's logo
             ToolBarBuilder toolBarBuilder = new ToolBarBuilder(this);
             ToolBarBuilder.ToolBarComponents components = toolBarBuilder.buildToolBar();
             toolBar = components.toolBar;

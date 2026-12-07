@@ -101,7 +101,7 @@ public class RunTreeCellRenderer extends CheckboxTreeCellRenderer {
                 return ThemedIcon.of(FontAwesomeSolid.BUG, TREE_ICON_SIZE);
             case STOPPED:
                 return ThemedIcon.of(FontAwesomeSolid.STOP_CIRCLE, TREE_ICON_SIZE);
-            default: // STARTING, LOADING, etc.
+            default: // a status added later, until it is given its own icon
                 return ThemedIcon.of(FontAwesomeSolid.SUN, TREE_ICON_SIZE);
         }
     }
