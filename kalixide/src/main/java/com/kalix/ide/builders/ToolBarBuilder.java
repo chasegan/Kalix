@@ -209,7 +209,8 @@ public class ToolBarBuilder {
      * callback after toggling rather than simply inverted.
      */
     private JToggleButton createFileTreeToggleButton() {
-        JToggleButton treeButton = new JToggleButton(ThemedIcon.of(KalixIcon.FOLDER_TREE, AppConstants.TOOLBAR_ICON_SIZE));
+        JToggleButton treeButton = new JToggleButton(
+                ThemedIcon.of(KalixIcon.FOLDER_TREE, AppConstants.TOOLBAR_ICON_SIZE));
         treeButton.setFocusPainted(false);
 
         boolean visible = callbacks.isFileTreeVisible();
@@ -354,7 +355,8 @@ public class ToolBarBuilder {
      * @return Configured JToggleButton for auto-reload
      */
     private JToggleButton createAutoReloadToggleButton() {
-        JToggleButton autoReloadButton = new JToggleButton(ThemedIcon.of(FontAwesomeSolid.EYE, AppConstants.TOOLBAR_ICON_SIZE));
+        JToggleButton autoReloadButton = new JToggleButton(
+                ThemedIcon.of(FontAwesomeSolid.EYE, AppConstants.TOOLBAR_ICON_SIZE));
         autoReloadButton.setFocusPainted(false);
 
         // Set initial state
