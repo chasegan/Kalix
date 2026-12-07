@@ -91,9 +91,16 @@ impl RemovalTable {
         // the two subtractions rarely give the same number: 36.1 - 8.3 is 27.8 and
         // 83.4 - 55.6 is 27.800000000000004. Read as a rise, that is a segment on
         // which 47.3 of inflow buys 4e-15 of passing flow, and an order above it
-        // asks for 1e16. So a passing flow within rounding of the one before it,
-        // or below it, takes its value (ADR-0029 §3). The tolerance is the one
-        // the slope check allowed the table.
+        // asks for 1e16. So a row passes more than the rows before it only if it
+        // clears, by more than rounding, both the row before it and the most
+        // passed so far (ADR-0029 §3). The tolerance is the one the slope check
+        // allowed the table.
+        //
+        // Both tests are needed. Against the row before, each segment is judged on
+        // its own rounding, so a long run of such segments cannot drift into a
+        // rise: twenty rows that each add 0.2 to both columns end 4e-14 above
+        // where they began. Against the most passed so far, a rise that follows a
+        // drift downward cannot leave the passing flow lower than it was.
         let mut points = Vec::with_capacity(n);
         let mut prev_inflow = flow_table.get_value(0, 0);
         let mut prev_removed = flow_table.get_value(0, 1);
@@ -103,8 +110,9 @@ impl RemovalTable {
             let inflow = flow_table.get_value(row, 0);
             let removed = flow_table.get_value(row, 1);
             let tolerance = difference_tolerance(inflow, removed, prev_inflow, prev_removed);
-            if inflow - removed > passing + tolerance {
-                passing = inflow - removed;
+            let here = inflow - removed;
+            if here > (prev_inflow - prev_removed) + tolerance && here > passing + tolerance {
+                passing = here;
             }
             points.push((passing, inflow));
             prev_inflow = inflow;

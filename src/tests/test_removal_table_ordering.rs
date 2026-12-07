@@ -607,6 +607,78 @@ fn sweep_of_tables_built_from_slopes_matches_intent() {
     assert!(bad.is_empty(), "{} tables disagree with the oracle", bad.len());
 }
 
+/// A long run of 1:1 rows built by a running sum, as an optimiser would build
+/// them. Each row is within rounding of the row before it, and after twenty the
+/// passing flow has drifted further than rounding from where the run began. The
+/// run is still one passing flow (ADR-0029 §3): compared only with the level
+/// where the run began, a late row read as a rise, and an order of 28.8 went
+/// upstream as 2.7e12.
+#[test]
+fn a_long_run_of_one_to_one_rows_does_not_drift_into_a_rise() {
+    for (start, step, steps) in [((36.1, 8.3), 0.2, 21), ((36.1, 8.3), 0.2, 22), ((1024.0, 0.0), 0.4, 22), ((36.1, 8.3), 0.1, 400)] {
+        let mut rows = vec![(0.0, 0.0), start];
+        let (mut q, mut r): (f64, f64) = start;
+        for _ in 0..steps {
+            q += step;
+            r += step;
+            rows.push((q, r));
+        }
+        let most = start.0 - start.1;
+        assert!(rows.iter().any(|row| (row.0 - row.1 - most).abs() > 8.0 * f64::EPSILON * row.0),
+            "the run should drift further than one row's rounding: {start:?} {step} {steps}");
+        assert_matches_intent("long 1:1 run", &rows);
+        for x in [most + 1.0, 2.0 * most + 1000.0, 1e12] {
+            assert_eq!(loss(&rows, x), start.0, "{start:?} {step} {steps} order {x}");
+            assert_eq!(split(&rows, x, 0.0), start.0, "{start:?} {step} {steps} order {x}");
+        }
+    }
+}
+
+/// The sweep again with long tables: up to 80 segments, most of them in runs
+/// that share one step and one slope, so that runs of twenty and more 1:1 rows
+/// turn up.
+#[test]
+fn sweep_of_long_tables_with_runs_matches_intent() {
+    let mut rng = Rng(SWEEP_SEED + 1);
+    let mut long_runs = 0;
+    let mut bad: Vec<(Vec<(f64, f64)>, Vec<Mismatch>)> = vec![];
+    for _ in 0..1000 {
+        let mut rows = vec![(0.0, 0.0)];
+        let (mut inflow, mut removed) = (0.0_f64, 0.0_f64);
+        let target = 20 + rng.below(61) as usize;
+        while rows.len() <= target {
+            let step = match rng.below(2) {
+                0 => AWKWARD_STEPS[rng.below(12) as usize],
+                _ => ROUND_STEPS[rng.below(6) as usize],
+            };
+            let slope = match rng.below(4) {
+                0 => 0.0,
+                1 => rng.unit(),
+                _ => 1.0,
+            };
+            let run = 1 + rng.below(40) as usize;
+            if slope == 1.0 && run >= 20 {
+                long_runs += 1;
+            }
+            for _ in 0..run {
+                inflow += step;
+                removed += slope * step;
+                rows.push((inflow, removed));
+            }
+        }
+        let m = mismatches(&rows);
+        if !m.is_empty() {
+            bad.push((rows, m));
+        }
+    }
+    println!("[long sweep] 1000 tables, {long_runs} runs of 20 or more 1:1 rows, {} with a mismatch", bad.len());
+    for (rows, m) in bad.iter().take(3) {
+        println!("[long sweep] table {rows:?}\n    {:?}", &m[..m.len().min(4)]);
+    }
+    assert!(long_runs > 200, "the sweep should exercise long runs: {long_runs}");
+    assert!(bad.is_empty(), "{} tables disagree with the oracle", bad.len());
+}
+
 /// The three ways a table went wrong before ADR-0029 §3, each on a table the
 /// sweep found.
 #[test]
