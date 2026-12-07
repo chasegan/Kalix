@@ -300,6 +300,12 @@ collapsed cluster isn't drawn. Links with the same drawn ends in the same direct
 drawn once: solid if any of them is primary, and highlighted if any of them is selected
 (`MapLinks`).
 
+**The diagram image** (`MapPanel.renderImage`, #550) is drawn by the same renderer, so it
+shows clusters as that map does: collapsed or expanded, with boxes if the map shows them,
+and cluster text by its label mode (rule 8). Like the rest of the image it leaves out what
+belongs to the moment: no icon or proxy is drawn as selected, and no icon's name is shown
+by hover.
+
 **Hit-testing** (`MapPanel`), in order: icon; node; proxy or box name, topmost first; a
 node's link ring (#435); link; empty space. Members of a collapsed cluster and their links
 drop out of every hit-test, hover and rectangle selection included. Rectangle selection

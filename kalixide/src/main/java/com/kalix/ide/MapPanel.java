@@ -1530,8 +1530,8 @@ public class MapPanel extends JPanel {
     /**
      * The whole diagram as an image, at the current zoom and however much of it the map
      * shows (#550). It is drawn as the map draws it, with this map's gridlines, label mode
-     * and background, and without what belongs to the moment: selection, hover, and the
-     * zoom and location readout.
+     * and background, and its clusters collapsed or boxed as the map has them. It is drawn
+     * without what belongs to the moment: selection, hover, and the zoom and location readout.
      *
      * @return the diagram as drawn, or null when the model has no nodes to draw
      * @throws MapImage.TooLargeException when the diagram is too large to draw at this zoom

@@ -451,7 +451,8 @@ public class MapRenderer {
             // The box name and its proxy are labels, so they go in the label pass; the
             // hidden mode has neither (clusters.md rule 8).
             if (box != null && labelMode.drawsLabels()) {
-                boolean selected = layer.nodes().stream().allMatch(node -> model.isNodeSelected(node.getName()));
+                boolean selected = interactive
+                        && layer.nodes().stream().allMatch(node -> model.isNodeSelected(node.getName()));
                 renderBoxName(g2d, layer.clusterName(), layer.nodes().size(), selected, box, fm, metrics, textStyle);
             }
         }
@@ -459,7 +460,8 @@ public class MapRenderer {
         // Icons go over every layer: every icon's cards, then every name. In the hidden mode only
         // the hovered icon's name shows, drawn last (clusters.md rule 8).
         for (MapLayers.Icon icon : icons) {
-            renderIcon(g2d, icon.count(), icon.selected(), icon.x() * zoomLevel + panX, icon.y() * zoomLevel + panY, fm);
+            renderIcon(g2d, icon.count(), interactive && icon.selected(),
+                       icon.x() * zoomLevel + panX, icon.y() * zoomLevel + panY, fm);
         }
         MapLayers.Icon hoveredIcon = null;
         for (MapLayers.Icon icon : icons) {
