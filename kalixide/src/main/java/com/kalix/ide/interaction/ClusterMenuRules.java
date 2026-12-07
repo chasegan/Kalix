@@ -5,6 +5,7 @@ import com.kalix.ide.utils.ClusterKey;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -37,25 +38,28 @@ final class ClusterMenuRules {
     private ClusterMenuRules(Collection<String> selectedNodes, ClusterIndex index, Set<ClusterKey> collapsed) {
         Set<String> selected = new LinkedHashSet<>(selectedNodes);
 
+        // Looked up by key in sets, as they are asked about once per selected node or per
+        // cluster. collapsedSelected keeps file order, the order Add and Expand show their
+        // targets in.
         List<String> collapsedSelected = new ArrayList<>();
-        List<String> memberClusters = new ArrayList<>();
+        Set<ClusterKey> collapsedSelectedKeys = new HashSet<>();
+        Set<ClusterKey> memberClusters = new HashSet<>();
         int members = 0;
         int loose = 0;
         for (String cluster : index.names()) {
-            boolean whole = selected.containsAll(index.members(cluster));
-            if (collapsed.contains(new ClusterKey(cluster)) && whole) {
+            ClusterKey key = new ClusterKey(cluster);
+            if (collapsed.contains(key) && selected.containsAll(index.members(cluster))) {
                 collapsedSelected.add(cluster);
+                collapsedSelectedKeys.add(key);
             }
         }
         for (String node : selected) {
             String cluster = index.clusterOf(node);
             if (cluster == null) {
                 loose++;
-            } else if (!collapsedSelected.contains(cluster)) {
+            } else if (!collapsedSelectedKeys.contains(new ClusterKey(cluster))) {
                 members++;
-                if (!memberClusters.contains(cluster)) {
-                    memberClusters.add(cluster);
-                }
+                memberClusters.add(new ClusterKey(cluster));
             }
         }
         boolean visible = loose + members > 0;
@@ -65,14 +69,17 @@ final class ClusterMenuRules {
         addTargets = !visible ? List.of()
                 : !collapsedSelected.isEmpty() ? List.copyOf(collapsedSelected)
                 : index.names().stream()
-                        .filter(cluster -> anyLoose || !memberClusters.equals(List.of(cluster)))
+                        .filter(cluster -> anyLoose || !memberClusters.equals(Set.of(new ClusterKey(cluster))))
                         .toList();
         remove = members > 0;
         renameTarget = wholeCluster(selected, index);
         disbandTargets = index.names().stream()
-                .filter(cluster -> memberClusters.contains(cluster) || collapsedSelected.contains(cluster))
+                .filter(cluster -> memberClusters.contains(new ClusterKey(cluster))
+                        || collapsedSelectedKeys.contains(new ClusterKey(cluster)))
                 .toList();
-        collapseTargets = index.names().stream().filter(memberClusters::contains).toList();
+        collapseTargets = index.names().stream()
+                .filter(cluster -> memberClusters.contains(new ClusterKey(cluster)))
+                .toList();
         expandTargets = List.copyOf(collapsedSelected);
         // A collapsed cluster is one thing, not a node to rename (clusters.md rule 12).
         nodeRename = selected.size() == 1 && collapsedSelected.isEmpty();
