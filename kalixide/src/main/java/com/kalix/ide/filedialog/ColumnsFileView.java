@@ -32,6 +32,10 @@ import java.util.List;
  * folder opens the next column; selecting a file truncates the trail after its column.
  * Left/Right arrows walk the trail, Up/Down move within a column, Enter activates.
  *
+ * <p>The trail ends at the folder the user last went to. Clicking a folder further back
+ * along the trail, or stepping back to it with Left, ends the trail there even though that
+ * folder was selected all along and its list reports no change of selection.
+ *
  * <p>Navigation to an arbitrary path reuses the longest matching prefix of existing columns,
  * so stepping around a subtree never re-lists directories already on screen. Rendering is
  * entirely I/O-free ({@link FileVisuals} + captured {@link FsEntry} attributes), same as the
@@ -246,6 +250,20 @@ final class ColumnsFileView {
             });
             list.addMouseListener(new MouseAdapter() {
                 @Override
+                public void mouseReleased(MouseEvent e) {
+                    // A click on the folder this column already has selected changes no
+                    // selection, so the selection listener never hears of it. By release the
+                    // list has settled any change the click did make.
+                    int index = list.locationToIndex(e.getPoint());
+                    // Control-click is the context menu on macOS, and it leaves the trail alone.
+                    if (SwingUtilities.isLeftMouseButton(e) && !e.isControlDown() && index >= 0
+                            && list.isSelectedIndex(index)
+                            && list.getCellBounds(index, index).contains(e.getPoint())) {
+                        endTrailAtSelection();
+                    }
+                }
+
+                @Override
                 public void mouseClicked(MouseEvent e) {
                     if (e.getClickCount() == 2) {
                         FsEntry entry = list.getSelectedValue();
@@ -295,7 +313,9 @@ final class ColumnsFileView {
                         case KeyEvent.VK_LEFT -> {
                             int i = indexOf(BrowserColumn.this);
                             if (i > 0) {
-                                columns.get(i - 1).list.requestFocusInWindow();
+                                BrowserColumn previous = columns.get(i - 1);
+                                previous.list.requestFocusInWindow();
+                                previous.endTrailAtSelection();
                             }
                             e.consume();
                         }
@@ -401,6 +421,37 @@ final class ColumnsFileView {
                 trail.repaint();
                 host.selectionChanged(host.directoriesOnly() ? null : entry);
             }
+        }
+
+        /**
+         * Ends the trail at the one folder selected in this column: later columns go, the
+         * folder's own column stays as listed with nothing selected in it, and the host is
+         * told as for any other move to that folder. Does nothing when the trail already ends
+         * there, or when this column's selection is not one folder with its column open.
+         */
+        private void endTrailAtSelection() {
+            int child = indexOf(this) + 1;
+            FsEntry entry = list.getSelectedValue();
+            if (entry == null || !entry.directory() || list.getSelectedIndices().length != 1
+                    || child >= columns.size()
+                    || !columns.get(child).directory.equals(entry.path())) {
+                return;
+            }
+            BrowserColumn opened = columns.get(child);
+            if (child == columns.size() - 1 && opened.list.isSelectionEmpty()) {
+                return;
+            }
+            truncate(child + 1);
+            opened.programmaticSelection = true;
+            try {
+                opened.list.clearSelection();
+            } finally {
+                opened.programmaticSelection = false;
+            }
+            trail.revalidate();
+            trail.repaint();
+            host.directoryShown(entry.path());
+            host.selectionChanged(host.directoriesOnly() ? entry : null);
         }
 
         private final class ColumnCellRenderer extends DefaultListCellRenderer {
