@@ -381,7 +381,6 @@ public class KalixIDE extends JFrame implements MenuBarBuilder.MenuBarCallbacks 
             this::onActiveDocumentFileChanged,
             fileWatcherManager
         );
-        fileOperations.registerProjectDirectorySupplier(projectFolder::get);
         // Remember the open folder for the next launch and list it under File > Recent
         // folders, however it came to be open. Forget it for the next launch when it is closed.
         projectFolder.addChangeListener(() -> {
@@ -402,7 +401,7 @@ public class KalixIDE extends JFrame implements MenuBarBuilder.MenuBarCallbacks 
             progressBar,
             this,
             fileOperations::getCurrentWorkingDirectory,
-            fileOperations::getCurrentProjectDirectory
+            projectFolder::get
         );
 
         // Kill resident kalixcli sessions on ANY JVM exit - exitApplication is only one
@@ -1860,7 +1859,7 @@ public class KalixIDE extends JFrame implements MenuBarBuilder.MenuBarCallbacks 
     public void showOptimisation() {
         OptimisationWindow.showOptimisationWindow(this, stdioTaskManager, statusReporter,
             progressBar,
-            fileOperations::getCurrentProjectDirectory,
+            projectFolder::get,
             workspace,
             this::writeModelTextTo);
     }

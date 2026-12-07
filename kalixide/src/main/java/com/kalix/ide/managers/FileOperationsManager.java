@@ -20,7 +20,6 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.util.function.Consumer;
 import java.util.function.Function;
-import java.util.function.Supplier;
 
 /**
  * Manages file operations including opening, saving, and file validation.
@@ -39,7 +38,6 @@ public class FileOperationsManager {
     private final Consumer<String> addRecentFileCallback;
     private final Runnable fileChangedCallback;
     private final FileWatcherManager fileWatcherManager;
-    private Supplier<File> projectDirectorySupplier;
 
     /**
      * Creates a new FileOperationsManager instance.
@@ -67,7 +65,6 @@ public class FileOperationsManager {
         this.addRecentFileCallback = addRecentFileCallback;
         this.fileChangedCallback = fileChangedCallback;
         this.fileWatcherManager = fileWatcherManager;
-        this.projectDirectorySupplier = null;
     }
 
     /**
@@ -463,20 +460,5 @@ public class FileOperationsManager {
     public File getCurrentWorkingDirectory() {
         KalixDocument document = document();
         return document != null ? document.getWorkingDirectory() : null;
-    }
-
-    public void registerProjectDirectorySupplier(Supplier<File> supplier) {
-        this.projectDirectorySupplier = supplier;
-    }
-
-    /**
-     * Gets the directory of the current project directory.
-     * This is used as an option to discover KalixCLI executable.
-     */
-    public File getCurrentProjectDirectory() {
-        if (projectDirectorySupplier == null) {
-            return null;
-        }
-        return projectDirectorySupplier.get();
     }
 }
