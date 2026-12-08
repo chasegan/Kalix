@@ -9,7 +9,7 @@ import com.kalix.ide.io.KalixPathResolutionException;
 import com.kalix.ide.io.PixieHeaderReader;
 import com.kalix.ide.io.SourceResCsvHeaderReader;
 import com.kalix.ide.io.pixie.PixieFormat;
-import com.kalix.ide.language.ExpressionLanguage;
+import com.kalix.ide.linter.parsing.DeclaredInputs;
 import com.kalix.ide.linter.parsing.INIModelParser;
 import com.kalix.ide.linter.LinterSchema;
 import com.kalix.ide.linter.model.ValidationResult;
@@ -59,8 +59,7 @@ public class FileValidator implements ValidationStrategy {
         ValidationRule rule = schema.getValidationRule("file_paths");
         if (rule == null || !rule.isEnabled()) return;
 
-        // An aliased line ("alias = path") is a path; only a bare line can be a declaration
-        Set<Integer> aliasLines = aliasedPathLines(model);
+        Map<Integer, String> declared = DeclaredInputs.byLine(model);
         Map<Integer, String> emptyAliases = emptyAliases(model);
 
         // Every entry on its own line: a path listed twice that does not exist
@@ -77,16 +76,10 @@ public class FileValidator implements ValidationStrategy {
                 continue;
             }
 
-            if (!aliasLines.contains(lineNumber) && ExpressionLanguage.isBareName(filePath)) {
-                // The engine reads a bare line that can be a name as a declared input,
-                // whatever is on disk
-                ValidationRule note = schema.getValidationRule("declared_input");
-                if (note == null || note.isEnabled()) {
-                    result.addIssue(lineNumber,
-                                  "'" + filePath + "' declares an input to be supplied before a run; to read a file"
-                                      + " of that name, write './" + filePath + "'",
-                                  note != null ? note.getSeverity() : ValidationRule.Severity.NOTE, "declared_input");
-                }
+            if (declared.containsKey(lineNumber)) {
+                // A declared input reads no file, whatever is on disk, so there is
+                // nothing to check. The editor says so in a hover tip.
+                continue;
             } else if (!fileExists(filePath, baseDirectory)) {
                 result.addIssue(lineNumber,
                               "Input file does not exist: " + filePath,
@@ -99,24 +92,6 @@ public class FileValidator implements ValidationStrategy {
     }
 
     /** "alias =" with no path, by line: the engine reads it as the bare line "alias". */
-    /**
-     * The lines that give a path an alias ({@code alias = path}). Read from the lines
-     * themselves: two aliases that sanitise alike share one entry in the parsed
-     * model's alias map, which would lose the earlier line.
-     */
-    private static Set<Integer> aliasedPathLines(INIModelParser.ParsedModel model) {
-        Set<Integer> lines = new HashSet<>();
-        INIModelParser.Section data = model.getSections().get("data");
-        if (data != null) {
-            for (INIModelParser.Property property : data.getAllProperties()) {
-                if (!property.getValue().isEmpty()) {
-                    lines.add(property.getLineNumber());
-                }
-            }
-        }
-        return lines;
-    }
-
     private static Map<Integer, String> emptyAliases(INIModelParser.ParsedModel model) {
         Map<Integer, String> byLine = new HashMap<>();
         INIModelParser.Section data = model.getSections().get("data");
@@ -149,6 +124,7 @@ public class FileValidator implements ValidationStrategy {
                 aliasByLine.put(property.getLineNumber(), EngineNames.sanitize(property.getKey().written()));
             }
         }
+        Map<Integer, String> declared = DeclaredInputs.byLine(model);
         Map<Integer, String> emptyAliases = emptyAliases(model);
         Map<String, SourceName> firstByName = new HashMap<>();
         for (INIModelParser.ListEntry raw : model.getInputFileEntries()) {
@@ -157,8 +133,7 @@ public class FileValidator implements ValidationStrategy {
             String path = entry.text();
             // An aliased file's own name is one nobody need use: two of those may collide
             String alias = bareForm != null ? null : aliasByLine.get(entry.lineNumber());
-            boolean declaration = alias == null && ExpressionLanguage.isBareName(path);
-            if (path.isEmpty() || declaration || !fileExists(path, baseDirectory)) {
+            if (path.isEmpty() || declared.containsKey(entry.lineNumber()) || !fileExists(path, baseDirectory)) {
                 continue; // a declaration, or a missing file reported above
             }
             Map<String, Boolean> names = new LinkedHashMap<>();

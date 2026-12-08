@@ -183,6 +183,7 @@ In the IDE, opening `results.res.csv.gz` gives the message from §5.
       nothing else. Held by
       `a_bare_data_name_declares_an_input_whatever_is_on_disk` and
       `a_bare_data_line_that_cannot_be_a_name_is_a_path`
-      (`test_case_forgiving_ini.rs`), and in the IDE by
-      `aBareDataNameIsANoteThatItDeclaresAnInputWhateverIsOnDisk`
+      (`test_case_forgiving_ini.rs`). The IDE states the rule once, in
+      `DeclaredInputs`, held by `DeclaredInputTooltipsTest` and
+      `aBareDataNameDeclaresAnInputWhateverIsOnDiskAndIsNoIssue`
       (`CaseForgivingLintRulesTest`).

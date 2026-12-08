@@ -15,7 +15,6 @@ public final class IssueTooltips implements HoverTipSupplier.Source {
 
     private static final String ERROR_COLOUR = "#d32f2f";
     private static final String WARNING_COLOUR = "#e08a00";
-    private static final String NOTE_COLOUR = "#1e78ff";
 
     private final ConcurrentHashMap<Integer, List<ValidationIssue>> issuesByLine;
 
@@ -44,12 +43,10 @@ public final class IssueTooltips implements HoverTipSupplier.Source {
             String colour = switch (issue.getSeverity()) {
                 case ERROR -> ERROR_COLOUR;
                 case WARNING -> WARNING_COLOUR;
-                case NOTE -> NOTE_COLOUR;
             };
             String glyph = switch (issue.getSeverity()) {
                 case ERROR -> "&#x2716;";
                 case WARNING -> "&#x26A0;";
-                case NOTE -> "&#x2139;";
             };
             html.append("<font color='").append(colour).append("'><b>").append(glyph).append("</b></font>&nbsp; ")
                 .append(HoverTipSupplier.escapeHtml(issue.getMessage()))

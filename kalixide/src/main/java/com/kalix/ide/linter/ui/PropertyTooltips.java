@@ -35,7 +35,8 @@ import java.util.function.Supplier;
  */
 public final class PropertyTooltips implements HoverTipSupplier.Source {
 
-    private static final String HELP_COLOUR = "#4682b4";
+    /** The colour of a help tip's glyph, shared with {@link DeclaredInputTooltips}. */
+    static final String HELP_COLOUR = "#4682b4";
 
     private final RSyntaxTextArea textArea;
     // Resolved per lookup (not captured at construction) so hover help follows

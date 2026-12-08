@@ -44,6 +44,14 @@ public final class HoverTipSupplier implements ToolTipSupplier {
          * @return the tip's HTML, or {@code null} for no tip at this position
          */
         String tipAt(int line, int offset);
+
+        /** This source, then {@code next} wherever this one has no tip. */
+        default Source or(Source next) {
+            return (line, offset) -> {
+                String tip = tipAt(line, offset);
+                return tip != null ? tip : next.tipAt(line, offset);
+            };
+        }
     }
 
     /**

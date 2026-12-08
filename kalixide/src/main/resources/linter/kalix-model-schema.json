@@ -1329,10 +1329,6 @@
       "severity": "warning",
       "description": "Two [data] inputs have the same name once sanitised (an alias, or a file's name), so a reference to it is ambiguous"
     },
-    "declared_input": {
-      "severity": "note",
-      "description": "A bare [data] line that can be a name declares an input, to be supplied before a run; a file with such a name is written ./name"
-    },
     "annotation_duplicate_cluster": {
       "severity": "warning",
       "description": "A node has more than one cluster annotation; the last one counts"

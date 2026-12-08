@@ -289,18 +289,19 @@ class CaseForgivingLintRulesTest {
         assertTrue(unknown.get(0).getMessage().contains("'stop'"), unknown.get(0).getMessage());
     }
 
+    /** The issues on lines {@code from} to {@code to}. */
+    private static List<ValidationIssue> onLines(List<ValidationIssue> issues, int from, int to) {
+        return issues.stream().filter(i -> i.getLineNumber() >= from && i.getLineNumber() <= to).toList();
+    }
+
     @Test
-    void aBareDataNameIsANoteThatItDeclaresAnInputWhateverIsOnDisk(@TempDir Path dir) throws IOException {
+    void aBareDataNameDeclaresAnInputWhateverIsOnDiskAndIsNoIssue(@TempDir Path dir) throws IOException {
         Files.writeString(dir.resolve("Gauge"), "Date,Flow,FLOW\n2020-01-01,1,2\n");
         List<ValidationIssue> all =
             lint("[data]\nRain\nGauge\nmissing.csv\nflows = Wet\n./Gauge\n", dir.toFile());
 
-        List<ValidationIssue> notes = issues("declared_input", all);
-        assertEquals(List.of(2, 3), notes.stream().map(ValidationIssue::getLineNumber).toList(),
-            "a name declares an input with or without a file of that name: " + all);
-        assertEquals(ValidationRule.Severity.NOTE, notes.get(0).getSeverity());
-        assertEquals("'Rain' declares an input to be supplied before a run; to read a file of that name, write './Rain'",
-            notes.get(0).getMessage());
+        // A name declares an input with or without a file of that name, and is not an issue
+        assertEquals(List.of(), onLines(all, 2, 3), all.toString());
 
         List<ValidationIssue> missing = issues("file_not_found", all);
         assertEquals(List.of(4, 5), missing.stream().map(ValidationIssue::getLineNumber).toList(),
@@ -371,10 +372,7 @@ class CaseForgivingLintRulesTest {
     void anAliasWithNoPathIsReadAsTheBareName(@TempDir Path dir) throws IOException {
         Files.writeString(dir.resolve("gauge"), "Date,Flow\n2020-01-01,1\n");
         List<ValidationIssue> all = lint("[data]\nRain =\ngauge =\n", dir.toFile());
-        List<ValidationIssue> notes = issues("declared_input", all);
-        assertEquals(List.of(2, 3), notes.stream().map(ValidationIssue::getLineNumber).toList(), all.toString());
-        assertTrue(notes.get(0).getMessage().startsWith("'Rain' declares an input"), notes.get(0).getMessage());
-        assertEquals(List.of(), issues("file_not_found", all), "a declaration names no file");
+        assertEquals(List.of(), onLines(all, 2, 3), "each line declares an input, which names no file and is no issue");
     }
 
     @Test
@@ -382,7 +380,6 @@ class CaseForgivingLintRulesTest {
         Files.writeString(dir.resolve("Wet"), "Date,Flow,FLOW\n2020-01-01,1,2\n");
         Files.writeString(dir.resolve("other.csv"), "Date,Flow\n2020-01-01,1\n");
         List<ValidationIssue> all = lint("[data]\na-b = Wet\na_b = other.csv\n", dir.toFile());
-        assertEquals(List.of(), issues("declared_input", all), all.toString());
         // The aliased file is read, so its columns are checked
         assertEquals(List.of(2), issues("column_name_collision", all).stream().map(ValidationIssue::getLineNumber).toList(),
             all.toString());
@@ -396,19 +393,12 @@ class CaseForgivingLintRulesTest {
         List<ValidationIssue> all = lint("[data]\nRain\n./d/rain\n", dir.toFile());
         // The bare line declares an input and reads no file, whatever is on disk
         assertEquals(List.of(), issues("input_name_collision", all), all.toString());
-        assertEquals(List.of(2), issues("declared_input", all).stream().map(ValidationIssue::getLineNumber).toList());
     }
 
     @Test
     void aFolderIsNotADataFile(@TempDir Path dir) throws IOException {
         Files.createDirectory(dir.resolve("rain"));
-        List<ValidationIssue> notes = issues("declared_input", lint("[data]\nrain\n", dir.toFile()));
-        assertEquals(1, notes.size(), "a bare name is a declaration whatever is on disk");
-    }
-
-    @Test
-    void theSchemaReadsANoteSeverity() {
-        assertEquals(ValidationRule.Severity.NOTE,
-            LinterSchema.loadDefault().getValidationRule("declared_input").getSeverity());
+        assertEquals(List.of(), onLines(lint("[data]\nrain\n", dir.toFile()), 2, 2),
+            "a bare name is a declaration whatever is on disk");
     }
 }

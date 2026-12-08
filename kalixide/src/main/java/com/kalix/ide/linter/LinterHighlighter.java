@@ -28,13 +28,11 @@ public class LinterHighlighter {
     // Highlight painters for different severity levels
     private final DefaultHighlighter.DefaultHighlightPainter errorPainter;
     private final DefaultHighlighter.DefaultHighlightPainter warningPainter;
-    private final DefaultHighlighter.DefaultHighlightPainter notePainter;
 
     public LinterHighlighter(RSyntaxTextArea textArea) {
         this.textArea = textArea;
         this.errorPainter = new DefaultHighlighter.DefaultHighlightPainter(new Color(255, 0, 0, 30));
         this.warningPainter = new DefaultHighlighter.DefaultHighlightPainter(new Color(255, 140, 0, 20));
-        this.notePainter = new DefaultHighlighter.DefaultHighlightPainter(new Color(30, 120, 255, 25));
     }
 
     /**
@@ -84,7 +82,6 @@ public class LinterHighlighter {
             Highlighter.HighlightPainter painter = switch (issue.getSeverity()) {
                 case ERROR -> errorPainter;
                 case WARNING -> warningPainter;
-                case NOTE -> notePainter;
             };
 
             // Add highlight
