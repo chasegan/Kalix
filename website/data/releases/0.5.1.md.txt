@@ -17,5 +17,7 @@ pip: "pip install kalix==0.5.1"
     - A constant name starts with a letter.
     - An `[outputs]` entry written `Data.` is checked as a `data.` one is.
 - A bare name in `[data]` declares an input in any case, so `Rain` does what `rain` does. **Breaking:** to read a file called `Rain`, write `./Rain`. See [Declaring an input with no file](https://kalix.org/docs/input-data/#declaring-an-input-with-no-file).
+- A `data.*` reference that matches nothing is refused with the names it could have used. An unclosed quote in a CSV header is reported as one.
 - IDE:
     - The linter, map and editor read the model in any case, and renaming a node or input alias updates every spelling of it.
+    - Completions offer the column names Kalix reads from a data file: quoted headers are read whole, a file with no header row offers no names, and a file with any extension is read as CSV. See [CSV files](https://kalix.org/docs/input-data/#csv-files).
