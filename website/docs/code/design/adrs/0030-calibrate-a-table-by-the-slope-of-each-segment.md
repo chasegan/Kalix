@@ -60,8 +60,9 @@ set of valid tables.
 4. **Setting one slope keeps every other slope.** The rows after the segment
    move with it. A slope that is not mapped is held at the value the model
    file gave it: the optimiser reads it once, before the first candidate, and
-   sets every slope of the table on every candidate, in row order. A
-   candidate's table then depends on that candidate alone. Read back from the
+   on every candidate sets the first mapped slope of the table and every
+   slope after it, in row order. The rows before the first mapped segment are
+   not written. A candidate's table then depends on that candidate alone. Read back from the
    table after each candidate, a slope that was not mapped drifted, and a
    slope of 1 drifted past what the node accepts.
 5. **The name is the same on both node types.** It follows the property,
@@ -96,6 +97,10 @@ set of valid tables.
   be read as an amount removed at one inflow.
 - ❌ A table saved after a calibration is written in the engine's own layout,
   without its column names, as a calibrated routing table is.
+- ❌ A slope that is held is the slope of the file's rows, so the rows written
+  after it can differ from the file's in the last digit. Over thousands of
+  calibrations, each begun from the model the last one saved, a held slope of
+  1 could move past what the node accepts.
 - ❌ A slope that the run's flows and orders never reach has no effect on the
   objective. The optimiser returns the last value it tried, and that value is
   written to the table.
