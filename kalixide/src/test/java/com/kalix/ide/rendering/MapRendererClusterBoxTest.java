@@ -223,32 +223,6 @@ class MapRendererClusterBoxTest {
     }
 
     @Test
-    void theProxyIsNotDrawnWhenSwitchedOff() {
-        assertTrue(facePixels(drawNamed(NodeLabelMode.NAMES)) > 0, "the probe finds the proxy when on");
-        ClusterBox.showsProxy = false;
-        try {
-            Drawn off = drawNamed(NodeLabelMode.NAMES);
-            assertEquals(0, facePixels(off), "no card is drawn anywhere");
-            assertEquals(off.box().getX() + ClusterBox.GAP, off.strip().getX(), 1.0, "the name takes the corner");
-        } finally {
-            ClusterBox.showsProxy = true;
-        }
-    }
-
-    /** How many pixels have the cards' face colour: only a proxy has it, every cluster being expanded. */
-    private static int facePixels(Drawn d) {
-        int count = 0;
-        for (int x = 0; x < d.image().getWidth(); x++) {
-            for (int y = 0; y < d.image().getHeight(); y++) {
-                if (d.at(x, y) == ClusterIcon.FACE.getRGB()) {
-                    count++;
-                }
-            }
-        }
-        return count;
-    }
-
-    @Test
     void nothingIsDrawnBeyondTheBox() {
         int x = X + (int) (ClusterBox.SHAPE_CLEARANCE + ClusterBox.GAP) + 2;
         assertEquals(pixel(node(false), x, Y), pixel(node(true), x, Y));

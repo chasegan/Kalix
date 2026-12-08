@@ -290,9 +290,7 @@ ring's. Labels shown only on hover don't widen a box. The proxy and then
 the box name sit in a band along the top, as tall as the taller of the two and mirrored at
 the bottom to keep the symmetry; a long name widens the box, and in hidden label mode there
 is no band. The proxy is 22 × 15 px with a 2 px stack and a 9 px count: about a name's
-height, so the band barely grows. One switch, `ClusterBox.showsProxy`, turns the proxy off
-everywhere it is used, so boxes can be compared with and without it; it has no menu or
-button, and goes once review decides whether to keep the proxy.
+height, so the band barely grows.
 
 **Links.** A link with one end on a member of a collapsed cluster is drawn to that
 cluster's icon. A link between two collapsed clusters runs icon to icon; a link within one

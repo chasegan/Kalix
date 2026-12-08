@@ -96,20 +96,6 @@ class ClusterHandlesTest {
     }
 
     @Test
-    void withTheProxySwitchedOffABoxHasOnlyItsName() {
-        boolean was = ClusterBox.showsProxy;
-        try {
-            ClusterBox.showsProxy = false;
-            List<Rectangle2D> shapes = boxNames(NodeLabelMode.NAMES).get(0).shapes();
-            assertEquals(1, shapes.size());
-            Rectangle2D name = shapes.get(0);
-            assertTrue(name.getWidth() > ClusterIcon.PROXY_WIDTH, "the name strip, not a proxy card");
-        } finally {
-            ClusterBox.showsProxy = was;
-        }
-    }
-
-    @Test
     void withBoxesHiddenThereAreNoBoxNames() {
         assertEquals(0, ClusterHandles.boxNames(model(), collapsed(false), FM, STYLE,
                 NodeLabelMode.NAMES, false, 1, 0, 0).size());

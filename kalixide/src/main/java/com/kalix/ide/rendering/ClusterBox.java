@@ -38,13 +38,6 @@ public final class ClusterBox {
     static final double GAP = 4;
 
     /**
-     * Whether a box shows the proxy before its name. Temporary: it lets review compare boxes
-     * with and without the proxy, and goes once that is decided (see PR #531). Not a
-     * setting: nothing in the UI sets it, and tests that flip it put it back.
-     */
-    static boolean showsProxy = true;
-
-    /**
      * The radius of the box's rounded corners. A corner of radius r cuts in about 0.3 r
      * (r(1 - 1/√2)) at the diagonal, under 2 px here, so {@link #GAP} keeps it clear of the
      * contents.
@@ -164,23 +157,17 @@ public final class ClusterBox {
     }
 
     /**
-     * The height of the band along the top of a box: the taller of the proxy, if shown, and
-     * the name strip.
+     * The height of the band along the top of a box: the taller of the proxy and the name
+     * strip.
      */
     static double bandHeight(TextMetrics metrics) {
         double name = metrics.height() + TEXT_PADDING;
-        return showsProxy ? Math.max(ClusterIcon.PROXY_HEIGHT + ClusterIcon.PROXY_STACK_OFFSET, name) : name;
-    }
-
-    /** Whether a box shows the proxy before its name ({@link #showsProxy}). */
-    public static boolean showsProxy() {
-        return showsProxy;
+        return Math.max(ClusterIcon.PROXY_HEIGHT + ClusterIcon.PROXY_STACK_OFFSET, name);
     }
 
     /**
      * The proxy's front card in the band of a box whose top left corner is ({@code boxX},
-     * {@code boxY}): {@link #GAP} in from the corner, centred on the band's height. Only
-     * meaningful while {@link #showsProxy}.
+     * {@code boxY}): {@link #GAP} in from the corner, centred on the band's height.
      */
     public static Rectangle2D.Double proxyFace(double boxX, double boxY, TextMetrics metrics) {
         double stack = ClusterIcon.PROXY_HEIGHT + ClusterIcon.PROXY_STACK_OFFSET;
@@ -189,14 +176,12 @@ public final class ClusterBox {
 
     /**
      * The strip behind the box name of a box whose top left corner is ({@code boxX},
-     * {@code boxY}): after the proxy, {@link #GAP} from it, or {@link #GAP} in from the
-     * corner when there is none; centred on the band's height, and sized like a node
-     * label's strip. The name's baseline is {@link #nameBaseline}.
+     * {@code boxY}): after the proxy, {@link #GAP} from it; centred on the band's
+     * height, and sized like a node label's strip. The name's baseline is {@link #nameBaseline}.
      */
     public static Rectangle nameStrip(double boxX, double boxY, int nameWidth, TextMetrics metrics) {
         int height = metrics.height() + TEXT_PADDING;
-        double x = boxX + GAP
-                + (showsProxy ? ClusterIcon.PROXY_WIDTH + ClusterIcon.PROXY_STACK_OFFSET + GAP : 0);
+        double x = boxX + GAP + ClusterIcon.PROXY_WIDTH + ClusterIcon.PROXY_STACK_OFFSET + GAP;
         double y = boxY + GAP + (bandHeight(metrics) - height) / 2;
         return new Rectangle((int) x, (int) y, nameWidth + TEXT_PADDING * 2, height);
     }

@@ -192,23 +192,6 @@ class ClusterBoxTest {
     }
 
     @Test
-    void withTheProxySwitchedOffTheNameSitsAtTheCornerInABandOfItsOwnHeight() {
-        ClusterBox.showsProxy = false;
-        try {
-            Rectangle2D without = box(member(0, 0));
-            Rectangle2D with = box(OptionalInt.of(10), member(0, 0));
-            Rectangle name = ClusterBox.nameStrip(with.getX(), with.getY(), 10, METRICS);
-            double band = METRICS.height() + ClusterBox.TEXT_PADDING + ClusterBox.GAP;
-
-            assertEquals(with.getX() + ClusterBox.GAP, name.getX(), 1.0);
-            assertEquals(with.getY() + ClusterBox.GAP, name.getY(), 1.0);
-            assertEquals(without.getHeight() + 2 * band, with.getHeight(), 1e-9);
-        } finally {
-            ClusterBox.showsProxy = true;
-        }
-    }
-
-    @Test
     void aNameAddsTheBandAtTheTopAndTheSameAtTheBottom() {
         Rectangle2D without = box(member(0, 0));
         Rectangle2D with = box(OptionalInt.of(10), member(0, 0));
