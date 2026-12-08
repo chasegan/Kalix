@@ -10,31 +10,30 @@ pip: "pip install kalix==0.5.0"
 ---
 
 - New! Export node diagram to the clipboard or file. Look for `Copy image` and `Save image…` in the schematic's context menu. The diagram exports at the current zoom and style.
-- New! Node clusters. Group nodes with a `#@cluster` annotation and the schematic can collapse them into one icon and expand them again. See [Clusters](https://kalix.org/docs/ide/#clusters).
-- New! Stream results directly to file while you run by using `kalix simulate --stream-steps`. This option is designed to keep the memory footprint tiny even for large models and long simulation periods. (RAM use of a 124-year daily run with 4000 outputs fell from 1.7 GB to just 76 MB). See [Streaming results](https://kalix.org/docs/cli/#streaming-results). Also works from Python with `kalix.simulate(..., stream_steps=3650)`.
-- Regulated_user and unregulated_user now offer their diversions on `ds_2` in case you want to do something with it. See [regulated user](https://kalix.org/docs/regulated-user/#the-users-own-take-goes-down-ds_2).
-- Pixie improvements! The Pixie format is reborn as a single `.pxy` file with new codecs. **Breaking:** an old `.pxt`/`.pxb` pair can be converted to the new single-file format with `kalix convert old.pxt new.pxy`. See [Pixie files](https://kalix.org/docs/input-data/#pixie-binary-files-pxy).
-    - `kalix.list_pixie()` lists the series in a Pixie file without reading values, and `kalix.read_pixie(path, series=[...])` reads only the series you want. See [Reading part of a Pixie file](https://kalix.org/docs/python/#reading-part-of-a-pixie-file).
-    - `kalix.write_pixie(path, df, append=True)` adds to an existing Pixie file from Python, extending existing series and adding new ones. See [Converting data files](https://kalix.org/docs/python/#converting-data-files).
-    - New LZ4 codec added and on by default.
-    - `kalix list results.pxy` shows what's in a Pixie file. See [kalix list](https://kalix.org/docs/cli/#kalix-list).
-- Clarified interpretation of node fluxes and mass balance:
-    - `ds_1` is always considered to exist.
-    - `ds_2`, `ds_3`, `ds_4` flows are only considered to exist when those outlets are linked.
-    - `dsflow` is the sum of flows on `ds_1` (always) plus any other links that are connected (`ds_2`+).
-    - Splitters now have an `effluent` result.
-    - See [Outlets](https://kalix.org/docs/conventions/#outlets).
 - New! Calibrate loss and splitter tables. The optimiser can tune the slope of each segment of a table, and every value from 0 to 1 gives a valid table. See [Loss and splitter nodes](https://kalix.org/docs/optimisable-parameters/#loss-and-splitter-nodes-type-loss-type-splitter).
-- Fixed orders through loss and splitter tables. A table that loses (or diverts) all additional flow over part of its range could send a huge or negative order upstream. A loss table of one row (`0, 0`) now loses nothing, and a row that repeats the row before it is ignored. See [Loss](https://kalix.org/docs/loss/#the-order-sent-upstream).
-- Fixed `moving_sum` and `moving_mean` giving NaN after an infinite value had passed through the window.
-- Account tables no longer accept `nan` as an initial balance.
-- Minor performance work in `latch` and the `*_since` functions.
+- New! Node clusters. Use `#@cluster` annotation to define node groups that you can collapse/expand in the schematic. See [Clusters](https://kalix.org/docs/ide/#clusters).
+- New! Stream results directly to file while you run by using `kalix simulate --stream-steps`. This option is designed to keep the memory footprint tiny even for large models and long simulation periods. (RAM use of a 124-year daily run with 4000 outputs fell from 1.7 GB to just 76 MB with stream_steps set to 365). See [Streaming results](https://kalix.org/docs/cli/#streaming-results). Also works from Python with `kalix.simulate(..., stream_steps=365)`.
+- Regulated_user and unregulated_user now offer their diversions on `ds_2` in case you want to do something with it. See [regulated user](https://kalix.org/docs/regulated-user/#the-users-own-take-goes-down-ds_2).
+- Pixie improvements:
+    - The Pixie format is reborn as a single `.pxy` file with new codecs. **Breaking:** an old `.pxt`/`.pxb` pair can be converted to the new single-file format with `kalix convert old.pxt new.pxy`. See [Pixie files](https://kalix.org/docs/input-data/#pixie-binary-files-pxy).
+    - New LZ4 compression codec added and on by default.
+    - CLI: `kalix list results.pxy` shows what's in a Pixie file. See [kalix list](https://kalix.org/docs/cli/#kalix-list).
+    - Python: `kalix.list_pixie()` lists the series in a Pixie file without reading values.
+    - Python: `kalix.read_pixie(path, series=[...])` reads only the series you want. See [Reading part of a Pixie file](https://kalix.org/docs/python/#reading-part-of-a-pixie-file).
+    - Python: `kalix.write_pixie(path, df, append=True)` adds to an existing Pixie file from Python, extending existing series and adding new ones. See [Converting data files](https://kalix.org/docs/python/#converting-data-files).
+- Outlets and mass balance are now defined the same way for every node. **Breaking:** a splitter, storage or field no longer has a result for an outlet above `ds_1` that has no link. See [Outlets](https://kalix.org/docs/conventions/#outlets).
+    - `ds_1` always exists.
+    - `ds_2`, `ds_3` and `ds_4` exist only where they have a link.
+    - `dsflow` is the sum of the outlets the node has, so it no longer counts water sent to an outlet with no link.
+    - A splitter has a new `effluent` result, recorded with or without a link on `ds_2`.
+- Fixed edge-case numerical issues with ordering through loss and splitter tables. A table of one row (`0, 0`) now loses nothing. See [Loss](https://kalix.org/docs/loss/#the-order-sent-upstream).
+- Fixed edge-case numerical issues with `moving_sum` and `moving_mean`.
+- Performance work in `latch` and the `*_since` functions.
 - KalixIDE:
-    - File tree now visible even if no folder is open. Close it with `File → Close Folder`.
-    - Node labels are now drawn on top of neighbouring node shapes.
+    - File tree now visible even if no folder is open.
+    - Node labels are now always drawn on top of node shapes.
     - Button cleanup: each map now has its own toolbar for gridlines and node labels, and the linting button has been removed (still in `File → Preferences`).
     - Tree interactions made better and more consistent.
     - Table cell interactions made better and more consistent.
-    - Autocomplete now knows your `[data]` aliases.
-    - Icons and status colours now follow dark themes in the Run Manager, Session Manager, Outputs tree, plot toolbar and Optimiser.
-    - Context menus now follow a theme switch without a restart.
+    - Autocomplete is now aware of `[data]` aliases.
+    - Theme improvements.
