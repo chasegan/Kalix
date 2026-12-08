@@ -1,11 +1,14 @@
 package com.kalix.ide.io;
 
+import com.kalix.ide.utils.EngineNames;
+
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.Reader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -34,25 +37,28 @@ public final class EngineCsvHeader {
     private EngineCsvHeader() {
     }
 
+    /** The most characters read for the first record; a longer one is unreadable here, as no header is that long. */
+    static final int MAX_HEADER_CHARS = 1 << 20;
+
     /** The sanitised column names of a CSV or compressed CSV file, data columns only. */
     public static List<String> columnNames(File file) throws IOException {
         InputStream in = CompressedCsvFormat.isCompressedCsv(file.getName())
             ? CompressedCsvFormat.openDecompressed(file)
             : new FileInputStream(file);
-        try (BufferedReader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
+        try (Reader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
             return columnNames(reader);
         }
     }
 
-    /** As {@link #columnNames(File)}, for content already open. The caller owns the reader. */
-    public static List<String> columnNames(BufferedReader reader) throws IOException {
+    /** As {@link #columnNames(File)}, for content already open and buffered. The caller owns the reader. */
+    public static List<String> columnNames(Reader reader) throws IOException {
         List<String> cells = firstRecord(reader);
         List<String> names = new ArrayList<>();
         if (cells.isEmpty() || DATE.matcher(cells.get(0).stripLeading()).matches()) {
             return names;
         }
         for (int i = 1; i < cells.size(); i++) {
-            String name = DataSourceHeaderReader.cleanseName(cells.get(i));
+            String name = EngineNames.sanitize(trim(cells.get(i)));
             if (!name.isEmpty()) {
                 names.add(name);
             }
@@ -60,50 +66,75 @@ public final class EngineCsvHeader {
         return names;
     }
 
-    /** The cells of the first record; a quoted cell may hold commas, doubled quotes and line breaks. */
-    static List<String> firstRecord(BufferedReader reader) throws IOException {
-        List<String> cells = new ArrayList<>();
-        String line = reader.readLine();
-        if (line == null || line.isBlank()) {
-            return cells;
+    /** As Rust's {@code str::trim}, which strips Unicode White_Space: a no-break space, but no control character but tab to carriage return. */
+    static String trim(String cell) {
+        int from = 0;
+        int to = cell.length();
+        while (from < to && isRustWhitespace(cell.charAt(from))) {
+            from++;
         }
-        if (line.startsWith("\uFEFF")) {
-            line = line.substring(1); // a byte order mark, as Excel's "CSV UTF-8" writes
+        while (to > from && isRustWhitespace(cell.charAt(to - 1))) {
+            to--;
+        }
+        return cell.substring(from, to);
+    }
+
+    private static boolean isRustWhitespace(char c) {
+        return c == '\u0085' || c == '\u00A0' || c == '\u2007' || c == '\u202F'
+            || (Character.isWhitespace(c) && (c < '\u001C' || c > '\u001F'));
+    }
+
+    /**
+     * The cells of the first record, as the csv crate reads it: a byte order mark and empty
+     * lines before it are skipped, a record ends at {@code \n} or {@code \r}, and a quote opens
+     * a cell only at its start. A quoted cell may hold commas, doubled quotes and line breaks.
+     *
+     * @throws IOException past {@link #MAX_HEADER_CHARS}, as an unclosed quote would otherwise
+     *                     read the whole file
+     */
+    static List<String> firstRecord(Reader reader) throws IOException {
+        List<String> cells = new ArrayList<>();
+        int c = reader.read();
+        if (c == '\uFEFF') {
+            c = reader.read(); // a byte order mark, as Excel's "CSV UTF-8" writes
+        }
+        while (c == '\n' || c == '\r') {
+            c = reader.read();
+        }
+        if (c < 0) {
+            return cells;
         }
         StringBuilder cell = new StringBuilder();
         boolean quoted = false;
-        int i = 0;
-        while (true) {
-            if (i == line.length()) {
-                if (!quoted) {
-                    break;
-                }
-                String next = reader.readLine();
-                if (next == null) {
-                    break;
-                }
-                cell.append('\n');
-                line = next;
-                i = 0;
-                continue;
+        for (int read = 0; c >= 0; c = reader.read()) {
+            if (++read > MAX_HEADER_CHARS) {
+                throw new IOException("The first record is longer than " + MAX_HEADER_CHARS + " characters");
             }
-            char c = line.charAt(i++);
             if (quoted) {
-                if (c == '"' && i < line.length() && line.charAt(i) == '"') {
-                    cell.append('"');
-                    i++;
-                } else if (c == '"') {
-                    quoted = false;
-                } else {
-                    cell.append(c);
+                if (c != '"') {
+                    cell.append((char) c);
+                    continue;
                 }
-            } else if (c == '"' && cell.length() == 0) {
-                quoted = true; // a quote opens a cell only at its start, as in the engine's reader
+                int next = reader.read();
+                if (next == '"') {
+                    cell.append('"');
+                    continue;
+                }
+                quoted = false;
+                c = next; // the character after the closing quote, read as outside one
+                if (c < 0) {
+                    break;
+                }
+            }
+            if (c == '"' && cell.length() == 0) {
+                quoted = true;
             } else if (c == ',') {
                 cells.add(cell.toString());
                 cell.setLength(0);
+            } else if (c == '\n' || c == '\r') {
+                break;
             } else {
-                cell.append(c);
+                cell.append((char) c);
             }
         }
         cells.add(cell.toString());
