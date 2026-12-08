@@ -628,6 +628,45 @@ impl Model {
                  Link it to a blackhole to keep its results without changing where the water goes.")
     }
 
+    /// A sentence saying what a `data.*` reference that matched nothing could have named:
+    /// the columns of the input it names, or else the inputs there are. Long lists are cut short.
+    fn unknown_reference_hint(&self, reference: &str) -> String {
+        const SHOWN: usize = 20;
+        fn list(names: Vec<String>) -> String {
+            let more = names.len().saturating_sub(SHOWN);
+            let shown = names.into_iter().take(SHOWN).collect::<Vec<_>>().join(", ");
+            if more > 0 { format!("{shown} and {more} more") } else { shown }
+        }
+        let source = reference.split('.').nth(1).unwrap_or("");
+        let mut columns: Vec<String> = Vec::new();
+        for ts in self.input_columns() {
+            if ts.source_name == source || ts.alias.as_deref() == Some(source) {
+                let column = ts.full_colname_path.rsplit('.').next().unwrap_or("").to_string();
+                if !columns.contains(&column) {
+                    columns.push(column);
+                }
+            }
+        }
+        if !columns.is_empty() {
+            return format!(" The columns of '{}' are {}.", source, list(columns));
+        }
+        let mut inputs: Vec<String> = Vec::new();
+        for definition in &self.input_sources {
+            let name = match definition {
+                TimeseriesInputDefinition::Declaration { alias } => Some(alias.to_lowercase()),
+                _ => definition.columns().first().map(|ts| ts.alias.clone().unwrap_or_else(|| ts.source_name.clone())),
+            };
+            if let Some(name) = name.filter(|n| !inputs.contains(n)) {
+                inputs.push(name);
+            }
+        }
+        if inputs.is_empty() {
+            " The model has no inputs.".to_string()
+        } else {
+            format!(" There is no input '{}'. The inputs are {}.", source, list(inputs))
+        }
+    }
+
     /// Every `data.*` series must resolve to an actual input column. Internal
     /// building block for `configure()` and `validate_model_structure()`,
     /// which need different tolerance for aliases still awaiting `set_input()`:
@@ -674,8 +713,8 @@ impl Model {
                     .collect();
                 let Some(a) = matches.first() else {
                     return Err(format!(
-                        "Data reference '{}' was not found in any input file. Check for typos in your model file.",
-                        name
+                        "Data reference '{}' was not found in any input file. Check for typos in your model file.{}",
+                        name, self.unknown_reference_hint(&name_lower)
                     ));
                 };
                 // A file listed twice offers each column twice: one column, not two
@@ -1219,7 +1258,7 @@ impl Model {
             }
 
             if !found {
-                return Err(format!("Could not find input data: {}", ci));
+                return Err(format!("Could not find input data: {}.{}", ci, self.unknown_reference_hint(&ci_lower)));
             }
         }
 

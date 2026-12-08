@@ -510,3 +510,22 @@ Climate_Data = ./src/tests/example_data/test.csv
         .expect("Supplied data should be addressable under the sanitized alias");
     assert_eq!(source.columns()[0].timeseries.values, vec![1.0, 2.0, 3.0]);
 }
+
+/// A reference to a column that is not there names the columns that are.
+#[test]
+fn test_unknown_column_lists_the_columns_of_its_input() {
+    let path = write_temp_csv("flows.csv", "date,Flow,Rain\n2000-01-01,1,2\n2000-01-02,1,2\n");
+    let mut model = model_with_inputs("", &format!("flows = {path}"), "data.flows.by_name.flwo");
+    let err = model.configure().expect_err("configure() must reject an unknown column");
+    assert!(err.ends_with(" The columns of 'flows' are flow, rain."), "{err}");
+}
+
+/// A reference to an input that is not there names the inputs that are.
+#[test]
+fn test_unknown_input_lists_the_inputs() {
+    let path = write_temp_csv("flows.csv", TWO_ROW_CSV);
+    let mut model = model_with_inputs("", &format!("flows = {path}\n{path}"), "data.flow.by_name.flow");
+    let err = model.configure().expect_err("configure() must reject an unknown input");
+    assert!(err.ends_with(" There is no input 'flow'. The inputs are flows, flows_csv."), "{err}");
+}
+
