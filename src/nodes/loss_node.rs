@@ -205,4 +205,10 @@ impl OptimisableComponent for LossNode {
     fn list_params(&self) -> Vec<String> {
         removal_table::slope_param_names(&self.loss_table)
     }
+
+    /// Setting one slope moves every row after its segment, which is where the
+    /// later slopes are read from.
+    fn params_stored_together(&self) -> Vec<String> {
+        removal_table::slope_param_names(&self.loss_table)
+    }
 }

@@ -340,6 +340,80 @@ fn the_optimiser_sets_slopes_runs_them_and_the_saved_model_holds_the_table() {
     }
 }
 
+fn drift_rig(node_type: &str) -> String {
+    rig(node_type).replace(
+        "table = 0,     0,\n        1000,  0,\n        2000,  500,\n        4000,  1000,\n        10000, 7000",
+        "table = 0, 0, 3572.1, 1786.05, 6666.8, 4880.75")
+}
+
+fn problem_mapping_slope_0(node_type: &str) -> OptimisationProblem {
+    let ini = drift_rig(node_type);
+    assert!(ini.contains("3572.1"), "the rig's table should have been replaced");
+    let model = IniModelIO::read_model_string(&ini).unwrap();
+    let config = ParameterMappingConfig::from_strings(vec!["node.thing.table_slope_0 = lin_range(g(1), 0, 1)"]).unwrap();
+    let mut observed = Timeseries::new_daily();
+    observed.push(0, 0.0);
+    let mut problem = OptimisationProblem::single_comparison(
+        model, config, observed, "node.thing.ds_1".to_string(),
+        ObjectiveFunction::OneMinusNse(NseObjective::new()),
+    );
+    problem.resolve().unwrap();
+    problem
+}
+
+fn table_of(problem: &OptimisationProblem) -> Vec<(f64, f64)> {
+    match problem.model.get_node("thing").unwrap() {
+        crate::nodes::NodeEnum::LossNode(n) => rows_of(&n.loss_table),
+        crate::nodes::NodeEnum::SplitterNode(n) => rows_of(&n.splitter_table),
+        _ => panic!("not a loss node or a splitter"),
+    }
+}
+
+/// A slope that is not mapped is held at the value the model file gave it, on
+/// every candidate (ADR-0030 §4). The second segment of this table has a slope
+/// of 1 and is not mapped. Worked out again from the table after each
+/// candidate, it drifted: within a few hundred candidates it read
+/// 1.000000000000005, the node refused the table, and nearly every candidate
+/// after that was refused with it.
+#[test]
+fn a_slope_that_is_not_mapped_does_not_drift_over_many_candidates() {
+    for node_type in ["loss", "splitter"] {
+        let mut problem = problem_mapping_slope_0(node_type);
+        problem.model.configure().unwrap();
+        let mut rng = Rng(4242);
+        for candidate in 0..5000 {
+            problem.set_params(&[rng.unit()]).unwrap();
+            if candidate % 50 == 0 || candidate > 4900 {
+                problem.model.run().unwrap_or_else(|e| panic!("{node_type}: candidate {candidate} was refused: {e}"));
+            }
+            let rows = table_of(&problem);
+            let slope_1 = (rows[2].1 - rows[1].1) / (rows[2].0 - rows[1].0);
+            assert!((slope_1 - 1.0).abs() <= 4.0 * f64::EPSILON, "{node_type}: candidate {candidate}: the slope that is not mapped reads {slope_1:e}");
+        }
+    }
+}
+
+/// The table a candidate leaves depends on that candidate alone: the same gene
+/// gives the same table, bit for bit, on a model that has seen thousands of
+/// other candidates and on one that has seen none. So the best candidate
+/// applied at the end, and each worker's copy of it, are the table that was
+/// scored.
+#[test]
+fn a_candidates_table_does_not_depend_on_the_candidates_before_it() {
+    for node_type in ["loss", "splitter"] {
+        let mut fresh = problem_mapping_slope_0(node_type);
+        fresh.set_params(&[0.3]).unwrap();
+
+        let mut used = problem_mapping_slope_0(node_type);
+        let mut rng = Rng(7);
+        for _ in 0..3000 {
+            used.set_params(&[rng.unit()]).unwrap();
+        }
+        used.set_params(&[0.3]).unwrap();
+        assert_eq!(table_of(&used), table_of(&fresh), "{node_type}");
+    }
+}
+
 /// An address that is not a slope of the node's table stops the run before any
 /// candidate, with the node's own message.
 #[test]
