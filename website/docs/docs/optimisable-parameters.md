@@ -252,7 +252,7 @@ node.reach_4.pwl_tt_3 = lin_range(g(4), 0, 10)
 
 ## Loss and splitter nodes (`type = loss`, `type = splitter`)
 
-A loss node or a splitter with a table exposes the slope of each segment of the table. A table with n rows exposes `table_slope_0` through `table_slope_<n−2>`, in row order. Segment i runs from row i to row i+1.
+A loss node or a splitter with a table exposes the slope of each segment of the table. A table with n rows exposes `table_slope_0` through `table_slope_<n−2>`, in row order. Segment i runs from row i to row i+1. A row that repeats the row before it is not counted.
 
 | Parameter | Description | Search range |
 | --- | --- | --- |
@@ -260,9 +260,11 @@ A loss node or a splitter with a table exposes the slope of each segment of the 
 
 A slope of 0 removes none of the additional flow along the segment. A slope of 1 removes all of it. For a loss node the flow removed is the loss, and for a splitter it is the effluent.
 
-The optimiser tunes the second column of the table. The upstream flows in the first column stay as the modeller wrote them, so you choose where the table bends and the optimiser sets how steeply it rises between the bends. The first row is not changed.
+The optimiser tunes the second column of the table. The upstream flows in the first column stay as the modeller wrote them, and the first row is not changed. You choose the flows at which the table bends. The optimiser sets how steeply it rises between them.
 
 Every slope from 0 to 1 gives a valid table, so no candidate inside those bounds is infeasible. `lin_range(g(#), 0, 1)` is the natural mapping. A narrower range is a modelling choice. An upper bound of 0.5 on a segment says that no more than half of the additional flow is removed there.
+
+A slope below 0 or above 1 gives a table the node refuses, and that candidate is infeasible. If the bounds lie wholly outside 0 to 1, every candidate is refused and the optimisation stops with the message that all initial evaluations failed.
 
 ```ini
 # model file
@@ -285,7 +287,7 @@ The slopes written in this table are 0, 0.5 and 0.25. The slope of a segment is 
 table_slope_1 = (500 − 0) / (2000 − 1000) = 0.5
 ```
 
-A slope that is not mapped keeps the value the model file gives it. Here `table_slope_0` is not mapped, so the breakout still diverts nothing below 1000.
+A slope that is not mapped is held at the value the model file gives it. Here `table_slope_0` is not mapped, so the breakout still diverts nothing below 1000.
 
 Changing one slope moves every row after its segment, because each later segment keeps its own slope. A candidate with `table_slope_1 = 0.1` and `table_slope_2 = 0.6` gives this table:
 
@@ -296,13 +298,21 @@ table = 0,     0,
         4000,  1300
 ```
 
-The saved model holds the table. The slopes are not model properties.
+The saved model holds the table. The slopes are not model properties. A table that was calibrated is written without its column names, and its values are written in full.
+
+A node with no table has no slope parameters, and nor does a table of one row.
+
+### Choosing the rows
+
+The optimiser cannot move a row to another flow, so the rows decide what shapes the table can take. Put a row where you expect the behaviour to change, such as the flow at which a breakout starts to run.
 
 Above the last row the last segment is extended, so the last slope is also the share removed of every higher flow. Put the last row above the highest flow you expect if the last slope should not decide what happens there.
 
-A node with no table has no slope parameters, and nor does a table of one row. A row that repeats the row before it is ignored when the segments are counted.
+A segment has an effect on the objective only if flows or orders reach it during the run. The slope of a segment that nothing reaches cannot be found, and the optimiser returns whichever value it last tried. Map only the segments that your observed data covers, and leave the others as the model file has them.
 
-A loss node with `loss_rate` set still exposes the slopes of its table. The table does not set the loss there, but it still translates orders (see [The order sent upstream](loss.md#the-order-sent-upstream)).
+### A loss node with `loss_rate`
+
+A loss node with `loss_rate` set still exposes the slopes of its table. The table does not set the loss there. It still translates orders (see [The order sent upstream](loss.md#the-order-sent-upstream)), so its slopes affect the run only where orders pass through the node. Where none do, the objective does not respond to the slopes, and they should not be mapped.
 
 ## Rainfall input parameters (`rf_bias`, `rf_d<i>`)
 
