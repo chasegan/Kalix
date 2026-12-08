@@ -32,6 +32,7 @@ public final class MapToolBar extends JToolBar {
     private final MapPanel map;
     private final JToggleButton gridlinesButton = new JToggleButton();
     private final JToggleButton labelsButton = new JToggleButton();
+    private final JToggleButton clusterBoxesButton = new JToggleButton();
 
     MapToolBar(MapPanel map) {
         this.map = map;
@@ -48,11 +49,16 @@ public final class MapToolBar extends JToolBar {
         configure(labelsButton, "Node labels");
         labelsButton.addActionListener(e -> map.setLabelMode(map.getLabelMode().next()));
 
+        configure(clusterBoxesButton, "Cluster boxes");
+        clusterBoxesButton.addActionListener(e -> map.setShowClusterBoxes(!map.isShowClusterBoxes()));
+
         add(gridlinesButton);
         add(labelsButton);
+        add(clusterBoxesButton);
 
         map.addPropertyChangeListener(MapPanel.SHOW_GRIDLINES_PROPERTY, e -> refreshGridlines());
         map.addPropertyChangeListener(MapPanel.LABEL_MODE_PROPERTY, e -> refreshLabels());
+        map.addPropertyChangeListener(MapPanel.SHOW_CLUSTER_BOXES_PROPERTY, e -> refreshClusterBoxes());
         refreshIcons();
     }
 
@@ -105,8 +111,17 @@ public final class MapToolBar extends JToolBar {
 
     private void refreshIcons() {
         gridlinesButton.setIcon(icon(FontAwesomeSolid.BORDER_NONE));
+        clusterBoxesButton.setIcon(icon(FontAwesomeSolid.OBJECT_GROUP));
         refreshGridlines();
         refreshLabels();
+        refreshClusterBoxes();
+    }
+
+    /** Selected while expanded clusters draw their boxes (clusters.md rule 6). */
+    private void refreshClusterBoxes() {
+        boolean shown = map.isShowClusterBoxes();
+        clusterBoxesButton.setSelected(shown);
+        clusterBoxesButton.setToolTipText(shown ? "Hide cluster boxes" : "Show cluster boxes");
     }
 
     private void refreshGridlines() {

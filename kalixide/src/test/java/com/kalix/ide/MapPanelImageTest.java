@@ -42,8 +42,8 @@ class MapPanelImageTest {
     void theImageSpansEveryNodeWhateverTheMapShows() throws MapImage.TooLargeException {
         // The map has never been laid out, so it shows nothing at all.
         ModelDocument doc = documentWith(
-                new ModelNode("upstream", "inflow", -1500, 0, null),
-                new ModelNode("downstream", "storage", 1500, 800, null));
+                new ModelNode("upstream", "inflow", -1500, 0, null, null),
+                new ModelNode("downstream", "storage", 1500, 800, null, null));
 
         BufferedImage image = doc.getMapPanel().renderImage().image();
 
@@ -53,22 +53,22 @@ class MapPanelImageTest {
 
     @Test
     void aNodeWithNoPlaceOnTheMapDoesNotStopTheOthersBeingDrawn() throws MapImage.TooLargeException {
-        ModelDocument placed = documentWith(new ModelNode("a", "storage", 0, 0, null));
+        ModelDocument placed = documentWith(new ModelNode("a", "storage", 0, 0, null, null));
         ModelDocument withOneLost = documentWith(
-                new ModelNode("a", "storage", 0, 0, null),
-                new ModelNode("lost", "storage", Double.NaN, Double.POSITIVE_INFINITY, null));
+                new ModelNode("a", "storage", 0, 0, null, null),
+                new ModelNode("lost", "storage", Double.NaN, Double.POSITIVE_INFINITY, null, null));
 
         BufferedImage image = withOneLost.getMapPanel().renderImage().image();
 
         assertArrayEquals(pixels(placed.getMapPanel().renderImage().image()), pixels(image));
-        assertNull(documentWith(new ModelNode("lost", "storage", Double.NaN, 0, null)).getMapPanel().renderImage());
+        assertNull(documentWith(new ModelNode("lost", "storage", Double.NaN, 0, null, null)).getMapPanel().renderImage());
     }
 
     @Test
     void theImageIsOnlyTheDiagram() throws MapImage.TooLargeException {
         // The map's zoom and location readout is drawn well away from a lone node, so
         // an image that held it would be far larger than the node and its label.
-        ModelDocument doc = documentWith(new ModelNode("a", "storage", 0, 0, null));
+        ModelDocument doc = documentWith(new ModelNode("a", "storage", 0, 0, null, null));
 
         BufferedImage image = doc.getMapPanel().renderImage().image();
 
@@ -79,8 +79,8 @@ class MapPanelImageTest {
     @Test
     void aSelectedNodeIsNotDrawnAsSelected() throws MapImage.TooLargeException {
         ModelDocument doc = documentWith(
-                new ModelNode("a", "storage", 0, 0, null),
-                new ModelNode("b", "storage", 200, 100, null));
+                new ModelNode("a", "storage", 0, 0, null, null),
+                new ModelNode("b", "storage", 200, 100, null, null));
         MapPanel map = doc.getMapPanel();
         int[] unselected = pixels(map.renderImage().image());
 
@@ -92,8 +92,8 @@ class MapPanelImageTest {
     @Test
     void aSelectedLinkIsNotDrawnAsSelected() throws MapImage.TooLargeException {
         ModelDocument doc = documentWith(
-                new ModelNode("a", "storage", 0, 0, null),
-                new ModelNode("b", "storage", 200, 100, null));
+                new ModelNode("a", "storage", 0, 0, null, null),
+                new ModelNode("b", "storage", 200, 100, null, null));
         ModelLink link = new ModelLink("a", "b", true);
         doc.getModel().addLink(link);
         MapPanel map = doc.getMapPanel();
@@ -107,8 +107,8 @@ class MapPanelImageTest {
     @Test
     void theImageIsAtTheMapsZoom() throws MapImage.TooLargeException {
         ModelDocument doc = documentWith(
-                new ModelNode("a", "storage", 0, 0, null),
-                new ModelNode("b", "storage", 1000, 0, null));
+                new ModelNode("a", "storage", 0, 0, null, null),
+                new ModelNode("b", "storage", 1000, 0, null, null));
         MapPanel map = doc.getMapPanel();
         int before = map.renderImage().image().getWidth();
 
@@ -126,7 +126,7 @@ class MapPanelImageTest {
 
     @Test
     void gridlinesAreDrawnWhenTheMapShowsThem() throws MapImage.TooLargeException {
-        ModelDocument doc = documentWith(new ModelNode("a", "storage", 0, 0, null));
+        ModelDocument doc = documentWith(new ModelNode("a", "storage", 0, 0, null, null));
         MapPanel map = doc.getMapPanel();
         map.setShowGridlines(false);
         BufferedImage plain = map.renderImage().image();
@@ -141,7 +141,7 @@ class MapPanelImageTest {
 
     @Test
     void theBackgroundIsTheMaps() throws MapImage.TooLargeException {
-        ModelDocument doc = documentWith(new ModelNode("a", "storage", 0, 0, null));
+        ModelDocument doc = documentWith(new ModelNode("a", "storage", 0, 0, null, null));
         MapPanel map = doc.getMapPanel();
         map.setShowGridlines(false);
         Color background = new Color(0x123456);
@@ -152,7 +152,7 @@ class MapPanelImageTest {
 
     @Test
     void labelsFollowTheMapsLabelMode() throws MapImage.TooLargeException {
-        ModelDocument doc = documentWith(new ModelNode("a_node_with_a_long_name", "storage", 0, 0, null));
+        ModelDocument doc = documentWith(new ModelNode("a_node_with_a_long_name", "storage", 0, 0, null, null));
         MapPanel map = doc.getMapPanel();
         map.setLabelMode(NodeLabelMode.NAMES);
         int named = map.renderImage().image().getWidth();

@@ -1,6 +1,6 @@
 [package]
 name = "kalix-python"
-version = "0.4.11"
+version = "0.5.0"
 edition = "2021"
 description = "Python bindings for the Kalix hydrological modelling system"
 

@@ -374,6 +374,15 @@ public class MenuBarBuilder {
         }
         viewMenu.add(labelsMenu);
 
+        JCheckBoxMenuItem clusterBoxesItem = new JCheckBoxMenuItem("Show Cluster Boxes");
+        clusterBoxesItem.addActionListener(e -> {
+            MapPanel map = callbacks.getActiveMapPanel();
+            if (map != null) {
+                map.setShowClusterBoxes(clusterBoxesItem.isSelected());
+            }
+        });
+        viewMenu.add(clusterBoxesItem);
+
         viewMenu.addMenuListener(new MenuListener() {
             @Override
             public void menuSelected(MenuEvent e) {
@@ -383,9 +392,11 @@ public class MenuBarBuilder {
                 MapPanel map = callbacks.getActiveMapPanel();
                 gridlinesItem.setEnabled(map != null);
                 labelsMenu.setEnabled(map != null);
+                clusterBoxesItem.setEnabled(map != null);
                 if (map != null) {
                     gridlinesItem.setSelected(map.isShowGridlines());
                     labelItems.get(map.getLabelMode()).setSelected(true);
+                    clusterBoxesItem.setSelected(map.isShowClusterBoxes());
                 }
             }
 

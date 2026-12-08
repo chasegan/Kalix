@@ -221,3 +221,9 @@ mod test_case_forgiving_ini;
 // User nodes: `accounts` as a combination with `|`, `&` and parentheses (#507)
 mod test_account_combinations;
 mod test_account_debit_factor;
+
+// Orders through loss and splitter tables, against an oracle of the intended behaviour (ADR-0029)
+mod test_removal_table_ordering;
+
+// The slope of each segment of a loss or splitter table as an optimisable parameter (ADR-0030)
+mod test_table_slope_params;

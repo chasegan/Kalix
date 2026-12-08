@@ -45,23 +45,36 @@ public class MapInteractionManager {
 
 
     /**
-     * Check if a drag operation can start at the given screen point.
-     * Dragging can start if clicking on a selected node.
+     * Check if a drag operation can start at the given screen point: on a selected node, or
+     * on the icon, box name or proxy of a selected cluster (clusters.md rule 11).
      * @param screenPoint Mouse press location
      * @return true if drag can start
      */
     public boolean canStartDrag(Point screenPoint) {
+        String clusterAtPoint = mapPanel.getClusterAtPoint(screenPoint);
+        if (clusterAtPoint != null) {
+            return mapPanel.isClusterSelected(clusterAtPoint);
+        }
         String nodeAtPoint = mapPanel.getNodeAtPoint(screenPoint);
         return nodeAtPoint != null && model.isNodeSelected(nodeAtPoint);
     }
 
     /**
-     * Check if a rotation operation can start.
-     * Rotation requires at least 2 selected nodes.
-     * @return true if rotation can start
+     * A rotation can start if at least two things are selected (a collapsed cluster counts
+     * as only one, per clusters.md rule 17).
      */
     public boolean canStartRotation() {
-        return model.getSelectedNodeCount() >= 2;
+        // Asked on every mouse move while Ctrl is held, so the common case returns early.
+        if (model.getSelectedNodeCount() < 2) {
+            return false;
+        }
+        return ClusterMenuRules.of(model.getSelectedNodes(), model.getClusters(),
+            mapPanel.getCollapseManager().collapsedKeys(model.getClusters())).offersRotate();
+    }
+
+    /** The nodes being dragged or rotated, empty when no drag is on. */
+    public Set<String> getDraggedNodes() {
+        return Set.copyOf(originalNodePositions.keySet());
     }
 
     /**
