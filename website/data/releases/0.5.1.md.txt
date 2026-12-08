@@ -14,8 +14,8 @@ pip: "pip install kalix==0.5.1"
     - `[kalix]` takes only `version`, `start` and `end`.
     - A `data.*` reference must match one column. See [Referencing input data](https://kalix.org/docs/referencing-input-data/).
     - A list value has no empty or extra part (`loc = 1, 2,,`, `order_through = true, 3`).
-    - Two `[data]` entries may not differ only in case.
     - A constant name starts with a letter.
-- A bare name in `[data]` declares an input in any case, so `Rain` does what `rain` does. To read a file called `Rain`, write `./Rain`.
+    - An `[outputs]` entry written `Data.` is checked as a `data.` one is.
+- A bare name in `[data]` declares an input in any case, so `Rain` does what `rain` does. **Breaking:** to read a file called `Rain`, write `./Rain`. See [Declaring an input with no file](https://kalix.org/docs/input-data/#declaring-an-input-with-no-file).
 - IDE:
     - The linter, map and editor read the model in any case, and renaming a node or input alias updates every spelling of it.

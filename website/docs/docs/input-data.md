@@ -35,6 +35,30 @@ Kalix models declare input data using file paths. Each file path can be written 
 
 Once a file is listed here, you can reference its columns from dynamic expressions using the `data.*` namespace. See [Referencing Input Data](referencing-input-data.md) for column lookup, name sanitisation, and temporal offset syntax.
 
+### Declaring an input with no file
+
+A line in `[data]` that is only a name declares an input and reads no file:
+
+```ini
+[data]
+./data/climate.csv
+observed_flow
+```
+
+Here `observed_flow` is an input whose data is supplied before the run, for example from Python with `set_input()`. A model with a declared input that nothing supplies is refused when it runs.
+
+Kalix decides between a name and a file path from the line alone. It never looks for a file to decide.
+
+- A line is a name when it is a letter followed by letters, digits and underscores, in any case. `observed_flow` and `Observed_Flow` are names, and they are the same name.
+- Any other line is a file path. `rain.csv`, `./rain` and `410001` are file paths.
+
+Most file names hold a dot, so they are file paths. To read a file whose name could be a name, write it as a path:
+
+```ini
+[data]
+./rain
+```
+
 ### Trailhead Paths
 
 Relative paths work well when all your models sit at the same depth in your project folder, but they break when models are organised at different levels. In order to reference the same “evaporation.csv” dataset, each model would need a different relative path:
