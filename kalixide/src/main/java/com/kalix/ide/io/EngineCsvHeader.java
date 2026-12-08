@@ -38,8 +38,11 @@ public final class EngineCsvHeader {
     private EngineCsvHeader() {
     }
 
-    /** The most characters read for the first record; a longer one is unreadable here, as no header is that long. */
-    static final int MAX_HEADER_CHARS = 1 << 20;
+    /**
+     * The most characters of the first record read, separators included. A longer one is unreadable
+     * here. A gridded export with 60,000 columns has a header of about 1 MiB.
+     */
+    static final int MAX_HEADER_CHARS = 8 << 20;
 
     /** The sanitised column names of a CSV or compressed CSV file, data columns only. */
     public static List<String> columnNames(File file) throws IOException {
@@ -94,7 +97,8 @@ public final class EngineCsvHeader {
      * a cell only at its start. A quoted cell may hold commas, doubled quotes and line breaks.
      *
      * @throws IOException past {@link #MAX_HEADER_CHARS}, as an unclosed quote would otherwise
-     *                     read the whole file
+     *                     read the whole file, and at the end of the file inside a quote, which the
+     *                     engine refuses
      */
     static List<String> firstRecord(Reader reader) throws IOException {
         List<String> cells = new ArrayList<>();
@@ -110,8 +114,9 @@ public final class EngineCsvHeader {
         }
         StringBuilder cell = new StringBuilder();
         boolean quoted = false;
-        for (int read = 0; c >= 0; c = reader.read()) {
-            if (++read > MAX_HEADER_CHARS) {
+        int done = 0; // the characters of the cells before this one, with their separators
+        for (; c >= 0; c = reader.read()) {
+            if (done + cell.length() > MAX_HEADER_CHARS) {
                 throw new IOException("The first record is longer than " + MAX_HEADER_CHARS + " characters");
             }
             if (quoted) {
@@ -133,6 +138,7 @@ public final class EngineCsvHeader {
             if (c == '"' && cell.length() == 0) {
                 quoted = true;
             } else if (c == ',') {
+                done += cell.length() + 1;
                 cells.add(cell.toString());
                 cell.setLength(0);
             } else if (c == '\n' || c == '\r') {
@@ -140,6 +146,9 @@ public final class EngineCsvHeader {
             } else {
                 cell.append((char) c);
             }
+        }
+        if (quoted) {
+            throw new IOException("A quote in the first record is never closed");
         }
         cells.add(cell.toString());
         return cells;

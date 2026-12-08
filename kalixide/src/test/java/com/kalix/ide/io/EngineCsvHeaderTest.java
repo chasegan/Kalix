@@ -79,6 +79,18 @@ class EngineCsvHeaderTest {
     }
 
     @Test
+    void anUnclosedQuoteInASmallFileIsUnreadable() {
+        assertThrows(IOException.class, () -> names("Date,Flow,\"Rain\n2020-01-01,1,2\n"));
+    }
+
+    @Test
+    void aHeaderOfExactlyTheLimitIsRead() throws IOException {
+        String name = "f".repeat(EngineCsvHeader.MAX_HEADER_CHARS - "Date,".length());
+        assertEquals(1, names("Date," + name + "\n2020-01-01,1\n").size());
+        assertThrows(IOException.class, () -> names("Date," + name + "g\n"));
+    }
+
+    @Test
     void aFileThatIsNotUtf8IsUnreadable(@TempDir Path dir) throws IOException {
         // A degree sign as Excel's Windows-1252 CSV writes it; the engine refuses the file
         File file = dir.resolve("temps.csv").toFile();
