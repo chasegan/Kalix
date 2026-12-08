@@ -267,7 +267,7 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
 
             let mut member_ids = Vec::with_capacity(table.names.len());
             for (row, name) in table.names.iter().enumerate() {
-                let mut account = Account::new(
+                let account = Account::new(
                     name.clone(),
                     group_name.to_string(), // account_type carries the group name
                     table.sizes[row],
