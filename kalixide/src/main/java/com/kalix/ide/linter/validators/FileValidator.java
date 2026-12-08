@@ -60,7 +60,7 @@ public class FileValidator implements ValidationStrategy {
         if (rule == null || !rule.isEnabled()) return;
 
         // An aliased line ("alias = path") is a path; only a bare line can be a declaration
-        Set<Integer> aliasLines = new HashSet<>(model.getInputFileAliasLineNumbers().values());
+        Set<Integer> aliasLines = aliasedPathLines(model);
         Map<Integer, String> emptyAliases = emptyAliases(model);
 
         // Every entry on its own line: a path listed twice that does not exist
@@ -69,9 +69,6 @@ public class FileValidator implements ValidationStrategy {
             int lineNumber = entry.lineNumber();
             String bareForm = entry.text().isEmpty() ? emptyAliases.get(lineNumber) : null;
             String filePath = bareForm != null ? bareForm : entry.text();
-            if (bareForm != null) {
-                aliasLines.remove(lineNumber);
-            }
             if (PixieFormat.isOldPixieName(filePath)) {
                 // Reported instead of "does not exist": the file is usually there,
                 // and its format is what the engine will refuse.
@@ -102,6 +99,24 @@ public class FileValidator implements ValidationStrategy {
     }
 
     /** "alias =" with no path, by line: the engine reads it as the bare line "alias". */
+    /**
+     * The lines that give a path an alias ({@code alias = path}). Read from the lines
+     * themselves: two aliases that sanitise alike share one entry in the parsed
+     * model's alias map, which would lose the earlier line.
+     */
+    private static Set<Integer> aliasedPathLines(INIModelParser.ParsedModel model) {
+        Set<Integer> lines = new HashSet<>();
+        INIModelParser.Section data = model.getSections().get("data");
+        if (data != null) {
+            for (INIModelParser.Property property : data.getAllProperties()) {
+                if (!property.getValue().isEmpty()) {
+                    lines.add(property.getLineNumber());
+                }
+            }
+        }
+        return lines;
+    }
+
     private static Map<Integer, String> emptyAliases(INIModelParser.ParsedModel model) {
         Map<Integer, String> byLine = new HashMap<>();
         INIModelParser.Section data = model.getSections().get("data");

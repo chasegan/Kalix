@@ -378,6 +378,28 @@ class CaseForgivingLintRulesTest {
     }
 
     @Test
+    void anAliasedPathIsNeverADeclarationEvenWhenAnotherAliasSanitisesAlike(@TempDir Path dir) throws IOException {
+        Files.writeString(dir.resolve("Wet"), "Date,Flow,FLOW\n2020-01-01,1,2\n");
+        Files.writeString(dir.resolve("other.csv"), "Date,Flow\n2020-01-01,1\n");
+        List<ValidationIssue> all = lint("[data]\na-b = Wet\na_b = other.csv\n", dir.toFile());
+        assertEquals(List.of(), issues("declared_input", all), all.toString());
+        // The aliased file is read, so its columns are checked
+        assertEquals(List.of(2), issues("column_name_collision", all).stream().map(ValidationIssue::getLineNumber).toList(),
+            all.toString());
+    }
+
+    @Test
+    void aDeclarationDoesNotCollideWithAFileOfItsName(@TempDir Path dir) throws IOException {
+        Files.writeString(dir.resolve("Rain"), "Date,x\n2020-01-01,1\n");
+        Files.createDirectory(dir.resolve("d"));
+        Files.writeString(dir.resolve("d").resolve("rain"), "Date,x\n2020-01-01,1\n");
+        List<ValidationIssue> all = lint("[data]\nRain\n./d/rain\n", dir.toFile());
+        // The bare line declares an input and reads no file, whatever is on disk
+        assertEquals(List.of(), issues("input_name_collision", all), all.toString());
+        assertEquals(List.of(2), issues("declared_input", all).stream().map(ValidationIssue::getLineNumber).toList());
+    }
+
+    @Test
     void aFolderIsNotADataFile(@TempDir Path dir) throws IOException {
         Files.createDirectory(dir.resolve("rain"));
         List<ValidationIssue> notes = issues("declared_input", lint("[data]\nrain\n", dir.toFile()));
