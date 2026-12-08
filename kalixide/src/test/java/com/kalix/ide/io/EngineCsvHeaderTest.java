@@ -1,8 +1,12 @@
 package com.kalix.ide.io;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
+import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.io.StringReader;
 import java.util.List;
 
@@ -72,5 +76,13 @@ class EngineCsvHeaderTest {
     void anUnclosedQuoteStopsReadingAtTheLimit() {
         String header = "Date,\"Flow\n" + "2020-01-01,1\n".repeat(EngineCsvHeader.MAX_HEADER_CHARS / 13 + 1);
         assertThrows(IOException.class, () -> names(header));
+    }
+
+    @Test
+    void aFileThatIsNotUtf8IsUnreadable(@TempDir Path dir) throws IOException {
+        // A degree sign as Excel's Windows-1252 CSV writes it; the engine refuses the file
+        File file = dir.resolve("temps.csv").toFile();
+        Files.write(file.toPath(), "Date,Temp \u00B0C,Flow\n2020-01-01,1,2\n".getBytes(java.nio.charset.StandardCharsets.ISO_8859_1));
+        assertThrows(IOException.class, () -> EngineCsvHeader.columnNames(file));
     }
 }

@@ -8,6 +8,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.Reader;
+import java.nio.charset.CharsetDecoder;
+import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -41,8 +43,13 @@ public final class EngineCsvHeader {
 
     /** The sanitised column names of a CSV or compressed CSV file, data columns only. */
     public static List<String> columnNames(File file) throws IOException {
+        // Bytes that are not UTF-8 are an error, as the engine refuses them, and not replaced.
+        // Excel's plain "CSV (Comma delimited)" writes Windows-1252, which the engine does not read.
+        CharsetDecoder utf8 = StandardCharsets.UTF_8.newDecoder()
+            .onMalformedInput(CodingErrorAction.REPORT)
+            .onUnmappableCharacter(CodingErrorAction.REPORT);
         InputStream in = CompressedCsvFormat.openDecompressed(file);
-        try (Reader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
+        try (Reader reader = new BufferedReader(new InputStreamReader(in, utf8))) {
             return columnNames(reader);
         }
     }
