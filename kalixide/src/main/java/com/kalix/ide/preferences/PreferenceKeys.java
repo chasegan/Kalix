@@ -117,6 +117,10 @@ public final class PreferenceKeys {
     public static final Pref<Boolean> MAP_SHOW_LABELS =
         Pref.fileBoolean("map.showLabels", true);
 
+    /** Whether a new map starts with cluster boxes shown; each open map holds its own (ADR-0015). */
+    public static final Pref<Boolean> MAP_SHOW_CLUSTER_BOXES =
+        Pref.fileBoolean("map.showClusterBoxes", true);
+
     /** Whether the project tree shows hidden (dot-prefixed) files/folders. */
     public static final Pref<Boolean> TREE_SHOW_HIDDEN_FILES =
         Pref.fileBoolean("tree.showHiddenFiles", true);

@@ -10,6 +10,7 @@ pip: "pip install kalix==0.4.12"
 ---
 
 - New! Export node diagram to the clipboard or file. Look for `Copy image` and `Save image…` in the schematic's context menu. The diagram exports at the current zoom and style.
+- New! Node clusters. Group nodes with a `#@cluster` annotation and the schematic can collapse them into one icon and expand them again. See [Clusters](https://kalix.org/docs/ide/#clusters).
 - New! Stream results directly to file while you run by using `kalix simulate --stream-steps`. This option is designed to keep the memory footprint tiny even for large models and long simulation periods. (RAM use of a 124-year daily run with 4000 outputs fell from 1.7 GB to just 77 MB). See [Streaming results](https://kalix.org/docs/cli/#streaming-results).
 - Regulated_user and unregulated_user now offer their diversions on `ds_2` in case you want to do something with it. See [regulated user](https://kalix.org/docs/regulated-user/#the-users-own-take-goes-down-ds_2).
 - Pixie improvements! The Pixie format is reborn as a single `.pxy` file with new codec. **Breaking:** an old `.pxt`/`.pxb` pair can be converted to the new single-file format with `kalix convert old.pxt new.pxy`. See [Pixie files](https://kalix.org/docs/input-data/#pixie-binary-files-pxy).
@@ -26,6 +27,7 @@ pip: "pip install kalix==0.4.12"
 - Minor performance work in `latch` and the `*_since` functions.
 - KalixIDE:
     - File tree now visible even if no folder is open.
+    - Node labels are now drawn on top of neighbouring node shapes.
     - Button cleanup: each map now has its own toolbar for gridlines and node labels, and the linting button has been removed (still in `File → Preferences`).
     - Tree interactions made better and more consistent.
     - Table cell interactions made better and more consistent.

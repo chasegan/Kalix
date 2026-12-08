@@ -118,6 +118,20 @@ type = storage
 ...
 ```
 
+- **`cluster`** puts a node in a cluster, a group the schematic can collapse into one icon (see [Clusters](ide.md#clusters)). The value is the cluster's name, which follows the [node name](#node-names) rule. Case is ignored, so `teemburra` and `Teemburra` are the same cluster. Nodes that give the same cluster name are in one cluster:
+
+```ini
+#@cluster = teemburra
+[node.teemburra_dam]
+type = storage
+...
+
+#@cluster = teemburra
+[node.teemburra_offtake]
+type = regulated_user
+...
+```
+
 Anything else in front of the `#@`, such as a second `#` or a space, makes the line an ordinary comment, which is how to switch an annotation off. The value runs to the end of the line and is kept as written, so `#` and `=` inside it are just text.
 
 ## Multi-line values

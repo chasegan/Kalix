@@ -70,7 +70,7 @@ Ctrl+f in the model editor for **find**, or Ctrl+h for **find-and-replace**
 <figcaption>Copy Location in the schematic's context menu.</figcaption>
 </figure>
 
-**Copy image** and **Save image…** in the schematic map context menu give an image of the whole schematic for a report or a presentation. Copy image puts the image on the clipboard, and Save image… writes it to a PNG file. The image holds every node and label, including those outside the window. It is drawn at the current zoom, so zoom in first to spread the nodes out, or zoom out to bring them together. It is drawn with the map's gridlines, node labels and theme as they are set, and without the selection. A schematic too large to draw at the current zoom is refused with a message, and zooming out makes it smaller.
+**Copy image** and **Save image…** in the schematic map context menu give an image of the whole schematic for a report or a presentation. Copy image puts the image on the clipboard, and Save image… writes it to a PNG file. The image holds every node and label, including those outside the window. It is drawn at the current zoom, so zoom in first to spread the nodes out, or zoom out to bring them together. It is drawn with the map's gridlines, node labels and theme as they are set, and without the selection. Each [cluster](#clusters) is drawn as the map shows it, collapsed or expanded, with or without its box. A schematic too large to draw at the current zoom is refused with a message, and zooming out makes it smaller.
 
 Use the **Navigate Back** and **Navigate Forward** buttons to flick back and forth between locations you have visited in the model file.
 
@@ -166,6 +166,29 @@ Look for the **Plot Palettes** button in the plotting tool to create custom colo
 ![](../assets/docs-using-ide/92a32e80-6483-4366-ad2c-563768393bbd.png)
 <figcaption>Picking a line colour from the plot key.</figcaption>
 </figure>
+
+## Clusters
+
+A **cluster** groups nodes on the schematic. Like a window you minimise, a cluster can be shrunk to one icon (**collapsed**) and opened again (**expanded**), so a large model is easier to read. A cluster is a name in a `#@cluster` [annotation](conventions.md#annotations) above the header of each node in it; only the IDE reads it.
+
+**Make and change clusters** from the schematic's context menu. Select some nodes and choose **Create cluster…**. The same menu offers **Add to "x"** (or **Add to cluster ▸** when there is more than one cluster to choose from), **Remove from cluster**, **Rename "x"…** and **Disband cluster**. Disband keeps the nodes and removes only their `#@cluster` lines. An item says **clusters** when it acts on more than one. Each is one edit to the model text: none asks for confirmation, and Ctrl+Z undoes it. A node is in at most one cluster: Create and Add move it out of the one it was in. Renaming a cluster to a name already in use merges the two. The `#@cluster` lines can be typed or edited in the text too.
+
+**Collapsed and expanded.** A collapsed cluster is drawn as one icon at the centre of its members: a small stack of cards showing how many members it has, with the cluster's name below. Links to its members are drawn to the icon. An expanded cluster draws its members as usual, on a grey box with its name and a small copy of the icon at the top left. Every cluster is collapsed when a file is opened, and so is a new one. Right-click for **Collapse cluster**, **Expand cluster**, **Collapse all clusters** and **Expand all clusters**. Which clusters are expanded is not saved.
+
+<figure markdown class="kx-figure--plain">
+![](../assets/docs-using-ide/clusters.png)
+<figcaption>farm collapsed into one icon; dam expanded on its box, with its name and a small icon at the top left.</figcaption>
+</figure>
+
+**Select, move and delete.** To select a whole cluster, click its icon when it's collapsed, or its name or small icon when it's expanded. The editor goes to its first member. Shift-click adds the cluster to the selection, or takes it away. Drag to move every member; while dragging or rotating, the members of a collapsed cluster show as dotted outlines. A rectangle selection takes a collapsed cluster whose icon's centre lies inside it. **Select nodes ▸ Cluster** adds the rest of a selected node's cluster. Delete, Cut, Copy and rotate act on every member of a selected cluster. Rotate needs two things selected, and a collapsed cluster counts as one. If a selection takes only some of a collapsed cluster's nodes (by **Find node** or **Show on Map**, for example), the cluster expands so they can be seen.
+
+With node labels or cluster boxes hidden, an expanded cluster has no name or small icon to click: select one of its nodes and use **Select nodes ▸ Cluster** instead. The links drawn to a collapsed cluster can't be selected, and a link can't be drawn from or to its icon: expand the cluster first.
+
+**Paste** on the map keeps the `#@cluster` line: a pasted node joins the cluster of that name, which expands to show it. Text pasted into the editor joins the cluster too, but doesn't expand it.
+
+**Show or hide cluster boxes** with the button beside the node-label button on the map's own toolbar, or with View > Show Cluster Boxes. With boxes hidden, an expanded cluster shows only its nodes; collapsed clusters are unchanged. Each open map keeps its own setting, and it isn't saved; File > Preferences > Editor > Node Diagram sets whether a new map starts with boxes shown. A cluster's name shows and hides with the node-label button: with labels hidden, a collapsed cluster shows its name when the mouse is over it.
+
+Cluster names follow the [node name](conventions.md#node-names) rule. They are matched ignoring case, so `teemburra` and `Teemburra` are one cluster. The linter warns about an invalid cluster name, a node with two `#@cluster` lines, and one cluster spelled with different capitals.
 
 ## Themes
 
