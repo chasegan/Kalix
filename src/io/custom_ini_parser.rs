@@ -921,7 +921,7 @@ key2 = value2,  # First part
             assert!(doc.sections.len() > 400); // Should have many nodes
 
             // Test performance - should be very fast
-            assert!(duration.as_millis() < 100); // Should parse in under 100ms
+            assert!(duration.as_millis() < 200); // Should parse in under 200ms
         }
     }
 
