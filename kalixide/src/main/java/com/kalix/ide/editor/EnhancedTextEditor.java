@@ -252,7 +252,8 @@ public class EnhancedTextEditor extends JPanel {
      */
     public void initializePropertyTooltips(SchemaManager schemaManager,
                                           java.util.function.Supplier<ParsedModel> modelSupplier) {
-        hoverTips.setHelpSource(new com.kalix.ide.linter.ui.PropertyTooltips(textArea, schemaManager, modelSupplier));
+        hoverTips.setHelpSource(new com.kalix.ide.linter.ui.PropertyTooltips(textArea, schemaManager, modelSupplier)
+            .or(new com.kalix.ide.linter.ui.DeclaredInputTooltips(modelSupplier)));
     }
 
     /**

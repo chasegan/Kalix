@@ -79,4 +79,13 @@ class LookupTableContextTest {
                 null, () -> INIModelParser.parse(MODEL));
         assertFalse(command.isApplicable(ctx));
     }
+
+    @Test
+    @DisplayName("A node header in any case gives the node name as the header spells it")
+    void testNodeNameAsWritten() {
+        String text = "[NODE.Dam]\ntype = storage\n";
+        EditorContext ctx = new ContextDetector().detectContext(2, text, "", INIModelParser.parse(text));
+        assertEquals("Dam", ctx.getNodeName().orElse(null));
+        assertEquals(EditorContext.ContextType.NODE_HEADER, ctx.getType());
+    }
 }

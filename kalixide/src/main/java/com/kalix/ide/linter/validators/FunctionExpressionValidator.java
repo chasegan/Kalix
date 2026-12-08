@@ -2,11 +2,13 @@ package com.kalix.ide.linter.validators;
 
 import com.kalix.ide.language.ExpressionLanguage;
 import com.kalix.ide.linter.parsing.INIModelParser;
+import com.kalix.ide.linter.parsing.IniSyntax;
 import com.kalix.ide.linter.LinterSchema;
 import com.kalix.ide.linter.model.FnRegistry;
 import com.kalix.ide.linter.model.ValidationContext;
 import com.kalix.ide.linter.schema.NodeTypeDefinition;
 import com.kalix.ide.linter.utils.ValidationUtils;
+import com.kalix.ide.utils.Name;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -242,7 +244,7 @@ public class FunctionExpressionValidator {
             parser.allowLateThis = true;
             parser.programLocals = new HashSet<>();
             for (String p : params) {
-                parser.programLocals.add(p.toLowerCase());
+                parser.programLocals.add(Name.of(p));
             }
             if (trimmed.startsWith("{")) {
                 parser.parseProgram(errors);
@@ -282,7 +284,7 @@ public class FunctionExpressionValidator {
             Tokenizer tokenizer = new Tokenizer(body);
             for (Token tok = tokenizer.nextToken(); tok.type != TokenType.EOF; tok = tokenizer.nextToken()) {
                 if (tok.type == TokenType.FN_REF) {
-                    String bare = tok.value.substring(3).toLowerCase(); // strip "fn."
+                    String bare = Name.fold(tok.value.substring(3)); // strip "fn."
                     // Skip malformed dotted names (e.g. fn.a.b) and empty tails:
                     // they match no definition, so they cannot be a real edge.
                     if (!bare.isEmpty() && bare.indexOf('.') < 0) {
@@ -333,8 +335,8 @@ public class FunctionExpressionValidator {
         // Strip optional square brackets for validation
         String refWithoutBrackets = thisRef.replaceFirst("\\[.*?\\]$", "");
 
-        // Extract the output property (everything after "this.")
-        String outputProperty = refWithoutBrackets.substring(5); // "this.".length() == 5
+        // Extract the output property (everything after "this."), in any case
+        String outputProperty = IniSyntax.fold(refWithoutBrackets.substring(5)); // "this.".length() == 5
 
         // Check if we have current node context
         if (!context.hasCurrentNode()) {
@@ -521,55 +523,57 @@ public class FunctionExpressionValidator {
             }
 
             String firstSegment = input.substring(start, pos);
+            // Namespaces and 'this' match in any case.
+            String ns = IniSyntax.fold(firstSegment);
 
             // Check if this is a data reference (starts with "data.")
-            if (firstSegment.equals("data") && pos < input.length() && input.charAt(pos) == '.') {
-                return readDottedReference(start, firstSegment, TokenType.DATA_REF);
+            if (ns.equals("data") && pos < input.length() && input.charAt(pos) == '.') {
+                return readDottedReference(start, ns, TokenType.DATA_REF);
             }
 
             // Check if this is a constant reference (starts with "const.")
-            if (firstSegment.equals("const") && pos < input.length() && input.charAt(pos) == '.') {
-                return readDottedReference(start, firstSegment, TokenType.CONST_REF);
+            if (ns.equals("const") && pos < input.length() && input.charAt(pos) == '.') {
+                return readDottedReference(start, ns, TokenType.CONST_REF);
             }
 
             // Check if this is a node reference (starts with "node.")
-            if (firstSegment.equals("node") && pos < input.length() && input.charAt(pos) == '.') {
-                return readDottedReference(start, firstSegment, TokenType.NODE_REF);
+            if (ns.equals("node") && pos < input.length() && input.charAt(pos) == '.') {
+                return readDottedReference(start, ns, TokenType.NODE_REF);
             }
 
             // Check if this is an account reference (starts with "acc.")
-            if (firstSegment.equals("acc") && pos < input.length() && input.charAt(pos) == '.') {
-                return readDottedReference(start, firstSegment, TokenType.ACC_REF);
+            if (ns.equals("acc") && pos < input.length() && input.charAt(pos) == '.') {
+                return readDottedReference(start, ns, TokenType.ACC_REF);
             }
 
             // Check if this is a RAS reference (starts with "ras.")
-            if (firstSegment.equals("ras") && pos < input.length() && input.charAt(pos) == '.') {
-                return readDottedReference(start, firstSegment, TokenType.RAS_REF);
+            if (ns.equals("ras") && pos < input.length() && input.charAt(pos) == '.') {
+                return readDottedReference(start, ns, TokenType.RAS_REF);
             }
 
             // Check if this is a table reference (starts with "table.")
-            if (firstSegment.equals("table") && pos < input.length() && input.charAt(pos) == '.') {
-                return readDottedReference(start, firstSegment, TokenType.TABLE_REF);
+            if (ns.equals("table") && pos < input.length() && input.charAt(pos) == '.') {
+                return readDottedReference(start, ns, TokenType.TABLE_REF);
             }
 
             // Check if this is a user-defined function reference (starts with "fn.")
-            if (firstSegment.equals("fn") && pos < input.length() && input.charAt(pos) == '.') {
-                return readDottedReference(start, firstSegment, TokenType.FN_REF);
+            if (ns.equals("fn") && pos < input.length() && input.charAt(pos) == '.') {
+                return readDottedReference(start, ns, TokenType.FN_REF);
             }
 
             // Check if this is a var reference (starts with "var.") - a series
             // written by a [var.*] block; supports the offset bracket syntax.
-            if (firstSegment.equals("var") && pos < input.length() && input.charAt(pos) == '.') {
-                return readDottedReference(start, firstSegment, TokenType.VAR_REF);
+            if (ns.equals("var") && pos < input.length() && input.charAt(pos) == '.') {
+                return readDottedReference(start, ns, TokenType.VAR_REF);
             }
 
             // Check if this is a sim reference (starts with "sim.")
-            if (firstSegment.equals("sim") && pos < input.length() && input.charAt(pos) == '.') {
+            if (ns.equals("sim") && pos < input.length() && input.charAt(pos) == '.') {
                 return readSimReference(start);
             }
 
             // Check if this is a 'this' reference (starts with "this.")
-            if (firstSegment.equals("this") && pos < input.length() && input.charAt(pos) == '.') {
+            if (ns.equals("this") && pos < input.length() && input.charAt(pos) == '.') {
                 return readThisReference(start);
             }
 
@@ -577,7 +581,7 @@ public class FunctionExpressionValidator {
             // with an optional offset bracket). Validity is context-checked in
             // validateThisRef; tokenizing it here keeps the error targeted
             // instead of falling through to "unknown identifier".
-            if (firstSegment.equals("this")) {
+            if (ns.equals("this")) {
                 return readBareThisReference(start);
             }
 
@@ -737,7 +741,7 @@ public class FunctionExpressionValidator {
         /** Non-null while validating a program block or fn body: the bare
          *  local/parameter names (lowercased) assigned so far. Bare
          *  identifiers resolve against this set instead of erroring. */
-        Set<String> programLocals;
+        Set<Name> programLocals;
 
         /** True when validating a [fn] body: 'this.' is late-bound to the
          *  calling node, so context checks are suppressed. */
@@ -830,7 +834,7 @@ public class FunctionExpressionValidator {
                 if (current.type == TokenType.IDENT && peek().type == TokenType.OPERATOR
                         && peek().value.equals("=")) {
                     String name = current.value;
-                    String lower = name.toLowerCase();
+                    String lower = Name.fold(name);
                     // The language owns the bare names: a local may not shadow ANY
                     // reserved tier — builtin, stateful builtin, or keyword. Name
                     // the tier exactly as the engine's local-assignment guard does
@@ -842,7 +846,7 @@ public class FunctionExpressionValidator {
                     advance(); // name
                     advance(); // =
                     parseExpression(errors);
-                    programLocals.add(lower);
+                    programLocals.add(Name.of(name));
                     if (!consumeStatementTerminator(errors, "assignment to '" + name + "'")) {
                         return;
                     }
@@ -1065,8 +1069,7 @@ public class FunctionExpressionValidator {
                 if (peek().type == TokenType.LPAREN) {
                     parseFunctionCall(errors);
                 } else if (programLocals != null) {
-                    String lower = current.value.toLowerCase();
-                    if (!programLocals.contains(lower)) {
+                    if (!programLocals.contains(Name.of(current.value))) {
                         errors.add("Local variable '" + current.value
                                 + "' is used before it is assigned (locals must be assigned above their first use; model references need a namespace prefix like data. or node.)");
                     }
@@ -1125,9 +1128,9 @@ public class FunctionExpressionValidator {
             // Validate existence and arity against the model when available
             if (tableName != null && context.getModel() != null) {
                 INIModelParser.Section tableSection =
-                        context.getModel().getSections().get("table." + tableName.toLowerCase());
+                        context.getModel().getSections().get("table." + tableName);
                 if (tableSection == null) {
-                    errors.add("Unknown table: '" + tableRef + "' (no [table." + tableName.toLowerCase()
+                    errors.add("Unknown table: '" + tableRef + "' (no [table." + Name.fold(tableName)
                             + "] section is defined)");
                 } else {
                     int expectedArgs = tableArity(tableSection);
@@ -1190,7 +1193,7 @@ public class FunctionExpressionValidator {
 
             // Validate existence and arity against the shared [fn] registry.
             if (fnName != null && context.getModel() != null) {
-                Integer expectedArgs = context.getFnRegistry().arity(fnName.toLowerCase());
+                Integer expectedArgs = context.getFnRegistry().arity(fnName);
                 if (expectedArgs == null) {
                     errors.add("Unknown function '" + fnRef + "' (no matching definition in the [fn] section)");
                 } else if (argCount != expectedArgs) {
@@ -1222,10 +1225,10 @@ public class FunctionExpressionValidator {
             // A name that matches an [acc.<name>] section header is a group, so
             // the aggregate field set applies; anything else is an account name.
             boolean isGroup = context.getModel() != null
-                    && context.getModel().getSections().containsKey("acc." + segments[1].toLowerCase());
+                    && context.getModel().getSections().contains("acc." + segments[1]);
             java.util.Set<String> allowed = isGroup ? ACCOUNT_GROUP_FIELDS : ACCOUNT_FIELDS;
 
-            if (!allowed.contains(segments[2].toLowerCase())) {
+            if (!allowed.contains(Name.fold(segments[2]))) {
                 java.util.List<String> known = new java.util.ArrayList<>(allowed);
                 java.util.Collections.sort(known);
                 errors.add("Unknown field for " + (isGroup ? "account group" : "account") + ": '"
@@ -1249,7 +1252,7 @@ public class FunctionExpressionValidator {
                         + "' (expected ras.<name>.<field>, e.g. ras.gs_rollover.fired)");
                 return;
             }
-            if (!RAS_FIELDS.contains(segments[2].toLowerCase())) {
+            if (!RAS_FIELDS.contains(Name.fold(segments[2]))) {
                 java.util.List<String> known = new java.util.ArrayList<>(RAS_FIELDS);
                 java.util.Collections.sort(known);
                 errors.add("Unknown RAS field: '" + rasRef + "' (expected one of: "
@@ -1313,7 +1316,7 @@ public class FunctionExpressionValidator {
             // Shared with the [outputs] path (ValidationUtils.checkVarReference):
             // case-insensitive on block and key, and the 'phase' key is excluded.
             if (context.getModel() != null) {
-                String sectionName = "var." + segments[1].toLowerCase();
+                String sectionName = "var." + Name.fold(segments[1]);
                 switch (ValidationUtils.checkVarReference(segments[1], segments[2], context.getModel())) {
                     case UNKNOWN_BLOCK -> errors.add("Unknown var block: '" + varRef
                             + "' (no [" + sectionName + "] section is defined)");
@@ -1326,7 +1329,7 @@ public class FunctionExpressionValidator {
 
         // FunctionCall := IDENT '(' ArgumentList? ')'
         private void parseFunctionCall(List<String> errors) throws ParseException {
-            String funcName = current.value.toLowerCase();
+            String funcName = Name.fold(current.value);
 
             // assert is a statement, not a function - it only appears at
             // statement position inside a { } block.
@@ -1553,12 +1556,13 @@ public class FunctionExpressionValidator {
 
         private void validateSimReference(String simRef, List<String> errors) {
             // Check if the sim reference is one of the known variables
-            if (!KNOWN_SIM_VARIABLES.contains(simRef)) {
+            if (!KNOWN_SIM_VARIABLES.contains(IniSyntax.fold(simRef))) {
                 errors.add("Unknown sim variable: '" + simRef + "'. Valid options are: sim.year, sim.month, sim.day, sim.day_of_year, sim.step, sim.new_day, sim.new_month, sim.new_year");
             }
         }
 
-        private void validateThisRef(String thisRef, List<String> errors) {
+        private void validateThisRef(String writtenRef, List<String> errors) {
+            String thisRef = IniSyntax.fold(writtenRef);
             // Strip optional square brackets for validation
             String refWithoutBrackets = thisRef.replaceFirst("\\[.*?\\]$", "");
 

@@ -2242,12 +2242,14 @@ public class KalixIDE extends JFrame implements MenuBarBuilder.MenuBarCallbacks 
         Logging.install();
         String filePath = args.length > 0 ? args[0] : null;
 
-        // Kalix uses the same number/date conventions everywhere in the world:
-        // dot decimals, ISO-style dates. Pinning the FORMAT locale makes every
-        // String.format/printf in the app locale-independent (a comma-decimal OS
-        // locale would otherwise corrupt model files and CSV output). The DISPLAY
-        // locale (dialog button labels etc.) is deliberately left as the user's own.
-        Locale.setDefault(Locale.Category.FORMAT, Locale.ROOT);
+        // Kalix behaves the same everywhere in the world (ADR-0032 §2): dot decimals,
+        // ISO-style dates, and case folded without regard to language. Setting the
+        // default locale makes every String.format, toLowerCase and toUpperCase in the
+        // app independent of the computer's regional settings (a comma-decimal locale
+        // would otherwise corrupt model files and CSV output, and a Turkish one turns
+        // "I" into a dotless "ı"). The buttons of Swing's standard dialogs are in
+        // English as a result, as the rest of the IDE's text is.
+        Locale.setDefault(Locale.ROOT);
 
         // Initialize Windows-specific integration (AppUserModelID for taskbar pinning)
         // Must be called early, before any UI is created

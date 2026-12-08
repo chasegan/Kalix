@@ -44,8 +44,15 @@ class CropSectionValidatorTest {
     @Test
     @DisplayName("Invalid crop names should be flagged")
     void testInvalidCropName() {
-        assertHasIssue("[crop.Cotton]\nroot_depth = 900\nkcb = 1\n", "Invalid crop name");
+        assertHasIssue("[crop.1cotton]\nroot_depth = 900\nkcb = 1\n", "Invalid crop name");
         assertHasIssue("[crop.a.b]\nroot_depth = 900\nkcb = 1\n", "Invalid crop name");
+    }
+
+    @Test
+    @DisplayName("A crop name may be written in upper case and is referred to in any case")
+    void testUpperCaseCropName() {
+        assertNoIssues("[Crop.Cotton]\nroot_depth = 900\nkcb = 1\n"
+            + "[node.f]\ntype = field\nfallow = COTTON\ncrop_1 = cotton\ncrop_1_plant = 0\n");
     }
 
     @Test

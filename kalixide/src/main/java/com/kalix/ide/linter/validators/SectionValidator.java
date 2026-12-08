@@ -7,7 +7,9 @@ import com.kalix.ide.linter.model.ValidationRule;
 import com.kalix.ide.linter.schema.SectionDefinition;
 import com.kalix.ide.linter.utils.ValidationUtils;
 
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
@@ -15,9 +17,159 @@ import java.util.regex.Pattern;
  */
 public class SectionValidator implements ValidationStrategy {
 
+    /** Sections the engine reads by name, folded. */
+    private static final Set<String> KNOWN_SECTIONS = Set.of("kalix", "data", "const", "fn", "outputs");
+    /** Prefixes of the sections the engine reads by kind; a bare [var] and [fn.*] are left to their validators. */
+    private static final List<String> KNOWN_PREFIXES =
+        List.of("node.", "var.", "table.", "crop.", "acc.", "ras.", "fn.");
+    /** The keys [kalix] takes. */
+    private static final Set<String> KALIX_KEYS = Set.of("start", "end", "version");
+
+    private static final String CONST_PREFIX = "const.";
+    private static final Pattern CONSTANT_NAME = Pattern.compile("[A-Za-z][A-Za-z0-9_.]*(?<!\\.)");
+
+    /** Prefixes whose empty name no other validator reports. */
+    private static final List<String> NAMED_PREFIXES = List.of("node.", "acc.", "ras.");
+    /** Sections (by name or prefix) of key = value lines, where the engine refuses a line with no key or value. */
+    private static final Set<String> KEYED_SECTIONS = Set.of("fn", "const");
+    // Not var.: the engine reads a bare key there as an empty expression
+    private static final List<String> KEYED_PREFIXES = List.of("node.", "table.", "crop.", "acc.", "ras.");
+
     @Override
     public void validate(INIModelParser.ParsedModel model, LinterSchema schema, ValidationResult result, java.io.File baseDirectory) {
         validateSections(model, schema, result);
+        validateNames(model, schema, result);
+        validateEmptyNames(model, schema, result);
+        validateBareLines(model, schema, result);
+        validateConstantNames(model, schema, result);
+    }
+
+    /** A constant's name, after an optional const. prefix, as the engine's is_valid_variable_name. */
+    private static void validateConstantNames(INIModelParser.ParsedModel model, LinterSchema schema, ValidationResult result) {
+        ValidationRule rule = schema.getValidationRule("invalid_constant_name");
+        INIModelParser.Section section = model.getSections().get("const");
+        if (section == null || (rule != null && !rule.isEnabled())) {
+            return;
+        }
+        for (INIModelParser.Property property : section.getAllProperties()) {
+            String key = property.getKey().folded();
+            String name = key.startsWith(CONST_PREFIX) ? key.substring(CONST_PREFIX.length()) : key;
+            if (!CONSTANT_NAME.matcher(name).matches()) {
+                result.addIssue(property.getLineNumber(),
+                    "Invalid constant name '" + property.getKey() + "' (after const., start with a letter;"
+                        + " use letters, digits, underscores and dots, not ending in a dot)",
+                    rule != null ? rule.getSeverity() : ValidationRule.Severity.ERROR, "invalid_constant_name");
+            }
+        }
+    }
+
+    /** [node.], [acc.] and [ras.] name nothing; the engine refuses them. */
+    private static void validateEmptyNames(INIModelParser.ParsedModel model, LinterSchema schema, ValidationResult result) {
+        ValidationRule rule = schema.getValidationRule("empty_section_name");
+        if (rule != null && !rule.isEnabled()) {
+            return;
+        }
+        for (INIModelParser.Section section : model.getAllSections()) {
+            if (NAMED_PREFIXES.contains(section.getName().folded())) {
+                result.addIssue(section.getStartLine(),
+                    "[" + section.getName() + "] has no name after the dot",
+                    rule != null ? rule.getSeverity() : ValidationRule.Severity.ERROR, "empty_section_name");
+            }
+        }
+    }
+
+    /** A line with no '=' (or nothing before it) in a section of key = value lines. */
+    private static void validateBareLines(INIModelParser.ParsedModel model, LinterSchema schema, ValidationResult result) {
+        ValidationRule rule = schema.getValidationRule("bare_line");
+        if (rule != null && !rule.isEnabled()) {
+            return;
+        }
+        ValidationRule.Severity severity = rule != null ? rule.getSeverity() : ValidationRule.Severity.ERROR;
+        for (INIModelParser.Section section : model.getAllSections()) {
+            String name = section.getName().folded();
+            if (!KEYED_SECTIONS.contains(name) && KEYED_PREFIXES.stream().noneMatch(name::startsWith)) {
+                continue;
+            }
+            for (INIModelParser.ListEntry bare : section.getBareLines()) {
+                String message = bare.text().startsWith("=")
+                    ? "No key before '=' in '" + bare.text() + "'"
+                    : "'" + bare.text() + "' has no value (write it as key = value)";
+                result.addIssue(bare.lineNumber(), message, severity, "bare_line");
+            }
+        }
+    }
+
+    /**
+     * Only the section names and [kalix] keys: what the engine refuses even in a model
+     * with no other content, so these still run where the rest of the linter does not.
+     */
+    public static void validateNames(INIModelParser.ParsedModel model, LinterSchema schema, ValidationResult result) {
+        validateKnownSections(model, schema, result);
+        validateKalixKeys(model, schema, result);
+    }
+
+    /**
+     * A section the engine does not know is an error at load, matched ignoring case.
+     * Only a model is checked: a file with no [kalix] section is already reported as
+     * missing it, and may be another kind of file (an optimisation config).
+     */
+    private static void validateKnownSections(INIModelParser.ParsedModel model, LinterSchema schema, ValidationResult result) {
+        ValidationRule rule = schema.getValidationRule("unknown_section");
+        if ((rule != null && !rule.isEnabled()) || !model.getSections().contains("kalix")) {
+            return;
+        }
+        ValidationRule.Severity severity = rule != null ? rule.getSeverity() : ValidationRule.Severity.ERROR;
+        for (INIModelParser.Section section : model.getAllSections()) {
+            String name = section.getName().folded();
+            if (isKnownSection(name)) {
+                continue;
+            }
+            String message = name.equals("inputs")
+                ? "The [inputs] section was renamed to [data]; rename the header"
+                : "Unknown section [" + section.getName() + "]";
+            result.addIssue(section.getStartLine(), message, severity, "unknown_section");
+        }
+    }
+
+    private static boolean isKnownSection(String name) {
+        if (KNOWN_SECTIONS.contains(name) || name.equals("var")) {
+            return true;
+        }
+        for (String prefix : KNOWN_PREFIXES) {
+            if (name.startsWith(prefix)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** [kalix] takes start, end and version, in any case; the engine refuses anything else. */
+    private static void validateKalixKeys(INIModelParser.ParsedModel model, LinterSchema schema, ValidationResult result) {
+        ValidationRule rule = schema.getValidationRule("unknown_kalix_key");
+        if (rule != null && !rule.isEnabled()) {
+            return;
+        }
+        ValidationRule.Severity severity = rule != null ? rule.getSeverity() : ValidationRule.Severity.ERROR;
+        for (INIModelParser.Section section : model.getAllSections()) {
+            if (!section.getName().is("kalix")) {
+                continue;
+            }
+            for (INIModelParser.Property property : section.getAllProperties()) {
+                if (!KALIX_KEYS.contains(property.getKey().folded())) {
+                    result.addIssue(property.getLineNumber(),
+                        "Unexpected property '" + property.getKey() + "' in [" + section.getName()
+                            + "] (it takes start, end and version)",
+                        severity, "unknown_kalix_key");
+                }
+            }
+            // A line with no '=' is a key with no value to the engine, and no key it takes
+            for (INIModelParser.ListEntry bare : section.getBareLines()) {
+                result.addIssue(bare.lineNumber(),
+                    "Unexpected line '" + bare.text() + "' in [" + section.getName()
+                        + "] (it takes start, end and version, each as key = value)",
+                    severity, "unknown_kalix_key");
+            }
+        }
     }
 
     @Override

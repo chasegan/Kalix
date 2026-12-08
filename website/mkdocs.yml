@@ -239,6 +239,8 @@ nav:
               - "0028 A run can stream its results": code/design/adrs/0028-a-run-can-stream-its-results.md
               - "0029 A table orders the smallest inflow that helps": code/design/adrs/0029-a-table-orders-the-smallest-inflow-that-helps.md
               - "0030 Calibrate a table by the slope of each segment": code/design/adrs/0030-calibrate-a-table-by-the-slope-of-each-segment.md
+              - "0031 Accept any case in the model file; store names lowercase": code/design/adrs/0031-accept-any-case-in-the-model-file.md
+              - "0032 Kalix behaves the same under any regional settings": code/design/adrs/0032-kalix-behaves-the-same-under-any-regional-settings.md
           - Website:
               - code/design/website/index.md
   # Contact (docs/contact.md) runs inside the Material theme but hides both

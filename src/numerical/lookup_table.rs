@@ -26,6 +26,7 @@
 
 use std::sync::Arc;
 use rustc_hash::FxHashMap;
+use crate::misc::misc_functions::split_list;
 
 /// A 1D lookup table: clamped linear interpolation over (x, y) breakpoints.
 #[derive(Debug, Clone)]
@@ -293,11 +294,10 @@ impl LookupTable {
 
         // Tokenize: split on commas, trimming a trailing comma and whitespace
         // (same tolerance as node tables in Table::from_csv_string).
-        let trimmed = data.trim_end_matches(|c: char| c == ',' || c.is_whitespace());
-        if trimmed.trim().is_empty() {
+        let tokens = split_list(data).map_err(|e| format!("Table 'table.{}': {}", name, e))?;
+        if tokens.is_empty() {
             return Err(format!("Table 'table.{}': values is empty", name));
         }
-        let tokens: Vec<&str> = trimmed.split(',').map(str::trim).collect();
 
         if ncols == 2 {
             if bilinear {
@@ -506,19 +506,19 @@ pub struct TableRegistry {
 }
 
 impl TableRegistry {
-    /// Register a table. Errors on a duplicate name.
+    /// Register a table under its name in any case. Errors on a duplicate name.
     pub fn insert(&mut self, table: LookupTable) -> Result<(), String> {
-        let name = table.name().to_string();
-        if self.tables.contains_key(&name) {
-            return Err(format!("Duplicate table definition 'table.{}'", name));
+        let key = table.name().to_ascii_lowercase();
+        if self.tables.contains_key(&key) {
+            return Err(format!("Duplicate table definition 'table.{}'", table.name()));
         }
-        self.tables.insert(name, table);
+        self.tables.insert(key, table);
         Ok(())
     }
 
-    /// Look up a table by bare name (lowercase, no `table.` prefix).
+    /// Look up a table by bare name, in any case (no `table.` prefix).
     pub fn get(&self, name: &str) -> Option<&LookupTable> {
-        self.tables.get(name)
+        self.tables.get(&name.to_ascii_lowercase())
     }
 
     pub fn is_empty(&self) -> bool {

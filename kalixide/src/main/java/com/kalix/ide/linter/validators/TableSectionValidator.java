@@ -1,14 +1,15 @@
 package com.kalix.ide.linter.validators;
 
+import com.kalix.ide.language.ExpressionLanguage;
 import com.kalix.ide.linter.LinterSchema;
 import com.kalix.ide.linter.parsing.INIModelParser;
+import com.kalix.ide.linter.utils.ValidationUtils;
 import com.kalix.ide.linter.model.ValidationResult;
 import com.kalix.ide.linter.model.ValidationRule;
+import com.kalix.ide.utils.Name;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
-import java.util.regex.Pattern;
 
 /**
  * Validates [table.*] lookup table sections.
@@ -16,7 +17,7 @@ import java.util.regex.Pattern;
  * <p>Mirrors the engine's load-time rules (src/numerical/lookup_table.rs) so a
  * modeller sees the problem in the editor rather than at model load:</p>
  * <ul>
- *   <li>Table names: lowercase letters, digits, underscores; no dots</li>
+ *   <li>Table names: a letter, then letters, digits, underscores, in either case; no dots</li>
  *   <li>Allowed properties: {@code values} (required), {@code n_cols} (integer &ge; 2, default 2)
  *       and {@code bilinear} (true or false, default false; true only on a 2D table)</li>
  *   <li>1D (n_cols = 2): rows of (x, y) with an optional two-label text header;
@@ -29,14 +30,13 @@ import java.util.regex.Pattern;
  */
 public class TableSectionValidator implements ValidationStrategy {
 
-    private static final Pattern VALID_TABLE_NAME = Pattern.compile("^[a-z][a-z0-9_]*$");
 
     @Override
     public void validate(INIModelParser.ParsedModel model, LinterSchema schema, ValidationResult result, java.io.File baseDirectory) {
-        for (Map.Entry<String, INIModelParser.Section> entry : model.getSections().entrySet()) {
-            String sectionName = entry.getKey();
-            if (sectionName.startsWith("table.")) {
-                validateTableSection(sectionName, entry.getValue(), result);
+        for (INIModelParser.Section section : model.getSections().values()) {
+            Name sectionName = section.getName();
+            if (sectionName.folded().startsWith("table.")) {
+                validateTableSection(sectionName.written(), section, result);
             }
         }
     }
@@ -49,9 +49,9 @@ public class TableSectionValidator implements ValidationStrategy {
     private void validateTableSection(String sectionName, INIModelParser.Section section, ValidationResult result) {
         String tableName = sectionName.substring("table.".length());
 
-        if (!VALID_TABLE_NAME.matcher(tableName).matches()) {
+        if (!ExpressionLanguage.isBareName(tableName)) {
             result.addIssue(section.getStartLine(),
-                    "Invalid table name: '" + tableName + "' (use lowercase letters, digits and underscores; no dots)",
+                    "Invalid table name: '" + tableName + "' (" + ExpressionLanguage.BARE_NAME_RULE + "; no dots)",
                     ValidationRule.Severity.ERROR, "invalid_table_name");
         }
 
@@ -60,7 +60,7 @@ public class TableSectionValidator implements ValidationStrategy {
         INIModelParser.Property valuesProp = null;
         INIModelParser.Property bilinearTrueProp = null;
         for (INIModelParser.Property prop : section.getProperties().values()) {
-            switch (prop.getKey()) {
+            switch (prop.getKey().folded()) {
                 case "n_cols":
                     try {
                         nCols = Integer.parseInt(prop.getValue().trim());
@@ -128,8 +128,14 @@ public class TableSectionValidator implements ValidationStrategy {
     static List<String> checkTableValues(String tableName, String values, int nCols) {
         List<String> errors = new ArrayList<>();
 
-        String trimmed = stripTrailingCommaAndWhitespace(values);
-        if (trimmed.trim().isEmpty()) {
+        String trimmed;
+        try {
+            trimmed = String.join(",", ValidationUtils.splitList(values));
+        } catch (IllegalArgumentException e) {
+            errors.add("Table '" + tableName + "': " + e.getMessage());
+            return errors;
+        }
+        if (trimmed.isEmpty()) {
             errors.add("Table '" + tableName + "': values is empty");
             return errors;
         }
@@ -247,18 +253,5 @@ public class TableSectionValidator implements ValidationStrategy {
         } catch (NumberFormatException e) {
             return false;
         }
-    }
-
-    private static String stripTrailingCommaAndWhitespace(String s) {
-        int end = s.length();
-        while (end > 0) {
-            char ch = s.charAt(end - 1);
-            if (ch == ',' || Character.isWhitespace(ch)) {
-                end--;
-            } else {
-                break;
-            }
-        }
-        return s.substring(0, end);
     }
 }

@@ -2,6 +2,8 @@ package com.kalix.ide.model;
 
 import com.kalix.ide.linter.parsing.AnnotationKey;
 import com.kalix.ide.linter.parsing.IniSyntax;
+import com.kalix.ide.utils.Name;
+import com.kalix.ide.utils.NameMap;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -18,6 +20,10 @@ import java.util.List;
  * readable name, and a {@code #@cluster} annotation its cluster. The one exception to
  * "no regular expressions" is checking a cluster name against the node-name rule,
  * which only lines carrying that annotation pay for.</p>
+ *
+ * <p>Headers, keys, the type and node names match ignoring case, as in the engine.
+ * A node is named as its header spells it, a link's ends name nodes in that same
+ * spelling, and a node defined twice in any case is its last definition.</p>
  */
 public class ModelParser {
 
@@ -40,7 +46,7 @@ public class ModelParser {
      * Parse INI model text and extract nodes and links.
      */
     public static ParseResult parse(String iniText) {
-        List<ModelNode> nodes = new ArrayList<>();
+        NameMap<ModelNode> nodes = new NameMap<>();
         List<ModelLink> links = new ArrayList<>();
 
         String currentNodeName = null;
@@ -72,7 +78,7 @@ public class ModelParser {
             }
 
             // Code only: a trailing '#' comment on any line is not part of it.
-            String line = IniSyntax.stripComment(rawLine).trim();
+            String line = IniSyntax.trim(IniSyntax.stripComment(rawLine));
 
             // Skip empty lines and comment-only lines
             if (line.isEmpty()) {
@@ -86,7 +92,7 @@ public class ModelParser {
                 // Save previous node if complete
                 if (currentNodeName != null && currentNodeType != null
                         && currentNodeX != null && currentNodeY != null) {
-                    nodes.add(new ModelNode(currentNodeName, currentNodeType, currentNodeX, currentNodeY,
+                    addNode(nodes, new ModelNode(currentNodeName, currentNodeType, currentNodeX, currentNodeY,
                             currentNodeAka, currentNodeCluster));
                     for (LinkInfo linkInfo : currentNodeLinks) {
                         links.add(new ModelLink(currentNodeName, linkInfo.downstreamNode, linkInfo.isPrimary));
@@ -119,14 +125,14 @@ public class ModelParser {
             if (equals <= 0) {
                 continue;
             }
-            String key = line.substring(0, equals).trim();
-            String value = line.substring(equals + 1).trim();
+            String key = IniSyntax.fold(IniSyntax.trim(line.substring(0, equals)));
+            String value = IniSyntax.trim(line.substring(equals + 1));
             if (value.isEmpty()) {
                 continue;
             }
 
             switch (key) {
-                case "type" -> currentNodeType = value;
+                case "type" -> currentNodeType = IniSyntax.fold(value);
                 case "loc" -> {
                     double[] xy = parseCoordinates(value);
                     if (xy != null) {
@@ -147,14 +153,38 @@ public class ModelParser {
         // Save final node if complete
         if (currentNodeName != null && currentNodeType != null
                 && currentNodeX != null && currentNodeY != null) {
-            nodes.add(new ModelNode(currentNodeName, currentNodeType, currentNodeX, currentNodeY,
+            addNode(nodes, new ModelNode(currentNodeName, currentNodeType, currentNodeX, currentNodeY,
                     currentNodeAka, currentNodeCluster));
             for (LinkInfo linkInfo : currentNodeLinks) {
                 links.add(new ModelLink(currentNodeName, linkInfo.downstreamNode, linkInfo.isPrimary));
             }
         }
 
-        return new ParseResult(nodes, links);
+        return new ParseResult(new ArrayList<>(nodes.values()), spelledAsDefined(links, nodes));
+    }
+
+    /** Adds a node under its name; a later definition replaces an earlier one and takes the last place. */
+    private static void addNode(NameMap<ModelNode> nodes, ModelNode node) {
+        Name name = Name.of(node.getName());
+        nodes.remove(name);
+        nodes.put(name, node);
+    }
+
+    /** The links with each end named as its node's header spells it, so names compare exactly. */
+    private static List<ModelLink> spelledAsDefined(List<ModelLink> links, NameMap<ModelNode> nodes) {
+        List<ModelLink> spelled = new ArrayList<>(links.size());
+        for (ModelLink link : links) {
+            String upstream = definedName(link.getUpstreamTerminus(), nodes);
+            String downstream = definedName(link.getDownstreamTerminus(), nodes);
+            spelled.add(upstream.equals(link.getUpstreamTerminus()) && downstream.equals(link.getDownstreamTerminus())
+                ? link : new ModelLink(upstream, downstream, link.isPrimary()));
+        }
+        return spelled;
+    }
+
+    private static String definedName(String name, NameMap<ModelNode> nodes) {
+        ModelNode node = nodes.get(Name.of(name));
+        return node != null ? node.getName() : name;
     }
 
     /**
@@ -163,8 +193,8 @@ public class ModelParser {
      */
     private static String nodeName(String line) {
         String sectionName = IniSyntax.sectionName(line);
-        if (sectionName == null || !sectionName.startsWith(NODE_SECTION_PREFIX)
-                || sectionName.length() == NODE_SECTION_PREFIX.length()) {
+        if (sectionName == null || sectionName.length() <= NODE_SECTION_PREFIX.length()
+                || !sectionName.regionMatches(true, 0, NODE_SECTION_PREFIX, 0, NODE_SECTION_PREFIX.length())) {
             return null;
         }
         return sectionName.substring(NODE_SECTION_PREFIX.length());
@@ -178,13 +208,15 @@ public class ModelParser {
      * are not read as coordinates. Returns {@code null} when the value is not a
      * coordinate pair.
      */
-    private static double[] parseCoordinates(String value) {
+    private static double[] parseCoordinates(String written) {
+        // One trailing comma is allowed, as in every list value
+        String value = written.endsWith(",") ? written.substring(0, written.length() - 1) : written;
         int comma = value.indexOf(',');
         if (comma < 0 || value.indexOf(',', comma + 1) >= 0) {
             return null;
         }
-        String first = value.substring(0, comma).trim();
-        String second = value.substring(comma + 1).trim();
+        String first = IniSyntax.trim(value.substring(0, comma));
+        String second = IniSyntax.trim(value.substring(comma + 1));
         if (!isNumericToken(first) || !isNumericToken(second)) {
             return null;
         }

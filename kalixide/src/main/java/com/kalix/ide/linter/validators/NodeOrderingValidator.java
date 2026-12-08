@@ -7,8 +7,6 @@ import com.kalix.ide.linter.parsing.INIModelParser;
 import com.kalix.ide.linter.utils.ValidationUtils;
 
 import java.io.File;
-import java.util.HashMap;
-import java.util.Map;
 
 /**
  * Validates that downstream node references (ds_1, ds_2, etc.) point to nodes
@@ -24,11 +22,6 @@ public class NodeOrderingValidator implements ValidationStrategy {
         ValidationRule rule = schema.getValidationRule("node_ordering");
         ValidationRule.Severity severity = (rule != null) ? rule.getSeverity() : ValidationRule.Severity.ERROR;
 
-        // Build lookup map: node name -> start line (O(n) setup, O(1) lookups)
-        Map<String, Integer> nodeStartLines = new HashMap<>();
-        for (INIModelParser.NodeSection node : model.getNodes().values()) {
-            nodeStartLines.put(node.getNodeName(), node.getStartLine());
-        }
 
         // Check each node's downstream references. Uses the shared ds_N rule:
         // ds_1_outlet / ds_1_order values are not node names and must not be
@@ -36,20 +29,19 @@ public class NodeOrderingValidator implements ValidationStrategy {
         // with ReferenceValidator's deliberate ^ds_\d+$).
         for (INIModelParser.NodeSection node : model.getNodes().values()) {
             for (INIModelParser.Property prop : node.getProperties().values()) {
-                if (!ValidationUtils.isDsNodeParam(prop.getKey())) {
+                if (!ValidationUtils.isDsNodeParam(prop.getKey().folded())) {
                     continue;
                 }
 
-                String referencedNodeName = prop.getValue();
-                Integer referencedNodeLine = nodeStartLines.get(referencedNodeName);
+                INIModelParser.NodeSection referenced = model.getNodes().get(prop.getValue());
 
                 // Skip if referenced node doesn't exist (ReferenceValidator handles that)
-                if (referencedNodeLine == null) {
+                if (referenced == null) {
                     continue;
                 }
 
                 // Check if referenced node appears BELOW current node
-                if (referencedNodeLine <= node.getStartLine()) {
+                if (referenced.getStartLine() <= node.getStartLine()) {
                     result.addIssue(prop.getLineNumber(),
                             "Can only link to nodes that appear below this node in the model file",
                             severity, "node_ordering");

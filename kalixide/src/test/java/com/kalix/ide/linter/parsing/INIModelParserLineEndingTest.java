@@ -3,7 +3,6 @@ package com.kalix.ide.linter.parsing;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
-import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -70,12 +69,11 @@ class INIModelParserLineEndingTest {
 
     private static String sectionsAsString(INIModelParser.ParsedModel model) {
         StringBuilder sb = new StringBuilder();
-        for (Map.Entry<String, INIModelParser.Section> entry : model.getSections().entrySet()) {
-            INIModelParser.Section section = entry.getValue();
-            sb.append('[').append(entry.getKey()).append("]@")
+        for (INIModelParser.Section section : model.getSections().values()) {
+            sb.append('[').append(section.getName().folded()).append("]@")
               .append(section.getStartLine()).append('-').append(section.getEndLine()).append('\n');
             for (INIModelParser.Property prop : section.getAllProperties()) {
-                sb.append(prop.getKey()).append('=').append(prop.getValue())
+                sb.append(prop.getKey().folded()).append('=').append(prop.getValue())
                   .append('@').append(prop.getLineNumber()).append('\n');
             }
         }

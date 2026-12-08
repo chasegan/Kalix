@@ -6,9 +6,9 @@ import com.kalix.ide.linter.model.ValidationContext;
 import com.kalix.ide.linter.model.ValidationResult;
 import com.kalix.ide.linter.model.ValidationRule;
 import com.kalix.ide.linter.parsing.INIModelParser;
+import com.kalix.ide.utils.Name;
 
 import java.io.File;
-import java.util.Map;
 import java.util.regex.Pattern;
 
 /**
@@ -19,8 +19,8 @@ import java.util.regex.Pattern;
  * docs/functions/structured_expressions_design.md §9) so a modeller sees the
  * problem in the editor rather than at model load:</p>
  * <ul>
- *   <li>The block name after {@code var.} is a bare identifier (lowercase
- *       letter first; lowercase letters, digits, underscores after; no dots).</li>
+ *   <li>The block name after {@code var.} is a bare identifier (a letter
+ *       first; letters, digits, underscores after, in either case; no dots).</li>
  *   <li>{@code phase} is {@code flow}, {@code ras} or {@code order}; any other
  *       value is invalid.</li>
  *   <li>Every other key is a bare identifier, and its value is validated as a
@@ -30,7 +30,7 @@ import java.util.regex.Pattern;
  */
 public class VarSectionValidator implements ValidationStrategy {
 
-    /** A bare name per the engine's is_valid_variable_name: lowercase first. */
+    /** A bare name per the engine's is_valid_bare_name: a letter first. */
     private static final Pattern VALID_NAME = ExpressionLanguage.BARE_NAME;
 
     private final FunctionExpressionValidator expressionValidator = new FunctionExpressionValidator();
@@ -45,10 +45,10 @@ public class VarSectionValidator implements ValidationStrategy {
                 .schema(schema)
                 .build();
 
-        for (Map.Entry<String, INIModelParser.Section> entry : model.getSections().entrySet()) {
-            String sectionName = entry.getKey();
-            if (sectionName.equals("var") || sectionName.startsWith("var.")) {
-                validateVarSection(sectionName, entry.getValue(), context, result);
+        for (INIModelParser.Section section : model.getSections().values()) {
+            Name sectionName = section.getName();
+            if (sectionName.is("var") || sectionName.folded().startsWith("var.")) {
+                validateVarSection(sectionName.written(), section, context, result);
             }
         }
     }
@@ -61,20 +61,19 @@ public class VarSectionValidator implements ValidationStrategy {
     private void validateVarSection(String sectionName, INIModelParser.Section section,
                                     ValidationContext context, ValidationResult result) {
         // The namespace is everything after "var."; a bare [var] has none.
-        String blockName = sectionName.equals("var") ? "" : sectionName.substring("var.".length());
+        String blockName = section.getName().is("var") ? "" : sectionName.substring("var.".length());
         if (!VALID_NAME.matcher(blockName).matches()) {
             result.addIssue(section.getStartLine(),
                     "Invalid var block name: '" + blockName
-                            + "' (start with a lowercase letter; use lowercase letters, digits and "
-                            + "underscores; no dots)",
+                            + "' (" + ExpressionLanguage.BARE_NAME_RULE + "; no dots)",
                     ValidationRule.Severity.ERROR, "invalid_var_block_name");
         }
 
         for (INIModelParser.Property prop : section.getAllProperties()) {
-            String key = prop.getKey();
+            String key = prop.getKey().written();
             int line = prop.getLineNumber();
 
-            if (key.equals("phase")) {
+            if (prop.getKey().is("phase")) {
                 validatePhase(prop.getValue(), sectionName, line, result);
                 continue;
             }
@@ -82,8 +81,7 @@ public class VarSectionValidator implements ValidationStrategy {
             if (!VALID_NAME.matcher(key).matches()) {
                 result.addIssue(line,
                         "Invalid var name: '" + key + "' in [" + sectionName
-                                + "] (start with a lowercase letter; use lowercase letters, digits and "
-                                + "underscores; no dots)",
+                                + "] (" + ExpressionLanguage.BARE_NAME_RULE + "; no dots)",
                         ValidationRule.Severity.ERROR, "invalid_var_name");
                 continue;
             }

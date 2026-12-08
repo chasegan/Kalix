@@ -165,3 +165,12 @@ type = storage
   - **Enforcement.** `AnnotationKey.isValidValue` in the IDE, which asks
     `EngineNames.isValidNodeName`, so the two rules can't drift apart. §6.2
     is no longer held by review alone.
+- *2026-12-08 (proposed)* — Annotation keys keep the lowercase rule (#522).
+  - **The rule.** A bare key is a lowercase letter, then lowercase letters,
+    digits and underscores, as §4 has always required.
+  - **Why an entry is needed.** §4 cites ADR-0006 §2.6 for this rule, and
+    [ADR-0031](0031-accept-any-case-in-the-model-file.md) supersedes the
+    lowercase requirement of that clause for names in the model file.
+    ADR-0031 §1 leaves annotations out, so §4 now states the rule in its
+    own right.
+  - **Unchanged.** The linter still gives `#@AKA` its unknown-key warning.

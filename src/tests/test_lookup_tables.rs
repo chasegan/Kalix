@@ -329,8 +329,9 @@ values = x, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12,
 fn test_model_table_error_cases() {
     let read = |ini: &str| IniModelIO::read_model_string(ini);
 
-    // Invalid table name (uppercase)
-    assert!(read("[kalix]\n[table.Bad]\nvalues = 0, 0, 1, 1\n").is_err());
+    // Invalid table name (leading digit)
+    let err = read("[kalix]\n[table.1bad]\nvalues = 0, 0, 1, 1\n").err().unwrap().to_string();
+    assert!(err.contains("1bad"), "{}", err);
     // Invalid table name (contains a dot)
     assert!(read("[kalix]\n[table.a.b]\nvalues = 0, 0, 1, 1\n").is_err());
     // Unexpected property

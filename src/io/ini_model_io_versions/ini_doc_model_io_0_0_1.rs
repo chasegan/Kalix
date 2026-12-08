@@ -1,4 +1,3 @@
-use std::collections::HashMap;
 use std::path::PathBuf;
 use crate::hydrology::accounts::account::Account;
 use crate::hydrology::accounts::account_manager::{AccountGroup, AccountManager, ACCOUNT_SERIES_FIELDS, GROUP_SERIES_FIELDS};
@@ -7,7 +6,7 @@ use crate::hydrology::allocation_systems::ras::{DistributeBy, RasAction, RasSyst
 use crate::hydrology::crop::{Crop, KcCurve};
 use crate::io::csv_io::{csv_string_to_f64_vec, csv_to_string_vec};
 use crate::io::error::KalixIoError;
-use crate::io::custom_ini_parser::{IniDocument, IniSection};
+use crate::io::custom_ini_parser::{fold, strip_prefix_ignore_case, IniDocument, IniSection};
 use crate::misc::configuration::SaveMethod;
 use crate::misc::location::Location;
 use crate::model_inputs::DynamicInput;
@@ -17,7 +16,7 @@ use crate::numerical::table::Table;
 use crate::model::{ExecItem, Model, RasSlotItem, VarBlock, VarDef, VarPhase};
 use crate::misc::link_helper::LinkHelper;
 use crate::tid::utils::{date_string_to_u64_flexible, u64_to_date_string_for_step_size};
-use crate::misc::misc_functions::{is_valid_variable_name, is_valid_bare_name, is_valid_name_segment, parse_csv_to_bool_option_u8, true_or_false, require_non_empty, format_vec_as_multiline_table, set_property_if_not_empty, set_property_unless_default, format_f64};
+use crate::misc::misc_functions::{is_valid_variable_name, is_valid_bare_name, is_valid_name_segment, parse_csv_to_bool_option_u8, parse_plain_index, split_list, true_or_false, require_non_empty, format_vec_as_multiline_table, set_property_if_not_empty, set_property_unless_default, format_f64};
 use crate::nodes::{NodeEnum, blackhole_node::BlackholeNode, confluence_node::ConfluenceNode, gauge_node::GaugeNode, loss_node::LossNode, splitter_node::SplitterNode, regulated_user_node::RegulatedUserNode, field_node::{FieldNode, CropSlot, crop_slot_property, MAX_CROPS}, unregulated_user_node::UnregulatedUserNode, gr4j_node::Gr4jNode, inflow_node::InflowNode, routing_node::{RoutingNode, RoutingSpec}, sacramento_node::SacramentoNode, storage_node::StorageNode, order_control_node::OrderControlNode, awbm_node::AwbmNode, surm_node::SurmNode, gr4jsg_node::Gr4jsgNode, Node};
 use crate::hydrology::rainfall_runoff::gr4j::Gr4Variant;
 use crate::hydrology::rainfall_runoff::awbm::AwbmVariant;
@@ -91,8 +90,9 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
     // -------------------------------------------------------------------------------------
     // Tables are parsed before everything else so that node expressions can resolve
     // table.* references regardless of where the [table.*] section sits in the file.
-    for (section_name, ini_section) in &ini_doc.sections {
-        if let Some(table_name) = section_name.strip_prefix("table.") {
+    for ini_section in &ini_doc.sections {
+        let section_name = ini_section.name.trim();
+        if let Some(table_name) = strip_prefix_ignore_case(section_name, "table.") {
             // Table names follow the same rules as constants, and additionally must not
             // contain '.' so that table.<name>(...) call syntax stays unambiguous.
             if !is_valid_variable_name(table_name) || table_name.contains('.') {
@@ -102,7 +102,8 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
             let mut ncols: usize = 2;
             let mut bilinear: bool = false;
             let mut values: Option<&str> = None;
-            for (key, ini_property) in &ini_section.properties {
+            for ini_property in &ini_section.properties {
+                let key = &ini_property.key;
                 match key.to_lowercase().as_str() {
                     "n_cols" => {
                         ncols = ini_property.value.trim().parse::<usize>()
@@ -124,7 +125,7 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
             let values = values.ok_or(KalixIoError::Validate(format!("Error on line {}: Table '{}' has no 'values' property",
                                               ini_section.line_number, table_name)))?;
 
-            let table = LookupTable::from_ini_data(table_name, values, ncols, bilinear)
+            let table = LookupTable::from_ini_data(&table_name.to_ascii_lowercase(), values, ncols, bilinear)
                 .map_err(|e| KalixIoError::Parse(format!("Error on line {}: {}", ini_section.line_number, e)))?;
             model.data_cache.tables.insert(table)
                 .map_err(|e| KalixIoError::Parse(format!("Error on line {}: {}", ini_section.line_number, e)))?;
@@ -134,17 +135,19 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
     // -------------------------------------------------------------------------------------
     // Parsing crops (pre-pass): position-free declarations a field's crop slots refer to
     // -------------------------------------------------------------------------------------
-    for (section_name, ini_section) in &ini_doc.sections {
-        let Some(crop_name) = section_name.strip_prefix("crop.") else { continue };
+    for ini_section in &ini_doc.sections {
+        let section_name = ini_section.name.trim();
+        let Some(crop_name) = strip_prefix_ignore_case(section_name, "crop.") else { continue };
         if !is_valid_bare_name(crop_name) {
-            return Err(KalixIoError::Parse(format!("Error on line {}: Invalid crop name '{}' (lowercase letter first, then lowercase letters, digits and underscores)", ini_section.line_number, crop_name)));
+            return Err(KalixIoError::Parse(format!("Error on line {}: Invalid crop name '{}' (a letter first, then letters, digits and underscores)", ini_section.line_number, crop_name)));
         }
         let mut root_depth: Option<f64> = None;
         let mut initial_root_depth: Option<f64> = None;
         let mut p: f64 = 0.5;
         let mut kcb: Option<KcCurve> = None;
         let mut season_len: Option<u32> = None;
-        for (key, ini_property) in &ini_section.properties {
+        for ini_property in &ini_section.properties {
+            let key = &ini_property.key;
             let v = require_non_empty(&ini_property.value, key, ini_property.line_number).map_err(KalixIoError::Validate)?;
             match key.to_lowercase().as_str() {
                 "root_depth" => root_depth = Some(v.parse::<f64>()
@@ -160,7 +163,8 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
                     } else {
                         // A table's header, if any, is two labels: a label beside a number would
                         // otherwise be read as a header and the number lost with it
-                        let cells: Vec<&str> = v.trim_end_matches(|c: char| c == ',' || c.is_whitespace()).split(',').map(|c| c.trim()).collect();
+                        let cells = split_list(v)
+                            .map_err(|e| KalixIoError::Parse(format!("Error on line {}: {}", ini_property.line_number, e)))?;
                         if cells.len() >= 2 && cells[0].parse::<f64>().is_err() && cells[1].parse::<f64>().is_ok() {
                             return Err(KalixIoError::Parse(format!("Error on line {}: {} for crop '{}' starts with one label, '{}'; a table's header is two labels (days, {}) or none", ini_property.line_number, key_lower, crop_name, cells[0], key_lower)));
                         }
@@ -178,7 +182,7 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
             return Err(KalixIoError::Validate(format!("Error on line {}: Crop '{}' has no 'kcb'", ini_section.line_number, crop_name)));
         };
         let crop = Crop {
-            name: crop_name.to_string(),
+            name: crop_name.to_ascii_lowercase(),
             root_depth: root_depth.ok_or_else(|| KalixIoError::Validate(format!("Error on line {}: Crop '{}' has no 'root_depth'", ini_section.line_number, crop_name)))?,
             initial_root_depth,
             p,
@@ -203,7 +207,8 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
     // order (nice for round-trip). Correctness does not depend on it — functions are
     // order-independent, resolved by name at lowering.
     if let Some(ini_section) = ini_doc.sections.get("fn") {
-        for (key, ini_property) in &ini_section.properties {
+        for ini_property in &ini_section.properties {
+            let key = &ini_property.key;
             model.data_cache.fns.parse_and_insert(key, &ini_property.value)
                 .map_err(|e| KalixIoError::Parse(format!("Error on line {}: {}", ini_property.line_number, e)))?;
         }
@@ -224,14 +229,18 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
     // Pairings are collected as names during the pre-pass and resolved once
     // every account exists — a pair may live in a later [acc.*] section.
     let mut pending_pairs: Vec<(usize, String, usize)> = Vec::new(); // (account_idx, pair_name, line)
-    for (section_name, ini_section) in &ini_doc.sections {
-        if let Some(group_name) = section_name.strip_prefix("acc.") {
-            if !is_valid_bare_name(group_name) {
-                return Err(KalixIoError::Parse(format!("Error on line {}: Invalid account group name '{}'", ini_section.line_number, group_name)));
+    for ini_section in &ini_doc.sections {
+        let section_name = ini_section.name.trim();
+        if let Some(group_written) = strip_prefix_ignore_case(section_name, "acc.") {
+            if !is_valid_bare_name(group_written) {
+                return Err(KalixIoError::Parse(format!("Error on line {}: Invalid account group name '{}'", ini_section.line_number, group_written)));
             }
+            let group_name = group_written.to_ascii_lowercase();
+            let group_name = group_name.as_str();
             let mut accounts_prop = None;
-            for (key, ini_property) in &ini_section.properties {
-                match key.as_str() {
+            for ini_property in &ini_section.properties {
+                let key = &ini_property.key;
+                match fold(key).as_ref() {
                     // `accounts` is the only key an [acc.*] section may contain (§3.1):
                     // columns are data; anything behavioural belongs in [ras.*].
                     "accounts" => accounts_prop = Some(ini_property),
@@ -304,31 +313,27 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
     // no longer registers them itself, so there is nothing to keep in sync.
     //
     // Node names are checked here, the first pass over every [node.*] section:
-    // the characters allowed, and duplicates ignoring case.
+    // the characters allowed. Duplicates, in any case, are refused by the parser.
     //
     // Malformed values are left alone here (silently skipped) rather than
     // reported - the main loop's existing per-property validation reports
     // them properly, with its usual line-numbered error, once it gets there.
-    let mut node_name_lines: HashMap<String, usize> = HashMap::new();
-    for (section_name, ini_section) in &ini_doc.sections {
-        let Some(node_name) = section_name.strip_prefix("node.") else { continue };
+    for ini_section in &ini_doc.sections {
+        let section_name = ini_section.name.trim();
+        let Some(node_name) = strip_prefix_ignore_case(section_name, "node.") else { continue };
         if !is_valid_name_segment(node_name) {
             return Err(KalixIoError::Parse(format!(
                 "Error on line {}: Invalid node name '{}'. Node names may contain only letters, digits and underscores.",
                 ini_section.line_number, node_name)));
         }
-        if let Some(first_line) = node_name_lines.insert(node_name.to_lowercase(), ini_section.line_number) {
-            return Err(KalixIoError::Validate(format!(
-                "Error on line {}: Duplicate node name '{}' (also defined on line {}). Node names are not case sensitive.",
-                ini_section.line_number, node_name, first_line)));
-        }
         let Some(node_type) = ini_section.properties.get("type").map(|p| p.value.trim().to_lowercase()) else { continue };
-        for (key, ini_property) in &ini_section.properties {
+        for ini_property in &ini_section.properties {
+            let key = &ini_property.key;
             let key_lower = key.to_lowercase();
             if NODE_STATIC_F64_PROPERTIES.contains(&(node_type.as_str(), key_lower.as_str())) {
                 if let Ok(value) = ini_property.value.trim().parse::<f64>() {
                     model.data_cache.static_properties.set_value(
-                        &format!("node.{}.{}", node_name, key_lower), value);
+                        &format!("node.{}.{}", node_name.to_ascii_lowercase(), key_lower), value);
                 }
             }
         }
@@ -343,15 +348,17 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
     // the main loop, because triggers and action arguments may reference
     // constants, which parse below.
     let mut ras_defs: Vec<(String, usize, String, String, String)> = Vec::new();
-    for (section_name, ini_section) in &ini_doc.sections {
-        if let Some(ras_name) = section_name.strip_prefix("ras.") {
+    for ini_section in &ini_doc.sections {
+        let section_name = ini_section.name.trim();
+        if let Some(ras_name) = strip_prefix_ignore_case(section_name, "ras.") {
             if !is_valid_bare_name(ras_name) {
                 return Err(KalixIoError::Parse(format!("Error on line {}: Invalid RAS name '{}'", ini_section.line_number, ras_name)));
             }
             let mut targets = None;
             let mut trigger = None;
             let mut action = None;
-            for (key, ini_property) in &ini_section.properties {
+            for ini_property in &ini_section.properties {
+                let key = &ini_property.key;
                 let v = require_non_empty(&ini_property.value, key, ini_property.line_number).map_err(KalixIoError::Validate)?;
                 match key.to_lowercase().as_str() {
                     "targets" => targets = Some(v.to_string()),
@@ -368,7 +375,7 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
             let missing = |what: &str| KalixIoError::Validate(
                 format!("Error on line {}: Section '[{}]' is missing '{}'", line, section_name, what));
             ras_defs.push((
-                ras_name.to_string(),
+                ras_name.to_ascii_lowercase(),
                 line,
                 targets.ok_or_else(|| missing("targets"))?,
                 trigger.ok_or_else(|| missing("trigger"))?,
@@ -385,14 +392,16 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
     // order, interleaved exactly as written.
     let mut seen_node_section = false;
     let mut ras_slot_items: Vec<(usize, RasSlotItem)> = Vec::new();
-    for (section_name, ini_section) in ini_doc.sections {
+    for ini_section in ini_doc.sections {
+        let section_name = ini_section.name.trim().to_string();
+        let section_key = fold(&section_name).into_owned();
 
-        if section_name == "kalix" {
+        if section_key == "kalix" {
             // -------------------------------------------------------------------------------------
             // Parsing kalix
             // -------------------------------------------------------------------------------------
-            for (name, ini_property) in ini_section.properties {
-                // Each property is a path to an input file
+            for ini_property in ini_section.properties {
+                let name = ini_property.key.clone();
                 let name_lower = name.to_lowercase();
                 if name_lower == "start" {
                     let timestamp = date_string_to_u64_flexible(ini_property.value.as_str()).map_err(KalixIoError::Parse)?.0;
@@ -400,27 +409,32 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
                 } else if name_lower == "end" {
                     let timestamp = date_string_to_u64_flexible(ini_property.value.as_str()).map_err(KalixIoError::Parse)?.0;
                     model.configuration.specified_sim_end_timestamp = Some(timestamp);
+                } else if name_lower != "version" {
+                    return Err(KalixIoError::Validate(format!("Error on line {}: Unexpected property '{}' in section '[{}]' (it takes start, end and version)",
+                        ini_property.line_number, name, section_name)));
                 }
             }
-        } else if section_name == "data" {
+        } else if section_key == "data" {
             // -------------------------------------------------------------------------------------
             // Parsing input data
             // -------------------------------------------------------------------------------------
-            for (name, ini_property) in ini_section.properties {
+            for ini_property in ini_section.properties {
+                let name = ini_property.key.clone();
                 // Input entries take three forms:
                 // 1. Direct file path: ./path/to/file.csv (value empty, key is the path)
                 // 2. Aliased file path: alias = ./path/to/file.csv (value is the path, key is the alias)
                 // 3. Alias declaration: alias = <blank> (value empty, key is a bare name)
                 //
-                // Forms 1 and 3 both have an empty value; they are told apart by the
-                // key: a bare name (no path separators/extension) is a declaration,
-                // anything else is a file path. Existing models rely on bare
-                // path keys like `./rex_mpot.csv`, so this stays backward compatible.
+                // Forms 1 and 3 both have an empty value, and are told apart by
+                // the key alone, never by what is on disk: a key that can be a
+                // name (a letter, then letters, digits and underscores, in any
+                // case) is a declaration, and anything else is a file path. A
+                // file with such a name is listed as `./name`.
                 if ini_property.value.is_empty() {
                     if is_valid_bare_name(&name) {
                         // Declared input with no backing data — must be supplied
                         // before a run, else configure() rejects it.
-                        model.declare_alias(name.as_str());
+                        model.declare_alias(&name.to_ascii_lowercase());
                     } else {
                         // Direct file path (no alias)
                         model.load_input_data(name.as_str(), None)
@@ -428,30 +442,33 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
                     }
                 } else {
                     // Aliased file path: name is the alias, value is the file path
-                    model.load_input_data(ini_property.value.as_str(), Some(name.as_str()))
+                    model.load_input_data(ini_property.value.as_str(), Some(&name.to_ascii_lowercase()))
                         .map_err(|e| e.with_context(&format!("Error on line {}: ", ini_property.line_number)))?;
                 }
             }
-        } else if section_name == "const" {
+        } else if section_key == "const" {
             // -------------------------------------------------------------------------------------
             // Parsing constants
             // -------------------------------------------------------------------------------------
-            for (name, ini_property) in ini_section.properties {
+            for ini_property in ini_section.properties {
+                let name = ini_property.key.clone();
                 // Each name defines a constant, and each value should be a number
                 let const_name = name.to_lowercase();
-                if !is_valid_variable_name(&name) { Err(KalixIoError::Parse(format!("Error on line {}: Invalid constant name '{}'", ini_property.line_number, const_name)))?; }
+                // The name after an optional `const.` starts with a letter, as other names do
+                let bare = strip_prefix_ignore_case(&name, "const.").unwrap_or(&name);
+                if !is_valid_variable_name(bare) { Err(KalixIoError::Parse(format!("Error on line {}: Invalid constant name '{}'", ini_property.line_number, name)))?; }
                 let const_value = ini_property.value.parse::<f64>()
                     .map_err(|_| KalixIoError::Parse(format!("Error on line {}: Value for constant '{}': must be a number", ini_property.line_number, ini_property.value)))?;
                 model.data_cache.constants.set_value(const_name.as_str(), const_value);
             }
-        } else if section_name.starts_with("node.") {
+        } else if section_key.starts_with("node.") {
             // -------------------------------------------------------------------------------------
             // Parsing nodes
             // -------------------------------------------------------------------------------------
             seen_node_section = true;
 
             // Get the name and type
-            let node_name = &section_name[5..];
+            let node_name = &section_key[5..];
             let self_context = format!("node.{}", node_name);
             let self_ctx = Some(self_context.as_str());
             let node_type = ini_section.properties.get("type")
@@ -462,7 +479,8 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
                 "blackhole" => {
                     let mut n = BlackholeNode::new();
                     n.name = node_name.to_string();
-                    for (name, ini_property) in ini_section.properties {
+                    for ini_property in ini_section.properties {
+                        let name = ini_property.key.clone();
                         let name_lower = name.to_lowercase();
                         let v = require_non_empty(&ini_property.value, &name, ini_property.line_number).map_err(KalixIoError::Validate)?;
                         if name_lower == "loc" {
@@ -482,7 +500,8 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
                 "confluence" => {
                     let mut n = ConfluenceNode::new();
                     n.name = node_name.to_string();
-                    for (name, ini_property) in ini_section.properties {
+                    for ini_property in ini_section.properties {
+                        let name = ini_property.key.clone();
                         let name_lower = name.to_lowercase();
                         let v = require_non_empty(&ini_property.value, &name, ini_property.line_number).map_err(KalixIoError::Validate)?;
                         if name_lower == "loc" {
@@ -496,7 +515,8 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
                             n.harmony_fraction = DynamicInput::from_string(v, &mut model.data_cache, true, self_ctx)
                                 .map_err(|e| KalixIoError::Parse(format!("Error on line {}: {}", ini_property.line_number, e)))?;
                         } else if name_lower == "regulated" {
-                            let names = csv_to_string_vec(v);
+                            let names = csv_to_string_vec(v)
+                                .map_err(|e| KalixIoError::Parse(format!("Error on line {}: {}", ini_property.line_number, e)))?;
                             if names.is_empty() || names.len() > 2 {
                                 return Err(KalixIoError::Validate(format!(
                                     "Error on line {}: 'regulated' for node '{}' takes one or two upstream node names, got {}",
@@ -537,7 +557,8 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
                 "gauge" => {
                     let mut n = GaugeNode::new();
                     n.name = node_name.to_string();
-                    for (name, ini_property) in ini_section.properties {
+                    for ini_property in ini_section.properties {
+                        let name = ini_property.key.clone();
                         let name_lower = name.to_lowercase();
                         let v = require_non_empty(&ini_property.value, &name, ini_property.line_number).map_err(KalixIoError::Validate)?;
                         if name_lower == "loc" {
@@ -563,7 +584,8 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
                 "order_control" => {
                     let mut n = OrderControlNode::new();
                     n.name = node_name.to_string();
-                    for (name, ini_property) in ini_section.properties {
+                    for ini_property in ini_section.properties {
+                        let name = ini_property.key.clone();
                         let name_lower = name.to_lowercase();
                         let v = require_non_empty(&ini_property.value, &name, ini_property.line_number).map_err(KalixIoError::Validate)?;
                         if name_lower == "loc" {
@@ -596,7 +618,8 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
                 "gr4j" => {
                     let mut n = Gr4jNode::new();
                     n.name = node_name.to_string();
-                    for (name, ini_property) in ini_section.properties {
+                    for ini_property in ini_section.properties {
+                        let name = ini_property.key.clone();
                         let name_lower = name.to_lowercase();
                         let v = require_non_empty(&ini_property.value, &name, ini_property.line_number).map_err(KalixIoError::Validate)?;
                         if name_lower == "loc" {
@@ -647,7 +670,8 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
                 "gr4jsg" => {
                     let mut n = Gr4jsgNode::new();
                     n.name = node_name.to_string();
-                    for (name, ini_property) in ini_section.properties {
+                    for ini_property in ini_section.properties {
+                        let name = ini_property.key.clone();
                         let name_lower = name.to_lowercase();
                         let v = require_non_empty(&ini_property.value, &name, ini_property.line_number).map_err(KalixIoError::Validate)?;
                         if name_lower == "loc" {
@@ -723,7 +747,8 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
                     // `params` is applied after the loop because its length depends on `variant`,
                     // and the two properties may appear in either order.
                     let mut awbm_params: Option<(Vec<f64>, usize)> = None;
-                    for (name, ini_property) in ini_section.properties {
+                    for ini_property in ini_section.properties {
+                        let name = ini_property.key.clone();
                         let name_lower = name.to_lowercase();
                         let v = require_non_empty(&ini_property.value, &name, ini_property.line_number)
                             .map_err(KalixIoError::Validate)?;
@@ -779,7 +804,8 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
                 "surm" => {
                     let mut n = SurmNode::new();
                     n.name = node_name.to_string();
-                    for (name, ini_property) in ini_section.properties {
+                    for ini_property in ini_section.properties {
+                        let name = ini_property.key.clone();
                         let name_lower = name.to_lowercase();
                         let v = require_non_empty(&ini_property.value, &name, ini_property.line_number)
                             .map_err(KalixIoError::Validate)?;
@@ -822,7 +848,8 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
                 "inflow" => {
                     let mut n = InflowNode::new();
                     n.name = node_name.to_string();
-                    for (name, ini_property) in ini_section.properties {
+                    for ini_property in ini_section.properties {
+                        let name = ini_property.key.clone();
                         let name_lower = name.to_lowercase();
                         let v = require_non_empty(&ini_property.value, &name, ini_property.line_number).map_err(KalixIoError::Validate)?;
                         if name_lower == "loc" {
@@ -848,7 +875,8 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
                 "loss" => {
                     let mut n = LossNode::new();
                     n.name = node_name.to_string();
-                    for (name, ini_property) in ini_section.properties {
+                    for ini_property in ini_section.properties {
+                        let name = ini_property.key.clone();
                         let name_lower = name.to_lowercase();
                         let v = require_non_empty(&ini_property.value, &name, ini_property.line_number).map_err(KalixIoError::Validate)?;
                         if name_lower == "loc" {
@@ -876,7 +904,8 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
                     // The properties fill a spec; the spec chooses the variant.
                     let section_line_number = ini_section.line_number;
                     let mut spec = RoutingSpec::new(node_name);
-                    for (name, ini_property) in ini_section.properties {
+                    for ini_property in ini_section.properties {
+                        let name = ini_property.key.clone();
                         let name_lower = name.to_lowercase();
                         let v = require_non_empty(&ini_property.value, &name, ini_property.line_number).map_err(KalixIoError::Validate)?;
                         if name_lower == "loc" {
@@ -901,8 +930,8 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
                         } else if name_lower == "nlm" {
                             let all_values = csv_string_to_f64_vec(v)
                                 .map_err(|e| KalixIoError::Parse(format!("Error on line {}: {}", ini_property.line_number, e)))?;
-                            if all_values.len() < 2 {
-                                return Err(KalixIoError::Parse(format!("Error on line {}: Expected k and m values.", ini_property.line_number)));
+                            if all_values.len() != 2 {
+                                return Err(KalixIoError::Parse(format!("Error on line {}: Expected two values, k and m.", ini_property.line_number)));
                             }
                             spec.nlm = Some((all_values[0], all_values[1]));
                         } else if name_lower == "pwl" {
@@ -945,7 +974,8 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
                 "sacramento" => {
                     let mut n = SacramentoNode::new();
                     n.name = node_name.to_string();
-                    for (name, ini_property) in ini_section.properties {
+                    for ini_property in ini_section.properties {
+                        let name = ini_property.key.clone();
                         let name_lower = name.to_lowercase();
                         let v = require_non_empty(&ini_property.value, &name, ini_property.line_number).map_err(KalixIoError::Validate)?;
                         if name_lower == "loc" {
@@ -983,7 +1013,8 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
                 "splitter" => {
                     let mut n = SplitterNode::new();
                     n.name = node_name.to_string();
-                    for (name, ini_property) in ini_section.properties {
+                    for ini_property in ini_section.properties {
+                        let name = ini_property.key.clone();
                         let name_lower = name.to_lowercase();
                         let v = require_non_empty(&ini_property.value, &name, ini_property.line_number).map_err(KalixIoError::Validate)?;
                         if name_lower == "loc" {
@@ -1009,7 +1040,8 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
                 "storage" => {
                     let mut n = StorageNode::new();
                     n.name = node_name.to_string();
-                    for (name, ini_property) in ini_section.properties {
+                    for ini_property in ini_section.properties {
+                        let name = ini_property.key.clone();
                         let name_lower = name.to_lowercase();
                         let v = require_non_empty(&ini_property.value, &name, ini_property.line_number).map_err(KalixIoError::Validate)?;
                         if name_lower == "loc" {
@@ -1027,7 +1059,7 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
                             vec_link_defs.push(LinkHelper::new_from_names(&n.name, v, DS_4_OUTLET, INLET))
                         } else if let Some(ds_num) = name_lower.strip_prefix("ds_")
                             .and_then(|s| s.strip_suffix("_outlet"))
-                            .and_then(|s| s.parse::<usize>().ok()) {
+                            .and_then(parse_plain_index) {
                             if ds_num < 1 || ds_num > n.outlet_definition.len() {
                                 return Err(KalixIoError::Validate(format!(
                                     "Error on line {}: outlet index in '{}' must be between 1 and {}",
@@ -1086,7 +1118,7 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
                             }
                         } else if let Some(ds_num) = name_lower.strip_prefix("ds_")
                             .and_then(|s| s.strip_suffix("_force_release"))
-                            .and_then(|s| s.parse::<usize>().ok()) {
+                            .and_then(parse_plain_index) {
                             if ds_num < 1 || ds_num > n.ds_force_release_input.len() {
                                 return Err(KalixIoError::Validate(format!(
                                     "Error on line {}: outlet index in '{}' must be between 1 and {}",
@@ -1126,8 +1158,11 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
                                 .map_err(|_| KalixIoError::Parse(format!("Error on line {}: Invalid '{}' value for node '{}': not a valid number",
                                                      ini_property.line_number, name, node_name)))?;
                         } else if name_lower == "order_through" {
-                            (n.order_through, _) = parse_csv_to_bool_option_u8(v)
-                                .map_err(|e| KalixIoError::Parse(format!("Error on line {}: {}", ini_property.line_number, e)))?;
+                            // One value, with the one trailing comma any list may have
+                            n.order_through = match split_list(v).as_deref() {
+                                Ok([one]) => true_or_false(one),
+                                _ => Err(format!("Expected 'true' or 'false': {}", v)),
+                            }.map_err(|e| KalixIoError::Parse(format!("Error on line {}: {}", ini_property.line_number, e)))?;
                         } else if name_lower == "exists" {
                             n.exists = DynamicInput::from_string(v, &mut model.data_cache, false, self_ctx)
                                 .map_err(|e| KalixIoError::Parse(format!("Error on line {}: {}", ini_property.line_number, e)))?;
@@ -1144,7 +1179,8 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
                 "unregulated_user" => {
                     let mut n = UnregulatedUserNode::new();
                     n.name = node_name.to_string();
-                    for (name, ini_property) in ini_section.properties {
+                    for ini_property in ini_section.properties {
+                        let name = ini_property.key.clone();
                         let name_lower = name.to_lowercase();
                         let v = require_non_empty(&ini_property.value, &name, ini_property.line_number).map_err(KalixIoError::Validate)?;
                         if name_lower == "loc" {
@@ -1197,7 +1233,8 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
                 "regulated_user" => {
                     let mut n = RegulatedUserNode::new();
                     n.name = node_name.to_string();
-                    for (name, ini_property) in ini_section.properties {
+                    for ini_property in ini_section.properties {
+                        let name = ini_property.key.clone();
                         let name_lower = name.to_lowercase();
                         let v = require_non_empty(&ini_property.value, &name, ini_property.line_number).map_err(KalixIoError::Validate)?;
                         if name_lower == "loc" {
@@ -1251,7 +1288,8 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
                     n.name = node_name.to_string();
                     // Crop slot properties, `crop_N` and its `crop_N_...`, in any order: (N, suffix, value, line)
                     let mut slot_props: Vec<(usize, &str, String, usize)> = Vec::new();
-                    for (name, ini_property) in ini_section.properties {
+                    for ini_property in ini_section.properties {
+                        let name = ini_property.key.clone();
                         let name_lower = name.to_lowercase();
                         let v = require_non_empty(&ini_property.value, &name, ini_property.line_number).map_err(KalixIoError::Validate)?;
                         if name_lower == "loc" {
@@ -1352,11 +1390,12 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
                 }
             };
             model.add_node(node_enum);
-        } else if section_name == "outputs" {
+        } else if section_key == "outputs" {
             // -------------------------------------------------------------------------------------
             // Parsing outputs
             // -------------------------------------------------------------------------------------
-            for (name, ini_property) in ini_section.properties {
+            for ini_property in ini_section.properties {
+                let name = ini_property.key.clone();
                 // Each property is a model result we want to record. Only its
                 // layout is checked: an output nothing writes is not an error.
                 let well_formed = name.contains('.') && name.split('.').all(is_valid_name_segment);
@@ -1367,14 +1406,14 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
                 }
                 model.outputs.push(name);
             }
-        } else if section_name.starts_with("var.") {
+        } else if section_key.starts_with("var.") {
             // -------------------------------------------------------------------------------------
             // Var blocks: published calculations, ACTIVE at this file position
             // (structured_expressions_design.md §9). Unlike tables and fns,
             // their position among the node sections is part of their meaning:
             // they execute here, reading anything computed above.
             // -------------------------------------------------------------------------------------
-            let block_name = &section_name[4..];
+            let block_name = &section_key[4..];
             if !is_valid_bare_name(block_name) {
                 return Err(KalixIoError::Parse(format!("Error on line {}: Invalid var block name '{}'",
                                    ini_section.line_number, block_name)));
@@ -1417,8 +1456,9 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
 
             // Register the var definitions in this block.
             let mut defs: Vec<VarDef> = Vec::new();
-            for (key, ini_property) in &ini_section.properties {
-                if key.as_str() == "phase" {
+            for ini_property in &ini_section.properties {
+                let key = &ini_property.key;
+                if key.eq_ignore_ascii_case("phase") {
                     continue;
                 }
                 if !is_valid_bare_name(key) {
@@ -1451,7 +1491,7 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
                                          ini_property.line_number, key, e)))?;
 
                 defs.push(VarDef {
-                    key: key.clone(),
+                    key: key.to_ascii_lowercase(),
                     series_idx,
                     input,
                     original: ini_property.value.clone(),
@@ -1467,27 +1507,27 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
             if phase == VarPhase::Ras {
                 ras_slot_items.push((ini_section.line_number, RasSlotItem::VarBlock(vb_idx)));
             }
-        } else if section_name.starts_with("table.") {
+        } else if section_key.starts_with("table.") {
             // -------------------------------------------------------------------------------------
             // Lookup tables — already parsed in the pre-pass above
             // -------------------------------------------------------------------------------------
-        } else if section_name.starts_with("crop.") {
+        } else if section_key.starts_with("crop.") {
             // -------------------------------------------------------------------------------------
             // Crops — already parsed in the pre-pass above
             // -------------------------------------------------------------------------------------
-        } else if section_name.starts_with("acc.") {
+        } else if section_key.starts_with("acc.") {
             // -------------------------------------------------------------------------------------
             // Account groups — already parsed in the pre-pass above
             // -------------------------------------------------------------------------------------
-        } else if section_name.starts_with("ras.") {
+        } else if section_key.starts_with("ras.") {
             // -------------------------------------------------------------------------------------
             // Resource allocation systems — collected above, built in the post-pass below
             // -------------------------------------------------------------------------------------
-        } else if section_name == "fn" {
+        } else if section_key == "fn" {
             // -------------------------------------------------------------------------------------
             // User-defined functions — already parsed in the pre-pass above
             // -------------------------------------------------------------------------------------
-        } else if section_name == "inputs" {
+        } else if section_key == "inputs" {
             // -------------------------------------------------------------------------------------
             // Renamed section — helpful error (every model predating the rename has this)
             // -------------------------------------------------------------------------------------
@@ -1519,14 +1559,16 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
     // Building [ras.*] systems (post-pass: constants and groups are now loaded)
     // -------------------------------------------------------------------------------------
     for (ras_name, line, targets_str, trigger_str, action_str) in ras_defs {
-        if model.ras_systems.iter().any(|r| r.name == ras_name) {
+        if model.ras_systems.iter().any(|r| r.name.eq_ignore_ascii_case(&ras_name)) {
             return Err(KalixIoError::Validate(format!("Error on line {}: RAS '{}' declared more than once", line, ras_name)));
         }
         // Resolve targets: one or more acc.<group> references, flattened to
         // member accounts in group-then-row order
         let mut target_account_ids = Vec::new();
         let mut target_group_ids: Vec<usize> = Vec::new();
-        for t in csv_to_string_vec(&targets_str) {
+        let targets = csv_to_string_vec(&targets_str)
+            .map_err(|e| KalixIoError::Parse(format!("Error on line {}: {}", line, e)))?;
+        for t in targets {
             let lower = t.to_lowercase();
             let group_name = lower.strip_prefix("acc.").ok_or_else(|| KalixIoError::Parse(format!(
                 "Error on line {}: RAS target '{}' must be an account group reference like 'acc.<group>'", line, t)))?;
@@ -1638,7 +1680,7 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
         let Some(rest) = name.strip_prefix("ras.") else { continue };
         let (target, field) = rest.rsplit_once('.').ok_or_else(|| KalixIoError::Parse(format!(
             "Invalid RAS reference 'ras.{}': expected 'ras.<name>.<field>'", rest)))?;
-        if !model.ras_systems.iter().any(|r| r.name == target) {
+        if !model.ras_systems.iter().any(|r| r.name.eq_ignore_ascii_case(target)) {
             return Err(KalixIoError::Validate(format!(
                 "Unknown RAS '{}' in reference '{}'. RAS systems are declared as [ras.*] sections.", target, name)));
         }
@@ -1697,12 +1739,22 @@ pub fn render_canonical_0_0_1(model: &Model) -> IniDocument {
         None => IniDocument::new(),
     };
 
-    // Invalidate the ini_doc
+    // Invalidate the ini_doc; headers are written without spaces inside the brackets
     ini_doc.invalidate_all();
+    for section in ini_doc.sections.values_mut() {
+        section.padded_name = None;
+    }
 
-    // Validate the kalix section and version property if present (preserves original formatting)
-    ini_doc.validate_section("kalix");
-    ini_doc.validate_property("kalix", "version");
+    // Keep the [kalix] section, and its version line if present, respelled as
+    // Kalix's own vocabulary is
+    if let Some(section) = ini_doc.sections.get_mut("kalix") {
+        section.respell("kalix");
+        section.valid = true;
+    }
+    let version = ini_doc.get_property("kalix", "version").map(str::to_string);
+    if let Some(version) = version {
+        ini_doc.set_property("kalix", "version", &version);
+    }
 
     // Set start and end dates if specified. Midnight daily models stay as YYYY-MM-DD;
     // sub-daily or off-midnight (e.g. 9am) ones use ISO datetime so the time of day isn't lost.
@@ -1785,7 +1837,11 @@ pub fn render_canonical_0_0_1(model: &Model) -> IniDocument {
                 let section_name = format!("node.{}", n.name);
                 ini_doc.set_property(section_name.as_str(), "loc", n.location.to_string().as_str());
                 ini_doc.set_property(section_name.as_str(), "type", "confluence");
-                set_property_if_not_empty(&mut ini_doc, section_name.as_str(), "regulated", &n.regulated_upstream.join(", "));
+                // Each node by its stored (lowercase) name
+                let regulated: Vec<&str> = n.regulated_upstream.iter()
+                    .map(|name| model.get_node_idx(name).map_or(name.as_str(), |idx| model.nodes[idx].get_name()))
+                    .collect();
+                set_property_if_not_empty(&mut ini_doc, section_name.as_str(), "regulated", &regulated.join(", "));
                 set_property_if_not_empty(&mut ini_doc, section_name.as_str(), "harmony_fraction", &n.harmony_fraction.to_string());
                 set_property_if_not_empty(&mut ini_doc, section_name.as_str(), "expected_inflow", &n.expected_inflow_input.to_string());
             }
@@ -2053,8 +2109,8 @@ pub fn render_canonical_0_0_1(model: &Model) -> IniDocument {
     // position-free (load-time pre-passes resolve them wherever they sit), so
     // canonically they live at the bottom of the file, just above [outputs].
     // Tables are sorted by name so the canonical render is deterministic.
-    for (name, table) in model.data_cache.tables.iter_sorted() {
-        let section_name = format!("table.{}", name);
+    for (_, table) in model.data_cache.tables.iter_sorted() {
+        let section_name = format!("table.{}", table.name());
         if table.ncols() > 2 {
             ini_doc.set_property(section_name.as_str(), "n_cols", table.ncols().to_string().as_str());
         }
@@ -2082,11 +2138,27 @@ pub fn render_canonical_0_0_1(model: &Model) -> IniDocument {
         }
     }
 
-    // [fn] definitions re-emit from their original signature key and body text,
-    // in file order (iter_in_order), so a round-trip preserves the definitions.
+    // [fn] definitions re-emit from their signature as written, lowercased, and body
+    // text, in file order. The key folds equal to the written one, so a definition
+    // keeps its place and comments.
     if !model.data_cache.fns.is_empty() {
         for def in model.data_cache.fns.iter_in_order() {
-            ini_doc.set_property("fn", def.original_key.as_str(), def.original_body.as_str());
+            ini_doc.set_property("fn", &def.original_key.to_ascii_lowercase(), def.original_body.as_str());
+        }
+    }
+
+    // Expressions read in any case, so node, var, RAS and [fn] text is written lowercase.
+    // Not [outputs] (entries head output columns) or [data] (paths are case-sensitive).
+    for section in ini_doc.sections.values_mut() {
+        let key = fold(&section.name);
+        if !(key.starts_with("node.") || key.starts_with("var.") || key.starts_with("ras.") || key == "fn") {
+            continue;
+        }
+        for property in section.properties.values_mut() {
+            if property.value.bytes().any(|b| b.is_ascii_uppercase()) {
+                property.value.make_ascii_lowercase();
+                property.raw_lines.clear();
+            }
         }
     }
 
@@ -2135,24 +2207,24 @@ pub fn model_to_ini_doc_0_0_1(model: &Model) -> IniDocument {
             let mut out = original.clone();
             out.invalidate_all();
 
-            for (section_name, current_section) in &current.sections {
+            for current_section in &current.sections {
+                let section_name = current_section.name.as_str();
                 let unchanged = baseline.sections.get(section_name)
                     .map_or(false, |base| sections_canonically_equal(base, current_section));
 
-                if unchanged && out.sections.contains_key(section_name) {
-                    // Keep the original section verbatim (preserves raw_lines and comments).
-                    out.validate_section(section_name);
-                    let keys: Vec<String> = out.sections[section_name].properties.keys().cloned().collect();
-                    for key in keys {
-                        out.validate_property(section_name, &key);
-                    }
-                } else {
-                    // Changed, new, or not present in the original: emit canonically.
-                    {
-                        for (key, prop) in &current_section.properties {
-                            out.set_property(section_name, key, &prop.value);
+                if unchanged {
+                    if let Some(section) = out.sections.get_mut(section_name) {
+                        // Keep the original section verbatim (preserves spelling, raw_lines and comments).
+                        section.valid = true;
+                        for property in section.properties.values_mut() {
+                            property.valid = true;
                         }
-                    };
+                        continue;
+                    }
+                }
+                // Changed, new, or not present in the original: emit canonically.
+                for prop in &current_section.properties {
+                    out.set_property(section_name, &prop.key, &prop.value);
                 }
             }
             // A section the source declared but that carries no properties (an empty
@@ -2160,12 +2232,10 @@ pub fn model_to_ini_doc_0_0_1(model: &Model) -> IniDocument {
             // above never validated it and the sweep would drop it — taking any comments
             // attached to it with it. It holds no model-meaningful content, so there is
             // nothing in it that *could* have changed: keep it verbatim.
-            let empty_sections: Vec<String> = out.sections.iter()
-                .filter(|(_, section)| section.properties.is_empty())
-                .map(|(name, _)| name.clone())
-                .collect();
-            for section_name in empty_sections {
-                out.validate_section(&section_name);
+            for section in out.sections.values_mut() {
+                if section.properties.is_empty() {
+                    section.valid = true;
+                }
             }
 
             out.remove_invalid_sections_and_properties();
@@ -2205,11 +2275,10 @@ struct AccountTableData {
 /// by the ini parser). Header length = leading run of allowed column names;
 /// everything after wraps into rows of that width.
 fn parse_account_table(flat: &str, model: &mut Model) -> Result<AccountTableData, String> {
-    let trimmed = flat.trim_end_matches(|c: char| c == ',' || c.is_whitespace());
-    if trimmed.is_empty() {
+    let cells = split_list(flat)?;
+    if cells.is_empty() {
         return Err("Empty 'accounts' table".to_string());
     }
-    let cells: Vec<&str> = trimmed.split(',').map(|x| x.trim()).collect();
 
     // Header = leading run of allowed column names
     let mut header: Vec<String> = Vec::new();
@@ -2343,7 +2412,7 @@ fn parse_account_table(flat: &str, model: &mut Model) -> Result<AccountTableData
 /// const.* reference (shared months live in [const]).
 fn parse_ras_trigger(s: &str, model: &mut Model, line: usize) -> Result<RasTrigger, String> {
     let trimmed = s.trim();
-    match trimmed {
+    match fold(trimmed).as_ref() {
         "every_step" => return Ok(RasTrigger::EveryStep),
         "start_month" => return Ok(RasTrigger::StartMonth),
         "start_year" => return Ok(RasTrigger::StartYear),
@@ -2353,11 +2422,11 @@ fn parse_ras_trigger(s: &str, model: &mut Model, line: usize) -> Result<RasTrigg
         }
         _ => {}
     }
-    if let Some(inner) = trimmed.strip_prefix("start_water_year(").and_then(|r| r.strip_suffix(')')) {
+    if let Some(inner) = strip_prefix_ignore_case(trimmed, "start_water_year(").and_then(|r| r.strip_suffix(')')) {
         let arg = inner.trim();
         let month_value = if let Ok(m) = arg.parse::<f64>() {
             m
-        } else if arg.starts_with("const.") {
+        } else if strip_prefix_ignore_case(arg, "const.").is_some() {
             model.data_cache.constants.get_value_by_name(arg)
                 .map_err(|e| format!("Error on line {}: {}", line, e))?
         } else {
@@ -2399,7 +2468,7 @@ struct ParsedRasAction {
 fn parse_ras_action(s: &str, model: &mut Model, line: usize) -> Result<ParsedRasAction, String> {
     let no_self = |action: RasAction| ParsedRasAction { action, self_slots: None, uses_pair: false };
     let trimmed = s.trim();
-    match trimmed {
+    match fold(trimmed).as_ref() {
         "set_full" => return Ok(no_self(RasAction::SetFull)),
         "set_empty" => return Ok(no_self(RasAction::SetEmpty)),
         "reset_allocation" => return Ok(no_self(RasAction::ResetAllocation)),
@@ -2412,6 +2481,9 @@ fn parse_ras_action(s: &str, model: &mut Model, line: usize) -> Result<ParsedRas
             return Err(format!("Error on line {}: Invalid RAS action '{}'. Expected one of: {}", line, trimmed, RAS_ACTIONS));
         }
     };
+    let written_name = name;
+    let name_lower = name.to_ascii_lowercase();
+    let name = name_lower.as_str();
     // distribute(x, by_size|by_balance): the weight keyword is the last
     // top-level argument; the amount is everything before it.
     let (arg, distribute_by) = if name == "distribute" {
@@ -2419,11 +2491,11 @@ fn parse_ras_action(s: &str, model: &mut Model, line: usize) -> Result<ParsedRas
             return Err(format!("Error on line {}: distribute() needs an amount and a weight: \
                 distribute(x, by_size) or distribute(x, by_balance)", line));
         };
-        let by = match arg[comma + 1..].trim() {
+        let by = match fold(&arg[comma + 1..]).as_ref() {
             "by_size" => DistributeBy::Size,
             "by_balance" => DistributeBy::Balance,
-            other => return Err(format!("Error on line {}: Unknown distribute weight '{}'. \
-                Expected by_size or by_balance", line, other)),
+            _ => return Err(format!("Error on line {}: Unknown distribute weight '{}'. \
+                Expected by_size or by_balance", line, arg[comma + 1..].trim())),
         };
         let amount = arg[..comma].trim();
         if amount.is_empty() {
@@ -2435,7 +2507,7 @@ fn parse_ras_action(s: &str, model: &mut Model, line: usize) -> Result<ParsedRas
         (arg, None)
     };
     let parsed_arg = DynamicInput::from_string_ras_action(arg, &mut model.data_cache)
-        .map_err(|e| format!("Error on line {}: Invalid argument for RAS action '{}': {}", line, name, e))?;
+        .map_err(|e| format!("Error on line {}: Invalid argument for RAS action '{}': {}", line, written_name, e))?;
     // Announcements are one percentage for the whole group
     // (kalix-allocation-components.md §3.4): per-account self reads would
     // dissolve that meaning (and the pct recorder with it).
@@ -2465,7 +2537,7 @@ fn parse_ras_action(s: &str, model: &mut Model, line: usize) -> Result<ParsedRas
         // its own targets.
         "carryover" => return Err(format!("Error on line {}: 'carryover' is not an action. Target the \
             pool group and write it directly: action = set(x * self.pair.balance)", line)),
-        other => return Err(format!("Error on line {}: Unknown RAS action '{}'. Expected one of: {}", line, other, RAS_ACTIONS)),
+        _ => return Err(format!("Error on line {}: Unknown RAS action '{}'. Expected one of: {}", line, written_name, RAS_ACTIONS)),
     };
     Ok(ParsedRasAction { action, self_slots: parsed_arg.self_slots, uses_pair: parsed_arg.uses_pair })
 }
@@ -2503,7 +2575,7 @@ fn read_accounts_property(v: &str, node_name: &str, manager: &AccountManager) ->
 /// account names (order-of-use) — to account indices. Reference-only: names
 /// must already be declared in [acc.*] sections.
 fn resolve_account_references(v: &str, manager: &AccountManager) -> Result<Vec<usize>, String> {
-    let names = csv_to_string_vec(v);
+    let names = csv_to_string_vec(v)?;
     if names.is_empty() {
         return Err("'accounts' list is empty".to_string());
     }
@@ -2568,8 +2640,8 @@ fn sections_canonically_equal(a: &IniSection, b: &IniSection) -> bool {
     if a.properties.len() != b.properties.len() {
         return false;
     }
-    for (key, a_prop) in &a.properties {
-        match b.properties.get(key) {
+    for a_prop in &a.properties {
+        match b.properties.get(&a_prop.key) {
             Some(b_prop) if b_prop.value == a_prop.value => {}
             _ => return false,
         }

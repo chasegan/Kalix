@@ -3,6 +3,9 @@ package com.kalix.ide.parametersheet;
 import com.kalix.ide.linter.parsing.INIModelParser;
 import com.kalix.ide.linter.parsing.INIModelParser.NodeSection;
 import com.kalix.ide.linter.parsing.INIModelParser.Property;
+import com.kalix.ide.linter.parsing.IniSyntax;
+import com.kalix.ide.utils.Name;
+import com.kalix.ide.utils.NameMap;
 
 import javax.swing.table.AbstractTableModel;
 import java.util.ArrayList;
@@ -41,7 +44,7 @@ public class ParameterSheetTableModel extends AbstractTableModel {
      * @param typeFilter   if non-null and non-empty, only show nodes of this type (case-insensitive)
      * @param namePattern  if non-null and non-empty, only show nodes whose name contains this (case-insensitive)
      */
-    public void populate(Map<String, NodeSection> allNodes, String typeFilter, String namePattern) {
+    public void populate(NameMap<NodeSection> allNodes, String typeFilter, String namePattern) {
         visibleNodes.clear();
         columnKeys.clear();
         dirtyValues.clear();
@@ -56,7 +59,7 @@ public class ParameterSheetTableModel extends AbstractTableModel {
                 }
             }
             if (namePattern != null && !namePattern.isEmpty()) {
-                if (!node.getNodeName().toLowerCase().contains(namePattern.toLowerCase())) {
+                if (!node.getNodeName().written().toLowerCase().contains(namePattern.toLowerCase())) {
                     continue;
                 }
             }
@@ -66,9 +69,9 @@ public class ParameterSheetTableModel extends AbstractTableModel {
         // Build column list from union of property keys across visible nodes (excluding "type")
         Set<String> keySet = new LinkedHashSet<>();
         for (NodeSection node : visibleNodes) {
-            for (String key : node.getProperties().keySet()) {
-                if (!TYPE_COLUMN.equalsIgnoreCase(key)) {
-                    keySet.add(key);
+            for (Name key : node.getProperties().names()) {
+                if (!key.is(TYPE_COLUMN)) {
+                    keySet.add(key.folded());
                 }
             }
         }
@@ -121,7 +124,7 @@ public class ParameterSheetTableModel extends AbstractTableModel {
 
         NodeSection node = visibleNodes.get(rowIndex);
         if (columnIndex == 0) {
-            return node.getNodeName();
+            return node.getNodeName().written();
         }
         if (columnIndex == 1) {
             return node.getNodeType() != null ? node.getNodeType() : "";
@@ -172,9 +175,9 @@ public class ParameterSheetTableModel extends AbstractTableModel {
 
             Property prop = node.getProperties().get(propertyKey);
             changes.add(new CellChange(
-                    node.getNodeName(),
-                    node.getName(), // section name e.g. "node.MyNode"
-                    propertyKey,
+                    node.getNodeName().written(),
+                    node.getName().folded(), // folded section name e.g. "node.mynode"
+                    prop != null ? prop.getKey().written() : propertyKey, // an edited line keeps its key as written
                     prop != null ? prop.getLineNumber() : -1,
                     prop != null ? prop.getValue() : null,
                     entry.getValue()
@@ -184,11 +187,11 @@ public class ParameterSheetTableModel extends AbstractTableModel {
     }
 
     /** Returns the list of distinct node types present in the given nodes. */
-    public static List<String> collectNodeTypes(Map<String, NodeSection> allNodes) {
+    public static List<String> collectNodeTypes(NameMap<NodeSection> allNodes) {
         Set<String> types = new LinkedHashSet<>();
         for (NodeSection node : allNodes.values()) {
             if (node.getNodeType() != null && !node.getNodeType().isEmpty()) {
-                types.add(node.getNodeType());
+                types.add(IniSyntax.fold(node.getNodeType().trim())); // types match ignoring case
             }
         }
         List<String> sorted = new ArrayList<>(types);

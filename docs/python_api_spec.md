@@ -290,7 +290,11 @@ observed_flows =             # declared, no backing file: MUST be supplied
                              # via set_input() before run()
 ```
 
-The empty-value form declares an input that exists only at runtime. A
+The empty-value form declares an input that exists only at runtime. A bare
+line in `[data]`, with or without `=`, is a declaration when it can be a name
+(a letter, then letters, digits and underscores, in any case), whatever files
+exist. Anything else is a file path, so a file with such a name is written as
+a path (`./rain`). A
 `run()` while any such input is unsupplied fails validation with a direct
 message ("Input 'observed_flows' declared but not supplied") rather than a
 downstream reference-resolution error. Outside the Python API (CLI, IDE),

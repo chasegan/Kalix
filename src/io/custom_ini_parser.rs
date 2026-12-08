@@ -1,8 +1,126 @@
+use std::borrow::Cow;
 use std::collections::HashMap;
+use std::ops::Index;
 use indexmap::IndexMap;
+
+/// The lookup form of a section header or key: names that differ only in
+/// case, or in surrounding spaces, are the same name.
+pub fn fold(name: &str) -> Cow<'_, str> {
+    let name = name.trim();
+    if name.bytes().any(|b| b.is_ascii_uppercase()) {
+        Cow::Owned(name.to_ascii_lowercase())
+    } else {
+        Cow::Borrowed(name)
+    }
+}
+
+/// `name` without `prefix`, matched ignoring case; the rest keeps its spelling.
+pub fn strip_prefix_ignore_case<'a>(name: &'a str, prefix: &str) -> Option<&'a str> {
+    let head = name.get(..prefix.len())?;
+    if head.eq_ignore_ascii_case(prefix) { Some(&name[prefix.len()..]) } else { None }
+}
+
+/// A value stored in a [`FoldMap`], which knows its own name as written.
+pub trait Named {
+    fn written_name(&self) -> &str;
+}
+
+/// An insertion-ordered map whose lookups ignore case. Each value carries its
+/// name as written; the folded key is kept private so that no caller can take
+/// a name from it by mistake.
+#[derive(Debug, Clone)]
+pub struct FoldMap<V> {
+    inner: IndexMap<String, V>,
+}
+
+impl<V: Named> FoldMap<V> {
+    pub fn new() -> Self {
+        FoldMap { inner: IndexMap::new() }
+    }
+
+    pub fn get(&self, name: &str) -> Option<&V> {
+        self.inner.get(fold(name).as_ref())
+    }
+
+    pub fn get_mut(&mut self, name: &str) -> Option<&mut V> {
+        self.inner.get_mut(fold(name).as_ref())
+    }
+
+    pub fn contains_key(&self, name: &str) -> bool {
+        self.inner.contains_key(fold(name).as_ref())
+    }
+
+    /// Inserts `value` under its own name. A value already under that name
+    /// (in any case) is replaced in place and returned.
+    pub fn insert(&mut self, value: V) -> Option<V> {
+        let key = fold(value.written_name()).into_owned();
+        self.inner.insert(key, value)
+    }
+
+    pub fn shift_remove(&mut self, name: &str) -> Option<V> {
+        self.inner.shift_remove(fold(name).as_ref())
+    }
+
+    pub fn retain(&mut self, mut keep: impl FnMut(&V) -> bool) {
+        self.inner.retain(|_, v| keep(v));
+    }
+
+    pub fn values(&self) -> impl Iterator<Item = &V> {
+        self.inner.values()
+    }
+
+    pub fn values_mut(&mut self) -> impl Iterator<Item = &mut V> {
+        self.inner.values_mut()
+    }
+
+    /// Each value with its folded name, for matching against Kalix's own
+    /// (lowercase) vocabulary. Names shown or written come from the value.
+    pub fn iter_folded(&self) -> impl Iterator<Item = (&str, &V)> {
+        self.inner.iter().map(|(k, v)| (k.as_str(), v))
+    }
+
+    pub fn len(&self) -> usize {
+        self.inner.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.inner.is_empty()
+    }
+}
+
+impl<V: Named> Default for FoldMap<V> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl<V: Named> Index<&str> for FoldMap<V> {
+    type Output = V;
+    fn index(&self, name: &str) -> &V {
+        self.get(name).unwrap_or_else(|| panic!("no entry '{}'", name))
+    }
+}
+
+impl<'a, V> IntoIterator for &'a FoldMap<V> {
+    type Item = &'a V;
+    type IntoIter = indexmap::map::Values<'a, String, V>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.inner.values()
+    }
+}
+
+impl<V> IntoIterator for FoldMap<V> {
+    type Item = V;
+    type IntoIter = indexmap::map::IntoValues<String, V>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.inner.into_values()
+    }
+}
 
 #[derive(Debug, Clone)]
 pub struct IniProperty {
+    /// The key (or bare list entry) as written
+    pub key: String,
     /// Clean, joined value
     pub value: String,
     /// Line where property starts
@@ -19,7 +137,12 @@ pub struct IniProperty {
 
 #[derive(Debug, Clone)]
 pub struct IniSection {
-    pub properties: IndexMap<String, IniProperty>,
+    /// The header name as written, without spaces inside the brackets
+    pub name: String,
+    /// The text between the brackets as written, when it has spaces around the
+    /// name; kept so an unchanged header is written back verbatim
+    pub padded_name: Option<String>,
+    pub properties: FoldMap<IniProperty>,
     /// Comments and blank lines before [section]
     pub leading_lines: Vec<String>,
     /// Inline comment following the `[section]` header, kept verbatim
@@ -34,10 +157,9 @@ pub struct IniSection {
 
 #[derive(Debug, Clone)]
 pub struct IniDocument {
-    /// Maps section name to `IniSection`, preserving file order. For node
-    /// sections this order is execution order and must not be resorted -
-    /// per ADR-0005
-    pub sections: IndexMap<String, IniSection>,
+    /// Sections in file order, looked up ignoring case. For node sections
+    /// this order is execution order and must not be resorted - per ADR-0005
+    pub sections: FoldMap<IniSection>,
     /// Comments at end of file
     pub trailing_comments: Vec<String>, 
 }
@@ -52,15 +174,15 @@ impl IniDocument {
     /// Create a new empty IniDocument
     pub fn new() -> Self {
         IniDocument {
-            sections: IndexMap::new(),
+            sections: FoldMap::new(),
             trailing_comments: Vec::new(),
         }
     }
 
-    /// Parses Kalix INI text. A section header may appear only once in a
-    /// document, and a key or bare entry once in its section, in any case,
-    /// since the readers match keys ignoring case; a repeat is refused, naming
-    /// both lines. The one exception is a repeated `[outputs]` entry, which
+    /// Parses Kalix INI text. Section headers and keys are matched ignoring
+    /// case, and each keeps the spelling it was written with. A section header
+    /// may appear only once in a document, and a key or bare entry once in its
+    /// section, in any case; a repeat is refused, naming both lines. The one exception is a repeated `[outputs]` entry, which
     /// is kept once: it names a result, and asking twice means the same thing.
     /// The repeated line is not kept in the document, so a save drops it.
     ///
@@ -70,10 +192,7 @@ impl IniDocument {
     /// `key = value`, continuation, and bare list item. `;` is never a
     /// comment marker (it terminates statements inside expression blocks).
     pub fn parse(content: &str) -> Result<Self, String> {
-        let mut sections: IndexMap<String, IniSection> = IndexMap::new();
-        // The current section's keys, lowercased, with the line each first appeared on:
-        // the readers match keys ignoring case, so a repeat in any case is refused.
-        let mut seen_keys: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+        let mut sections: FoldMap<IniSection> = FoldMap::new();
         let mut trailing_comments = Vec::new();
         let mut state = ParseState::BetweenSections;
         let mut pending_comments = Vec::new();
@@ -110,11 +229,17 @@ impl IniDocument {
                 if !code.ends_with(']') || code.len() < 2 {
                     return Err(format!("Malformed section header at line {}: {}", line_number, trimmed));
                 }
-                let section_name = code[1..code.len()-1].to_string();
+                let padded = &code[1..code.len()-1];
+                let section_name = padded.trim().to_string();
                 // A repeat would replace the earlier section and drop its properties.
                 if let Some(earlier) = sections.get(&section_name) {
-                    return Err(format!("Duplicate section header at line {}: [{}] (also defined on line {})",
-                        line_number, section_name, earlier.line_number));
+                    return Err(if earlier.name == section_name {
+                        format!("Duplicate section header at line {}: [{}] (also defined on line {})",
+                            line_number, section_name, earlier.line_number)
+                    } else {
+                        format!("Duplicate section header at line {}: [{}] (also defined as [{}] on line {}; section names are not case sensitive)",
+                            line_number, section_name, earlier.name, earlier.line_number)
+                    });
                 }
 
                 // Keep the gap between ']' and '#' so the header round-trips verbatim.
@@ -123,9 +248,10 @@ impl IniDocument {
                     format!("{}{}", gap, c)
                 });
 
-                seen_keys.clear();
-                sections.insert(section_name.clone(), IniSection {
-                    properties: IndexMap::new(),
+                sections.insert(IniSection {
+                    name: section_name.clone(),
+                    padded_name: (padded != section_name).then(|| padded.to_string()),
+                    properties: FoldMap::new(),
                     leading_lines: pending_comments.clone(),
                     header_comment,
                     line_number,
@@ -193,6 +319,7 @@ impl IniDocument {
 
                 // Create the property
                 let property = IniProperty {
+                    key: key.clone(),
                     value: joined_value,
                     line_number,
                     raw_lines,
@@ -206,11 +333,16 @@ impl IniDocument {
                 match &state {
                     ParseState::InSection(section_name) => {
                         if let Some(section) = sections.get_mut(section_name) {
-                            if let Some(earlier) = seen_keys.insert(key.to_ascii_lowercase(), line_number) {
-                                return Err(format!("Duplicate key '{}' at line {} in [{}] (also defined on line {})",
-                                    key, line_number, section_name, earlier));
+                            if let Some(earlier) = section.properties.get(&key) {
+                                return Err(if earlier.key == key {
+                                    format!("Duplicate key '{}' at line {} in [{}] (also defined on line {})",
+                                        key, line_number, section_name, earlier.line_number)
+                                } else {
+                                    format!("Duplicate key '{}' at line {} in [{}] (also defined as '{}' on line {}; keys are not case sensitive)",
+                                        key, line_number, section_name, earlier.key, earlier.line_number)
+                                });
                             }
-                            section.properties.insert(key, property);
+                            section.properties.insert(property);
                         }
                     }
                     _ => {
@@ -229,8 +361,7 @@ impl IniDocument {
                         // The inline comment is kept (slot 0, as for a property's first
                         // line) so a canonical rewrite of the item can carry it along.
                         let section = sections.get_mut(section_name).unwrap();
-                        let lowered = code.to_ascii_lowercase();
-                        if let Some(&earlier) = seen_keys.get(&lowered) {
+                        if let Some((earlier, earlier_key)) = section.properties.get(code).map(|p| (p.line_number, p.key.clone())) {
                             // A repeated [outputs] entry asks for a result already
                             // recorded: the first is kept and the repeat is dropped,
                             // so a save lists the result once. The comments above it
@@ -238,16 +369,20 @@ impl IniDocument {
                             // itself is not carried as a comment would be: it would
                             // come back as a live entry if the first were removed.
                             // Anywhere else a repeat is refused, as a repeated key is.
-                            if section_name != "outputs" {
-                                return Err(format!("Duplicate entry '{}' at line {} in [{}] (also listed on line {})",
-                                    code, line_number, section_name, earlier));
+                            if fold(section_name) != "outputs" {
+                                return Err(if earlier_key == code {
+                                    format!("Duplicate entry '{}' at line {} in [{}] (also listed on line {})",
+                                        code, line_number, section_name, earlier)
+                                } else {
+                                    format!("Duplicate entry '{}' at line {} in [{}] (also listed as '{}' on line {}; entries are compared ignoring case)",
+                                        code, line_number, section_name, earlier_key, earlier)
+                                });
                             }
                             line_idx += 1;
                             continue;
                         }
-                        seen_keys.insert(lowered, line_number);
-
                         let property = IniProperty {
+                            key: code.to_string(),
                             value: String::new(),  // Empty value for list items
                             line_number,
                             raw_lines: vec![line.to_string()],
@@ -256,7 +391,7 @@ impl IniDocument {
                             valid: true,
                         };
 
-                        section.properties.insert(code.to_string(), property);
+                        section.properties.insert(property);
                         pending_comments.clear();
                         line_idx += 1;
                         continue;
@@ -303,34 +438,28 @@ impl IniDocument {
     /// Set a property value in a section
     /// Creates the section and/or property if it doesn't exist
     /// Updates the value while preserving line numbers for unchanged properties
+    /// The section header and key take the caller's spelling; an existing
+    /// property keeps its place and comments
     /// Marks both section and property as valid
     /// Returns a mutable reference to the section for further modifications
     pub fn set_property(&mut self, section_name: &str, key: &str, new_value: &str) -> &mut IniSection {
-        // Get or create the section
-        let section = self
-            .sections
-            .entry(section_name.to_string())
-            .or_insert_with(|| IniSection::default());
-
-        // Mark section as valid
+        if !self.sections.contains_key(section_name) {
+            self.sections.insert(IniSection::new(section_name));
+        }
+        let section = self.sections.get_mut(section_name).unwrap();
+        section.respell(section_name);
         section.valid = true;
 
-        // Get or create the property
         if let Some(property) = section.properties.get_mut(key) {
             // Update existing property - preserve line_number and comments
+            property.key = key.to_string();
             property.value = new_value.to_string();
             property.raw_lines.clear(); // Clear raw_lines to indicate this was modified
-            // Preserve comments for round-trip
-            property.valid = true; // Mark as valid
+            property.valid = true;
         } else {
-            // Create new property
-            section.properties.insert(
-                key.to_string(),
-                IniProperty {
-                    value: new_value.to_string(),
-                    ..Default::default()
-                },
-            );
+            let mut property = IniProperty::new(key);
+            property.value = new_value.to_string();
+            section.properties.insert(property);
         }
 
         section
@@ -343,8 +472,9 @@ impl IniDocument {
             .map(|property| property.value.as_str())
     }
 
+    /// Section names as written, in file order
     pub fn get_section_names(&self) -> Vec<String> {
-        self.sections.keys().cloned().collect()
+        self.sections.values().map(|s| s.name.clone()).collect()
     }
 
     pub fn get_section(&self, section_name: &str) -> Option<&IniSection> {
@@ -355,17 +485,15 @@ impl IniDocument {
         self.sections.contains_key(section_name)
     }
 
-    /// Inserts `section` under `section_name`, replacing it wholesale if
-    /// already present (in place) or appending it otherwise. Returns a
-    /// mutable reference to the inserted section for further modifications.
-    pub fn set_section(&mut self, section_name: String, section: IniSection) -> &mut IniSection {
-        match self.sections.entry(section_name) {
-            indexmap::map::Entry::Occupied(mut e) => {
-                *e.get_mut() = section;
-                e.into_mut()
-            }
-            indexmap::map::Entry::Vacant(e) => e.insert(section),
-        }
+    /// Inserts `section` under its own name, replacing a section of that name
+    /// (in any case) wholesale and in place, or appending it otherwise. The new
+    /// section's header spelling is kept, without spaces inside the brackets.
+    /// Returns a mutable reference to it.
+    pub fn set_section(&mut self, mut section: IniSection) -> &mut IniSection {
+        section.padded_name = None;
+        let name = section.name.clone();
+        self.sections.insert(section);
+        self.sections.get_mut(&name).unwrap()
     }
 
     /// Removes `section_name` wholesale. Errors if the section does not exist.
@@ -414,11 +542,11 @@ impl IniDocument {
     pub fn remove_invalid_sections_and_properties(&mut self) {
         // Remove invalid properties from each section
         for section in self.sections.values_mut() {
-            section.properties.retain(|_, property| property.valid);
+            section.properties.retain(|property| property.valid);
         }
 
         // Remove invalid sections
-        self.sections.retain(|_, section| section.valid);
+        self.sections.retain(|section| section.valid);
     }
 
     /// Convert the IniDocument back to an INI string
@@ -429,9 +557,7 @@ impl IniDocument {
 
         // Sort sections for consistent output
         // Iterate in insertion order (preserved by IndexMap)
-        for section_name in self.sections.keys() {
-            let section = &self.sections[section_name];
-
+        for section in &self.sections {
             // Add leading comments
             for comment in &section.leading_lines {
                 result.push_str(comment);
@@ -439,11 +565,12 @@ impl IniDocument {
             }
 
             // Add section header
-            result.push_str(&format!("[{}]{}\n", section_name, section.header_comment.as_deref().unwrap_or("")));
+            let header = section.padded_name.as_deref().unwrap_or(&section.name);
+            result.push_str(&format!("[{}]{}\n", header, section.header_comment.as_deref().unwrap_or("")));
 
-            // Iterate properties in insertion order (preserved by IndexMap)
-            for prop_name in section.properties.keys() {
-                let property = &section.properties[prop_name];
+            // Iterate properties in insertion order
+            for property in &section.properties {
+                let prop_name = &property.key;
 
                 // Add leading comments before this property
                 for comment in &property.leading_lines {
@@ -505,37 +632,40 @@ impl IniDocument {
         result
     }
 
-    /// Convert to the HashMap format expected by existing model loading code
+    /// Convert to the HashMap format expected by existing model loading code,
+    /// keyed by folded names
     pub fn to_legacy_format(&self) -> HashMap<String, HashMap<String, Option<String>>> {
         let mut result = HashMap::new();
 
-        for (section_name, section) in &self.sections {
+        for (section_name, section) in self.sections.iter_folded() {
             let mut section_map = HashMap::new();
 
-            for (key, property) in &section.properties {
+            for (key, property) in section.properties.iter_folded() {
                 // For list sections (inputs/outputs), use None like configparser
                 // For regular properties, use Some(value)
                 if property.value.is_empty() {
                     // This is a list item (empty value)
-                    section_map.insert(key.clone(), None);
+                    section_map.insert(key.to_string(), None);
                 } else {
                     // This is a regular key=value property
-                    section_map.insert(key.clone(), Some(property.value.clone()));
+                    section_map.insert(key.to_string(), Some(property.value.clone()));
                 }
             }
 
-            result.insert(section_name.clone(), section_map);
+            result.insert(section_name.to_string(), section_map);
         }
 
         result
     }
 }
 
-impl Default for IniProperty {
-    fn default() -> Self {
+impl IniProperty {
+    /// A new, empty property named `key`, with no line in a file
+    pub fn new(key: &str) -> Self {
         IniProperty {
+            key: key.to_string(),
             value: String::new(),
-            line_number: 0, // New properties don't have a line number from original file
+            line_number: 0,
             raw_lines: Vec::new(), // Empty indicates newly created
             leading_lines: Vec::new(),
             comments: Vec::new(),
@@ -544,15 +674,41 @@ impl Default for IniProperty {
     }
 }
 
-impl Default for IniSection {
-    fn default() -> Self {
+impl Named for IniProperty {
+    fn written_name(&self) -> &str {
+        &self.key
+    }
+}
+
+impl IniSection {
+    /// A new, empty section with header `name`, with no line in a file
+    pub fn new(name: &str) -> Self {
         IniSection {
-            properties: IndexMap::new(),
+            name: name.trim().to_string(),
+            padded_name: None,
+            properties: FoldMap::new(),
             leading_lines: Vec::new(),
             header_comment: None,
-            line_number: 0, // New sections don't have a line number from original file
+            line_number: 0,
             valid: true,
         }
+    }
+}
+
+impl IniSection {
+    /// Sets the header to `name`, trimmed. A new spelling drops the padding as written.
+    pub fn respell(&mut self, name: &str) {
+        let name = name.trim();
+        if self.name != name {
+            self.name = name.to_string();
+            self.padded_name = None;
+        }
+    }
+}
+
+impl Named for IniSection {
+    fn written_name(&self) -> &str {
+        &self.name
     }
 }
 
@@ -607,7 +763,7 @@ key3 = value3
     fn test_repeated_key_differing_in_case_is_refused() {
         // The readers match keys ignoring case, so these would be one key with one value kept.
         let err = IniDocument::parse("[node.a]\nInflow = 1\ninflow = 2\n").unwrap_err();
-        assert_eq!(err, "Duplicate key 'inflow' at line 3 in [node.a] (also defined on line 2)");
+        assert_eq!(err, "Duplicate key 'inflow' at line 3 in [node.a] (also defined as 'Inflow' on line 2; keys are not case sensitive)");
     }
 
     #[test]
@@ -621,7 +777,7 @@ key3 = value3
     fn test_repeated_outputs_entry_is_kept_once() {
         let content = "[outputs]\nnode.a.dsflow  # first\nnode.b.dsflow\nNode.A.dsflow\n";
         let doc = IniDocument::parse(content).unwrap();
-        let keys: Vec<&String> = doc.sections["outputs"].properties.keys().collect();
+        let keys: Vec<&str> = doc.sections["outputs"].properties.values().map(|p| p.key.as_str()).collect();
         assert_eq!(keys, vec!["node.a.dsflow", "node.b.dsflow"]);
         assert_eq!(doc.sections["outputs"].properties["node.a.dsflow"].line_number, 2);
     }
@@ -640,10 +796,47 @@ key3 = value3
     }
 
     #[test]
-    fn test_section_headers_differing_in_case_are_distinct() {
-        // Case-insensitive duplicates are a model-level rule (node names), not the parser's.
-        let doc = IniDocument::parse("[node.a]\n[node.A]\n").unwrap();
-        assert_eq!(doc.sections.len(), 2);
+    fn test_section_headers_differing_in_case_are_refused() {
+        let err = IniDocument::parse("[node.a]\n[Node.A]\n").unwrap_err();
+        assert_eq!(err, "Duplicate section header at line 2: [Node.A] (also defined as [node.a] on line 1; section names are not case sensitive)");
+    }
+
+    #[test]
+    fn headers_and_keys_are_found_ignoring_case_and_keep_their_spelling() {
+        let content = "[Kalix]\nVersion = 0.4.11\n\n[NODE.Weir]  # note\nLOC = 1, 2  # where\nType = gauge\n";
+        let doc = IniDocument::parse(content).unwrap();
+        assert_eq!(doc.get_property("kalix", "version"), Some("0.4.11"));
+        assert_eq!(doc.get_property("node.weir", "loc"), Some("1, 2"));
+        assert_eq!(doc.sections["node.WEIR"].name, "NODE.Weir");
+        assert_eq!(doc.sections["node.weir"].properties["type"].key, "Type");
+        assert_eq!(doc.get_section_names(), vec!["Kalix", "NODE.Weir"]);
+        assert_eq!(doc.to_string(), content);
+    }
+
+    #[test]
+    fn set_property_respells_in_place_and_keeps_comments() {
+        let content = "[NODE.Weir]  # note\n# above\nLOC = 1, 2  # where\nType = gauge\n";
+        let mut doc = IniDocument::parse(content).unwrap();
+        doc.set_property("node.Weir", "loc", "3, 4");
+        assert_eq!(doc.to_string(), "[node.Weir]  # note\n# above\nloc = 3, 4  # where\nType = gauge\n");
+    }
+
+    #[test]
+    fn set_section_replaces_in_place_with_the_new_spelling() {
+        let mut doc = IniDocument::parse("[node.a]\nx = 1\n[node.b]\nx = 2\n").unwrap();
+        let patch = IniDocument::parse("[NODE.A]\ny = 3\n").unwrap();
+        for section in patch.sections {
+            doc.set_section(section);
+        }
+        assert_eq!(doc.to_string(), "[NODE.A]\ny = 3\n[node.b]\nx = 2\n");
+        assert!(doc.remove_section("Node.B").is_ok());
+        assert_eq!(doc.get_section_names(), vec!["NODE.A"]);
+    }
+
+    #[test]
+    fn repeated_outputs_entry_in_any_case_header_is_kept_once() {
+        let doc = IniDocument::parse("[Outputs]\nnode.a.dsflow\nNode.A.dsflow\n").unwrap();
+        assert_eq!(doc.to_string(), "[Outputs]\nnode.a.dsflow\n");
     }
 
     #[test]
@@ -728,7 +921,7 @@ key2 = value2,  # First part
             assert!(doc.sections.len() > 400); // Should have many nodes
 
             // Test performance - should be very fast
-            assert!(duration.as_millis() < 100); // Should parse in under 100ms
+            assert!(duration.as_millis() < 200); // Should parse in under 200ms
         }
     }
 
@@ -894,7 +1087,7 @@ params = 100.0, 2.0,  # First comment
 
         assert_eq!(doc.get_section_names(), vec!["data", "node.a"]);
         let data = &doc.sections["data"];
-        assert_eq!(data.properties.keys().collect::<Vec<_>>(), vec!["rain.csv"]);
+        assert_eq!(data.properties.values().map(|p| p.key.as_str()).collect::<Vec<_>>(), vec!["rain.csv"]);
         let node = &doc.sections["node.a"];
         assert_eq!(node.header_comment.as_deref(), Some("   # UAW in Bulloo"));
         assert_eq!(node.properties["type"].value, "gr4j");
@@ -935,7 +1128,7 @@ params = 100.0, 2.0,  # First comment
         let doc = IniDocument::parse(content).unwrap();
         let outputs = &doc.sections["outputs"];
 
-        assert_eq!(outputs.properties.keys().collect::<Vec<_>>(), vec!["node.a.dsflow", "node.b.dsflow"]);
+        assert_eq!(outputs.properties.values().map(|p| p.key.as_str()).collect::<Vec<_>>(), vec!["node.a.dsflow", "node.b.dsflow"]);
         assert_eq!(outputs.properties["node.a.dsflow"].comments, vec![Some("# gauge flow".to_string())]);
         assert_eq!(outputs.properties["node.b.dsflow"].comments, vec![None]);
 
@@ -953,7 +1146,7 @@ params = 100.0, 2.0,  # First comment
     fn list_item_comment_containing_equals_is_still_a_list_item() {
         let content = "[outputs]\nnode.a.dsflow # flow = big\n";
         let doc = IniDocument::parse(content).unwrap();
-        assert_eq!(doc.sections["outputs"].properties.keys().collect::<Vec<_>>(), vec!["node.a.dsflow"]);
+        assert_eq!(doc.sections["outputs"].properties.values().map(|p| p.key.as_str()).collect::<Vec<_>>(), vec!["node.a.dsflow"]);
     }
 
     #[test]

@@ -194,4 +194,14 @@ class CommandExecutorInsertLinkTest {
         assertEquals("[node.a]\nds_1 =\nds_2 = new\n",
             applied(text, CommandExecutor.linkEdit(text, "a", "new", 1)));
     }
+
+    @Test
+    void aNoBreakSpaceAroundTheKeyOrValueIsWhiteSpace() {
+        // The engine reads a no-break space as white space; so does every ds edit
+        assertEquals(2, CommandExecutor.firstFreeDsIndex(" ds_1 = b"));
+        assertEquals(2, CommandExecutor.firstFreeDsIndex("ds_1 = b"));
+        String text = "[node.a]\nds_1 = b\n";
+        assertEquals("[node.a]\nds_1 = c\n", applied(text, CommandExecutor.dsValueReassignment(text, "a", "b", "c")));
+        assertEquals("[node.a]\nds_1 = new\n", applied(text, CommandExecutor.linkEdit(text, "a", "new", 1)));
+    }
 }

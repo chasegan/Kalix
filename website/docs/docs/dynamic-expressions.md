@@ -196,9 +196,9 @@ pond_demand = {
 
 - The final line must be a bare expression with **no** `;` — a terminated
   final line is a load error, never a silent default.
-- Locals are bare lowercase names, private to their block, and must be
-  assigned above their first use. They cannot take the name of any inbuilt
-  function or reserved word.
+- Locals are bare names, matched in any case, private to their block, and
+  must be assigned above their first use. They cannot take the name of any
+  inbuilt function or reserved word.
 - `assert(cond)` stops the run — naming the statement, node, and timestep —
   when `cond` is 0 **or NaN**. NaN is exactly the case you most want caught.
 - A block is only legal as the entire value.
@@ -301,8 +301,8 @@ prev = var.accounting.headroom[-1, 0.0]
 
 - Whitespace is ignored: `a+b` and `a + b` are equivalent
 
-- Function names are not case sensitive when *called*; names you *define*
-  (functions, parameters, var blocks and keys) are strictly lowercase
+- Names are not case sensitive, whether you call them or define them
+  (functions, parameters, var blocks and keys)
 
 - Nothing you name may collide with an inbuilt function, a temporal function,
   or a reserved word (`assert`, `this`) — the load error names the clash

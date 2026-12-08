@@ -3,10 +3,12 @@ package com.kalix.ide.parametersheet;
 import com.kalix.ide.linter.parsing.IniSyntax;
 import com.kalix.ide.constants.AppShortcut;
 import com.kalix.ide.constants.UIConstants;
+import com.kalix.ide.linter.parsing.IniContinuation;
 import com.kalix.ide.linter.parsing.INIModelParser;
 import com.kalix.ide.linter.parsing.INIModelParser.NodeSection;
 import com.kalix.ide.editor.EnhancedTextEditor;
 import com.kalix.ide.utils.DialogUtils;
+import com.kalix.ide.utils.NameMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -80,7 +82,7 @@ public class ParameterSheetWindow extends JDialog {
 
     private DocumentListener externalEditListener;
     private boolean externalEditDetected = false;
-    private Map<String, NodeSection> allNodes;
+    private NameMap<NodeSection> allNodes;
 
     /**
      * Creates and shows the Parameter Sheet window.
@@ -495,7 +497,7 @@ public class ParameterSheetWindow extends JDialog {
             if (lineIndex < 0 || lineIndex >= lines.length) continue;
             for (int i = lineIndex + 1; i < lines.length; i++) {
                 String nextLine = lines[i];
-                if (!nextLine.isEmpty() && Character.isWhitespace(nextLine.charAt(0))) {
+                if (IniContinuation.isContinuationLine(nextLine)) {
                     return true;
                 } else {
                     break;
@@ -529,7 +531,7 @@ public class ParameterSheetWindow extends JDialog {
             // Mark continuation lines for deletion
             for (int i = lineIndex + 1; i < lines.length; i++) {
                 String nextLine = lines[i];
-                if (!nextLine.isEmpty() && Character.isWhitespace(nextLine.charAt(0))) {
+                if (IniContinuation.isContinuationLine(nextLine)) {
                     deleteLines[i] = true;
                 } else {
                     break;
@@ -552,7 +554,7 @@ public class ParameterSheetWindow extends JDialog {
             if (deleteLines[i]) continue;
 
             // Track current section (a header may carry a trailing '#' comment)
-            String sectionName = IniSyntax.sectionName(lines[i]);
+            String sectionName = IniSyntax.sectionKey(lines[i]); // folded, as the changes name it
             if (sectionName != null) {
                 // Before moving to next section, flush any insertions for current section
                 if (currentSection != null && insertions.containsKey(currentSection)) {

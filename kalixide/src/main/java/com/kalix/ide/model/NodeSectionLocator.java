@@ -2,6 +2,7 @@ package com.kalix.ide.model;
 
 import com.kalix.ide.linter.parsing.AnnotationKey;
 import com.kalix.ide.linter.parsing.IniSyntax;
+import com.kalix.ide.utils.Name;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -36,12 +37,12 @@ import java.util.regex.Pattern;
  *   <li>Duplicate node names resolve to the LAST section, matching the parser
  *       (later sections overwrite earlier ones in the model map). Duplicate
  *       {@code loc} lines within a section likewise resolve to the last.</li>
+ *   <li>Headers, keys and node names match ignoring case, as in the parser.</li>
  * </ul>
  */
 public final class NodeSectionLocator {
 
-    /** Matches a node section header on a line's trimmed code: {@code [node.<name>]}. */
-    private static final Pattern NODE_HEADER_PATTERN = Pattern.compile("^\\[node\\.([^\\]]+)\\]$");
+    private static final String NODE_PREFIX = "node.";
 
     /**
      * Matches a {@code loc} property on a RAW (untrimmed) line, tolerating leading and
@@ -50,11 +51,12 @@ public final class NodeSectionLocator {
      * {@link ModelParser}'s LOC_PATTERN.
      */
     private static final Pattern LOC_LINE_PATTERN = Pattern.compile(
-        "^\\s*loc\\s*=\\s*([0-9.eE+-]+)(\\s*,\\s*)([0-9.eE+-]+)(?:\\s*#.*)?\\s*$");
+        "(?i)^S*locS*=S*([0-9.eE+-]+)(S*,S*)([0-9.eE+-]+)(?:S*,)?(?:S*#.*)?S*$"
+            .replace("S", IniSyntax.WHITE_SPACE_CLASS));
 
     /** Matches a downstream-link property on a line's trimmed code, mirroring ModelParser. */
     private static final Pattern DS_LINE_PATTERN = Pattern.compile(
-        "^ds_(\\d+)\\s*=\\s*(.+?)\\s*$");
+        "(?i)^ds_(\\d+)S*=S*(.+?)S*$".replace("S", IniSyntax.WHITE_SPACE_CLASS));
 
     private NodeSectionLocator() {
     }
@@ -153,7 +155,7 @@ public final class NodeSectionLocator {
      * last one is returned, matching {@link ModelParser}'s last-wins resolution.
      *
      * @param text     full model text
-     * @param nodeName exact node name (the {@code <name>} in {@code [node.<name>]})
+     * @param nodeName the node name, in any case (the {@code <name>} in {@code [node.<name>]})
      * @return the located section, or {@code null} if not found
      */
     public static NodeSection find(String text, String nodeName) {
@@ -164,8 +166,9 @@ public final class NodeSectionLocator {
         // Last wins: scan forward and keep overwriting, rather than returning the
         // first match. Expressed over findAll so there is exactly one grammar.
         NodeSection result = null;
+        Name wanted = Name.of(nodeName);
         for (NodeSection section : findAll(text)) {
-            if (section.nodeName().equals(nodeName)) {
+            if (Name.of(section.nodeName()).equals(wanted)) {
                 result = section;
             }
         }
@@ -217,14 +220,11 @@ public final class NodeSectionLocator {
                 if (openName != null) {
                     sections.add(new NodeSection(openName, openStart, boundary, openContentEnd, openLoc));
                 }
-                Matcher header = NODE_HEADER_PATTERN.matcher(code);
-                if (header.matches()) {
-                    openName = header.group(1);
+                openName = nodeName(code);
+                if (openName != null) {
                     openStart = boundary;
                     openContentEnd = scanner.nextLineStart; // the header is itself content
                     openLoc = null;
-                } else {
-                    openName = null;
                 }
                 continue;
             }
@@ -274,8 +274,7 @@ public final class NodeSectionLocator {
             }
 
             if (code.charAt(0) == '[') {
-                Matcher header = NODE_HEADER_PATTERN.matcher(code);
-                currentNode = header.matches() ? header.group(1) : null;
+                currentNode = nodeName(code);
                 continue;
             }
 
@@ -289,6 +288,52 @@ public final class NodeSectionLocator {
         }
 
         return references;
+    }
+
+    /**
+     * The offset in {@code text} of the node name in a section's header line, so a
+     * rename can replace the name alone and keep the header's other text as written.
+     *
+     * @return the offset, or -1 if the section's header cannot be found
+     */
+    public static int headerNameOffset(String text, NodeSection section) {
+        int lineStart = section.start();
+        while (lineStart < text.length()) {
+            int newline = text.indexOf('\n', lineStart);
+            int lineEnd = newline < 0 ? text.length() : newline;
+            String line = text.substring(lineStart, lineEnd);
+            String code = IniSyntax.trim(IniSyntax.stripComment(line));
+            if (!code.isEmpty() && code.charAt(0) == '[') {
+                if (nodeName(code) == null) {
+                    return -1;
+                }
+                // Skipped as IniSyntax.sectionName trims the name
+                int at = line.indexOf('[') + 1;
+                while (at < line.length() && IniSyntax.isWhiteSpace(line.charAt(at))) {
+                    at++;
+                }
+                return lineStart + at + NODE_PREFIX.length();
+            }
+            if (newline < 0) {
+                break;
+            }
+            lineStart = newline + 1;
+        }
+        return -1;
+    }
+
+    /**
+     * The node name of a {@code [node.<name>]} header's code, prefix in any case and
+     * spaces inside the brackets allowed, as the parser reads it; {@code null} for any
+     * other line.
+     */
+    private static String nodeName(String code) {
+        String section = IniSyntax.sectionName(code);
+        if (section == null || section.length() <= NODE_PREFIX.length()
+                || !section.regionMatches(true, 0, NODE_PREFIX, 0, NODE_PREFIX.length())) {
+            return null;
+        }
+        return section.substring(NODE_PREFIX.length());
     }
 
     /**
@@ -331,7 +376,7 @@ public final class NodeSectionLocator {
         }
 
         String trimmed() {
-            return raw().trim();
+            return IniSyntax.trim(raw());
         }
     }
 }

@@ -52,9 +52,9 @@ impl FnRegistry {
         self.map.is_empty()
     }
 
-    /// Look up a function by its lowercase bare name (no `fn.` prefix).
+    /// Look up a function by its bare name, in any case (no `fn.` prefix).
     pub fn get(&self, bare_name: &str) -> Option<&Arc<FnDef>> {
-        self.map.get(bare_name)
+        self.map.get(&bare_name.to_ascii_lowercase())
     }
 
     /// Iterate definitions in file order (for serialization).
@@ -206,10 +206,9 @@ pub fn collect_fn_call_names(expr: &ExpressionNode, out: &mut Vec<String>) {
 
 /// Parse a signature key: `name(a, b)` or `name()`.
 ///
-/// Names are validated RAW against the strict bare-name rule — lowercase
-/// definitions, no case folding (owner decision, July 2026: one strict rule
-/// for every definition name in the file; call-site matching stays
-/// case-insensitive, so `fn.NET_DEMAND(...)` still resolves).
+/// Names are validated against the bare-name rule, in either case, and then
+/// folded to lowercase, so `Net_Demand(X)` defines `fn.net_demand` with
+/// parameter `x` (ADR-0031 §2).
 fn parse_signature(key: &str) -> Result<(String, Vec<String>), String> {
     let key = key.trim();
     let open = key.find('(').ok_or_else(|| format!(
@@ -222,6 +221,7 @@ fn parse_signature(key: &str) -> Result<(String, Vec<String>), String> {
 
     let name = key[..open].trim().to_string();
     validate_definition_name(&name, "function name")?;
+    let name = name.to_ascii_lowercase();
 
     let inner = key[open + 1..key.len() - 1].trim();
     let mut params: Vec<String> = Vec::new();
@@ -229,10 +229,11 @@ fn parse_signature(key: &str) -> Result<(String, Vec<String>), String> {
         for p in inner.split(',') {
             let p = p.trim().to_string();
             validate_definition_name(&p, "parameter")?;
-            if params.contains(&p) {
+            let folded = p.to_ascii_lowercase();
+            if params.contains(&folded) {
                 return Err(format!("duplicate parameter '{}' in signature '{}'", p, key));
             }
-            params.push(p);
+            params.push(folded);
         }
     }
     Ok((name, params))
@@ -248,11 +249,11 @@ fn validate_definition_name(name: &str, what: &str) -> Result<(), String> {
     }
     if !is_valid_bare_name(name) {
         return Err(format!(
-            "{} '{}' must be a bare lowercase name: a lowercase letter, then              lowercase letters, digits, or underscores",
+            "{} '{}' must be a bare name: a letter, then letters, digits or underscores",
             what, name
         ));
     }
-    if let Some(kind) = reserved_name_kind(name) {
+    if let Some(kind) = reserved_name_kind(&name.to_ascii_lowercase()) {
         return Err(format!(
             "{} '{}' collides with a {}",
             what, name, kind

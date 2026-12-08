@@ -247,7 +247,9 @@ class Model:
             section that the patch omits are dropped. A section not yet present
             is appended. ``"delete"`` -- remove each named section wholesale.
             Property-level deletion is not supported -- a patch section must
-            list no properties, or the call raises.
+            list no properties, or the call raises. Sections and properties
+            are matched in any case, and a section or property the patch
+            sets takes the patch's spelling.
         missing_ok
             Only meaningful when mode=="delete". If True, silently ignores
             patch sections that don't exist in the model; if False (the
@@ -428,7 +430,7 @@ class Model:
         Parameters
         ----------
         section_name
-            The section name, e.g. ``"node.myreach"``.
+            The section name, e.g. ``"node.myreach"``, matched in any case.
 
         Returns
         -------
@@ -448,12 +450,14 @@ class Model:
         Parameters
         ----------
         section_name
-            The section name, e.g. ``"node.myreach"``.
+            The section name, e.g. ``"node.myreach"``, matched in any case.
 
         Returns
         -------
         dict[str, str]
-            Property name -> value, in file order.
+            Property name -> value, in file order. Each key is spelled as the
+            model file writes it, so a file with ``Inflow = 1`` gives the key
+            ``"Inflow"``; use `get()` to look a property up in any case.
 
         Raises
         ------
@@ -471,7 +475,8 @@ class Model:
             A dotted ``"<section>.<property>"`` string, e.g.
             ``"node.myreach.lag"``. The section name is everything before
             the last dot, so section names that themselves contain dots
-            (as node section names do) are handled correctly.
+            (as node section names do) are handled correctly. The section and
+            the property are matched in any case.
 
         Returns
         -------
@@ -542,6 +547,10 @@ class Model:
         file). `set_input()` fills an existing declaration; it does not
         create one -- declare the alias first (e.g. via `patch()`) if it
         isn't there yet.
+
+        A bare line that can be a name (a letter, then letters, digits and
+        underscores, in any case) is a declaration, whatever files exist.
+        To read a file with such a name, write it as a path (``./rain``).
 
         Parameters
         ----------

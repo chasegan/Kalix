@@ -99,7 +99,7 @@ enum Commands {
         #[arg(long = "in-place", conflicts_with = "output_file")]
         in_place: bool,
         /// How to write the output
-        #[arg(long = "save-method", value_enum, default_value = "standard")]
+        #[arg(long = "save-method", value_enum, ignore_case = true, default_value = "standard")]
         save_method: SaveMethodArg,
     },
     /// Convert a timeseries file between formats (csv, csv.zip, csv.gz and pixie)
@@ -298,11 +298,29 @@ fn main() {
                                 mb_report = m.generate_mass_balance_report();
                             }
 
-                            // Check that they are identical (nothing fancy for now)
+                            // Compare lines ignoring case and order, each under its node type:
+                            // node names are stored lowercase, which can reorder a report saved
+                            // from names written with capitals. The TOTAL is not compared: it is
+                            // the sum of the node values, so with matching node lines it can
+                            // differ only by summation order.
+                            let parse = |s: &str| {
+                                let (mut lines, mut heading) = (Vec::new(), String::new());
+                                for line in s.lines().map(|l| l.trim().to_ascii_lowercase()).filter(|l| !l.is_empty()) {
+                                    if line.starts_with("total =") {
+                                        continue;
+                                    }
+                                    if line.ends_with(" nodes") {
+                                        heading = line.clone();
+                                    }
+                                    lines.push(format!("{heading}|{line}"));
+                                }
+                                lines.sort();
+                                lines
+                            };
                             let red = "\x1b[31m";
                             let green = "\x1b[32m";
                             let reset = "\x1b[0m";
-                            if mb_report.trim() == mb_verification.trim() {
+                            if parse(&mb_report) == parse(&mb_verification) {
                                 println!("Mass balance verification: {green}VERIFIED!{reset}");
                             } else {
                                 eprintln!("Mass balance verification: {red}FAILED!{reset}")
@@ -658,3 +676,16 @@ fn main() {
     }
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn save_method_is_read_in_any_case() {
+        for arg in ["canonical", "Canonical", "CANONICAL"] {
+            let cli = Cli::try_parse_from(["kalix", "resave", "m.ini", "out.ini", "--save-method", arg]).unwrap();
+            assert!(matches!(cli.command, Commands::Resave { save_method: SaveMethodArg::Canonical, .. }), "{arg}");
+        }
+    }
+}

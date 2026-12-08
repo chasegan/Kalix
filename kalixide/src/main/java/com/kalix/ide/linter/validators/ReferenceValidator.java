@@ -6,8 +6,6 @@ import com.kalix.ide.linter.model.ValidationResult;
 import com.kalix.ide.linter.model.ValidationRule;
 import com.kalix.ide.linter.utils.ValidationUtils;
 
-import java.util.Set;
-
 /**
  * Validates output references and downstream node references.
  */
@@ -35,14 +33,12 @@ public class ReferenceValidator implements ValidationStrategy {
         ValidationRule rule = schema.getValidationRule("dsnode_references");
         if (rule == null || !rule.isEnabled()) return;
 
-        Set<String> nodeNames = model.getNodes().keySet();
-
         for (INIModelParser.NodeSection node : model.getNodes().values()) {
             for (INIModelParser.Property prop : node.getProperties().values()) {
                 // Only match ds_1, ds_2, etc. - not ds_1_outlet, ds_1_order, etc.
-                if (ValidationUtils.isDsNodeParam(prop.getKey())) {
+                if (ValidationUtils.isDsNodeParam(prop.getKey().folded())) {
                     String referencedNode = prop.getValue();
-                    if (!nodeNames.contains(referencedNode)) {
+                    if (!model.getNodes().contains(referencedNode)) {
                         result.addIssue(prop.getLineNumber(),
                                       "Link points to non-existent node: " + referencedNode,
                                       rule.getSeverity(), "invalid_node_reference");

@@ -274,4 +274,13 @@ class EditorPositionTest {
         assertFalse(p.isInProperty());
         assertEquals("node.foo", p.getSectionName());
     }
+
+    @Test
+    void sectionsKeysAndTypesAreFoldedAsTheParserReadsThem() {
+        String text = "[Node.Dam]\nType = Storage\nDS_1 = down\n";
+        EditorPosition p = analyze(text, text.indexOf("DS_1") + 1);
+        assertEquals("node.dam", p.getSectionName());
+        assertEquals("Storage", p.getNodeType());
+        assertEquals("ds_1", p.getPropertyKey());
+    }
 }

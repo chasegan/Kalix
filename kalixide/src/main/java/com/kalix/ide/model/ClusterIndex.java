@@ -1,7 +1,7 @@
 package com.kalix.ide.model;
 
 import com.kalix.ide.utils.ClusterKey;
-import com.kalix.ide.utils.EngineNames;
+import com.kalix.ide.utils.Name;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -66,13 +66,13 @@ public final class ClusterIndex {
         }
         membersByKey.replaceAll((key, members) -> List.copyOf(members));
 
-        Set<String> nodeKeys = new HashSet<>();
+        Set<Name> nodeNames = new HashSet<>();
         for (String name : lastSections.keySet()) {
-            nodeKeys.add(EngineNames.nodeKey(name));
+            nodeNames.add(Name.of(name));
         }
         Set<ClusterKey> namedLikeANode = new HashSet<>();
         for (ClusterKey key : membersByKey.keySet()) {
-            if (nodeKeys.contains(key.value())) {
+            if (nodeNames.contains(Name.of(key.value()))) {
                 namedLikeANode.add(key);
             }
         }

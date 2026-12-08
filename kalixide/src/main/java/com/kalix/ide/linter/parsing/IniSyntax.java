@@ -1,5 +1,7 @@
 package com.kalix.ide.linter.parsing;
 
+import com.kalix.ide.utils.Name;
+
 /**
  * The line-level lexical grammar of Kalix INI text: what is a comment, and what is
  * a section header. Every IDE parser that reads model text (the linter's
@@ -162,10 +164,57 @@ public final class IniSyntax {
      * empty for {@code []}.
      */
     public static String sectionName(String line) {
-        String code = stripComment(line).strip();
+        String code = trim(stripComment(line));
         if (code.length() < 2 || code.charAt(0) != '[' || code.charAt(code.length() - 1) != ']') {
             return null;
         }
-        return code.substring(1, code.length() - 1).strip();
+        return trim(code.substring(1, code.length() - 1));
+    }
+
+    /**
+     * The folded form of a {@link #sectionName}: the name a header is matched by,
+     * since section headers are not case sensitive. {@code null} if the line is not
+     * a well-formed header.
+     */
+    public static String sectionKey(String line) {
+        String name = sectionName(line);
+        return name == null ? null : fold(name);
+    }
+
+    /**
+     * The text with leading and trailing whitespace removed, as Rust's {@code str::trim}
+     * removes it: the Unicode White_Space set, which unlike {@link String#strip} includes
+     * the no-break spaces U+00A0, U+2007 and U+202F.
+     */
+    public static String trim(String text) {
+        int start = 0;
+        int end = text.length();
+        while (start < end && isWhiteSpace(text.charAt(start))) {
+            start++;
+        }
+        while (end > start && isWhiteSpace(text.charAt(end - 1))) {
+            end--;
+        }
+        return text.substring(start, end);
+    }
+
+    /** A regex character class of the characters {@link #isWhiteSpace} accepts. */
+    public static final String WHITE_SPACE_CLASS =
+        "[\\t-\\r \\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]";
+
+    /** Whether the character is in Unicode's White_Space set, as Rust's {@code char::is_whitespace}. */
+    public static boolean isWhiteSpace(char c) {
+        return (c >= '\t' && c <= '\r') || c == ' ' || c == '\u0085' || c == '\u00A0' || c == '\u1680'
+            || (c >= '\u2000' && c <= '\u200A') || c == '\u2028' || c == '\u2029' || c == '\u202F'
+            || c == '\u205F' || c == '\u3000';
+    }
+
+    /**
+     * A name lowercased in ASCII only, as the engine folds section headers, keys and
+     * definition names. This is {@link Name#fold}; to compare two names or key a map
+     * by one, hold a {@link Name} and let it fold.
+     */
+    public static String fold(String name) {
+        return Name.fold(name);
     }
 }

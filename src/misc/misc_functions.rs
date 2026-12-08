@@ -103,23 +103,22 @@ pub fn starts_with_numeric_char(s: &str) -> bool {
 }
 
 
-/// The strict rule for BARE definition names — [fn] function names and
-/// parameters, [var.*] block and key names: lowercase-alphabetic first
-/// character, then lowercase letters, digits, and underscores. No dots (dots
-/// are namespace separators), no uppercase (definitions are written
-/// lowercase, per ADR-0006 §2.6; call-site MATCHING stays
-/// case-insensitive), no leading underscore (owner decision, July 2026:
-/// one strict rule for every definition name in the file).
+/// The rule for BARE definition names — [fn] function names and parameters,
+/// [var.*] block and key names, crops, account groups and accounts, RAS
+/// names: an ASCII letter first, then letters, digits and underscores, in
+/// either case (ADR-0006 §2.6; ADR-0031 §1). No dots (dots are
+/// namespace separators), no leading digit or underscore (parameters appear
+/// bare in expressions). Names differing only in case are the same name.
 ///
 /// Contrast [`is_valid_variable_name`], which is the rule for dotted data
 /// paths and permits '.' separators.
 pub fn is_valid_bare_name(s: &str) -> bool {
     let mut bytes = s.bytes();
     match bytes.next() {
-        Some(b) if b.is_ascii_lowercase() => {}
+        Some(b) if b.is_ascii_alphabetic() => {}
         _ => return false,
     }
-    bytes.all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+    bytes.all(|b| b.is_ascii_alphanumeric() || b == b'_')
 }
 
 
@@ -134,14 +133,14 @@ pub fn is_valid_name_segment(s: &str) -> bool {
 }
 
 
+/// The rule for dotted definition names (constants, tables): as
+/// [`is_valid_bare_name`], with '.' separators allowed but not last.
 pub fn is_valid_variable_name(s: &str) -> bool {
-    if let Some(b) = s.bytes().next() {
-        // First char must be lowercase alphabetic
-        if !b.is_ascii_lowercase() { return false; }
-    }
+    // First char must be a letter
+    if !s.bytes().next().is_some_and(|b| b.is_ascii_alphabetic()) { return false; }
     for b in s.bytes() {
-        // All chars must be lowercase alphabetic, or a digit, or '_' or '.'
-        if !(b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || b == b'.') {
+        // All chars must be letters, digits, '_' or '.'
+        if !(b.is_ascii_alphanumeric() || b == b'_' || b == b'.') {
             return false;
         }
     }
@@ -170,20 +169,50 @@ pub fn sanitize_name(name: &str) -> String {
 }
 
 
-/// Parse a csv string into a (bool, Option<u8>) the input string must start with true or false
-/// (in any case), but the u8 is optional.
-pub fn parse_csv_to_bool_option_u8(input: &str) -> Result<(bool, Option<u8>), String> {
-    let parts: Vec<&str> = input.split(',').map(|s| s.trim()).collect();
-    if parts.is_empty() {
-        return Err("Input string is empty".to_string());
+/// Splits a comma-separated value into trimmed parts. One trailing comma is
+/// allowed, as Kalix writes one; an empty part anywhere else is an error, so
+/// nothing in the value is silently dropped. An empty value gives no parts.
+pub fn split_list(s: &str) -> Result<Vec<&str>, String> {
+    let t = s.trim_end();
+    if t.trim().is_empty() {
+        return Ok(Vec::new());
     }
-    let bool_val = true_or_false(parts[0])
-        .map_err(|_| format!("Failed to parse '{}' as bool", parts[0]))?;
-    let u8_val = if parts.len() > 1 && !parts[1].is_empty() {
-        Some(parts[1].parse::<u8>()
-            .map_err(|_| format!("Failed to parse '{}' as u8", parts[1]))?)
-    } else {
-        None
+    let t = t.strip_suffix(',').unwrap_or(t);
+    if t.trim().is_empty() {
+        return Err(format!("Empty item 1 in '{}' (only one trailing comma is allowed)", s.trim()));
+    }
+    let parts: Vec<&str> = t.split(',').map(str::trim).collect();
+    if let Some(i) = parts.iter().position(|p| p.is_empty()) {
+        return Err(format!("Empty item {} in '{}' (only one trailing comma is allowed)", i + 1, s.trim()));
+    }
+    Ok(parts)
+}
+
+/// A whole number written plainly: digits only, no sign and no leading zero.
+pub fn parse_plain_index(s: &str) -> Option<usize> {
+    if s.is_empty() || !s.bytes().all(|b| b.is_ascii_digit()) || (s.len() > 1 && s.starts_with('0')) {
+        return None;
+    }
+    s.parse().ok()
+}
+
+/// Parses `true` or `false` (in any case), optionally followed by a reset
+/// month: `true`, `false` or `true, 7`. A month after `false` would do
+/// nothing, so it is refused.
+pub fn parse_csv_to_bool_option_u8(input: &str) -> Result<(bool, Option<u8>), String> {
+    let parts = split_list(input)?;
+    let (first, month) = match parts.as_slice() {
+        [first] => (*first, None),
+        [first, month] => (*first, Some(*month)),
+        [] => return Err("Input string is empty".to_string()),
+        _ => return Err(format!("Expected true or false and at most a month, got '{}'", input.trim())),
+    };
+    let bool_val = true_or_false(first)
+        .map_err(|_| format!("Failed to parse '{}' as bool", first))?;
+    let u8_val = match month {
+        Some(_) if !bool_val => return Err(format!("A reset month needs true, got '{}'", input.trim())),
+        Some(m) => Some(m.parse::<u8>().map_err(|_| format!("Failed to parse '{}' as u8", m))?),
+        None => None,
     };
     Ok((bool_val, u8_val))
 }
@@ -271,3 +300,26 @@ pub fn format_vec_as_multiline_table(values: &[f64], n_cols: usize, n_spaces: us
     result
 }
 
+#[cfg(test)]
+mod list_tests {
+    use super::*;
+
+    #[test]
+    fn split_list_allows_one_trailing_comma_only() {
+        assert_eq!(split_list(" 1, 2 ,3, ").unwrap(), vec!["1", "2", "3"]);
+        assert_eq!(split_list("  ").unwrap(), Vec::<&str>::new());
+        assert!(split_list("1, 2,,").is_err());
+        assert!(split_list("1,,2").is_err());
+        // A lone comma is one empty part, not an empty list
+        assert!(split_list(",").is_err());
+        assert!(split_list(" , ").is_err());
+    }
+
+    #[test]
+    fn plain_index_has_no_sign_or_leading_zero() {
+        assert_eq!(parse_plain_index("12"), Some(12));
+        for bad in ["", "01", "+1", "1.0", "-1"] {
+            assert_eq!(parse_plain_index(bad), None, "{bad}");
+        }
+    }
+}

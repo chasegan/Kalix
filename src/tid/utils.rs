@@ -47,6 +47,8 @@ pub fn date_string_to_u64_flexible(date_str: &str) -> Result<(u64, &'static str)
         // Sub-daily formats (with time component) - LESS COMMON, ISO FIRST
         "%Y-%m-%dT%H:%M:%S",       // 2020-01-15T14:30:00 (ISO 8601)
         "%Y-%m-%dT%H:%M:%S%.f",    // 2020-01-15T14:30:00.123 (ISO with fractional seconds)
+        "%Y-%m-%dt%H:%M:%S",       // 2020-01-15t14:30:00 (ISO, lowercase separator)
+        "%Y-%m-%dt%H:%M:%S%.f",    // 2020-01-15t14:30:00.123
         "%Y-%m-%d %H:%M:%S",       // 2020-01-15 14:30:00 (space separator)
         "%Y-%m-%d %H:%M",          // 2020-01-15 14:30 (space separator, no seconds)
         "%d/%m/%Y %H:%M:%S",       // 15/01/2020 14:30:00
@@ -136,6 +138,8 @@ fn known_format(format: &str) -> Option<KnownFormat> {
         "%d-%m-%Y" => KnownFormat { order: Dmy, date_sep: b'-', time_sep: 0, time: TimePart::None },
         "%Y-%m-%dT%H:%M:%S" => KnownFormat { order: Ymd, date_sep: b'-', time_sep: b'T', time: Hms },
         "%Y-%m-%dT%H:%M:%S%.f" => KnownFormat { order: Ymd, date_sep: b'-', time_sep: b'T', time: HmsFrac },
+        "%Y-%m-%dt%H:%M:%S" => KnownFormat { order: Ymd, date_sep: b'-', time_sep: b't', time: Hms },
+        "%Y-%m-%dt%H:%M:%S%.f" => KnownFormat { order: Ymd, date_sep: b'-', time_sep: b't', time: HmsFrac },
         "%Y-%m-%d %H:%M:%S" => KnownFormat { order: Ymd, date_sep: b'-', time_sep: b' ', time: Hms },
         "%Y-%m-%d %H:%M" => KnownFormat { order: Ymd, date_sep: b'-', time_sep: b' ', time: Hm },
         "%d/%m/%Y %H:%M:%S" => KnownFormat { order: Dmy, date_sep: b'/', time_sep: b' ', time: Hms },
@@ -499,6 +503,17 @@ pub fn wrap_to_i64(x: u64) -> i64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn iso_dates_accept_a_lowercase_t() {
+        let (upper, _) = date_string_to_u64_flexible("2020-01-15T14:30:00").unwrap();
+        let (lower, format) = date_string_to_u64_flexible("2020-01-15t14:30:00").unwrap();
+        assert_eq!(lower, upper);
+        assert_eq!(date_string_to_u64_with_format("2020-01-16t14:30:00.5", "%Y-%m-%dt%H:%M:%S%.f").unwrap(),
+                   date_string_to_u64_with_format("2020-01-16T14:30:00.5", "%Y-%m-%dT%H:%M:%S%.f").unwrap());
+        assert!(known_format(format).is_some());
+        assert_eq!(date_string_to_u64_with_format("2020-01-16t14:30:00", format).unwrap(), upper + 86400);
+    }
 
     /// The fast parser must agree with chrono on every accepted string, and
     /// decline (falling back to chrono's rejection) on every invalid one.

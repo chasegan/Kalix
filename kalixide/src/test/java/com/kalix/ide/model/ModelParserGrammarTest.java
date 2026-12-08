@@ -46,11 +46,39 @@ class ModelParserGrammarTest {
     }
 
     @Test
-    void keysAreExactAndCaseSensitive() {
-        assertTrue(parse("[node.a]", "Type = gauge", "loc = 1, 2").getNodes().isEmpty());
-        assertTrue(parse("[node.a]", "type = gauge", "Loc = 1, 2").getNodes().isEmpty());
+    void keysAreExactButNotCaseSensitive() {
+        assertEquals(1, parse("[node.a]", "Type = gauge", "loc = 1, 2").getNodes().size());
+        assertEquals(1, parse("[node.a]", "type = gauge", "LOC = 1, 2").getNodes().size());
         assertTrue(parse("[node.a]", "type = gauge", "refloc = 1, 2").getNodes().isEmpty());
         assertEquals(1, parse("[node.a]", "type=gauge", "loc=1,2").getNodes().size(), "spacing is free");
+    }
+
+    @Test
+    void noBreakSpacesAreTrimmedAsTheEngineTrimsThem() {
+        assertEquals(1, parse("[node.a]", "type = gauge ", "loc = 1 , 2").getNodes().size());
+    }
+
+    @Test
+    void headersTypesAndNamesMatchIgnoringCase() {
+        ModelParser.ParseResult result = parse(
+                "[NODE.Up]", "TYPE = Gauge", "loc = 1, 2", "DS_1 = DOWN",
+                "[ node.Down ]", "type = blackhole", "loc = 1, 3");
+        assertEquals(List.of("Up", "Down"), result.getNodes().stream().map(ModelNode::getName).toList());
+        assertEquals("gauge", result.getNodes().get(0).getType());
+        ModelLink link = result.getLinks().get(0);
+        assertEquals("Up", link.getUpstreamTerminus());
+        assertEquals("Down", link.getDownstreamTerminus(), "a link names its target as the header spells it");
+        assertTrue(link.isPrimary());
+    }
+
+    @Test
+    void aNodeDefinedTwiceInAnyCaseIsItsLastDefinition() {
+        ModelParser.ParseResult result = parse(
+                "[node.dam]", "type = gauge", "loc = 1, 2",
+                "[node.DAM]", "type = storage", "loc = 3, 4");
+        assertEquals(1, result.getNodes().size());
+        assertEquals("DAM", result.getNodes().get(0).getName());
+        assertEquals("storage", result.getNodes().get(0).getType());
     }
 
     @Test
@@ -81,5 +109,12 @@ class ModelParserGrammarTest {
         assertEquals(a.getLinks().size(), b.getLinks().size());
         assertEquals(a.getNodes().get(1).getY(), b.getNodes().get(1).getY());
         assertFalse(b.getNodes().get(1).getType().endsWith("\r"));
+    }
+
+    @Test
+    void aLocMayEndInOneComma() {
+        assertEquals(1, parse("[node.a]", "type = gauge", "loc = 1, 2,").getNodes().size());
+        assertTrue(parse("[node.a]", "type = gauge", "loc = 1, 2,,").getNodes().isEmpty());
+        assertTrue(NodeSectionLocator.find("[node.a]\nloc = 1, 2,  # here\n", "a").locValue() != null);
     }
 }

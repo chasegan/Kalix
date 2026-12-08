@@ -72,8 +72,7 @@ fn test_mixed_case_and_digit_leading_node_names_are_accepted() {
 fn test_node_names_differing_only_in_case_are_refused() {
     let extra = "[node.SRC]\nloc = 0, 10\ntype = inflow\ninflow = 1\nds_1 = sink\n";
     let err = expect_err(&model_ini("src", "1", extra, "node.sink.usflow"));
-    assert!(err.contains("Duplicate node name 'SRC'"), "{}", err);
-    assert!(err.contains("not case sensitive"), "{}", err);
+    assert!(err.contains("Duplicate section header at line 11: [node.SRC] (also defined as [node.src] on line 5; section names are not case sensitive)"), "{}", err);
 }
 
 #[test]
@@ -233,4 +232,12 @@ fn test_validating_before_configuring_changes_no_result() {
     twice.run().unwrap();
 
     assert_eq!(once.generate_mass_balance_report(), twice.generate_mass_balance_report());
+}
+
+#[test]
+fn test_fn_and_inputs_headers_in_any_case() {
+    let extra = "[FN]\ntwice(x) = x * 2\n";
+    load_and_run(&model_ini("src", "fn.twice(1)", extra, "node.src.dsflow")).unwrap();
+    let err = IniModelIO::read_model_string("[Inputs]\n./a.csv\n").err().unwrap().to_string();
+    assert!(err.contains("[data]"), "{}", err);
 }

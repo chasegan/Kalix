@@ -76,7 +76,7 @@ Custom functions allow users to define mathematical expressions as strings that:
 
 #### Variable References
 - **Naming**: Alphanumeric identifiers starting with letter or underscore
-- **Case sensitivity**: Variables are case-sensitive
+- **Case sensitivity**: Variables are case-insensitive
 - **Scope**: Variables resolved from runtime dictionary
 - **Missing variables**: Configurable behavior (error vs. default value)
 

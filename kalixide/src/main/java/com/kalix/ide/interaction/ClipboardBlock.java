@@ -1,7 +1,8 @@
 package com.kalix.ide.interaction;
 
 import com.kalix.ide.model.NodeSectionLocator;
-import com.kalix.ide.utils.EngineNames;
+import com.kalix.ide.utils.Name;
+import com.kalix.ide.utils.NameMap;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -38,15 +39,15 @@ final class ClipboardBlock {
      * @param copiedNames   the names being pasted
      */
     static String copySuffix(Collection<String> existingNames, Collection<String> copiedNames) {
-        Set<String> taken = new HashSet<>();
+        Set<Name> taken = new HashSet<>();
         for (String name : existingNames) {
-            taken.add(EngineNames.nodeKey(name));
+            taken.add(Name.of(name));
         }
         for (int n = 1; ; n++) {
             String suffix = "_copy" + n;
             boolean clash = false;
             for (String name : copiedNames) {
-                if (taken.contains(EngineNames.nodeKey(name + suffix))) {
+                if (taken.contains(Name.of(name + suffix))) {
                     clash = true;
                     break;
                 }
@@ -104,21 +105,23 @@ final class ClipboardBlock {
         List<int[]> spans = new ArrayList<>();
         List<String> replacements = new ArrayList<>();
 
+        // Links name their targets in any case.
+        NameMap<String> renamesByName = new NameMap<>();
+        renames.forEach((name, renamed) -> renamesByName.put(Name.of(name), renamed));
+
         NodeSectionLocator.NodeSection section = NodeSectionLocator.find(sectionText, ownName);
-        String newOwnName = renames.get(ownName);
+        String newOwnName = renamesByName.get(Name.of(ownName));
         if (section != null && newOwnName != null) {
-            // The locator has confirmed the header, so the literal token is present at or
-            // after the section start. Replacing the token keeps any indentation.
-            String token = "[node." + ownName + "]";
-            int at = sectionText.indexOf(token, section.start());
+            // Only the name is replaced: the header's prefix and spacing stay as written.
+            int at = NodeSectionLocator.headerNameOffset(sectionText, section);
             if (at >= 0) {
-                spans.add(new int[]{at, at + token.length()});
-                replacements.add("[node." + newOwnName + "]");
+                spans.add(new int[]{at, at + section.nodeName().length()});
+                replacements.add(newOwnName);
             }
         }
 
         for (NodeSectionLocator.DsReference ref : NodeSectionLocator.findDsReferences(sectionText)) {
-            String newTarget = renames.get(ref.target());
+            String newTarget = renamesByName.get(Name.of(ref.target()));
             if (newTarget == null) {
                 continue;
             }

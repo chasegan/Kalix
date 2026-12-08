@@ -31,6 +31,15 @@ fn test_a_crop_with_a_kc_curve_and_a_season() {
 }
 
 #[test]
+fn test_a_crop_name_in_any_case_is_one_name() {
+    let model = IniModelIO::read_model_string(&model_with("[crop.Cotton]\nroot_depth = 900\nkcb = 1"))
+        .expect("model should load");
+    assert!(model.crops.get_idx("cotton").is_some());
+    let err = load_err(&model_with("[crop.Cotton]\nroot_depth = 900\nkcb = 1\n\n[crop.COTTON]\nroot_depth = 900\nkcb = 1"));
+    assert!(err.contains("not case sensitive"), "{}", err);
+}
+
+#[test]
 fn test_a_perennial_with_a_constant_kc() {
     let ini = model_with("[crop.fallow]\nroot_depth = 600\nkcb = 0.6");
     let model = IniModelIO::read_model_string(&ini).expect("model should load");
@@ -43,7 +52,7 @@ fn test_a_perennial_with_a_constant_kc() {
 
 #[test]
 fn test_crop_validation_names_the_crop_and_the_line() {
-    assert!(load_err(&model_with("[crop.Cotton]\nroot_depth = 900\nkcb = 1")).contains("Invalid crop name 'Cotton'"));
+    assert!(load_err(&model_with("[crop.1cotton]\nroot_depth = 900\nkcb = 1")).contains("Invalid crop name '1cotton'"));
     assert!(load_err(&model_with("[crop.cotton]\nkcb = 1")).contains("Crop 'cotton' has no 'root_depth'"));
     assert!(load_err(&model_with("[crop.cotton]\nroot_depth = 900")).contains("Crop 'cotton' has no 'kcb'"));
     let single = load_err(&model_with("[crop.cotton]\nroot_depth = 900\nkc = 1"));

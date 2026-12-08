@@ -1380,3 +1380,42 @@ def test_copy_in_memory_input_is_independent():
     df_copy = copy.run().get_outputs()
     assert list(df_original["node.src.dsflow"]) == [1.0, 2.0, 3.0, 4.0, 5.0]
     assert list(df_copy["node.src.dsflow"]) == [10.0, 20.0, 30.0, 40.0, 50.0]
+
+
+_MIXED_CASE_INI = """[Kalix]
+start = 2020-01-01
+end = 2020-01-03
+
+[NODE.Src]
+LOC = 0, 0
+Type = inflow
+Inflow = 2
+DS_1 = sink
+
+[node.sink]
+loc = 0, 10
+type = blackhole
+
+[node.Extra]
+loc = 5, 5
+type = blackhole
+
+[Outputs]
+node.src.dsflow
+"""
+
+
+def test_query_matches_sections_and_keys_ignoring_case():
+    model = kalix.load_string(_MIXED_CASE_INI)
+    assert model.has_section("node.src")
+    assert model.get("node.SRC.inflow") == "2"
+    assert model.get_section("node.src")["Inflow"] == "2"
+    assert "NODE.Src" in model.sections()
+
+
+def test_patch_matches_sections_and_keys_ignoring_case():
+    model = kalix.load_string(_MIXED_CASE_INI)
+    model.patch("[node.src]\nINFLOW = 3\n")
+    assert model.get("node.src.inflow") == "3"
+    model.patch(["node.EXTRA"], mode="delete")
+    assert not model.has_section("node.extra")

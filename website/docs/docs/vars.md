@@ -101,7 +101,7 @@ written.
 
 ## Rules
 
-- Block names and keys are bare lowercase names (no dots).
+- Block names and keys are bare names (no dots), matched in any case.
 - Every var is computed once per timestep, so all readers observe one
   value.
 - Forward offsets (`[+1, ...]`) are rejected — a computed series has no

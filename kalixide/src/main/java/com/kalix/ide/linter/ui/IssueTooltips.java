@@ -40,9 +40,14 @@ public final class IssueTooltips implements HoverTipSupplier.Source {
                 html.append("<br>");
             }
             first = false;
-            boolean error = issue.getSeverity() == ValidationRule.Severity.ERROR;
-            String colour = error ? ERROR_COLOUR : WARNING_COLOUR;
-            String glyph = error ? "&#x2716;" : "&#x26A0;";
+            String colour = switch (issue.getSeverity()) {
+                case ERROR -> ERROR_COLOUR;
+                case WARNING -> WARNING_COLOUR;
+            };
+            String glyph = switch (issue.getSeverity()) {
+                case ERROR -> "&#x2716;";
+                case WARNING -> "&#x26A0;";
+            };
             html.append("<font color='").append(colour).append("'><b>").append(glyph).append("</b></font>&nbsp; ")
                 .append(HoverTipSupplier.escapeHtml(issue.getMessage()))
                 .append(" <font color='").append(colour).append("' size='-2'><b>[")

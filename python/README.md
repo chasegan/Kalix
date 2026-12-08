@@ -293,8 +293,11 @@ model.patch(["node.c"], mode="delete", missing_ok=True)  # otherwise throws
 `set_input()` supplies data for a `[data]` alias from a `DataFrame` (or a bare
 `Series`, taken as a one-column frame) instead of from a file. The alias must
 already be declared — either bare, or pointing at a file, in which case the
-supplied data takes precedence. `set_input()` fills a declaration; it does not
-create one, so declare it first (via `patch()`) if it isn't there.
+supplied data takes precedence. A bare line that can be a name (a letter, then
+letters, digits and underscores, in any case) is a declaration, whatever files
+exist; to read a file with such a name, write it as a path (`./rain`).
+`set_input()` fills a declaration; it does not create one, so declare it first
+(via `patch()`) if it isn't there.
 
 The following snippet indicates how this method should be used.
 

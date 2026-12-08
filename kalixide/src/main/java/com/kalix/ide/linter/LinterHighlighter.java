@@ -79,8 +79,10 @@ public class LinterHighlighter {
             }
 
             // Choose painter based on severity
-            Highlighter.HighlightPainter painter =
-                issue.getSeverity() == ValidationRule.Severity.ERROR ? errorPainter : warningPainter;
+            Highlighter.HighlightPainter painter = switch (issue.getSeverity()) {
+                case ERROR -> errorPainter;
+                case WARNING -> warningPainter;
+            };
 
             // Add highlight
             Object highlight = textArea.getHighlighter().addHighlight(startOffset, endOffset, painter);

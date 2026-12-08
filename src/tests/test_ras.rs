@@ -1974,3 +1974,60 @@ action  = distribute(30, by_size)
     let e = load_err(&ini);
     assert!(e.contains("RAS target 'acc.g1' is named more than once"), "{e}");
 }
+
+#[test]
+fn test_ras_keywords_actions_and_weights_ignore_case() {
+    let ras = |trigger: &str, action: &str| format!(r#"
+[kalix]
+start = 2020-06-28
+end = 2020-07-03
+
+[const]
+const.wy = 7
+
+[acc.g1]
+accounts = name, size, initial,
+           a1, 42, 2,
+
+[ras.r]
+targets = acc.g1
+trigger = {trigger}
+action  = {action}
+{TAIL}"#);
+    // Over this window each trigger fires on its own days, and with two accounts of
+    // different size and balance each action leaves its own balances, so a keyword
+    // read as another variant changes what is compared
+    let window = |trigger: &str, action: &str| ras(trigger, action)
+        .replace("start = 2020-06-28\nend = 2020-07-03", "start = 2019-12-31\nend = 2020-02-01")
+        .replace("const.wy = 7", "const.wy = 2")
+        .replace("a1, 42, 2,", "a1, 42, 2,\n           a2, 10, 8,")
+        + "ras.r.fired\n";
+    let outcome = |trigger: &str, action: &str| {
+        let mut model = run(&window(trigger, action));
+        let fired = series(&mut model, "ras.r.fired");
+        (fired, balance(&model, "a1"), balance(&model, "a2"))
+    };
+    let triggers = ["Every_Step", "START_MONTH", "Start_Year", "Start_Water_Year(2)", "start_water_year(CONST.WY)"];
+    let actions = ["Reset_Allocation", "SET_FULL", "Credit(6)", "Distribute(6, BY_SIZE)", "Distribute(6, By_Balance)"];
+    for trigger in triggers {
+        for action in actions {
+            assert_eq!(outcome(trigger, action), outcome(&trigger.to_lowercase(), &action.to_lowercase()), "{trigger} / {action}");
+        }
+    }
+    for (i, a) in triggers[..4].iter().enumerate() {
+        for b in &triggers[i + 1..4] {
+            assert_ne!(outcome(&a.to_lowercase(), "credit(6)").0, outcome(&b.to_lowercase(), "credit(6)").0, "{a} / {b}");
+        }
+    }
+    for (i, a) in actions.iter().enumerate() {
+        for b in &actions[i + 1..] {
+            assert_ne!(outcome("start_year", &a.to_lowercase()), outcome("start_year", &b.to_lowercase()), "{a} / {b}");
+        }
+    }
+    let err = load_err(&ras("every_step", "credit(1)").replace("targets = acc.g1", "targets = ,"));
+    assert!(err.contains("Empty item 1"), "{}", err);
+    let err = load_err(&ras("every_step", "Allocates(1)"));
+    assert!(err.contains("Unknown RAS action 'Allocates'"), "{}", err);
+    let err = load_err(&ras("every_step", "distribute(1, By_Volume)"));
+    assert!(err.contains("Unknown distribute weight 'By_Volume'"), "{}", err);
+}

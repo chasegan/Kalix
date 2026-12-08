@@ -6,6 +6,7 @@
 // fraction to the first-encountered regulated link.
 
 use crate::io::ini_model_io::IniModelIO;
+use crate::misc::configuration::SaveMethod;
 use crate::model::Model;
 
 /// Two supplied storages joining at one confluence, a regulated user below.
@@ -232,4 +233,17 @@ fn test_expected_inflow_round_trip() {
     model2.configure().expect("model should configure");
     model2.run().expect("simulation should run");
     assert_eq!(series(&mut model2, "node.damb.ds_1")[1], 2.0, "netting survives the round-trip");
+}
+
+/// Names in `regulated` match ignoring case; a canonical save writes them
+/// lowercase, as the model stores every name.
+#[test]
+fn test_regulated_names_in_any_case() {
+    let ini = rig("regulated = DAMA, damb
+harmony_fraction = 0.25").replace("[node.damb]", "[node.DamB]");
+    let mut model = run(&ini);
+    assert_eq!(series(&mut model, "node.dama.ds_1")[1], 1.5);
+    model.configuration.save_method = SaveMethod::Canonical;
+    let text = IniModelIO::model_to_string(&model);
+    assert!(text.contains("regulated = dama, damb"), "{}", text);
 }

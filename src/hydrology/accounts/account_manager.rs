@@ -8,6 +8,7 @@ use crate::numerical::fifo_buffer::FifoBuffer;
 /// (kalix-allocation-components.md §3.1).
 #[derive(Default, Clone)]
 pub struct AccountGroup {
+    /// Lowercase: the group's identity in lookups and series names.
     pub name: String,
     /// Indices into AccountManager::accounts, in table row order
     /// (row order is meaningful: fill_in_order distributes by it).

@@ -129,7 +129,7 @@ fn test_variable_name_checker() {
     assert!(is_valid_variable_name("const.unassigned_temperature"));
     assert!(is_valid_variable_name("const.big_dam.volume"));
     assert!(is_valid_variable_name("node.big_dam.ds_1"));
-    assert!(!is_valid_variable_name("c.Temperature")); //has uppercase char
+    assert!(is_valid_variable_name("c.Temperature")); // either case (ADR-0031 §1)
     assert!(!is_valid_variable_name("123_abc")); //starts with digit
     assert!(!is_valid_variable_name("abc+def")); //contains +
     assert!(!is_valid_variable_name("abc(d)ef")); //contains brackets

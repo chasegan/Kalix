@@ -1,13 +1,15 @@
 package com.kalix.ide.linter.validators;
 
+import com.kalix.ide.language.ExpressionLanguage;
 import com.kalix.ide.linter.LinterSchema;
 import com.kalix.ide.linter.parsing.INIModelParser;
+import com.kalix.ide.linter.utils.ValidationUtils;
 import com.kalix.ide.linter.model.ValidationResult;
 import com.kalix.ide.linter.model.ValidationRule;
+import com.kalix.ide.utils.Name;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.regex.Pattern;
 
 /**
@@ -18,7 +20,7 @@ import java.util.regex.Pattern;
  * crop pre-pass in src/io/ini_model_io_versions/ini_doc_model_io_0_0_1.rs)
  * so a modeller sees the problem in the editor rather than at model load:</p>
  * <ul>
- *   <li>Crop names: a lowercase letter, then lowercase letters, digits and underscores</li>
+ *   <li>Crop names: a letter, then letters, digits and underscores, in either case</li>
  *   <li>Allowed properties: {@code root_depth} (required, positive mm),
  *       {@code initial_root_depth} (optional, positive mm below root_depth), {@code p}
  *       (0 &le; p &lt; 1, default 0.5), {@code kcb} (required: the basal coefficient, a
@@ -30,16 +32,17 @@ import java.util.regex.Pattern;
  */
 public class CropSectionValidator implements ValidationStrategy {
 
-    private static final Pattern VALID_CROP_NAME = Pattern.compile("^[a-z][a-z0-9_]*$");
+
+    private static final long MAX_U32 = 4_294_967_295L;
 
     private static final Pattern CROP_SLOT_KEY = Pattern.compile("^crop_([1-9][0-9]*)(|_plant|_order|_viable_area|_kc_multiplier)$");
 
     @Override
     public void validate(INIModelParser.ParsedModel model, LinterSchema schema, ValidationResult result, java.io.File baseDirectory) {
-        for (Map.Entry<String, INIModelParser.Section> entry : model.getSections().entrySet()) {
-            String sectionName = entry.getKey();
-            if (sectionName.startsWith("crop.")) {
-                validateCropSection(sectionName, entry.getValue(), result);
+        for (INIModelParser.Section section : model.getSections().values()) {
+            Name sectionName = section.getName();
+            if (sectionName.folded().startsWith("crop.")) {
+                validateCropSection(sectionName.written(), section, result);
             }
         }
         for (INIModelParser.NodeSection node : model.getAllNodeSections()) {
@@ -58,7 +61,7 @@ public class CropSectionValidator implements ValidationStrategy {
         java.util.Map<Integer, java.util.Set<String>> slots = new java.util.TreeMap<>();
         java.util.Map<Integer, Integer> slotLines = new java.util.HashMap<>();
         for (INIModelParser.Property prop : node.getProperties().values()) {
-            String key = prop.getKey().toLowerCase();
+            String key = prop.getKey().folded();
             if (key.equals("fallow")) {
                 checkCropDeclared(prop, "the fallow", model, result);
                 continue;
@@ -97,7 +100,7 @@ public class CropSectionValidator implements ValidationStrategy {
 
     private void checkCropDeclared(INIModelParser.Property prop, String what, INIModelParser.ParsedModel model, ValidationResult result) {
         String name = prop.getValue().trim();
-        if (!model.getSections().containsKey("crop." + name.toLowerCase())) {
+        if (!model.getSections().contains("crop." + name)) {
             result.addIssue(prop.getLineNumber(), "No crop '" + name + "' is declared for " + what + " (a [crop." + name + "] section)",
                     ValidationRule.Severity.ERROR, "undeclared_crop");
         }
@@ -111,9 +114,9 @@ public class CropSectionValidator implements ValidationStrategy {
     private void validateCropSection(String sectionName, INIModelParser.Section section, ValidationResult result) {
         String cropName = sectionName.substring("crop.".length());
 
-        if (!VALID_CROP_NAME.matcher(cropName).matches()) {
+        if (!ExpressionLanguage.isBareName(cropName)) {
             result.addIssue(section.getStartLine(),
-                    "Invalid crop name: '" + cropName + "' (lowercase letter first, then lowercase letters, digits and underscores)",
+                    "Invalid crop name: '" + cropName + "' (" + ExpressionLanguage.BARE_NAME_RULE + ")",
                     ValidationRule.Severity.ERROR, "invalid_crop_name");
         }
 
@@ -121,7 +124,7 @@ public class CropSectionValidator implements ValidationStrategy {
         boolean hasKc = false;
         for (INIModelParser.Property prop : section.getProperties().values()) {
             String value = prop.getValue().trim();
-            switch (prop.getKey().toLowerCase()) {
+            switch (prop.getKey().folded()) {
                 case "root_depth":
                     hasRootDepth = true;
                     if (!isFiniteNumber(value) || Double.parseDouble(value) <= 0) {
@@ -165,7 +168,9 @@ public class CropSectionValidator implements ValidationStrategy {
                     }
                     break;
                 case "season_len":
-                    if (!value.matches("\\d+") || Long.parseLong(value) < 1) {
+                    // As Rust's u32 parse: digits, with an optional leading '+'
+                    if (!value.matches("\\+?0*\\d{1,10}") || Long.parseLong(value) < 1
+                            || Long.parseLong(value) > MAX_U32) {
                         result.addIssue(prop.getLineNumber(),
                                 "Crop '" + cropName + "': season_len must be a whole number of days, at least 1, got '" + value + "'",
                                 ValidationRule.Severity.ERROR, "invalid_crop_season_len");
@@ -199,12 +204,24 @@ public class CropSectionValidator implements ValidationStrategy {
      */
     static List<String> checkKc(String cropName, String kc) {
         List<String> errors = new ArrayList<>();
-        String trimmed = stripTrailingCommaAndWhitespace(kc);
-        if (trimmed.trim().isEmpty()) {
+        String trimmed;
+        try {
+            trimmed = String.join(",", ValidationUtils.splitList(kc));
+        } catch (IllegalArgumentException e) {
+            errors.add("Crop '" + cropName + "': kcb: " + e.getMessage());
+            return errors;
+        }
+        if (trimmed.isEmpty()) {
             errors.add("Crop '" + cropName + "': kcb is empty");
             return errors;
         }
         if (isFiniteNumber(trimmed)) {
+            if (!isFiniteNumber(kc.trim())) {
+                // The engine reads "0.5," as a one-value table, not as the number
+                errors.add("Crop '" + cropName + "': kcb is one number with a trailing comma; write the number alone,"
+                    + " or a table of (days since planting, kcb) pairs");
+                return errors;
+            }
             if (Double.parseDouble(trimmed) < 0) {
                 errors.add("Crop '" + cropName + "': kcb must be a non-negative number, got " + trimmed);
             }
@@ -263,18 +280,5 @@ public class CropSectionValidator implements ValidationStrategy {
         } catch (NumberFormatException e) {
             return false;
         }
-    }
-
-    private static String stripTrailingCommaAndWhitespace(String s) {
-        int end = s.length();
-        while (end > 0) {
-            char ch = s.charAt(end - 1);
-            if (ch == ',' || Character.isWhitespace(ch)) {
-                end--;
-            } else {
-                break;
-            }
-        }
-        return s.substring(0, end);
     }
 }

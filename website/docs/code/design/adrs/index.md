@@ -90,6 +90,8 @@ repository has the complete record.
 
 Newest first.
 
+- [ADR-0032 — Kalix behaves the same under any regional settings](0032-kalix-behaves-the-same-under-any-regional-settings.md)
+- [ADR-0031 — Accept any case in the model file; store names lowercase](0031-accept-any-case-in-the-model-file.md)
 - [ADR-0030 — Calibrate a loss or splitter table by the slope of each segment](0030-calibrate-a-table-by-the-slope-of-each-segment.md)
 - [ADR-0029 — A loss or splitter table orders the smallest inflow that helps](0029-a-table-orders-the-smallest-inflow-that-helps.md)
 - [ADR-0028 — A run can stream its results, and a run that does not is unchanged](0028-a-run-can-stream-its-results.md)

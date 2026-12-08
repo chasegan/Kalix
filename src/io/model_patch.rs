@@ -83,11 +83,11 @@ fn apply_patch<F: FnOnce(&mut IniDocument, IniDocument) -> Result<(), PatchError
 /// and sections omitted from the patch are left untouched.
 pub fn patch_merge(model: &Model, patch_string: &str) -> Result<Model, PatchError> {
     let mutate = |model_ini_doc: &mut IniDocument, patch_ini_doc: IniDocument| {
-        for (patch_section_name, patch_ini_section) in patch_ini_doc.sections {
-            for (property_name, property_content) in patch_ini_section.properties {
+        for patch_ini_section in patch_ini_doc.sections {
+            for property_content in patch_ini_section.properties {
                 model_ini_doc.set_property(
-                    &patch_section_name,
-                    &property_name,
+                    &patch_ini_section.name,
+                    &property_content.key,
                     &property_content.value,
                 );
             }
@@ -104,8 +104,8 @@ pub fn patch_merge(model: &Model, patch_string: &str) -> Result<Model, PatchErro
 /// the file.
 pub fn patch_replace(model: &Model, patch_string: &str) -> Result<Model, PatchError> {
     let mutate = |model_ini_doc: &mut IniDocument, patch_ini_doc: IniDocument| {
-        for (patch_section_name, patch_ini_section) in patch_ini_doc.sections {
-            model_ini_doc.set_section(patch_section_name, patch_ini_section);
+        for patch_ini_section in patch_ini_doc.sections {
+            model_ini_doc.set_section(patch_ini_section);
         }
         Ok(())
     };
@@ -123,7 +123,8 @@ pub fn patch_delete(
     missing_ok: bool,
 ) -> Result<Model, PatchError> {
     let mutate = |model_ini_doc: &mut IniDocument, patch_ini_doc: IniDocument| {
-        for (patch_section_name, patch_ini_section) in patch_ini_doc.sections {
+        for patch_ini_section in patch_ini_doc.sections {
+            let patch_section_name = patch_ini_section.name.clone();
             if !patch_ini_section.properties.is_empty() {
                 return Err(PatchError::DeleteHasProperties(patch_section_name));
             }
@@ -392,7 +393,7 @@ mod tests {
             .ini_document
             .as_ref()
             .expect("patched model should have an ini_document");
-        let section_names: Vec<&String> = ini_doc.sections.keys().collect();
+        let section_names: Vec<String> = ini_doc.get_section_names();
         let g_pos = section_names
             .iter()
             .position(|s| s.as_str() == "node.g")

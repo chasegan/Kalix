@@ -169,4 +169,21 @@ In the IDE, opening `results.res.csv.gz` gives the message from §5.
 
 ## Amendments
 
-*None yet.*
+- *2026-12-08 (proposed)* — A bare `[data]` line is a name or a path by its
+  spelling, never by what is on disk (#522).
+    - **The rule.** A bare line that can be a name declares an input: a
+      letter, then letters, digits and underscores, in any case. Any other
+      bare line is a file path.
+    - **What it narrows.** §2 reads a file with no extension as CSV. Such a
+      file, when its name could be a name, is listed as a path (`./rain`).
+    - **Why.** A modeller must be able to tell what a line means by reading
+      it (Manifesto §2.2). Looking for a file first would make one line mean
+      two things in two folders.
+    - **Enforcement.** The `[data]` reader asks `is_valid_bare_name` and
+      nothing else. Held by
+      `a_bare_data_name_declares_an_input_whatever_is_on_disk` and
+      `a_bare_data_line_that_cannot_be_a_name_is_a_path`
+      (`test_case_forgiving_ini.rs`). The IDE states the rule once, in
+      `DeclaredInputs`, held by `DeclaredInputTooltipsTest` and
+      `aBareDataNameDeclaresAnInputWhateverIsOnDiskAndIsNoIssue`
+      (`CaseForgivingLintRulesTest`).

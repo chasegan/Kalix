@@ -270,6 +270,95 @@ class CommandExecutorRenameTest {
         assertEquals(expected, result);
     }
 
+    /** A value continued on indented lines is one value to the engine, so rename reaches every line of it. */
+    @Test
+    void referencesOnContinuationLinesAreRenamed() {
+        String model = """
+            [node.foo]
+            type = user
+
+            [var.v]
+            y = node.foo.dsflow
+              + node.FOO.dsflow  # node.foo stays in comments
+              + node.foobar.dsflow
+
+            [node.conf]
+            type = confluence
+            regulated = a,
+                        Foo
+            ds_1 =
+              foo
+
+            [data]
+            rain = ./rain.csv
+
+            [node.r]
+            type = inflow
+            inflow = data.rain.by_index.1
+              * 2
+            """;
+        INIModelParser.ParsedModel parsed = INIModelParser.parse(model);
+
+        String result = apply(model, detector().findNodeReferences(model, "foo", "bar", parsed));
+
+        String expected = """
+            [node.bar]
+            type = user
+
+            [var.v]
+            y = node.bar.dsflow
+              + node.bar.dsflow  # node.foo stays in comments
+              + node.foobar.dsflow
+
+            [node.conf]
+            type = confluence
+            regulated = a,
+                        bar
+            ds_1 =
+              bar
+
+            [data]
+            rain = ./rain.csv
+
+            [node.r]
+            type = inflow
+            inflow = data.rain.by_index.1
+              * 2
+            """;
+        assertEquals(expected, result);
+    }
+
+    /** The engine never continues a bare line, so each indented [outputs] line is an entry of its own. */
+    @Test
+    void indentedOutputLinesAreEachRenamed() {
+        String model = "[node.foo]\ntype = user\nds_1 = foo \n\n[outputs]\n  node.a.dsflow\n  node.foo.dsflow\n\tNODE.Foo.usflow\n";
+        INIModelParser.ParsedModel parsed = INIModelParser.parse(model);
+        assertEquals(3, parsed.getOutputReferenceEntries().size());
+
+        String result = apply(model, detector().findNodeReferences(model, "foo", "bar", parsed));
+
+        assertEquals("[node.bar]\ntype = user\nds_1 = bar \n\n[outputs]\n  node.a.dsflow\n  node.bar.dsflow\n\tNODE.bar.usflow\n", result);
+    }
+
+    @Test
+    void aliasReferencesOnContinuationLinesAreRenamed() {
+        String model = """
+            [data]
+            rain = ./rain.csv
+
+            [node.r]
+            type = inflow
+            inflow = 1
+              + DATA.Rain.by_index.1
+            """;
+        INIModelParser.ParsedModel parsed = INIModelParser.parse(model);
+
+        String result = apply(model, detector().findInputFileAliasReferences(model, "rain", "precip", parsed));
+
+        assertTrue(result.contains("  + DATA.precip.by_index.1"), result);
+        assertTrue(result.contains("precip = ./rain.csv"), result);
+    }
+
     @Test
     void renameToAnInvalidNameIsRefused() {
         assertNull(renameS("a b"));
