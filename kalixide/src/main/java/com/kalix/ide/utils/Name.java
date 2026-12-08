@@ -45,7 +45,11 @@ public final class Name {
         return key;
     }
 
-    /** Whether this is the name {@code other} spells, in any case. */
+    /**
+     * Whether this is the name {@code other} spells, in any case. This is for one of
+     * Kalix's own words ({@code key.is("type")}); two names from a model are compared
+     * as {@code Name}s.
+     */
     public boolean is(String other) {
         return other != null && key.equals(fold(other));
     }
