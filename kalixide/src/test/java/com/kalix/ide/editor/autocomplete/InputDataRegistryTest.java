@@ -112,4 +112,34 @@ class InputDataRegistryTest {
         assertNull(reg.getDataSources().get("gone.csv"),
             "a stale pending read must not resurrect a removed [data] entry");
     }
+
+    /** The names offered for a file, once its read has run. */
+    private List<String> namesOf(String file) throws InterruptedException {
+        InputDataRegistry reg = registry != null ? registry : newRegistry();
+        reg.refresh(List.of(file));
+        awaitTrue(() -> reg.getDataSources().containsKey(file));
+        return reg.getDataSources().get(file).getSeriesNames();
+    }
+
+    @Test
+    void namesAreTheOnesTheEngineReads() throws IOException, InterruptedException {
+        // R's write.csv quotes every header, and a quoted cell may hold a comma
+        Files.writeString(baseDir.resolve("r.csv"), "\"Date\",\"Flow, ML\",\"Rain\"\n2020-01-01,1,2\n");
+        assertEquals(List.of("flow__ml", "rain"), namesOf("r.csv"));
+    }
+
+    @Test
+    void aHeaderlessFileHasNoNamesToOffer() throws IOException, InterruptedException {
+        Files.writeString(baseDir.resolve("gauge.csv"), "1889-01-01,1.7,0\n1889-01-02,1.8,0\n");
+        assertEquals(List.of(), namesOf("gauge.csv"), "its columns are referred to by index");
+    }
+
+    @Test
+    void anyNameButPixieAndSourceResultsIsReadAsCsv() throws IOException, InterruptedException {
+        Files.writeString(baseDir.resolve("rain.001"), "Date,Rain\n2020-01-01,1\n");
+        assertEquals(List.of("rain"), namesOf("rain.001"));
+        // A Source result fails in the engine's CSV reader at its header
+        Files.writeString(baseDir.resolve("run.res.csv"), "EOH,Name\nDate,Flow\n");
+        assertEquals(List.of(), namesOf("run.res.csv"));
+    }
 }
