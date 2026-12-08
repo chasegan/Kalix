@@ -194,12 +194,35 @@ impl RemovalTable {
 /// inflow that passes the required flow (ADR-0029 §1). Where the last segment is
 /// one of these, no inflow passes more, and the translation is capped at the
 /// inflow where the most was first passed (ADR-0029 §2).
+// Out of line with `build`: see there.
+#[inline(never)]
+fn build_order_translation(points: &[(f64, f64)]) -> TableDiscontinuous {
+    // The passing flow never falls, so the last point holds the most.
+    let most_passed = points.last().map_or(0.0, |&(passing, _)| passing);
+
+    let mut translation = TableDiscontinuous::new();
+    translation.add_point(-1.0, 0.0);
+    translation.add_point(0.0, 0.0);
+    if most_passed > 0.0 {
+        for &(passing, inflow) in points {
+            translation.add_point(passing, inflow);
+        }
+    } else {
+        // Everything is removed at every inflow, so no order can be satisfied.
+        // The only reasonable thing to do is to order nothing.
+        translation.add_point(0.0, 0.0);
+        translation.add_point(1.0, 0.0);
+    }
+    translation.cap_if_unfinished();
+    translation
+}
+
 // ---------------------------------------------------------------------------
 // The slope of each segment, as an optimisable parameter (ADR-0030)
 // ---------------------------------------------------------------------------
 
 /// The parameters are `table_slope_0`, `table_slope_1`, ... in row order.
-pub const SLOPE_PREFIX: &str = "table_slope_";
+const SLOPE_PREFIX: &str = "table_slope_";
 
 /// The rows of `written` that begin a new inflow. A row that repeats the inflow
 /// of the row before it is not among them (ADR-0029 §5), so the segments of the
@@ -223,14 +246,18 @@ pub fn slope_param_names(written: &Table) -> Vec<String> {
     (0..segments).map(|i| format!("{SLOPE_PREFIX}{i}")).collect()
 }
 
-/// The segment a parameter name refers to, as the rows at its two ends and the
-/// rows of distinct inflow it was found among.
+/// The segment a parameter name refers to, with the table's rows of distinct
+/// inflow: segment `i` runs from `rows[i]` to `rows[i + 1]`.
 fn segment_of(written: &Table, name: &str, node_name: &str) -> Result<(usize, Vec<usize>), String> {
     let Some(index) = name.strip_prefix(SLOPE_PREFIX) else {
         return Err(format!("Node '{node_name}': unknown parameter '{name}'"));
     };
-    let index = index.parse::<usize>()
-        .map_err(|_| format!("Node '{node_name}': invalid index in parameter '{name}'"))?;
+    // Only the plain form of a number names a segment. `table_slope_01` and
+    // `table_slope_+1` would otherwise be a second and third name for
+    // `table_slope_1`, and pass the check for a parameter mapped twice.
+    let index = index.parse::<usize>().ok()
+        .filter(|i| i.to_string() == index)
+        .ok_or_else(|| format!("Node '{node_name}': invalid index in parameter '{name}'"))?;
     let rows = rows_of_distinct_inflow(written);
     let segments = rows.len().saturating_sub(1);
     if segments == 0 {
@@ -239,10 +266,14 @@ fn segment_of(written: &Table, name: &str, node_name: &str) -> Result<(usize, Ve
         ));
     }
     if index >= segments {
-        return Err(format!(
-            "Node '{node_name}': parameter '{name}' out of range - the table has {segments} segments ({SLOPE_PREFIX}0 to {SLOPE_PREFIX}{})",
-            segments - 1
-        ));
+        return Err(if segments == 1 {
+            format!("Node '{node_name}': parameter '{name}' out of range - the table has 1 segment ({SLOPE_PREFIX}0)")
+        } else {
+            format!(
+                "Node '{node_name}': parameter '{name}' out of range - the table has {segments} segments ({SLOPE_PREFIX}0 to {SLOPE_PREFIX}{})",
+                segments - 1
+            )
+        });
     }
     Ok((index, rows))
 }
@@ -263,11 +294,21 @@ pub fn get_slope_param(written: &Table, name: &str, node_name: &str) -> Result<f
 /// amount removed in every row after it so that each later segment keeps the
 /// slope it had. The inflows are not changed, nor is any row before the segment.
 ///
-/// The value is not checked here. A slope outside 0 to 1 makes a table the node
-/// refuses when it next initialises, which an optimiser scores as infeasible.
-/// Every slope within 0 to 1 gives a table the node accepts (ADR-0030 §2).
+/// A slope outside 0 to 1 is written as given. It makes a table the node refuses
+/// when it next initialises, which an optimiser scores as infeasible. Every
+/// slope within 0 to 1 gives a table the node accepts (ADR-0030 §2). A value
+/// that is not a finite number is refused here, because the table's checks are
+/// comparisons, which NaN passes.
+///
+/// The later slopes are read from the table as it stands. An optimiser that set
+/// one slope a candidate would read them back from rounded rows each time, and
+/// they would drift, so it sets every slope of the table on every candidate
+/// (`OptimisableComponent::params_stored_together`).
 pub fn set_slope_param(written: &mut Table, name: &str, value: f64, node_name: &str) -> Result<(), String> {
     let (i, rows) = segment_of(written, name, node_name)?;
+    if !value.is_finite() {
+        return Err(format!("Node '{node_name}': '{name}' cannot be set to {value}"));
+    }
     let segments = rows.len() - 1;
 
     // The slopes from this segment on, as they stand, with the new one in place.
@@ -282,8 +323,9 @@ pub fn set_slope_param(written: &mut Table, name: &str, value: f64, node_name: &
         removed += slope * (inflow - prev_inflow);
         // A table of slopes no greater than 1 never removes more than the inflow,
         // but a running sum can overshoot it in the last digit, and the check on
-        // that allows no rounding.
-        if removed > inflow && removed <= inflow + difference_tolerance(inflow, removed, prev_inflow, prev_removed) {
+        // that allows no rounding. The tolerance is taken at the inflow, not at
+        // the amount that overshot it.
+        if removed > inflow && removed <= inflow + difference_tolerance(inflow, inflow, prev_inflow, prev_removed) {
             removed = inflow;
         }
         // Rows that repeat this inflow keep repeating the row.
@@ -294,27 +336,4 @@ pub fn set_slope_param(written: &mut Table, name: &str, value: f64, node_name: &
         prev_inflow = inflow;
     }
     Ok(())
-}
-
-// Out of line with `build`: see there.
-#[inline(never)]
-fn build_order_translation(points: &[(f64, f64)]) -> TableDiscontinuous {
-    // The passing flow never falls, so the last point holds the most.
-    let most_passed = points.last().map_or(0.0, |&(passing, _)| passing);
-
-    let mut translation = TableDiscontinuous::new();
-    translation.add_point(-1.0, 0.0);
-    translation.add_point(0.0, 0.0);
-    if most_passed > 0.0 {
-        for &(passing, inflow) in points {
-            translation.add_point(passing, inflow);
-        }
-    } else {
-        // Everything is removed at every inflow, so no order can be satisfied.
-        // The only reasonable thing to do is to order nothing.
-        translation.add_point(0.0, 0.0);
-        translation.add_point(1.0, 0.0);
-    }
-    translation.cap_if_unfinished();
-    translation
 }

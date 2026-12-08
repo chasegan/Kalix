@@ -127,6 +127,13 @@ fn a_name_that_is_not_a_slope_of_the_table_is_refused() {
     assert_eq!(l.set_param("loss_0", 0.5).unwrap_err(), "Node 'loss': unknown parameter 'loss_0'");
     assert_eq!(rows_of(&l.loss_table), BREAKOUT.to_vec(), "a refused name changes nothing");
 
+    // Only the plain form of a number names a segment.
+    for alias in ["table_slope_01", "table_slope_+1", "table_slope_1 ", "table_slope_"] {
+        assert_eq!(l.get_param(alias).unwrap_err(), format!("Node 'loss': invalid index in parameter '{alias}'"));
+    }
+    assert_eq!(loss_node(&[(0.0, 0.0), (100.0, 10.0)]).get_param("table_slope_1").unwrap_err(),
+        "Node 'loss': parameter 'table_slope_1' out of range - the table has 1 segment (table_slope_0)");
+
     let mut s = splitter_node(&[]);
     assert_eq!(s.set_param("table_slope_0", 0.5).unwrap_err(),
         "Node 'split' has no table of two or more rows; 'table_slope_0' is not optimisable here");
@@ -145,6 +152,32 @@ fn a_slope_outside_zero_to_one_makes_a_table_the_node_refuses() {
         s.set_param("table_slope_1", value).unwrap();
         assert!(s.initialise(&mut DataCache::new(), &mut AccountManager::new()).is_err(), "slope {value}");
     }
+}
+
+/// A value that is not a finite number is refused when it is set, and the table
+/// is left as it was. NaN would pass every check on the table, which are
+/// comparisons, and infinity is not a slope.
+#[test]
+fn a_value_that_is_not_a_finite_number_is_refused() {
+    for value in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        let mut l = loss_node(&BREAKOUT);
+        assert!(l.set_param("table_slope_0", value).unwrap_err().contains("cannot be set to"), "{value}");
+        assert_eq!(rows_of(&l.loss_table), BREAKOUT.to_vec());
+    }
+}
+
+/// A loss node with `loss_rate` has the slopes of its table too: the table does
+/// not set the loss there, and it still translates orders (ADR-0030 §9).
+#[test]
+fn a_loss_node_with_a_loss_rate_still_has_the_slopes_of_its_table() {
+    let ini = rig("loss").replace("type = loss\n", "type = loss\nloss_rate = 5\n");
+    assert!(ini.contains("loss_rate = 5"));
+    let mut model = IniModelIO::read_model_string(&ini).unwrap();
+    let idx = model.get_node_idx("thing").unwrap();
+    let node = model.nodes[idx].optimisable_mut().unwrap();
+    assert_eq!(node.list_params().len(), 4);
+    node.set_param("table_slope_1", 0.1).unwrap();
+    assert_eq!(node.get_param("table_slope_1").unwrap(), 0.1);
 }
 
 /// splitmix64, so the sweep depends on the version of no crate.
