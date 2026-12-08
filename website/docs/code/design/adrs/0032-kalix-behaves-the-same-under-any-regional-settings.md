@@ -5,7 +5,8 @@ title: "ADR-0032: Kalix behaves the same under any regional settings"
 # ADR-0032: Kalix behaves the same under any regional settings
 
 - **Status**: Proposed
-- **Date**: 2026-12-08
+- **Date**: 2026-12-08 (§3 and §4 were decided on 2026-07-03 and are
+  recorded here retrospectively)
 - **Deciders**: Chas Egan (@chasegan)
 - **Tags**: engine, ide, python
 
@@ -56,8 +57,11 @@ because a model must mean the same thing on every computer (Manifesto §2.2,
    STDIO protocol, the linter, and every comparison of one name with
    another.
 2. **Case is folded without the default locale.** In the IDE a name from a
-   model file is held as a `Name`, which folds in ASCII as the engine does
-   ([ADR-0031](0031-accept-any-case-in-the-model-file.md) §4). Other text is
+   model file is held as a `Name`, which folds ASCII letters only
+   ([ADR-0031](0031-accept-any-case-in-the-model-file.md) §4). The engine
+   lowercases with Rust's `to_lowercase` in some places and
+   `to_ascii_lowercase` in others; neither consults regional settings, and
+   they agree on every name Kalix accepts, since names are ASCII. Other text is
    folded with `Name.fold` or with `toLowerCase(Locale.ROOT)`. A bare
    `toLowerCase()` or `toUpperCase()` is not written.
 3. **Numbers and dates are formatted without the user's locale.** The IDE
@@ -97,16 +101,18 @@ person. Today it shows them as it writes them.
 
 ### Option 3: Set the whole default locale at startup
 
-- ✅ One line covers every call, including ones in libraries.
-- ❌ It also sets the display locale, which §4 leaves to the user, so the
-  line would have to set that back.
+- ✅ One line covers every call, including ones in libraries and the 47
+  that remain today.
+- ✅ It can be used with option 2, as a backstop.
+- ❌ It also sets the display locale, which §4 leaves to the user. A
+  second line can set that back.
 - ❌ The code is right only because of a line elsewhere. Code run without
   that line, such as a unit test, behaves by the computer's locale, so a
   test can pass on one computer and fail on another.
 
-Option 3 is how §3 is held, because the IDE has over a hundred formatting
-calls and all want the same answer. It is not extended to case, where a
-type (`Name`) holds the rule for names.
+Option 3 is how §3 is held, with that same weakness, because the IDE has
+over a hundred formatting calls and all want the same answer. It is not
+used for case today.
 
 ## Worked example
 
@@ -145,19 +151,20 @@ and reports nothing, as it does everywhere else.
   (`com.kalix.ide.utils`). Held by `NameTest.theFoldDoesNotFollowTheDefaultLocale`
   and by `CaseForgivingLintTest.aModelLintsTheSameUnderATurkishDefaultLocale`,
   which lints a model under a Turkish default locale.
-- §2, other text in the IDE — **Advisory.** 45 calls to `toLowerCase()` or
-  `toUpperCase()` without a locale remain in 32 files, written before this
-  ADR. Most search, sort or display. Review traced four that would
+- §2, other text in the IDE — **Advisory.** 47 calls to `toLowerCase()` or
+  `toUpperCase()` without a locale remain in 32 files, and one method
+  reference (`String::toLowerCase`), all written before this ADR. Most search, sort or display. Review traced four that would
   misbehave under a Turkish locale, without running them:
   `TablePropertyRegistry` (no Table View for `Type = ROUTING`),
   `OptimisationConfigManager` (`[OPTIMISATION]` judged invalid), and the
-  enum lookups in `NodeTheme` and `ThemePreferences`. Once the 45 are
-  converted, a Checkstyle rule can refuse a new one and make this
-  Structural.
+  enum lookups in `NodeTheme` and `ThemePreferences`. Once these are
+  converted, a Checkstyle rule can refuse a new one, method references
+  included, and make this Structural.
 - §3 — **Structural** when the IDE is started from `KalixIDE.main`, which
   calls `Locale.setDefault(Locale.Category.FORMAT, Locale.ROOT)`.
   **Advisory** for code run without it.
-- §4 — **Structural.** `KalixIDE.main` leaves the display locale alone.
+- §4 — **Advisory.** `KalixIDE.main` leaves the display locale alone;
+  nothing checks that it stays so.
 
 ## Links and references
 

@@ -72,8 +72,7 @@ of their names are one model, and they save as the same text.
    Standard save leaves unchanged sections as written.
 4. **References to a name internally are case-independent.** Spellings that
    differ only by case refer to the same thing.
-5. **Text that leaves the engine keeps its written case.** There are two
-   such places:
+5. **A file path and an output column header keep their written case.**
     1. *`[data]` paths.* A path names a file so Kalix uses it as written. Two
        bare entries that differ only in case are still one entry to the
        expression language, and refused as a duplicate.
@@ -105,6 +104,10 @@ amendment.
   may not be the spelling the modeller wrote (Manifesto §2.3). The
   parser's duplicate messages quote both spellings and both lines; the
   rest are still to do (#522).
+- ❌ A bare `[data]` line with capitals that could be a name, such as
+  `Rain`, was a file path and is now a declaration, as `rain` always was.
+  A file of that name is written `./Rain`
+  ([ADR-0021](0021-data-file-extensions.md), amendment 2026-12-08).
 - ❌ Two bare `[data]` paths that differ only in case are refused (§5.1),
   though a case-sensitive file system can hold both files. Accepted,
   because the expression language could not tell them apart; an alias for
@@ -191,9 +194,10 @@ inflow = var.demand.target
   these functions.
 - §2 — **Advisory**, held by tests for the names that exist. Each reader
   lowercases a name at its own site before storing it; no type makes a new
-  reader do so. Held for today's names by
+  reader do so. Held for most of today's names by
   `canonical_save_writes_names_lowercase` (`test_case_forgiving_ini.rs`),
-  which fails if any reader stores a name as written.
+  for a crop by `test_a_crop_name_in_any_case_is_one_name`, and for a
+  `[data]` alias by `canonical_save_writes_a_data_alias_lowercase`.
 - §3 — **Structural** in the engine. The canonical writer writes names as
   stored and lowercases every value in node, var, RAS and `[fn]` sections.
   Held by `canonical_save_writes_names_lowercase`,
@@ -203,8 +207,8 @@ inflow = var.demand.target
   combination or `order_accounts`. The IDE has no canonical save; its edit
   commands write a name as the modeller types it
   (`CommandExecutorCaseTest.anAddedAliasIsWrittenAsTyped`).
-- §4 — **Structural**, through §2: every lookup compares the lowercase
-  spellings. Held by `definitions_differing_only_in_case_are_refused` and
+- §4 — Held by the tests below, through §2: every lookup compares the
+  lowercase spellings, so it is as strong as §2 is. Held by `definitions_differing_only_in_case_are_refused` and
   `a_node_reference_in_an_expression_resolves_in_any_case_and_saves_lowercase`
   (`test_case_forgiving_ini.rs`),
   `test_node_names_differing_only_in_case_are_refused`
@@ -248,6 +252,8 @@ inflow = var.demand.target
 - Related: [ADR-0010](0010-annotations.md) §4 and
   [ADR-0017](0017-resolve-references-at-load.md) §3, each with an amendment
   of 2026-12-08 that points here
+- Related: [ADR-0021](0021-data-file-extensions.md), amendment 2026-12-08,
+  which says when a bare `[data]` line is a name
 - Issue: [#522](https://github.com/chasegan/Kalix/issues/522)
 
 ## Amendments
