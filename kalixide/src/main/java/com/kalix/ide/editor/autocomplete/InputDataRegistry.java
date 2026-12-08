@@ -1,8 +1,10 @@
 package com.kalix.ide.editor.autocomplete;
 
 import com.kalix.ide.io.DataSourceHeaderReader;
+import com.kalix.ide.io.CompressedCsvFormat;
 import com.kalix.ide.io.EngineCsvHeader;
 import com.kalix.ide.io.PixieHeaderReader;
+import com.kalix.ide.io.SourceResCsvFormat;
 import com.kalix.ide.io.pixie.PixieFormat;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -16,7 +18,6 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
@@ -191,12 +192,11 @@ public class InputDataRegistry {
      */
     private static List<String> columnNames(File file) throws IOException {
         String name = file.getName();
-        String lower = name.toLowerCase(Locale.ROOT);
         if (PixieFormat.isPixieName(name)) {
             return PIXIE.readSeriesNames(file);
         }
         if (PixieFormat.isOldPixieName(name)
-                || lower.endsWith(".res.csv") || lower.endsWith(".res.csv.zip") || lower.endsWith(".res.csv.gz")) {
+                || SourceResCsvFormat.isResCsv(name) || CompressedCsvFormat.isCompressedSourceResult(name)) {
             return List.of();
         }
         return EngineCsvHeader.columnNames(file);
