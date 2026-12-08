@@ -163,10 +163,11 @@ Rules for CSV files are as follows:
 - The first row is the header, and its values are the timeseries names.
     - Values are separated by commas. Other separators, such as semicolons and tabs, are not supported.
     - A value may be written in double quotes, and then it may hold a comma. A quote inside it is written as two quotes. Spreadsheet programs and R write quotes this way.
+    - A quote opens a value only when it is the value's first character. In `Date, "Flow, ML"` the space comes first, so the comma splits the value.
     - Spaces around a value are ignored.
     - Empty lines before the header are skipped.
 
-- The header row may be left out. When the first value in the file is a date, the first row is read as data, and the columns have no names. They are referred to [by number](referencing-input-data.md#by-column-index).
+- The header row may be left out. When the first value in the file is a date, the first row is read as data. The columns are then named by their number, `1`, `2` and so on, and are best referred to [by index](referencing-input-data.md#by-column-index).
 
 - Timestamps should be in the first column. The column name for this column doesn’t matter. Timestamps are allowed to take a range of valid [ISO 8601 formats](https://en.wikipedia.org/wiki/ISO_8601). Some good choices are:
     - `yyyy-MM-dd` e.g. `2022-03-21` for daily data.
