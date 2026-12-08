@@ -172,4 +172,7 @@ engine's half of §4, are held by review.
 
 ## Amendments
 
-*None yet.*
+- *2026-12-08 (proposed)* — §3 cites ADR-0006 §2.6 for matching an entry
+  ignoring case. [ADR-0031](0031-accept-any-case-in-the-model-file.md) §4
+  now states that rule, and its §5.2 says which spelling the column header
+  takes. §3 is unchanged.
