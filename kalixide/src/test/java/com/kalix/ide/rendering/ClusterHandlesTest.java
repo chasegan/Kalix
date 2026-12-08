@@ -17,7 +17,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * What stands for a cluster, where the map draws it (clusters.md rule 11): an icon's two
- * cards; an expanded box's proxy and its name; none of the box's in hidden label mode. At zoom 1 and no pan a screen point is a map point.
+ * cards; an expanded box's proxy and its name; none of the box's in hidden label mode. At
+ * zoom 1 and no pan a screen point is a map point.
  *
  * <p>The model: north (n1, n2) and south (s1, at the same place as n2, so south's box is
  * drawn over north's).</p>

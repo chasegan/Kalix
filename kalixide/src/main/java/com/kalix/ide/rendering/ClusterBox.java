@@ -176,8 +176,8 @@ public final class ClusterBox {
 
     /**
      * The strip behind the box name of a box whose top left corner is ({@code boxX},
-     * {@code boxY}): after the proxy, {@link #GAP} from it; centred on the band's
-     * height, and sized like a node label's strip. The name's baseline is {@link #nameBaseline}.
+     * {@code boxY}): after the proxy, {@link #GAP} from it; centred on the band's height,
+     * and sized like a node label's strip. The name's baseline is {@link #nameBaseline}.
      */
     public static Rectangle nameStrip(double boxX, double boxY, int nameWidth, TextMetrics metrics) {
         int height = metrics.height() + TEXT_PADDING;

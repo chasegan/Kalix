@@ -41,8 +41,8 @@ public final class ClusterHandles {
     }
 
     /**
-     * The proxy and the box name of each expanded cluster, in drawing order. None with boxes hidden, or in a label mode that
-     * draws no labels, which have neither (clusters.md rules 6, 8).
+     * The proxy and the box name of each expanded cluster, in drawing order. There are none
+     * with boxes hidden, or in a label mode that draws no labels (clusters.md rules 6, 8).
      */
     public static List<Handle> boxNames(HydrologicalModel model, ClusterCollapse collapse,
                                         FontMetrics fm, NodeTheme.TextStyle textStyle,
