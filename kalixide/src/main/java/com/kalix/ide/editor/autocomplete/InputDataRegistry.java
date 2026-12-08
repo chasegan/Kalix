@@ -35,10 +35,9 @@ import java.util.function.Supplier;
 public class InputDataRegistry {
 
     private static final Logger logger = LoggerFactory.getLogger(InputDataRegistry.class);
-
-    private final ConcurrentHashMap<String, CachedDataSource> cache = new ConcurrentHashMap<>();
     private static final PixieHeaderReader PIXIE = new PixieHeaderReader();
 
+    private final ConcurrentHashMap<String, CachedDataSource> cache = new ConcurrentHashMap<>();
     private final ExecutorService executor;
     private final Supplier<File> baseDirectorySupplier;
 

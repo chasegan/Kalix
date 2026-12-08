@@ -28,7 +28,7 @@ import java.util.Map;
 public class FileValidator implements ValidationStrategy {
 
     private final Map<String, Long> fileExistenceCache = new HashMap<>();
-    private final long cacheTimeout = 5000; // 5 seconds
+    private static final long CACHE_TIMEOUT_MILLIS = 5000;
 
     @Override
     public void validate(INIModelParser.ParsedModel model, LinterSchema schema, ValidationResult result, java.io.File baseDirectory) {
@@ -158,7 +158,7 @@ public class FileValidator implements ValidationStrategy {
         long now = System.currentTimeMillis();
         Long lastCheck = fileExistenceCache.get(cacheKey);
 
-        if (lastCheck != null && (now - lastCheck) < cacheTimeout) {
+        if (lastCheck != null && (now - lastCheck) < CACHE_TIMEOUT_MILLIS) {
             return true; // Assume it still exists within cache timeout
         }
 
