@@ -366,7 +366,7 @@ var.calc.v
 
 /// Static properties are captured once, from the INI text, and never
 /// refreshed. The optimiser sets node parameters directly (`node.<n>.<param>`
-/// addresses, supported by gr4j/gr4jsg/sacramento/awbm/surm/routing — the same node
+/// addresses, supported by gr4j/gr4jsg/sacramento/awbm/surm/routing/loss/splitter — the same node
 /// types this list draws from), so a property that were both static AND
 /// optimisable would
 /// report its declared value while the run used the candidate value: a wrong
@@ -386,6 +386,8 @@ fn static_properties_are_disjoint_from_optimisable_params() {
     let mut pwl_routing = crate::nodes::routing_node::RoutingNode::<false>::new();
     pwl_routing.set_routing_table(vec![0.0, 50.0, 500.0], vec![2.0, 1.5, 1.0]);
     let nlm_routing = crate::nodes::routing_node::RoutingNode::<false>::new();
+    // A loss node and a splitter report the slopes of their table, and nothing without one.
+    let (loss_with_table, splitter_with_table) = loss_and_splitter_with_tables();
 
     let optimisable: Vec<(&str, Vec<String>)> = vec![
         ("gr4j", crate::nodes::gr4j_node::Gr4jNode::new().list_params()),
@@ -405,6 +407,8 @@ fn static_properties_are_disjoint_from_optimisable_params() {
         }),
         ("routing", nlm_routing.list_params()),
         ("routing", pwl_routing.list_params()),
+        ("loss", loss_with_table.list_params()),
+        ("splitter", splitter_with_table.list_params()),
     ];
 
     for (node_type, params) in &optimisable {
@@ -461,6 +465,7 @@ fn every_listed_optimisable_param_reads_back() {
     two_tap.awbm_model.variant = crate::hydrology::rainfall_runoff::awbm::AwbmVariant::TwoTap;
     let mut glacier = crate::nodes::gr4jsg_node::Gr4jsgNode::new();
     glacier.gr4jsg_model.glacier = true;
+    let (loss_with_table, splitter_with_table) = loss_and_splitter_with_tables();
 
     let nodes: Vec<(&str, Box<dyn OptimisableComponent>)> = vec![
         ("gr4j", Box::new(crate::nodes::gr4j_node::Gr4jNode::new())),
@@ -472,6 +477,8 @@ fn every_listed_optimisable_param_reads_back() {
         ("gr4jsg glacier", Box::new(glacier)),
         ("routing nlm", Box::new(crate::nodes::routing_node::RoutingNode::<false>::new())),
         ("routing pwl", Box::new(pwl_routing)),
+        ("loss", Box::new(loss_with_table)),
+        ("splitter", Box::new(splitter_with_table)),
     ];
     for (node_type, node) in &nodes {
         let params = node.list_params();
@@ -480,4 +487,15 @@ fn every_listed_optimisable_param_reads_back() {
             assert!(node.get_param(&param).is_ok(), "{node_type}: listed '{param}' does not read back");
         }
     }
+}
+
+/// A loss node and a splitter, each with a table of three rows, so that each
+/// lists the slopes of two segments.
+fn loss_and_splitter_with_tables() -> (crate::nodes::loss_node::LossNode, crate::nodes::splitter_node::SplitterNode) {
+    let table = || crate::numerical::table::Table::from_csv_string("0, 0, 100, 0, 200, 50", 2, false).unwrap();
+    let mut loss = crate::nodes::loss_node::LossNode::new();
+    loss.loss_table = table();
+    let mut splitter = crate::nodes::splitter_node::SplitterNode::new();
+    splitter.splitter_table = table();
+    (loss, splitter)
 }
