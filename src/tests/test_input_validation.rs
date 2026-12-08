@@ -546,9 +546,12 @@ fn test_unknown_input_lists_the_inputs() {
 /// A header quote that never closes is said to be one, not reported as a file with no data.
 #[test]
 fn test_unclosed_header_quote_is_named() {
-    let path = write_temp_csv("flows.csv", "date,\"flow,rain\n2000-01-01,1,2\n2000-01-02,1,2\n");
-    let Err(err) = crate::io::csv_io::read_ts(&path) else { panic!("an unclosed quote must be refused") };
-    assert!(err.to_string().contains(
-        "has no data rows, and the quoted value \"flow,rain\" in its first row runs over more than one line, \
-         so its quote is probably never closed"), "{err}");
+    // Line ends of '\n', and of '\r' alone as Excel for Mac writes them
+    for csv in ["date,\"flow,rain\n2000-01-01,1,2\n2000-01-02,1,2\n", "date,\"\rflow,rain\r2000-01-01,1,2\r"] {
+        let path = write_temp_csv("flows.csv", csv);
+        let Err(err) = crate::io::csv_io::read_ts(&path) else { panic!("an unclosed quote must be refused") };
+        assert!(err.to_string().contains(
+            "has no data rows, and the quoted value \"flow,rain\" in its first row runs over more than one line, \
+             so its quote is probably never closed"), "{err}");
+    }
 }

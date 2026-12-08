@@ -326,7 +326,8 @@ fn read_ts_records<R: Read>(
     if row_timestamps.is_empty() {
         // Named by how it starts, not numbered: other messages count only the data columns
         if let Some(cell) = first_row.iter().find(|cell| cell.contains('\n') || cell.contains('\r')) {
-            let start = cell.lines().next().unwrap_or("");
+            // A record may end at a lone '\r' too, and the value may open with a line break
+            let start = cell.split(['\n', '\r']).find(|part| !part.is_empty()).unwrap_or("");
             return Err(KalixIoError::Parse(format!(
                 "'{}' has no data rows, and the quoted value \"{}\" in its first row \
                  runs over more than one line, so its quote is probably never closed",
