@@ -80,16 +80,17 @@ public class FileValidator implements ValidationStrategy {
                 continue;
             }
 
-            boolean exists = fileExists(filePath, baseDirectory);
-            if (!exists && !aliasLines.contains(lineNumber) && ExpressionLanguage.isBareName(filePath)) {
-                // The engine reads a bare name that names no file as a declared input
+            if (!aliasLines.contains(lineNumber) && ExpressionLanguage.isBareName(filePath)) {
+                // The engine reads a bare line that can be a name as a declared input,
+                // whatever is on disk
                 ValidationRule note = schema.getValidationRule("declared_input");
                 if (note == null || note.isEnabled()) {
                     result.addIssue(lineNumber,
-                                  "'" + filePath + "' names no file, so it declares an input to be supplied before a run",
+                                  "'" + filePath + "' declares an input to be supplied before a run; to read a file"
+                                      + " of that name, write './" + filePath + "'",
                                   note != null ? note.getSeverity() : ValidationRule.Severity.NOTE, "declared_input");
                 }
-            } else if (!exists) {
+            } else if (!fileExists(filePath, baseDirectory)) {
                 result.addIssue(lineNumber,
                               "Input file does not exist: " + filePath,
                               rule.getSeverity(), "file_not_found");
@@ -139,11 +140,12 @@ public class FileValidator implements ValidationStrategy {
             String bareForm = raw.text().isEmpty() ? emptyAliases.get(raw.lineNumber()) : null;
             INIModelParser.ListEntry entry = bareForm != null ? new INIModelParser.ListEntry(bareForm, raw.lineNumber()) : raw;
             String path = entry.text();
-            if (path.isEmpty() || !fileExists(path, baseDirectory)) {
-                continue; // a declaration, or a missing file reported above
-            }
             // An aliased file's own name is one nobody need use: two of those may collide
             String alias = bareForm != null ? null : aliasByLine.get(entry.lineNumber());
+            boolean declaration = alias == null && ExpressionLanguage.isBareName(path);
+            if (path.isEmpty() || declaration || !fileExists(path, baseDirectory)) {
+                continue; // a declaration, or a missing file reported above
+            }
             Map<String, Boolean> names = new LinkedHashMap<>();
             if (alias != null) {
                 names.put(alias, false);

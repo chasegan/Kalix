@@ -290,19 +290,24 @@ class CaseForgivingLintRulesTest {
     }
 
     @Test
-    void aBareDataNameThatNamesNoFileIsANoteThatItDeclaresAnInput(@TempDir Path dir) throws IOException {
-        Files.writeString(dir.resolve("Gauge"), "Date,Flow\n2020-01-01,1\n");
-        List<ValidationIssue> all = lint("[data]\nRain\nGauge\nmissing.csv\nflows = Wet\n", dir.toFile());
+    void aBareDataNameIsANoteThatItDeclaresAnInputWhateverIsOnDisk(@TempDir Path dir) throws IOException {
+        Files.writeString(dir.resolve("Gauge"), "Date,Flow,FLOW\n2020-01-01,1,2\n");
+        List<ValidationIssue> all =
+            lint("[data]\nRain\nGauge\nmissing.csv\nflows = Wet\n./Gauge\n", dir.toFile());
 
         List<ValidationIssue> notes = issues("declared_input", all);
-        assertEquals(1, notes.size(), all.toString());
-        assertEquals(2, notes.get(0).getLineNumber());
+        assertEquals(List.of(2, 3), notes.stream().map(ValidationIssue::getLineNumber).toList(),
+            "a name declares an input with or without a file of that name: " + all);
         assertEquals(ValidationRule.Severity.NOTE, notes.get(0).getSeverity());
-        assertEquals("'Rain' names no file, so it declares an input to be supplied before a run", notes.get(0).getMessage());
+        assertEquals("'Rain' declares an input to be supplied before a run; to read a file of that name, write './Rain'",
+            notes.get(0).getMessage());
 
         List<ValidationIssue> missing = issues("file_not_found", all);
         assertEquals(List.of(4, 5), missing.stream().map(ValidationIssue::getLineNumber).toList(),
-            "a path, and an aliased name, that name no file are still errors; an existing extensionless file is a file");
+            "a path, and an aliased name, that name no file are still errors");
+        // Only the line written as a path reads the file, so only it is checked as one
+        assertEquals(List.of(6), issues("column_name_collision", all).stream().map(ValidationIssue::getLineNumber).toList(),
+            all.toString());
     }
 
     @Test
@@ -367,17 +372,16 @@ class CaseForgivingLintRulesTest {
         Files.writeString(dir.resolve("gauge"), "Date,Flow\n2020-01-01,1\n");
         List<ValidationIssue> all = lint("[data]\nRain =\ngauge =\n", dir.toFile());
         List<ValidationIssue> notes = issues("declared_input", all);
-        assertEquals(1, notes.size(), all.toString());
-        assertEquals(2, notes.get(0).getLineNumber());
-        assertTrue(notes.get(0).getMessage().startsWith("'Rain' names no file"), notes.get(0).getMessage());
-        assertEquals(List.of(), issues("file_not_found", all), "an existing file of that name is read");
+        assertEquals(List.of(2, 3), notes.stream().map(ValidationIssue::getLineNumber).toList(), all.toString());
+        assertTrue(notes.get(0).getMessage().startsWith("'Rain' declares an input"), notes.get(0).getMessage());
+        assertEquals(List.of(), issues("file_not_found", all), "a declaration names no file");
     }
 
     @Test
     void aFolderIsNotADataFile(@TempDir Path dir) throws IOException {
         Files.createDirectory(dir.resolve("rain"));
         List<ValidationIssue> notes = issues("declared_input", lint("[data]\nrain\n", dir.toFile()));
-        assertEquals(1, notes.size(), "the engine reads a bare name that names a folder as a declaration");
+        assertEquals(1, notes.size(), "a bare name is a declaration whatever is on disk");
     }
 
     @Test

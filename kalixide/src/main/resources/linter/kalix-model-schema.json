@@ -1331,7 +1331,7 @@
     },
     "declared_input": {
       "severity": "note",
-      "description": "A bare [data] name that names no file declares an input, to be supplied before a run"
+      "description": "A bare [data] line that can be a name declares an input, to be supplied before a run; a file with such a name is written ./name"
     },
     "annotation_duplicate_cluster": {
       "severity": "warning",

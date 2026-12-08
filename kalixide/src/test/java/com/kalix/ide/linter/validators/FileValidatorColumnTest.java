@@ -35,7 +35,9 @@ class FileValidatorColumnTest {
     @Test
     void aFileWithNoExtensionIsReadAsCsv() throws IOException {
         Files.writeString(dir.resolve("Flows"), "Date,Flow,FLOW\n2020-01-01,1,2\n");
-        assertEquals(1, collisions(new FileValidator(0), dir, "Flows").size());
+        assertEquals(1, collisions(new FileValidator(0), dir, "./Flows").size());
+        // Listed bare, the name declares an input, and the file is not read
+        assertEquals(0, collisions(new FileValidator(0), dir, "Flows").size());
     }
 
     @Test
