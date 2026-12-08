@@ -75,6 +75,40 @@ pub struct OptimisationProblem {
 
     /// Simulated-series index per comparison, resolved on first evaluation.
     sim_series_indices: Option<Vec<usize>>,
+
+    /// Where each term's loss goes for the objective expression, resolved on
+    /// first evaluation.
+    term_slots: Option<TermSlots>,
+}
+
+/// The objective expression's variables, matched to the terms once so that no
+/// name is folded or allocated per candidate (ADR-0004 §3.5).
+#[derive(Clone)]
+struct TermSlots {
+    /// Per comparison, every spelling the expression uses for its term. A term
+    /// is named in the expression in any case.
+    spellings: Vec<Vec<String>>,
+    /// The expression's variables that name a term, with the current
+    /// candidate's losses. The keys never change after resolution.
+    values: HashMap<String, f64>,
+}
+
+impl TermSlots {
+    fn resolve(comparisons: &[ComparisonPair], expression: &ParsedFunction) -> Self {
+        let mut values = HashMap::new();
+        let spellings = comparisons.iter().map(|comparison| {
+            let term = comparison.name.to_lowercase();
+            let matching: Vec<String> = expression.get_variables().iter()
+                .filter(|variable| variable.to_lowercase() == term)
+                .cloned()
+                .collect();
+            for spelling in &matching {
+                values.insert(spelling.clone(), f64::NAN);
+            }
+            matching
+        }).collect();
+        Self { spellings, values }
+    }
 }
 
 /// What target resolution produces, kept together so no part goes stale.
@@ -132,6 +166,7 @@ impl OptimisationProblem {
             model, config, comparisons, expression,
             resolved_targets: None,
             sim_series_indices: None,
+            term_slots: None,
         }
     }
 
@@ -470,9 +505,17 @@ impl Optimisable for OptimisationProblem {
         }
         let sim_indices = self.sim_series_indices.as_ref().unwrap();
 
-        // Compute each term's loss and stash by term name for expression evaluation
-        let mut term_values: HashMap<String, f64> = HashMap::with_capacity(self.comparisons.len());
-        for (comparison, &sim_idx) in self.comparisons.iter().zip(sim_indices.iter()) {
+        // Match the expression's variables to the terms once.
+        if self.term_slots.is_none() {
+            self.term_slots = Some(TermSlots::resolve(&self.comparisons, &self.expression));
+        }
+        let slots = self.term_slots.as_mut().unwrap();
+
+        // Compute each term's loss and store it under each spelling the
+        // expression uses for the term
+        for ((comparison, &sim_idx), spellings) in
+            self.comparisons.iter().zip(sim_indices.iter()).zip(slots.spellings.iter())
+        {
             let simulated_ts = self.model.data_cache.series(sim_idx);
             let (obs_range, sim_range) = Self::align_ranges(&comparison.observed, simulated_ts)
                 .map_err(|e| format!("In term '{}': {}", comparison.name, e))?;
@@ -483,16 +526,16 @@ impl Optimisable for OptimisationProblem {
                 &simulated_ts.values[sim_range],
             )
             .map_err(|e| format!("In term '{}': {}", comparison.name, e))?;
-            term_values.insert(comparison.name.to_lowercase(), value);
+            for spelling in spellings {
+                if let Some(slot) = slots.values.get_mut(spelling) {
+                    *slot = value;
+                }
+            }
         }
 
-        // Evaluate the composite expression against the per-term losses; a term
-        // is named in the expression in any case
-        let term_values: HashMap<String, f64> = self.expression.get_variables().iter()
-            .filter_map(|v| term_values.get(&v.to_lowercase()).map(|&x| (v.clone(), x)))
-            .collect();
+        // Evaluate the composite expression against the per-term losses
         let eval_config = EvaluationConfig::default();
-        let context = VariableContext::new(&term_values, &eval_config);
+        let context = VariableContext::new(&slots.values, &eval_config);
         self.expression.evaluate(&context)
             .map_err(|e| format!("Failed to evaluate objective_expression: {}", e))
     }
@@ -523,6 +566,7 @@ impl OptimisationProblem {
             // stored together began with, and a worker must hold the same ones.
             resolved_targets: self.resolved_targets.clone(),
             sim_series_indices: self.sim_series_indices.clone(),
+            term_slots: self.term_slots.clone(),
         }
     }
 }
@@ -580,5 +624,28 @@ mod tests {
         let context = VariableContext::new(&values, &cfg);
         let result = expression.evaluate(&context).unwrap();
         assert!((result - (0.2 + 0.5 * 0.4)).abs() < 1e-12);
+    }
+
+    #[test]
+    fn a_term_is_matched_to_every_spelling_the_expression_uses() {
+        let comparison = |name: &str| ComparisonPair {
+            name: name.to_string(),
+            observed: obs_fixture(),
+            simulated_series_name: "node.test.output".to_string(),
+            statistic: ObjectiveFunction::OneMinusNse(NseObjective::new()),
+        };
+        let comparisons = vec![comparison("Term1"), comparison("term2")];
+        let expression = parse_function("TERM1 + 0.5 * term1 + Term2 + other").unwrap();
+
+        let slots = TermSlots::resolve(&comparisons, &expression);
+
+        let mut first = slots.spellings[0].clone();
+        first.sort();
+        assert_eq!(first, vec!["TERM1", "term1"]);
+        assert_eq!(slots.spellings[1], vec!["Term2"]);
+        // A variable that names no term is left for the evaluator to refuse.
+        let mut keys: Vec<&String> = slots.values.keys().collect();
+        keys.sort();
+        assert_eq!(keys, vec!["TERM1", "Term2", "term1"]);
     }
 }
