@@ -628,8 +628,9 @@ impl Model {
                  Link it to a blackhole to keep its results without changing where the water goes.")
     }
 
-    /// A sentence saying what a `data.*` reference that matched nothing could have named:
-    /// the columns of the input it names, or else the inputs there are. Long lists are cut short.
+    /// A sentence saying what a `data.*` reference that matched nothing could have named, for
+    /// the form it takes: the column names of the input it names, or how many columns there are,
+    /// or the two forms when it uses neither, or else the inputs there are. Long lists are cut short.
     fn unknown_reference_hint(&self, reference: &str) -> String {
         const SHOWN: usize = 20;
         fn list(names: Vec<String>) -> String {
@@ -637,10 +638,14 @@ impl Model {
             let shown = names.into_iter().take(SHOWN).collect::<Vec<_>>().join(", ");
             if more > 0 { format!("{shown} and {more} more") } else { shown }
         }
-        let source = reference.split('.').nth(1).unwrap_or("");
+        let mut parts = reference.split('.').skip(1);
+        let source = parts.next().unwrap_or("");
+        let form = parts.next().unwrap_or("");
         let mut columns: Vec<String> = Vec::new();
+        let mut count = 0;
         for ts in self.input_columns() {
             if ts.source_name == source || ts.alias.as_deref() == Some(source) {
+                count = count.max(ts.col_index);
                 let column = ts.full_colname_path.rsplit('.').next().unwrap_or("").to_string();
                 if !columns.contains(&column) {
                     columns.push(column);
@@ -648,7 +653,12 @@ impl Model {
             }
         }
         if !columns.is_empty() {
-            return format!(" The columns of '{}' are {}.", source, list(columns));
+            return match form {
+                "by_name" => format!(" The columns of '{}' are {}.", source, list(columns)),
+                "by_index" if count == 1 => format!(" '{}' has 1 column.", source),
+                "by_index" => format!(" '{}' has {} columns.", source, count),
+                _ => format!(" A column is referred to as data.{source}.by_name.<name> or data.{source}.by_index.<number>."),
+            };
         }
         let mut inputs: Vec<String> = Vec::new();
         for definition in &self.input_sources {

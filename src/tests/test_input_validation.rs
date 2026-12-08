@@ -520,6 +520,20 @@ fn test_unknown_column_lists_the_columns_of_its_input() {
     assert!(err.ends_with(" The columns of 'flows' are flow, rain."), "{err}");
 }
 
+/// The hint answers the form of the reference: a count for an index, the forms when it uses neither.
+#[test]
+fn test_unknown_column_hint_follows_the_form_of_the_reference() {
+    let path = write_temp_csv("flows.csv", "date,Flow,Rain\n2000-01-01,1,2\n2000-01-02,1,2\n");
+    for (reference, hint) in [
+        ("data.flows.by_index.9", " 'flows' has 2 columns."),
+        ("data.flows.flow", " A column is referred to as data.flows.by_name.<name> or data.flows.by_index.<number>."),
+    ] {
+        let mut model = model_with_inputs("", &format!("flows = {path}"), reference);
+        let err = model.configure().expect_err("configure() must reject the reference");
+        assert!(err.ends_with(hint), "{reference}: {err}");
+    }
+}
+
 /// A reference to an input that is not there names the inputs that are.
 #[test]
 fn test_unknown_input_lists_the_inputs() {
