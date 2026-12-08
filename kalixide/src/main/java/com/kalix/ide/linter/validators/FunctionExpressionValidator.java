@@ -8,6 +8,7 @@ import com.kalix.ide.linter.model.FnRegistry;
 import com.kalix.ide.linter.model.ValidationContext;
 import com.kalix.ide.linter.schema.NodeTypeDefinition;
 import com.kalix.ide.linter.utils.ValidationUtils;
+import com.kalix.ide.utils.Name;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -243,7 +244,7 @@ public class FunctionExpressionValidator {
             parser.allowLateThis = true;
             parser.programLocals = new HashSet<>();
             for (String p : params) {
-                parser.programLocals.add(p.toLowerCase());
+                parser.programLocals.add(Name.fold(p));
             }
             if (trimmed.startsWith("{")) {
                 parser.parseProgram(errors);
@@ -283,7 +284,7 @@ public class FunctionExpressionValidator {
             Tokenizer tokenizer = new Tokenizer(body);
             for (Token tok = tokenizer.nextToken(); tok.type != TokenType.EOF; tok = tokenizer.nextToken()) {
                 if (tok.type == TokenType.FN_REF) {
-                    String bare = tok.value.substring(3).toLowerCase(); // strip "fn."
+                    String bare = Name.fold(tok.value.substring(3)); // strip "fn."
                     // Skip malformed dotted names (e.g. fn.a.b) and empty tails:
                     // they match no definition, so they cannot be a real edge.
                     if (!bare.isEmpty() && bare.indexOf('.') < 0) {
@@ -833,7 +834,7 @@ public class FunctionExpressionValidator {
                 if (current.type == TokenType.IDENT && peek().type == TokenType.OPERATOR
                         && peek().value.equals("=")) {
                     String name = current.value;
-                    String lower = name.toLowerCase();
+                    String lower = Name.fold(name);
                     // The language owns the bare names: a local may not shadow ANY
                     // reserved tier — builtin, stateful builtin, or keyword. Name
                     // the tier exactly as the engine's local-assignment guard does
@@ -1068,7 +1069,7 @@ public class FunctionExpressionValidator {
                 if (peek().type == TokenType.LPAREN) {
                     parseFunctionCall(errors);
                 } else if (programLocals != null) {
-                    String lower = current.value.toLowerCase();
+                    String lower = Name.fold(current.value);
                     if (!programLocals.contains(lower)) {
                         errors.add("Local variable '" + current.value
                                 + "' is used before it is assigned (locals must be assigned above their first use; model references need a namespace prefix like data. or node.)");
@@ -1128,9 +1129,9 @@ public class FunctionExpressionValidator {
             // Validate existence and arity against the model when available
             if (tableName != null && context.getModel() != null) {
                 INIModelParser.Section tableSection =
-                        context.getModel().getSections().get("table." + tableName.toLowerCase());
+                        context.getModel().getSections().get("table." + Name.fold(tableName));
                 if (tableSection == null) {
-                    errors.add("Unknown table: '" + tableRef + "' (no [table." + tableName.toLowerCase()
+                    errors.add("Unknown table: '" + tableRef + "' (no [table." + Name.fold(tableName)
                             + "] section is defined)");
                 } else {
                     int expectedArgs = tableArity(tableSection);
@@ -1193,7 +1194,7 @@ public class FunctionExpressionValidator {
 
             // Validate existence and arity against the shared [fn] registry.
             if (fnName != null && context.getModel() != null) {
-                Integer expectedArgs = context.getFnRegistry().arity(fnName.toLowerCase());
+                Integer expectedArgs = context.getFnRegistry().arity(Name.fold(fnName));
                 if (expectedArgs == null) {
                     errors.add("Unknown function '" + fnRef + "' (no matching definition in the [fn] section)");
                 } else if (argCount != expectedArgs) {
@@ -1225,10 +1226,10 @@ public class FunctionExpressionValidator {
             // A name that matches an [acc.<name>] section header is a group, so
             // the aggregate field set applies; anything else is an account name.
             boolean isGroup = context.getModel() != null
-                    && context.getModel().getSections().contains("acc." + segments[1].toLowerCase());
+                    && context.getModel().getSections().contains("acc." + Name.fold(segments[1]));
             java.util.Set<String> allowed = isGroup ? ACCOUNT_GROUP_FIELDS : ACCOUNT_FIELDS;
 
-            if (!allowed.contains(segments[2].toLowerCase())) {
+            if (!allowed.contains(Name.fold(segments[2]))) {
                 java.util.List<String> known = new java.util.ArrayList<>(allowed);
                 java.util.Collections.sort(known);
                 errors.add("Unknown field for " + (isGroup ? "account group" : "account") + ": '"
@@ -1252,7 +1253,7 @@ public class FunctionExpressionValidator {
                         + "' (expected ras.<name>.<field>, e.g. ras.gs_rollover.fired)");
                 return;
             }
-            if (!RAS_FIELDS.contains(segments[2].toLowerCase())) {
+            if (!RAS_FIELDS.contains(Name.fold(segments[2]))) {
                 java.util.List<String> known = new java.util.ArrayList<>(RAS_FIELDS);
                 java.util.Collections.sort(known);
                 errors.add("Unknown RAS field: '" + rasRef + "' (expected one of: "
@@ -1316,7 +1317,7 @@ public class FunctionExpressionValidator {
             // Shared with the [outputs] path (ValidationUtils.checkVarReference):
             // case-insensitive on block and key, and the 'phase' key is excluded.
             if (context.getModel() != null) {
-                String sectionName = "var." + segments[1].toLowerCase();
+                String sectionName = "var." + Name.fold(segments[1]);
                 switch (ValidationUtils.checkVarReference(segments[1], segments[2], context.getModel())) {
                     case UNKNOWN_BLOCK -> errors.add("Unknown var block: '" + varRef
                             + "' (no [" + sectionName + "] section is defined)");
@@ -1329,7 +1330,7 @@ public class FunctionExpressionValidator {
 
         // FunctionCall := IDENT '(' ArgumentList? ')'
         private void parseFunctionCall(List<String> errors) throws ParseException {
-            String funcName = current.value.toLowerCase();
+            String funcName = Name.fold(current.value);
 
             // assert is a statement, not a function - it only appears at
             // statement position inside a { } block.

@@ -6,6 +6,7 @@ import com.kalix.ide.linter.parsing.INIModelParser;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Locale;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -61,6 +62,52 @@ class CaseForgivingLintTest {
     @Test
     void mixedCaseModelLintsClean() {
         assertEquals(List.of(), lint(MIXED_CASE_MODEL));
+    }
+
+    /** Capital I in a builtin, a table name, a function name and a var. */
+    private static final String CAPITAL_I_MODEL = """
+        [kalix]
+        start = 2020-01-01
+        end = 2020-01-10
+
+        [fn]
+        TWICE(XI) = 2 * XI
+
+        [table.RATING]
+        values = 0, 0,
+                 10, 5
+
+        [var.LIMITS]
+        HIGH = 3
+
+        [node.src]
+        loc = 0, 0
+        type = inflow
+        inflow = IF(MIN(1, 2) > 0, table.RATING(1), FN.TWICE(1)) + var.LIMITS.HIGH + SIM.MONTH
+        ds_1 = sink
+
+        [node.sink]
+        loc = 0, 10
+        type = blackhole
+
+        [outputs]
+        node.src.dsflow
+        """;
+
+    /**
+     * Under a Turkish locale {@code String.toLowerCase()} turns {@code I} into a
+     * dotless {@code \u0131}, so a name folded that way stops matching.
+     */
+    @Test
+    void aModelLintsTheSameUnderATurkishDefaultLocale() {
+        assertEquals(List.of(), lint(CAPITAL_I_MODEL));
+        Locale saved = Locale.getDefault();
+        try {
+            Locale.setDefault(Locale.forLanguageTag("tr-TR"));
+            assertEquals(List.of(), lint(CAPITAL_I_MODEL));
+        } finally {
+            Locale.setDefault(saved);
+        }
     }
 
     @Test
