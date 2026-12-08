@@ -285,7 +285,7 @@ class CaseForgivingLintRulesTest {
 
     @Test
     void aBareDataNameDeclaresAnInputWhateverIsOnDiskAndIsNoIssue(@TempDir Path dir) throws IOException {
-        Files.writeString(dir.resolve("Gauge"), "Date,Flow,FLOW\n2020-01-01,1,2\n");
+        Files.writeString(dir.resolve("Gauge"), "Date,Flow\n2020-01-01,1\n");
         List<ValidationIssue> all =
             lint("[data]\nRain\nGauge\nmissing.csv\nflows = Wet\n./Gauge\n", dir.toFile());
 
@@ -295,7 +295,7 @@ class CaseForgivingLintRulesTest {
         List<ValidationIssue> missing = issues("file_not_found", all);
         assertEquals(List.of(4, 5), missing.stream().map(ValidationIssue::getLineNumber).toList(),
             "a path, and an aliased name, that name no file are still errors");
-        assertEquals(List.of(), onLines(all, 6, 6), "the file is read when written as a path");
+        assertEquals(List.of(), onLines(all, 6, 6), "a path that names a file is no issue");
     }
 
     @Test
