@@ -315,8 +315,8 @@ drop out of every hit-test, hover and rectangle selection included. Rectangle se
 picks an icon if the point it is drawn at lies inside. Where node shapes overlap, a click
 picks the one drawn on top. Icons, box names and proxies are found where they are drawn:
 `ClusterHandles` lays them out from the same `ClusterIcon` and `ClusterBox` geometry as
-`MapRenderer`, so a proxy that isn't drawn, or a box name with boxes hidden or in hidden
-label mode, is never hit. The panel measures text with its own font metrics, not the
+`MapRenderer`, so with boxes hidden or in hidden label mode, when neither is drawn, no
+box name or proxy is hit. The panel measures text with its own font metrics, not the
 paint's, so a name's edge may differ by a pixel, and cards are hit as rectangles though
 drawn with rounded corners. No link ring is offered over an icon, box name or proxy.
 
