@@ -67,6 +67,8 @@ The table is optional. A node without one loses nothing. A table of one row can 
 
 A row that repeats the row before it is ignored.
 
+The optimiser can tune the slope of each segment of the table. See [Optimisable parameters](optimisable-parameters.md#loss-and-splitter-nodes-type-loss-type-splitter).
+
 ### The order sent upstream
 
 In a regulated zone (see [Ordering](ordering.md)) the node below may place an order on ds\_1. The loss node raises that order to cover its loss. It sends upstream the smallest upstream flow that leaves the ordered flow on ds\_1 after the loss:

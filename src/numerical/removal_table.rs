@@ -216,3 +216,125 @@ fn build_order_translation(points: &[(f64, f64)]) -> TableDiscontinuous {
     translation.cap_if_unfinished();
     translation
 }
+
+// ---------------------------------------------------------------------------
+// The slope of each segment, as an optimisable parameter (ADR-0030)
+// ---------------------------------------------------------------------------
+
+/// The parameters are `table_slope_0`, `table_slope_1`, ... in row order.
+const SLOPE_PREFIX: &str = "table_slope_";
+
+/// The rows of `written` that begin a new inflow. A row that repeats the inflow
+/// of the row before it is not among them (ADR-0029 §5), so the segments of the
+/// table run between consecutive entries.
+fn rows_of_distinct_inflow(written: &Table) -> Vec<usize> {
+    let mut rows: Vec<usize> = Vec::with_capacity(written.nrows());
+    for row in 0..written.nrows() {
+        match rows.last() {
+            Some(&last) if written.get_value(row, 0) == written.get_value(last, 0) => {}
+            _ => rows.push(row),
+        }
+    }
+    rows
+}
+
+/// The slope parameters of a table as written: one for each segment, so one
+/// fewer than its rows of distinct inflow. A node with no table, or a table of
+/// one row, has none.
+pub fn slope_param_names(written: &Table) -> Vec<String> {
+    let segments = rows_of_distinct_inflow(written).len().saturating_sub(1);
+    (0..segments).map(|i| format!("{SLOPE_PREFIX}{i}")).collect()
+}
+
+/// The segment a parameter name refers to, with the table's rows of distinct
+/// inflow: segment `i` runs from `rows[i]` to `rows[i + 1]`.
+fn segment_of(written: &Table, name: &str, node_name: &str) -> Result<(usize, Vec<usize>), String> {
+    let Some(index) = name.strip_prefix(SLOPE_PREFIX) else {
+        return Err(format!("Node '{node_name}': unknown parameter '{name}'"));
+    };
+    // Only the plain form of a number names a segment. `table_slope_01` and
+    // `table_slope_+1` would otherwise be a second and third name for
+    // `table_slope_1`, and pass the config reader's check for a key written
+    // twice.
+    let index = index.parse::<usize>().ok()
+        .filter(|i| i.to_string() == index)
+        .ok_or_else(|| format!("Node '{node_name}': invalid index in parameter '{name}'"))?;
+    let rows = rows_of_distinct_inflow(written);
+    let segments = rows.len().saturating_sub(1);
+    if segments == 0 {
+        return Err(format!(
+            "Node '{node_name}' has no table of two or more rows; '{name}' is not optimisable here"
+        ));
+    }
+    if index >= segments {
+        return Err(if segments == 1 {
+            format!("Node '{node_name}': parameter '{name}' out of range - the table has 1 segment ({SLOPE_PREFIX}0)")
+        } else {
+            format!(
+                "Node '{node_name}': parameter '{name}' out of range - the table has {segments} segments ({SLOPE_PREFIX}0 to {SLOPE_PREFIX}{})",
+                segments - 1
+            )
+        });
+    }
+    Ok((index, rows))
+}
+
+/// The slope of the removed column across the segment from row `lo` to row `hi`.
+fn slope_between(written: &Table, lo: usize, hi: usize) -> f64 {
+    (written.get_value(hi, 1) - written.get_value(lo, 1)) / (written.get_value(hi, 0) - written.get_value(lo, 0))
+}
+
+/// The slope of one segment of the table as written: the additional amount
+/// removed for each additional unit of inflow along it.
+pub fn get_slope_param(written: &Table, name: &str, node_name: &str) -> Result<f64, String> {
+    let (i, rows) = segment_of(written, name, node_name)?;
+    Ok(slope_between(written, rows[i], rows[i + 1]))
+}
+
+/// Sets the slope of one segment of the table as written, and rewrites the
+/// amount removed in every row after it so that each later segment keeps the
+/// slope it had. The inflows are not changed, nor is any row before the segment.
+///
+/// A slope outside 0 to 1 is written as given. It makes a table the node refuses
+/// when it next initialises, which an optimiser scores as infeasible. Every
+/// slope within 0 to 1 gives a table the node accepts (ADR-0030 §2). A value
+/// that is not a finite number is refused here, because the table's checks are
+/// comparisons, which NaN passes.
+///
+/// The later slopes are read from the table as it stands. An optimiser that set
+/// one slope a candidate would read them back from rounded rows each time, and
+/// they would drift, so it sets every slope of the table on every candidate
+/// (`OptimisableComponent::params_stored_together`).
+pub fn set_slope_param(written: &mut Table, name: &str, value: f64, node_name: &str) -> Result<(), String> {
+    let (i, rows) = segment_of(written, name, node_name)?;
+    if !value.is_finite() {
+        return Err(format!("Node '{node_name}': '{name}' cannot be set to {value}"));
+    }
+    let segments = rows.len() - 1;
+
+    // The slopes from this segment on, as they stand, with the new one in place.
+    let mut slopes: Vec<f64> = (i..segments).map(|k| slope_between(written, rows[k], rows[k + 1])).collect();
+    slopes[0] = value;
+
+    let mut prev_inflow = written.get_value(rows[i], 0);
+    let mut removed = written.get_value(rows[i], 1);
+    for (k, slope) in (i..segments).zip(slopes) {
+        let inflow = written.get_value(rows[k + 1], 0);
+        let prev_removed = removed;
+        removed += slope * (inflow - prev_inflow);
+        // A table of slopes no greater than 1 never removes more than the inflow,
+        // but a running sum can overshoot it in the last digit, and the check on
+        // that allows no rounding. The tolerance is taken at the inflow, not at
+        // the amount that overshot it.
+        if removed > inflow && removed <= inflow + difference_tolerance(inflow, inflow, prev_inflow, prev_removed) {
+            removed = inflow;
+        }
+        // Rows that repeat this inflow keep repeating the row.
+        let end = if k + 2 < rows.len() { rows[k + 2] } else { written.nrows() };
+        for row in rows[k + 1]..end {
+            written.set_value(row, 1, removed);
+        }
+        prev_inflow = inflow;
+    }
+    Ok(())
+}

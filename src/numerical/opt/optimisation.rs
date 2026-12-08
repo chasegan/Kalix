@@ -78,17 +78,30 @@ pub struct OptimisationProblem {
 }
 
 /// What target resolution produces, kept together so no part goes stale.
+#[derive(Clone)]
 struct ResolvedTargets {
     /// One entry per config mapping, in order.
     targets: Vec<ResolvedTarget>,
-    /// Mapping indices in the order to apply them: ratios last, so each is
+    /// What to set on each candidate, in order: ratios last, so each is
     /// computed from the candidate's own denominator.
-    order: Vec<usize>,
+    steps: Vec<Step>,
     /// The numerators the mapped ratios set, for reporting.
     ratios: Vec<RatioParam>,
 }
 
+/// One thing set on the model for each candidate.
+#[derive(Clone)]
+enum Step {
+    /// The mapping at this index, at the candidate's value.
+    Mapped(usize),
+    /// A parameter that is not mapped but is stored together with one that is
+    /// (OptimisableComponent::params_stored_together), at the value it held
+    /// when the targets were resolved.
+    Held { node_idx: usize, param_name: String, value: f64 },
+}
+
 /// A mapped ratio parameter (OptimisableComponent::ratio_of).
+#[derive(Clone)]
 struct RatioParam {
     /// Its index in the config's mappings.
     mapping_idx: usize,
@@ -99,6 +112,7 @@ struct RatioParam {
 }
 
 /// A parameter target address, pre-resolved for the evaluation hot path.
+#[derive(Clone)]
 enum ResolvedTarget {
     /// A constant in the data cache's constants table.
     Constant(usize),
@@ -186,12 +200,14 @@ impl OptimisationProblem {
                 ResolvedTarget::NodeParam { node_idx: n, param_name } if *n == node_idx && param_name == name))
         };
 
-        let mut order = Vec::with_capacity(n);
+        let mut steps = Vec::with_capacity(n);
         let mut ratios: Vec<RatioParam> = Vec::new();
         let mut ratio_order = Vec::new();
+        // Nodes whose stored-together parameters are already among the steps.
+        let mut set_together: Vec<usize> = Vec::new();
         for (i, resolved) in targets.iter().enumerate() {
             let ResolvedTarget::NodeParam { node_idx, param_name } = resolved else {
-                order.push(i);
+                steps.push(Step::Mapped(i));
                 continue;
             };
             let target = &self.config.mappings[i].target;
@@ -226,7 +242,29 @@ impl OptimisationProblem {
                 None => {
                     component.get_param(param_name)
                         .map_err(|e| format!("Cannot optimise '{}': {}", target, e))?;
-                    order.push(i);
+                    let together = component.params_stored_together();
+                    if !together.iter().any(|name| name == param_name) {
+                        steps.push(Step::Mapped(i));
+                    } else if !set_together.contains(node_idx) {
+                        // The parameters stored with this one, in the
+                        // component's order, the first time the node is met.
+                        // Those before the first mapped one are left alone:
+                        // nothing set after them rewrites them.
+                        set_together.push(*node_idx);
+                        let first_mapped = together.iter()
+                            .position(|name| mapped(*node_idx, name).is_some())
+                            .expect("this parameter is among them and is mapped");
+                        for name in together.into_iter().skip(first_mapped) {
+                            match mapped(*node_idx, &name) {
+                                Some(j) => steps.push(Step::Mapped(j)),
+                                None => {
+                                    let value = component.get_param(&name)
+                                        .map_err(|e| format!("Cannot optimise '{}': {}", target, e))?;
+                                    steps.push(Step::Held { node_idx: *node_idx, param_name: name, value });
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -247,8 +285,8 @@ impl OptimisationProblem {
             }
         }
 
-        order.extend(ratio_order);
-        Ok(ResolvedTargets { targets, order, ratios })
+        steps.extend(ratio_order.into_iter().map(Step::Mapped));
+        Ok(ResolvedTargets { targets, steps, ratios })
     }
 
     /// Resolve the parameter targets now rather than on the first candidate.
@@ -270,19 +308,21 @@ impl OptimisationProblem {
         // Physical values in mapping order (no target strings on this path)
         let values = self.config.evaluate_values(genes);
 
-        for &i in &resolved.order {
-            let value = values[i];
-            match &resolved.targets[i] {
-                ResolvedTarget::Constant(idx) => {
-                    self.model.data_cache.constants.set_value_by_idx(*idx, value);
-                }
-                ResolvedTarget::NodeParam { node_idx, param_name } => {
-                    self.model.nodes[*node_idx].optimisable_mut()
-                        .expect("checked during target resolution")
-                        .set_param(param_name, value)
-                        .map_err(|e| format!("Error setting {}: {}", param_name, e))?;
-                }
-            }
+        for step in &resolved.steps {
+            let (node_idx, param_name, value) = match step {
+                Step::Held { node_idx, param_name, value } => (*node_idx, param_name, *value),
+                Step::Mapped(i) => match &resolved.targets[*i] {
+                    ResolvedTarget::Constant(idx) => {
+                        self.model.data_cache.constants.set_value_by_idx(*idx, values[*i]);
+                        continue;
+                    }
+                    ResolvedTarget::NodeParam { node_idx, param_name } => (*node_idx, param_name, values[*i]),
+                },
+            };
+            self.model.nodes[node_idx].optimisable_mut()
+                .expect("checked during target resolution")
+                .set_param(param_name, value)
+                .map_err(|e| format!("Error setting {}: {}", param_name, e))?;
         }
         Ok(())
     }
@@ -457,7 +497,14 @@ impl Optimisable for OptimisationProblem {
     }
 
     fn clone_for_parallel(&self) -> Box<dyn Optimisable> {
-        Box::new(Self {
+        Box::new(self.clone_for_worker())
+    }
+}
+
+impl OptimisationProblem {
+    /// A copy to evaluate candidates on in parallel.
+    pub(crate) fn clone_for_worker(&self) -> Self {
+        Self {
             // Slim clone: no round-trip INI documents, no raw inputs once
             // configured (see Model::clone_for_run) - a worker only needs
             // what the simulation itself touches.
@@ -465,12 +512,13 @@ impl Optimisable for OptimisationProblem {
             config: self.config.clone(),
             comparisons: self.comparisons.clone(),
             expression: self.expression.clone(),
-            // Resolved lazily on the worker's first candidate: the clone has
-            // the same node order and constants table, so it resolves the
-            // same way.
-            resolved_targets: None,
+            // The clone has the same node order and constants table, so the
+            // resolved targets serve it as they are. They go with it and are
+            // not resolved again, because they hold the values that parameters
+            // stored together began with, and a worker must hold the same ones.
+            resolved_targets: self.resolved_targets.clone(),
             sim_series_indices: self.sim_series_indices.clone(),
-        })
+        }
     }
 }
 

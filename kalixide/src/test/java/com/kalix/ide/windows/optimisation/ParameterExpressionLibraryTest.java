@@ -73,6 +73,13 @@ class ParameterExpressionLibraryTest {
     private static final List<String> ROUTING_PWL_PARAMS = List.of(
             "pwl_tt_0", "pwl_tt_1", "pwl_tt_2", "pwl_tt_10");
 
+    /**
+     * {@code src/numerical/removal_table.rs} — a loss node or a splitter with a
+     * table reports the slope of each of its segments.
+     */
+    private static final List<String> TABLE_SLOPE_PARAMS = List.of(
+            "table_slope_0", "table_slope_1", "table_slope_10");
+
     /** Every node parameter the engine can emit, as a fully-qualified name. */
     private static List<String> allEngineNodeParams() {
         List<String> names = new ArrayList<>();
@@ -89,6 +96,8 @@ class ParameterExpressionLibraryTest {
         for (String p : RAINFALL_PARAMS) names.add("node.mysurm." + p);
         for (String p : ROUTING_NLM_PARAMS) names.add("node.myrouting." + p);
         for (String p : ROUTING_PWL_PARAMS) names.add("node.myrouting." + p);
+        for (String p : TABLE_SLOPE_PARAMS) names.add("node.myloss." + p);
+        for (String p : TABLE_SLOPE_PARAMS) names.add("node.mysplitter." + p);
         return names;
     }
 
@@ -147,6 +156,15 @@ class ParameterExpressionLibraryTest {
                 ParameterExpressionLibrary.generateExpression("node.r1.pwl_tt_47", 3));
     }
 
+    @Test
+    @DisplayName("Every slope of a loss or splitter table shares the one template")
+    void testTableSlopeExpressions() throws Exception {
+        assertEquals("lin_range(g(1),0,1)",
+                ParameterExpressionLibrary.generateExpression("node.breakout.table_slope_0", 1));
+        assertEquals("lin_range(g(2),0,1)",
+                ParameterExpressionLibrary.generateExpression("node.loss_1.table_slope_12", 2));
+    }
+
     // ==================== AWBM parameters ====================
 
     @Test
@@ -185,6 +203,8 @@ class ParameterExpressionLibraryTest {
         assertEquals("rf_d", ParameterExpressionLibrary.detectParameterType("node.n1.rf_d12"));
         assertEquals("pwl_tt_", ParameterExpressionLibrary.detectParameterType("node.n1.pwl_tt_0"));
         assertEquals("pwl_tt_", ParameterExpressionLibrary.detectParameterType("node.n1.pwl_tt_12"));
+        assertEquals("table_slope_", ParameterExpressionLibrary.detectParameterType("node.n1.table_slope_0"));
+        assertEquals("table_slope_", ParameterExpressionLibrary.detectParameterType("node.n1.table_slope_12"));
     }
 
     @Test
@@ -194,6 +214,7 @@ class ParameterExpressionLibraryTest {
         assertEquals("rf_debug", ParameterExpressionLibrary.detectParameterType("node.n1.rf_debug"));
         assertEquals("rf_d1a", ParameterExpressionLibrary.detectParameterType("node.n1.rf_d1a"));
         assertEquals("pwl_tt_x", ParameterExpressionLibrary.detectParameterType("node.n1.pwl_tt_x"));
+        assertEquals("table_slope_x", ParameterExpressionLibrary.detectParameterType("node.n1.table_slope_x"));
     }
 
     @Test

@@ -64,6 +64,8 @@ A table must follow these rules. A table that breaks one stops the run with an e
 
 A row that repeats the row before it is ignored. A table of one row can only be `0, 0`, and the splitter treats it as [no table](#a-splitter-with-no-table).
 
+The optimiser can tune the slope of each segment of the table. See [Optimisable parameters](optimisable-parameters.md#loss-and-splitter-nodes-type-loss-type-splitter).
+
 ### Orders on the effluent
 
 In a regulated zone (see [Ordering](ordering.md)) nodes on either outlet may place orders. The splitter sends upstream the smallest order that meets both of them once its table has taken its share, as described under [The order sent upstream](#the-order-sent-upstream) below.

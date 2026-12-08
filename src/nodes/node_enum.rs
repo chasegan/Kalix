@@ -135,11 +135,11 @@ impl NodeEnum {
             NodeEnum::Gr4jsgNode(n) => Some(n),
             NodeEnum::RoutingNode(n) => Some(n),
             NodeEnum::RoutingNodeReachLosses(n) => Some(n),
+            NodeEnum::LossNode(n) => Some(n),
+            NodeEnum::SplitterNode(n) => Some(n),
             NodeEnum::BlackholeNode(_)
             | NodeEnum::ConfluenceNode(_)
             | NodeEnum::GaugeNode(_)
-            | NodeEnum::LossNode(_)
-            | NodeEnum::SplitterNode(_)
             | NodeEnum::UnregulatedUserNode(_)
             | NodeEnum::RegulatedUserNode(_)
             | NodeEnum::FieldNode(_)
@@ -160,11 +160,11 @@ impl NodeEnum {
             NodeEnum::Gr4jsgNode(n) => Some(n),
             NodeEnum::RoutingNode(n) => Some(n),
             NodeEnum::RoutingNodeReachLosses(n) => Some(n),
+            NodeEnum::LossNode(n) => Some(n),
+            NodeEnum::SplitterNode(n) => Some(n),
             NodeEnum::BlackholeNode(_)
             | NodeEnum::ConfluenceNode(_)
             | NodeEnum::GaugeNode(_)
-            | NodeEnum::LossNode(_)
-            | NodeEnum::SplitterNode(_)
             | NodeEnum::UnregulatedUserNode(_)
             | NodeEnum::RegulatedUserNode(_)
             | NodeEnum::FieldNode(_)

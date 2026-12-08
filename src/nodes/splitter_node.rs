@@ -1,5 +1,6 @@
 use super::{Node, recorder};
-use crate::numerical::removal_table::{RemovalTable, Wording};
+use crate::numerical::opt::optimisable_component::OptimisableComponent;
+use crate::numerical::removal_table::{self, RemovalTable, Wording};
 use crate::numerical::table::Table;
 use crate::data_management::data_cache::DataCache;
 use crate::hydrology::accounts::account_manager::AccountManager;
@@ -285,5 +286,32 @@ impl Node for SplitterNode {
 
     fn dsorders_mut(&mut self) -> &mut [f64] {
         &mut self.dsorders
+    }
+}
+
+// ============================================================================
+// OptimisableComponent Implementation
+// ============================================================================
+
+/// The slope of each segment of the table is a parameter, `table_slope_<i>`
+/// (ADR-0030). A value is written into `splitter_table`, the table as the modeller
+/// wrote it, and the node picks it up when it next initialises.
+impl OptimisableComponent for SplitterNode {
+    fn set_param(&mut self, name: &str, value: f64) -> Result<(), String> {
+        removal_table::set_slope_param(&mut self.splitter_table, name, value, &self.name)
+    }
+
+    fn get_param(&self, name: &str) -> Result<f64, String> {
+        removal_table::get_slope_param(&self.splitter_table, name, &self.name)
+    }
+
+    fn list_params(&self) -> Vec<String> {
+        removal_table::slope_param_names(&self.splitter_table)
+    }
+
+    /// Setting one slope moves every row after its segment, which is where the
+    /// later slopes are read from.
+    fn params_stored_together(&self) -> Vec<String> {
+        removal_table::slope_param_names(&self.splitter_table)
     }
 }

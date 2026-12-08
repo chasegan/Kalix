@@ -113,6 +113,9 @@ removes there.
   there. Two rows closer together than that are such a segment whatever they
   remove. A row that follows a run of rows each passing a little less is
   compared with the passing flow the run began with.
+- ❌ An order far above a table whose last segment is very narrow is only as
+  good as that segment's slope. Two rows 0.1 apart at an inflow of 1e8
+  resolve their slope to about one part in 1e7.
 - ❌ A gain only just above the tolerance gives an order that is wrong in its
   last digits for orders within rounding of the level. The lookup's
   arithmetic is unchanged, because changing it would move existing results.
