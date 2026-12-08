@@ -16,6 +16,6 @@ pip: "pip install kalix==0.5.1"
     - A list value has no empty or extra part (`loc = 1, 2,,`, `order_through = true, 3`).
     - Two `[data]` entries may not differ only in case.
     - A constant name starts with a letter.
-- A bare name in `[data]` is read as a file when one of that name exists, and declares an input otherwise.
+- A bare name in `[data]` declares an input in any case, so `Rain` does what `rain` does. To read a file called `Rain`, write `./Rain`.
 - IDE:
     - The linter, map and editor read the model in any case, and renaming a node or input alias updates every spelling of it.

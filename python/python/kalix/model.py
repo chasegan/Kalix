@@ -548,11 +548,9 @@ class Model:
         create one -- declare the alias first (e.g. via `patch()`) if it
         isn't there yet.
 
-        A bare declaration is first looked for as a file, where a relative
-        path in ``[data]`` would be read from (for a model loaded from a
-        string, the current folder). If a file of that name exists, the line
-        reads the file and declares nothing, so `set_input()` refuses the
-        name.
+        A bare line that can be a name (a letter, then letters, digits and
+        underscores, in any case) is a declaration, whatever files exist.
+        To read a file with such a name, write it as a path (``./rain``).
 
         Parameters
         ----------

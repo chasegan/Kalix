@@ -10,7 +10,6 @@ use crate::numerical::opt::{ObjectiveFunction, Optimisable, OptimisationProblem,
 use crate::numerical::opt::objectives::RmseObjective;
 use crate::model::Model;
 use crate::timeseries::Timeseries;
-use crate::timeseries_input::TimeseriesInputDefinition;
 
 fn mixed_case_model(version: &str) -> String {
     format!(
@@ -358,41 +357,24 @@ fn definitions_differing_only_in_case_are_refused() {
 }
 
 #[test]
-fn a_bare_data_name_is_a_file_if_one_exists_and_a_declaration_otherwise() {
+fn a_bare_data_name_declares_an_input_whatever_is_on_disk() {
     let csv = "Date,x\n2020-01-01,4\n2020-01-02,4\n";
-    let model = model_with_files(&[("Rain", csv)], "Rain", "data.rain.by_name.x").unwrap();
+    // A name in any case is a declaration, with or without a file of that name
+    for files in [&[][..], &[("Rain", csv)][..]] {
+        let err = model_with_files(files, "Rain", "data.rain.by_name.x").err().unwrap();
+        assert!(err.contains("declared but not supplied"), "{}", err);
+    }
+    // A file with such a name is listed as a path
+    let model = model_with_files(&[("Rain", csv)], "./Rain", "data.rain.by_name.x").unwrap();
     assert_eq!(model.input_sources.len(), 1);
-    let err = model_with_files(&[], "Rain", "data.rain.by_name.x").err().unwrap();
-    assert!(err.contains("declared but not supplied"), "{}", err);
 }
 
 #[test]
-fn a_bare_data_name_is_looked_for_in_the_process_folder_when_the_model_has_none() {
-    // As any relative path is, so the IDE (which runs the engine in the model's folder) reads it
-    struct Removed(String);
-    impl Drop for Removed {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_file(&self.0);
-        }
+fn a_bare_data_line_that_cannot_be_a_name_is_a_path() {
+    for line in ["410001", "_x", "rain.csv"] {
+        let err = model_with_files(&[], line, "1").err().unwrap();
+        assert!(!err.contains("declared but not supplied"), "{line}: {err}");
     }
-    let name = format!("kalix_decl_{}", uuid::Uuid::new_v4().simple());
-    // Removed however the test ends, so no file is left in the process folder
-    let _file = Removed(name.clone());
-    std::fs::write(&name, "Date,x
-2020-01-01,4
-2020-01-02,4
-").unwrap();
-    let ini = format!("[kalix]
-
-[data]
-{name}
-
-[node.a]
-loc = 0, 0
-type = blackhole
-");
-    let model = IniModelIO::read_model_string(&ini);
-    assert!(matches!(model.unwrap().input_sources[0], TimeseriesInputDefinition::FileDefinition { .. }));
 }
 
 #[test]
