@@ -211,10 +211,14 @@ inflow = var.demand.target
   (`test_reference_validation.rs`), `test_regulated_names_in_any_case`
   (`test_confluence_order_routing.rs`),
   `a_capitalised_fn_name_collides_with_its_builtin`
-  (`test_case_forgiving_ini.rs`), and in the IDE by
+  (`test_case_forgiving_ini.rs`). In the IDE the linter holds every
+  section name, key and node name as a `Name` (`com.kalix.ide.utils`),
+  which is equal to another when they differ only in case, and keys its
+  maps with `NameMap`. Held by `NameTest`,
   `aRepeatedSectionInAnotherCaseIsADuplicateNamingBothSpellings`
   (`CaseForgivingLintTest`) and `testReservedNameInUpperCase`
-  (`FnSectionValidatorTest`).
+  (`FnSectionValidatorTest`). The schematic's own model keys a node by its
+  header's spelling and is **Advisory**.
 - §5.1 — **Structural.** The reader passes the path to `load_input_data`
   unchanged, and the writer keeps it. Held by
   `a_data_path_keeps_its_case_when_read_and_saved`, whose read half bites
