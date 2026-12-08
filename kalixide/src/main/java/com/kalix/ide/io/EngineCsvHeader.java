@@ -4,7 +4,6 @@ import com.kalix.ide.utils.EngineNames;
 
 import java.io.BufferedReader;
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -42,9 +41,7 @@ public final class EngineCsvHeader {
 
     /** The sanitised column names of a CSV or compressed CSV file, data columns only. */
     public static List<String> columnNames(File file) throws IOException {
-        InputStream in = CompressedCsvFormat.isCompressedCsv(file.getName())
-            ? CompressedCsvFormat.openDecompressed(file)
-            : new FileInputStream(file);
+        InputStream in = CompressedCsvFormat.openDecompressed(file);
         try (Reader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
             return columnNames(reader);
         }
