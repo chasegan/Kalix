@@ -1,12 +1,12 @@
 ---
-version: "0.4.12"
-date: TBD
+version: "0.5.0"
+date: 2026-12-08
 prerelease: false
 assets:
-  Windows: "https://github.com/chasegan/Kalix/releases/download/v0.4.12/KalixIDE-Windows-0.4.12-Portable.zip"
-  macOS: "https://github.com/chasegan/Kalix/releases/download/v0.4.12/KalixIDE-macOS-0.4.12-Portable.zip"
-  Linux: "https://github.com/chasegan/Kalix/releases/download/v0.4.12/KalixIDE-Linux-0.4.12-Portable.zip"
-pip: "pip install kalix==0.4.12"
+  Windows: "https://github.com/chasegan/Kalix/releases/download/v0.5.0/KalixIDE-Windows-0.5.0-Portable.zip"
+  macOS: "https://github.com/chasegan/Kalix/releases/download/v0.5.0/KalixIDE-macOS-0.5.0-Portable.zip"
+  Linux: "https://github.com/chasegan/Kalix/releases/download/v0.5.0/KalixIDE-Linux-0.5.0-Portable.zip"
+pip: "pip install kalix==0.5.0"
 ---
 
 - New! Export node diagram to the clipboard or file. Look for `Copy image` and `Save image…` in the schematic's context menu. The diagram exports at the current zoom and style.
