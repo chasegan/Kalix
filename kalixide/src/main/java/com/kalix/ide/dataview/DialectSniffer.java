@@ -12,7 +12,7 @@ import java.util.List;
  * a wrong guess is visible rather than silent.
  *
  * <p>Delimiter detection mirrors the approach used elsewhere in Kalix
- * ({@code TimeSeriesCsvImporter} / {@code CsvHeaderReader}): count the candidate
+ * ({@code TimeSeriesCsvImporter}): count the candidate
  * characters {@code , ; \t |} outside quotes on the first non-blank line and
  * take the most frequent, ties resolved by that candidate order. A {@code .csv}
  * full of semicolons or tabs therefore views the same way it already imports.

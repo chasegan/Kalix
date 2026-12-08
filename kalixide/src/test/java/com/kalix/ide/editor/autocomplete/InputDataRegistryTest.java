@@ -1,13 +1,22 @@
 package com.kalix.ide.editor.autocomplete;
 
+import com.kalix.ide.flowviz.data.TimeSeriesData;
+import com.kalix.ide.io.NamedSeries;
+import com.kalix.ide.io.PixieWriter;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDateTime;
 import java.util.List;
+import java.util.zip.GZIPOutputStream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -15,10 +24,10 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Tests for {@link InputDataRegistry} caching behaviour: header reads populate
- * the cache, missing files are negative-cached (so completion popups stop
- * resubmitting reads), and entries removed from {@code [data]} never
- * reappear via a stale pending read.
+ * Tests for {@link InputDataRegistry}: the names it offers are the ones the engine reads,
+ * chosen by file name; header reads populate the cache, missing files are negative-cached
+ * (so completion popups stop resubmitting reads), and entries removed from {@code [data]}
+ * never reappear via a stale pending read.
  */
 class InputDataRegistryTest {
 
@@ -111,5 +120,61 @@ class InputDataRegistryTest {
         Thread.sleep(200);  // let any queued read run to completion
         assertNull(reg.getDataSources().get("gone.csv"),
             "a stale pending read must not resurrect a removed [data] entry");
+    }
+
+    /** The names offered for a file, once its read has run. */
+    private List<String> namesOf(String file) throws InterruptedException {
+        InputDataRegistry reg = registry != null ? registry : newRegistry();
+        reg.refresh(List.of(file));
+        awaitTrue(() -> reg.getDataSources().containsKey(file));
+        InputDataRegistry.CachedDataSource cached = reg.getDataSources().get(file);
+        assertNotNull(cached, "no read of " + file + " finished");
+        return cached.getSeriesNames();
+    }
+
+    @Test
+    void namesAreTheOnesTheEngineReads() throws IOException, InterruptedException {
+        // R's write.csv quotes every header, and a quoted cell may hold a comma
+        Files.writeString(baseDir.resolve("r.csv"), "\"Date\",\"Flow, ML\",\"Rain\"\n2020-01-01,1,2\n");
+        assertEquals(List.of("flow__ml", "rain"), namesOf("r.csv"));
+    }
+
+    @Test
+    void aHeaderlessFileHasNoNamesToOffer() throws IOException, InterruptedException {
+        Files.writeString(baseDir.resolve("gauge.csv"), "1889-01-01,1.7,0\n1889-01-02,1.8,0\n");
+        assertEquals(List.of(), namesOf("gauge.csv"), "its columns are referred to by index");
+    }
+
+    @Test
+    void anyNameButPixieAndSourceResultsIsReadAsCsv() throws IOException, InterruptedException {
+        Files.writeString(baseDir.resolve("rain.001"), "Date,Rain\n2020-01-01,1\n");
+        assertEquals(List.of("rain"), namesOf("rain.001"));
+        // A Source result fails in the engine's CSV reader at its header
+        Files.writeString(baseDir.resolve("run.res.csv"), "EOH,Name\nDate,Flow\n");
+        assertEquals(List.of(), namesOf("run.res.csv"));
+    }
+
+    @Test
+    void theFileNameChoosesTheFormatWhateverItsCase() throws IOException, InterruptedException {
+        byte[] csv = "Date,Flow\n2020-01-01,1\n".getBytes(StandardCharsets.UTF_8);
+        try (OutputStream out = new GZIPOutputStream(Files.newOutputStream(baseDir.resolve("FLOWS.CSV.GZ")))) {
+            out.write(csv);
+        }
+        assertEquals(List.of("flow"), namesOf("FLOWS.CSV.GZ"));
+        try (ZipOutputStream out = new ZipOutputStream(Files.newOutputStream(baseDir.resolve("flows.csv.zip")))) {
+            out.putNextEntry(new ZipEntry("flows.csv"));
+            out.write(csv);
+        }
+        assertEquals(List.of("flow"), namesOf("flows.csv.zip"));
+        double[] values = {1, 2};
+        LocalDateTime[] times = {LocalDateTime.of(2020, 1, 1, 0, 0), LocalDateTime.of(2020, 1, 2, 0, 0)};
+        new PixieWriter().writeToFile(baseDir.resolve("Flows.PXY").toString(),
+            List.of(new NamedSeries("Flow", new TimeSeriesData(times, values))));
+        assertEquals(List.of("flow"), namesOf("Flows.PXY"));
+        // Read as CSV, these would offer "flow"; the engine refuses each
+        for (String refused : List.of("RUN.RES.CSV", "run.res.csv.gz", "rain.pxt")) {
+            Files.write(baseDir.resolve(refused), csv);
+            assertEquals(List.of(), namesOf(refused), refused);
+        }
     }
 }

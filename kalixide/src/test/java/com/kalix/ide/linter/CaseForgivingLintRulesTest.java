@@ -133,17 +133,6 @@ class CaseForgivingLintRulesTest {
     }
 
     @Test
-    void anInputFileWhoseColumnsCollideOnceSanitisedIsAWarning(@TempDir Path dir) throws IOException {
-        Files.writeString(dir.resolve("flows.csv"), "Date,Flow,FLOW\n2020-01-01,1,2\n");
-        Files.writeString(dir.resolve("clean.csv"), "Date,Flow A,Flow B\n2020-01-01,1,2\n");
-        List<ValidationIssue> collisions = issues("column_name_collision",
-            lint("[data]\nflows.csv\nclean.csv\n", dir.toFile()));
-        assertEquals(1, collisions.size(), collisions.toString());
-        assertEquals(2, collisions.get(0).getLineNumber());
-        assertTrue(collisions.get(0).getMessage().contains("'flow'"), collisions.get(0).getMessage());
-    }
-
-    @Test
     void numbersTakeEveryShapeTheEnginesFloatParseTakes() {
         LinterSchema schema = LinterSchema.loadDefault();
         for (String n : List.of(".5", "1.", "+.5", "1e1", "1.e5", "-2.5E-3")) {
@@ -296,7 +285,7 @@ class CaseForgivingLintRulesTest {
 
     @Test
     void aBareDataNameDeclaresAnInputWhateverIsOnDiskAndIsNoIssue(@TempDir Path dir) throws IOException {
-        Files.writeString(dir.resolve("Gauge"), "Date,Flow,FLOW\n2020-01-01,1,2\n");
+        Files.writeString(dir.resolve("Gauge"), "Date,Flow\n2020-01-01,1\n");
         List<ValidationIssue> all =
             lint("[data]\nRain\nGauge\nmissing.csv\nflows = Wet\n./Gauge\n", dir.toFile());
 
@@ -306,9 +295,7 @@ class CaseForgivingLintRulesTest {
         List<ValidationIssue> missing = issues("file_not_found", all);
         assertEquals(List.of(4, 5), missing.stream().map(ValidationIssue::getLineNumber).toList(),
             "a path, and an aliased name, that name no file are still errors");
-        // Only the line written as a path reads the file, so only it is checked as one
-        assertEquals(List.of(6), issues("column_name_collision", all).stream().map(ValidationIssue::getLineNumber).toList(),
-            all.toString());
+        assertEquals(List.of(), onLines(all, 6, 6), "a path that names a file is no issue");
     }
 
     @Test
@@ -377,11 +364,10 @@ class CaseForgivingLintRulesTest {
 
     @Test
     void anAliasedPathIsNeverADeclarationEvenWhenAnotherAliasSanitisesAlike(@TempDir Path dir) throws IOException {
-        Files.writeString(dir.resolve("Wet"), "Date,Flow,FLOW\n2020-01-01,1,2\n");
         Files.writeString(dir.resolve("other.csv"), "Date,Flow\n2020-01-01,1\n");
         List<ValidationIssue> all = lint("[data]\na-b = Wet\na_b = other.csv\n", dir.toFile());
-        // The aliased file is read, so its columns are checked
-        assertEquals(List.of(2), issues("column_name_collision", all).stream().map(ValidationIssue::getLineNumber).toList(),
+        // The aliased path is a file to read, so its absence is an error
+        assertEquals(List.of(2), issues("file_not_found", all).stream().map(ValidationIssue::getLineNumber).toList(),
             all.toString());
     }
 

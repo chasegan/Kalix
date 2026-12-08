@@ -510,3 +510,48 @@ Climate_Data = ./src/tests/example_data/test.csv
         .expect("Supplied data should be addressable under the sanitized alias");
     assert_eq!(source.columns()[0].timeseries.values, vec![1.0, 2.0, 3.0]);
 }
+
+/// A reference to a column that is not there names the columns that are.
+#[test]
+fn test_unknown_column_lists_the_columns_of_its_input() {
+    let path = write_temp_csv("flows.csv", "date,Flow,Rain\n2000-01-01,1,2\n2000-01-02,1,2\n");
+    let mut model = model_with_inputs("", &format!("flows = {path}"), "data.flows.by_name.flwo");
+    let err = model.configure().expect_err("configure() must reject an unknown column");
+    assert!(err.ends_with(" The columns of 'flows' are flow, rain."), "{err}");
+}
+
+/// The hint answers the form of the reference: a count for an index, the forms when it uses neither.
+#[test]
+fn test_unknown_column_hint_follows_the_form_of_the_reference() {
+    let path = write_temp_csv("flows.csv", "date,Flow,Rain\n2000-01-01,1,2\n2000-01-02,1,2\n");
+    for (reference, hint) in [
+        ("data.flows.by_index.9", " 'flows' has 2 columns."),
+        ("data.flows.flow", " A column is referred to as data.flows.by_name.<name> or data.flows.by_index.<number>."),
+    ] {
+        let mut model = model_with_inputs("", &format!("flows = {path}"), reference);
+        let err = model.configure().expect_err("configure() must reject the reference");
+        assert!(err.ends_with(hint), "{reference}: {err}");
+    }
+}
+
+/// A reference to an input that is not there names the inputs that are.
+#[test]
+fn test_unknown_input_lists_the_inputs() {
+    let path = write_temp_csv("flows.csv", TWO_ROW_CSV);
+    let mut model = model_with_inputs("", &format!("flows = {path}\n{path}"), "data.flow.by_name.flow");
+    let err = model.configure().expect_err("configure() must reject an unknown input");
+    assert!(err.ends_with(" There is no input 'flow'. The inputs are flows, flows_csv."), "{err}");
+}
+
+/// A header quote that never closes is said to be one, not reported as a file with no data.
+#[test]
+fn test_unclosed_header_quote_is_named() {
+    // Line ends of '\n', and of '\r' alone as Excel for Mac writes them
+    for csv in ["date,\"flow,rain\n2000-01-01,1,2\n2000-01-02,1,2\n", "date,\"\rflow,rain\r2000-01-01,1,2\r"] {
+        let path = write_temp_csv("flows.csv", csv);
+        let Err(err) = crate::io::csv_io::read_ts(&path) else { panic!("an unclosed quote must be refused") };
+        assert!(err.to_string().contains(
+            "has no data rows, and the quoted value \"flow,rain\" in its first row runs over more than one line, \
+             so its quote is probably never closed"), "{err}");
+    }
+}

@@ -194,7 +194,8 @@ fn read_ts_records<R: Read>(
     // Get the first row (what csv crate thinks are headers) — where a corrupt
     // stream surfaces, so the underlying error is worth carrying.
     let first_row = reader.headers()
-        .map_err(|e| KalixIoError::Io(format!("Error reading first row from '{}': {}", filename, e)))?;
+        .map_err(|e| KalixIoError::Io(format!("Error reading first row from '{}': {}", filename, e)))?
+        .clone();
 
     // Check if the first cell is actually a date (meaning no header row exists)
     let has_header = match first_row.get(0) {
@@ -317,6 +318,22 @@ fn read_ts_records<R: Read>(
             answer[i].values.push(value);
         }
         row_timestamps.push(t_u64);
+    }
+
+    // A quote that never closes makes the rest of the file one cell of the first row.
+    // Said as such, rather than as a file with no data. A header-only file with a closed
+    // quote across lines looks the same, so the message says "probably".
+    if row_timestamps.is_empty() {
+        // Named by how it starts, not numbered: other messages count only the data columns
+        if let Some(cell) = first_row.iter().find(|cell| cell.contains('\n') || cell.contains('\r')) {
+            // A record may end at a lone '\r' too, and the value may open with a line break
+            let start = cell.split(['\n', '\r']).find(|part| !part.is_empty()).unwrap_or("");
+            return Err(KalixIoError::Parse(format!(
+                "'{}' has no data rows, and the quoted value \"{}\" in its first row \
+                 runs over more than one line, so its quote is probably never closed",
+                filename, start
+            )));
+        }
     }
 
     // Set the start_timestamp and infer step_size from the parsed row timestamps

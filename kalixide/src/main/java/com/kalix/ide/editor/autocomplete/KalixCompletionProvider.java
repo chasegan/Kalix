@@ -1,7 +1,6 @@
 package com.kalix.ide.editor.autocomplete;
 
 import com.kalix.ide.editor.EditorPosition;
-import com.kalix.ide.io.DataSourceHeaderReader;
 import com.kalix.ide.language.ExpressionLanguage;
 import com.kalix.ide.linter.LinterSchema;
 import com.kalix.ide.linter.parsing.INIModelParser;
@@ -676,7 +675,7 @@ public class KalixCompletionProvider extends DefaultCompletionProvider {
         if (lastSlash >= 0) {
             fileName = filePath.substring(lastSlash + 1);
         }
-        return DataSourceHeaderReader.cleanseName(fileName);
+        return EngineNames.sanitize(fileName);
     }
 
     // --- Description formatting ---

@@ -1,13 +1,7 @@
 package com.kalix.ide.linter.validators;
 
-import com.kalix.ide.io.CompressedCsvHeaderReader;
-import com.kalix.ide.io.CsvHeaderReader;
-import com.kalix.ide.io.DataSourceHeaderReader;
-import com.kalix.ide.io.EngineCsvHeader;
 import com.kalix.ide.io.KalixPath;
 import com.kalix.ide.io.KalixPathResolutionException;
-import com.kalix.ide.io.PixieHeaderReader;
-import com.kalix.ide.io.SourceResCsvHeaderReader;
 import com.kalix.ide.io.pixie.PixieFormat;
 import com.kalix.ide.linter.parsing.DeclaredInputs;
 import com.kalix.ide.linter.parsing.INIModelParser;
@@ -21,11 +15,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /**
  * Validates file existence for input files referenced in the model.
@@ -36,23 +27,8 @@ import java.util.Set;
  */
 public class FileValidator implements ValidationStrategy {
 
-    // ".res.csv" before ".csv", as in InputDataRegistry.
-    private static final List<DataSourceHeaderReader> HEADER_READERS = List.of(
-        new SourceResCsvHeaderReader(), new CompressedCsvHeaderReader(),
-        new CsvHeaderReader(), new PixieHeaderReader());
-
     private final Map<String, Long> fileExistenceCache = new HashMap<>();
-    private final Map<Path, ColumnCheck> columnCache = new HashMap<>();
-    private final long cacheTimeout;
-
-    public FileValidator() {
-        this(5000);
-    }
-
-    /** A validator that trusts a file check for {@code cacheTimeoutMillis} before checking again. */
-    FileValidator(long cacheTimeoutMillis) {
-        this.cacheTimeout = cacheTimeoutMillis;
-    }
+    private static final long CACHE_TIMEOUT_MILLIS = 5000;
 
     @Override
     public void validate(INIModelParser.ParsedModel model, LinterSchema schema, ValidationResult result, java.io.File baseDirectory) {
@@ -84,8 +60,6 @@ public class FileValidator implements ValidationStrategy {
                 result.addIssue(lineNumber,
                               "Input file does not exist: " + filePath,
                               rule.getSeverity(), "file_not_found");
-            } else {
-                checkColumnNames(filePath, lineNumber, schema, baseDirectory, result);
             }
         }
         checkInputNames(model, schema, baseDirectory, result);
@@ -171,77 +145,6 @@ public class FileValidator implements ValidationStrategy {
         }
     }
 
-    /**
-     * Warns when two columns of the file have the same name once sanitised (as
-     * {@code Flow} and {@code FLOW} do): a reference to it is ambiguous, and the engine
-     * refuses it. Headers are read once per file version, and the file is looked at
-     * again only once the existence cache's timeout has passed.
-     */
-    private void checkColumnNames(String filePath, int lineNumber, LinterSchema schema,
-                                  java.io.File baseDirectory, ValidationResult result) {
-        ValidationRule rule = schema.getValidationRule("column_name_collision");
-        if (rule != null && !rule.isEnabled()) {
-            return;
-        }
-        String collision = columnCollision(filePath, baseDirectory);
-        if (collision != null) {
-            result.addIssue(lineNumber,
-                          "Two columns of " + filePath + " are both named '" + collision
-                              + "' once sanitised; a reference to it is ambiguous",
-                          rule != null ? rule.getSeverity() : ValidationRule.Severity.WARNING,
-                          "column_name_collision");
-        }
-    }
-
-    /** The first sanitised column name the file holds twice, or null. */
-    private String columnCollision(String filePath, java.io.File baseDirectory) {
-        Path resolved;
-        try {
-            Path contextDir = baseDirectory != null ? baseDirectory.toPath() : Paths.get(".");
-            resolved = KalixPath.parse(filePath).resolve(contextDir);
-        } catch (IllegalArgumentException | KalixPathResolutionException e) {
-            return null;
-        }
-        long now = System.currentTimeMillis();
-        ColumnCheck cached = columnCache.get(resolved);
-        if (cached != null && now - cached.checkedAt() < cacheTimeout) {
-            return cached.collision();
-        }
-        long modified = resolved.toFile().lastModified();
-        if (cached != null && cached.lastModified() == modified) {
-            columnCache.put(resolved, new ColumnCheck(modified, cached.collision(), now));
-            return cached.collision();
-        }
-        String collision = null;
-        String fileName = resolved.getFileName() != null ? resolved.getFileName().toString() : filePath;
-        for (DataSourceHeaderReader reader : HEADER_READERS) {
-            // A file with no extension is plain CSV to the engine (ADR-0021 §2)
-            if (reader.canRead(fileName) || (reader instanceof CsvHeaderReader && fileName.indexOf('.') < 0)) {
-                try {
-                    Set<String> seen = new HashSet<>();
-                    // CSV names as the engine reads them: quotes honoured, none for a headerless file
-                    List<String> names = reader instanceof CsvHeaderReader
-                        ? EngineCsvHeader.columnNames(resolved.toFile())
-                        : reader.readSeriesNames(resolved.toFile());
-                    for (String name : names) {
-                        if (!seen.add(name)) {
-                            collision = name;
-                            break;
-                        }
-                    }
-                } catch (IOException | RuntimeException e) {
-                    collision = null; // unreadable headers are the engine's to report
-                }
-                break;
-            }
-        }
-        columnCache.put(resolved, new ColumnCheck(modified, collision, now));
-        return collision;
-    }
-
-    private record ColumnCheck(long lastModified, String collision, long checkedAt) {
-    }
-
     @Override
     public String getDescription() {
         return "Input file existence validation";
@@ -255,7 +158,7 @@ public class FileValidator implements ValidationStrategy {
         long now = System.currentTimeMillis();
         Long lastCheck = fileExistenceCache.get(cacheKey);
 
-        if (lastCheck != null && (now - lastCheck) < cacheTimeout) {
+        if (lastCheck != null && (now - lastCheck) < CACHE_TIMEOUT_MILLIS) {
             return true; // Assume it still exists within cache timeout
         }
 

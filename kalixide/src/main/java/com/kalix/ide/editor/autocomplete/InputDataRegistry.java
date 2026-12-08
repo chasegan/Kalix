@@ -1,10 +1,11 @@
 package com.kalix.ide.editor.autocomplete;
 
-import com.kalix.ide.io.CompressedCsvHeaderReader;
-import com.kalix.ide.io.CsvHeaderReader;
-import com.kalix.ide.io.DataSourceHeaderReader;
+import com.kalix.ide.io.CompressedCsvFormat;
+import com.kalix.ide.io.EngineCsvHeader;
 import com.kalix.ide.io.PixieHeaderReader;
-import com.kalix.ide.io.SourceResCsvHeaderReader;
+import com.kalix.ide.io.SourceResCsvFormat;
+import com.kalix.ide.utils.EngineNames;
+import com.kalix.ide.io.pixie.PixieFormat;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -12,6 +13,7 @@ import com.kalix.ide.io.KalixPath;
 import com.kalix.ide.io.KalixPathResolutionException;
 
 import java.io.File;
+import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -33,10 +35,10 @@ import java.util.function.Supplier;
 public class InputDataRegistry {
 
     private static final Logger logger = LoggerFactory.getLogger(InputDataRegistry.class);
+    private static final PixieHeaderReader PIXIE = new PixieHeaderReader();
 
     private final ConcurrentHashMap<String, CachedDataSource> cache = new ConcurrentHashMap<>();
     private final ExecutorService executor;
-    private final List<DataSourceHeaderReader> readers;
     private final Supplier<File> baseDirectorySupplier;
 
     private volatile List<String> lastInputFiles = List.of();
@@ -64,13 +66,6 @@ public class InputDataRegistry {
 
     public InputDataRegistry(Supplier<File> baseDirectorySupplier) {
         this.baseDirectorySupplier = baseDirectorySupplier;
-        // SourceResCsvHeaderReader must precede CsvHeaderReader: the latter matches any
-        // ".csv", which would otherwise swallow the ".res.csv" double extension.
-        // (Compressed CSV cannot collide with ".csv", but its reader sits with the
-        // uncompressed sibling for the same longest-suffix-first discipline.)
-        this.readers = List.of(
-                new SourceResCsvHeaderReader(), new CompressedCsvHeaderReader(),
-                new CsvHeaderReader(), new PixieHeaderReader());
         this.executor = Executors.newSingleThreadExecutor(r -> {
             Thread t = new Thread(r, "InputDataRegistry-reader");
             t.setDaemon(true);
@@ -174,23 +169,36 @@ public class InputDataRegistry {
             if (resolved != null) {
                 lastModified = resolved.lastModified(); // 0 for a missing file
                 String fileName = resolved.getName();
-                if (resolved.exists()) {
-                    for (DataSourceHeaderReader reader : readers) {
-                        if (reader.canRead(fileName)) {
-                            List<String> names = reader.readSeriesNames(resolved);
-                            return new CachedDataSource(filePath,
-                                    DataSourceHeaderReader.cleanseName(fileName),
-                                    new ArrayList<>(names), lastModified);
-                        }
-                    }
+                if (resolved.isFile()) {
+                    return new CachedDataSource(filePath,
+                            EngineNames.sanitize(fileName),
+                            new ArrayList<>(columnNames(resolved)), lastModified);
                 }
             }
         } catch (Exception e) {
             logger.debug("Failed to read headers from {}: {}", filePath, e.getMessage());
         }
         return new CachedDataSource(filePath,
-                DataSourceHeaderReader.cleanseName(fileNameOf(filePath)),
+                EngineNames.sanitize(fileNameOf(filePath)),
                 List.of(), lastModified);
+    }
+
+    /**
+     * The names a {@code [data]} file's columns answer to, as the engine reads the file: its
+     * name alone says how (ADR-0021). A {@code .pxy} is Pixie, and the old Pixie pair is
+     * refused. A Source result is read as CSV and fails at its header (ADR-0021 §3), so it has
+     * none. Any other name is CSV, compressed or not (§1, §2).
+     */
+    private static List<String> columnNames(File file) throws IOException {
+        String name = file.getName();
+        if (PixieFormat.isPixieName(name)) {
+            return PIXIE.readSeriesNames(file);
+        }
+        if (PixieFormat.isOldPixieName(name)
+                || SourceResCsvFormat.isResCsv(name) || CompressedCsvFormat.isCompressedSourceResult(name)) {
+            return List.of();
+        }
+        return EngineCsvHeader.columnNames(file);
     }
 
     /** The bare file name of a (possibly relative, possibly unresolvable) input path. */
