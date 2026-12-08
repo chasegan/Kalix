@@ -69,7 +69,7 @@ public final class FnRegistry {
         }
         Map<String, Entry> byName = new LinkedHashMap<>();
         for (INIModelParser.Property prop : fnSection.getAllProperties()) {
-            Signature sig = parseSignature(prop.getWrittenKey());
+            Signature sig = parseSignature(prop.getKey().written());
             if (sig.error() != null) {
                 continue; // malformed keys are reported by FnSectionValidator
             }

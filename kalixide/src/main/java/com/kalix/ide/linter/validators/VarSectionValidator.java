@@ -6,9 +6,9 @@ import com.kalix.ide.linter.model.ValidationContext;
 import com.kalix.ide.linter.model.ValidationResult;
 import com.kalix.ide.linter.model.ValidationRule;
 import com.kalix.ide.linter.parsing.INIModelParser;
+import com.kalix.ide.utils.Name;
 
 import java.io.File;
-import java.util.Map;
 import java.util.regex.Pattern;
 
 /**
@@ -45,10 +45,10 @@ public class VarSectionValidator implements ValidationStrategy {
                 .schema(schema)
                 .build();
 
-        for (Map.Entry<String, INIModelParser.Section> entry : model.getSections().entrySet()) {
-            String sectionName = entry.getKey();
-            if (sectionName.equals("var") || sectionName.startsWith("var.")) {
-                validateVarSection(entry.getValue().getWrittenName(), entry.getValue(), context, result);
+        for (INIModelParser.Section section : model.getSections().values()) {
+            Name sectionName = section.getName();
+            if (sectionName.is("var") || sectionName.folded().startsWith("var.")) {
+                validateVarSection(sectionName.written(), section, context, result);
             }
         }
     }
@@ -61,7 +61,7 @@ public class VarSectionValidator implements ValidationStrategy {
     private void validateVarSection(String sectionName, INIModelParser.Section section,
                                     ValidationContext context, ValidationResult result) {
         // The namespace is everything after "var."; a bare [var] has none.
-        String blockName = section.getName().equals("var") ? "" : sectionName.substring("var.".length());
+        String blockName = section.getName().is("var") ? "" : sectionName.substring("var.".length());
         if (!VALID_NAME.matcher(blockName).matches()) {
             result.addIssue(section.getStartLine(),
                     "Invalid var block name: '" + blockName
@@ -70,10 +70,10 @@ public class VarSectionValidator implements ValidationStrategy {
         }
 
         for (INIModelParser.Property prop : section.getAllProperties()) {
-            String key = prop.getWrittenKey();
+            String key = prop.getKey().written();
             int line = prop.getLineNumber();
 
-            if (prop.getKey().equals("phase")) {
+            if (prop.getKey().is("phase")) {
                 validatePhase(prop.getValue(), sectionName, line, result);
                 continue;
             }

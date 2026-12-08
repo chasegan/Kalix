@@ -19,7 +19,7 @@ class IniSyntaxTrimTest {
         INIModelParser.ParsedModel model = INIModelParser.parse(
             "[ node.a ]\ntype = gauge \n\n[data]\nrain = rain.csv\n");
         INIModelParser.NodeSection node = model.getNodes().get("a");
-        assertEquals("a", node.getNodeName());
+        assertEquals("a", node.getNodeName().written());
         assertEquals("gauge", node.getProperties().get("type").getValue());
         assertEquals("rain.csv", model.getInputFileAliases().get("rain"));
     }

@@ -108,7 +108,7 @@ public final class ValidationContext {
         if (currentNode == null) {
             return null;
         }
-        return currentNode.getNodeName();
+        return currentNode.getNodeName().written();
     }
 
     /**
@@ -154,7 +154,7 @@ public final class ValidationContext {
     public String toString() {
         return String.format("ValidationContext{hasModel=%b, hasSchema=%b, currentNode=%s}",
                 model != null, schema != null,
-                currentNode != null ? currentNode.getNodeName() : "null");
+                currentNode != null ? currentNode.getNodeName().written() : "null");
     }
 
     /**

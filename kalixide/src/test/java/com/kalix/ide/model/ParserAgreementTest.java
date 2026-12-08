@@ -60,7 +60,7 @@ class ParserAgreementTest {
         for (INIModelParser.NodeSection section : linted.getNodes().values()) {
             INIModelParser.Property loc = section.getProperties().get("loc");
             if (section.getNodeType() != null && loc != null && isCoordinatePair(loc.getValue())) {
-                expectedOnMap.add(section.getNodeName());
+                expectedOnMap.add(section.getNodeName().written());
             }
         }
         Set<String> onMap = mapped.getNodes().stream().map(ModelNode::getName).collect(Collectors.toCollection(TreeSet::new));
@@ -72,11 +72,11 @@ class ParserAgreementTest {
                 .collect(Collectors.toCollection(TreeSet::new));
         Set<String> lintLinks = new TreeSet<>();
         for (INIModelParser.NodeSection section : linted.getAllNodeSections()) {
-            if (!onMap.contains(section.getNodeName())) {
+            if (!onMap.contains(section.getNodeName().written())) {
                 continue;
             }
             for (INIModelParser.Property prop : section.getAllProperties()) {
-                if (com.kalix.ide.linter.utils.ValidationUtils.isDsNodeParam(prop.getKey())) {
+                if (com.kalix.ide.linter.utils.ValidationUtils.isDsNodeParam(prop.getKey().folded())) {
                     lintLinks.add(section.getNodeName() + ">" + prop.getValue());
                 }
             }

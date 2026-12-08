@@ -8,6 +8,7 @@ import com.kalix.ide.linter.parsing.INIModelParser;
 import com.kalix.ide.linter.parsing.INIModelParser.NodeSection;
 import com.kalix.ide.editor.EnhancedTextEditor;
 import com.kalix.ide.utils.DialogUtils;
+import com.kalix.ide.utils.NameMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -81,7 +82,7 @@ public class ParameterSheetWindow extends JDialog {
 
     private DocumentListener externalEditListener;
     private boolean externalEditDetected = false;
-    private Map<String, NodeSection> allNodes;
+    private NameMap<NodeSection> allNodes;
 
     /**
      * Creates and shows the Parameter Sheet window.

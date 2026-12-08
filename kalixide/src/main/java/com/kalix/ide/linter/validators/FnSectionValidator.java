@@ -53,10 +53,10 @@ public class FnSectionValidator implements ValidationStrategy {
     @Override
     public void validate(INIModelParser.ParsedModel model, LinterSchema schema, ValidationResult result, File baseDirectory) {
         // [fn.something] is reserved for future namespaced function groups.
-        for (Map.Entry<String, INIModelParser.Section> entry : model.getSections().entrySet()) {
-            String sectionName = entry.getKey();
+        for (INIModelParser.Section section : model.getSections().values()) {
+            String sectionName = section.getName().folded();
             if (sectionName.startsWith("fn.")) {
-                result.addIssue(entry.getValue().getStartLine(),
+                result.addIssue(section.getStartLine(),
                         "Section [" + sectionName + "] is reserved for future namespaced function "
                                 + "groups; only [fn] is supported for now",
                         ValidationRule.Severity.ERROR, "reserved_fn_section");
@@ -80,7 +80,7 @@ public class FnSectionValidator implements ValidationStrategy {
             int line = prop.getLineNumber();
 
             // Messages quote the signature as written; the registry holds names folded
-            FnRegistry.Signature sig = FnRegistry.parseSignature(prop.getWrittenKey());
+            FnRegistry.Signature sig = FnRegistry.parseSignature(prop.getKey().written());
             if (sig.error() != null) {
                 result.addIssue(line, sig.error(), ValidationRule.Severity.ERROR, "invalid_fn_signature");
                 continue;

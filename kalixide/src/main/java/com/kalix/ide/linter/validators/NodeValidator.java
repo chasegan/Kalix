@@ -56,7 +56,7 @@ public class NodeValidator implements ValidationStrategy {
 
         // Check required parameters
         for (String requiredParam : typeDef.requiredParams) {
-            if (!node.getProperties().containsKey(requiredParam)) {
+            if (!node.getProperties().contains(requiredParam)) {
                 result.addIssue(node.getStartLine(),
                               "Node '" + node.getNodeName() + "' missing required parameter: " + requiredParam,
                               ValidationRule.Severity.ERROR, "missing_required_param");
@@ -98,7 +98,7 @@ public class NodeValidator implements ValidationStrategy {
         }
         present.sort(Comparator.comparingInt(INIModelParser.Property::getLineNumber));
         ValidationRule.Severity severity = (rule != null) ? rule.getSeverity() : ValidationRule.Severity.ERROR;
-        List<String> names = present.stream().map(INIModelParser.Property::getWrittenKey).toList();
+        List<String> names = present.stream().map(prop -> prop.getKey().written()).toList();
         // "both" only reads right for two; a group of three or more may all be given.
         String clash = names.size() == 2
                 ? "cannot have both " + names.get(0) + " and " + names.get(1)
@@ -140,7 +140,7 @@ public class NodeValidator implements ValidationStrategy {
             return;
         }
         INIModelParser.Property prop = node.getProperties().get(requires.param());
-        if (prop == null || requires.oneOf().stream().anyMatch(p -> node.getProperties().containsKey(p))) {
+        if (prop == null || requires.oneOf().stream().anyMatch(p -> node.getProperties().contains(p))) {
             return;
         }
         ValidationRule.Severity severity = (rule != null) ? rule.getSeverity() : ValidationRule.Severity.ERROR;
@@ -179,14 +179,14 @@ public class NodeValidator implements ValidationStrategy {
                                     NodeTypeDefinition typeDef, INIModelParser.ParsedModel model,
                                     LinterSchema schema, ValidationResult result) {
 
-        String paramName = prop.getKey();
+        String paramName = prop.getKey().folded();
 
         String dsKey = canonicalDsKey(paramName);
         if (dsKey != null) {
             ValidationRule rule = schema.getValidationRule("ds_index_format");
             if (rule == null || rule.isEnabled()) {
                 result.addIssue(prop.getLineNumber(),
-                              "Write '" + prop.getWrittenKey() + "' as '" + dsKey + "': a link number has no sign or leading zeros",
+                              "Write '" + prop.getKey() + "' as '" + dsKey + "': a link number has no sign or leading zeros",
                               rule != null ? rule.getSeverity() : ValidationRule.Severity.ERROR, "ds_index_format");
             }
             return;
@@ -195,7 +195,7 @@ public class NodeValidator implements ValidationStrategy {
         // Check if parameter is allowed for this node type
         if (!typeDef.getAllowedParams().contains(paramName)) {
             result.addIssue(prop.getLineNumber(),
-                          "Unknown parameter '" + prop.getWrittenKey() + "' for node type '" + typeDef.name + "'",
+                          "Unknown parameter '" + prop.getKey() + "' for node type '" + typeDef.name + "'",
                           ValidationRule.Severity.WARNING, "unknown_parameter");
             return;
         }
@@ -335,7 +335,7 @@ public class NodeValidator implements ValidationStrategy {
         }
 
         // Get parameter definition for count validation
-        ParameterDefinition paramDef = typeDef.getParameterDefinition(prop.getKey());
+        ParameterDefinition paramDef = typeDef.getParameterDefinition(prop.getKey().folded());
         if (paramDef == null || paramDef.count == null) {
             return; // No count constraint specified
         }
@@ -346,7 +346,7 @@ public class NodeValidator implements ValidationStrategy {
         if (actualCount != expectedCount) {
             result.addIssue(prop.getLineNumber(),
                           String.format("Parameter '%s' expects %d values but got %d",
-                                      prop.getWrittenKey(), expectedCount, actualCount),
+                                      prop.getKey(), expectedCount, actualCount),
                           ValidationRule.Severity.ERROR, "incorrect_parameter_count");
         }
     }
@@ -417,11 +417,11 @@ public class NodeValidator implements ValidationStrategy {
             return; // the pattern reports it
         }
         if (names.size() > 2) {
-            result.addIssue(prop.getLineNumber(), "'" + prop.getWrittenKey() + "' for node '" + node.getNodeName()
+            result.addIssue(prop.getLineNumber(), "'" + prop.getKey() + "' for node '" + node.getNodeName()
                 + "' takes one or two upstream node names, got " + names.size(),
                 ValidationRule.Severity.ERROR, "invalid_string_format");
         } else if (names.size() == 2 && names.get(0).equalsIgnoreCase(names.get(1))) {
-            result.addIssue(prop.getLineNumber(), "'" + prop.getWrittenKey() + "' for node '" + node.getNodeName()
+            result.addIssue(prop.getLineNumber(), "'" + prop.getKey() + "' for node '" + node.getNodeName()
                 + "' names '" + names.get(1) + "' twice (names are not case sensitive)",
                 ValidationRule.Severity.ERROR, "invalid_string_format");
         }
@@ -431,7 +431,7 @@ public class NodeValidator implements ValidationStrategy {
         try {
             ValidationUtils.splitList(prop.getValue());
         } catch (IllegalArgumentException e) {
-            result.addIssue(prop.getLineNumber(), "Invalid format for parameter '" + prop.getWrittenKey() + "': " + e.getMessage(),
+            result.addIssue(prop.getLineNumber(), "Invalid format for parameter '" + prop.getKey() + "': " + e.getMessage(),
                           ValidationRule.Severity.ERROR, "invalid_string_format");
         }
     }
@@ -439,7 +439,7 @@ public class NodeValidator implements ValidationStrategy {
     private void validateStringPattern(INIModelParser.Property prop, java.util.regex.Pattern pattern, ValidationResult result) {
         if (!pattern.matcher(prop.getValue()).matches()) {
             result.addIssue(prop.getLineNumber(),
-                          "Invalid format for parameter '" + prop.getWrittenKey() + "': " + prop.getValue(),
+                          "Invalid format for parameter '" + prop.getKey() + "': " + prop.getValue(),
                           ValidationRule.Severity.ERROR, "invalid_string_format");
         }
     }

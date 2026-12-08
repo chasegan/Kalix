@@ -29,7 +29,7 @@ public class NodeOrderingValidator implements ValidationStrategy {
         // with ReferenceValidator's deliberate ^ds_\d+$).
         for (INIModelParser.NodeSection node : model.getNodes().values()) {
             for (INIModelParser.Property prop : node.getProperties().values()) {
-                if (!ValidationUtils.isDsNodeParam(prop.getKey())) {
+                if (!ValidationUtils.isDsNodeParam(prop.getKey().folded())) {
                     continue;
                 }
 

@@ -36,9 +36,9 @@ public class ReferenceValidator implements ValidationStrategy {
         for (INIModelParser.NodeSection node : model.getNodes().values()) {
             for (INIModelParser.Property prop : node.getProperties().values()) {
                 // Only match ds_1, ds_2, etc. - not ds_1_outlet, ds_1_order, etc.
-                if (ValidationUtils.isDsNodeParam(prop.getKey())) {
+                if (ValidationUtils.isDsNodeParam(prop.getKey().folded())) {
                     String referencedNode = prop.getValue();
-                    if (!model.getNodes().containsKey(referencedNode)) {
+                    if (!model.getNodes().contains(referencedNode)) {
                         result.addIssue(prop.getLineNumber(),
                                       "Link points to non-existent node: " + referencedNode,
                                       rule.getSeverity(), "invalid_node_reference");

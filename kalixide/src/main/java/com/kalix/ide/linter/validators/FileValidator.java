@@ -107,7 +107,7 @@ public class FileValidator implements ValidationStrategy {
         if (data != null) {
             for (INIModelParser.Property property : data.getAllProperties()) {
                 if (property.getValue().isEmpty()) {
-                    byLine.put(property.getLineNumber(), property.getWrittenKey());
+                    byLine.put(property.getLineNumber(), property.getKey().written());
                 }
             }
         }
@@ -130,7 +130,7 @@ public class FileValidator implements ValidationStrategy {
         INIModelParser.Section data = model.getSections().get("data");
         if (data != null) {
             for (INIModelParser.Property property : data.getAllProperties()) {
-                aliasByLine.put(property.getLineNumber(), EngineNames.sanitize(property.getWrittenKey()));
+                aliasByLine.put(property.getLineNumber(), EngineNames.sanitize(property.getKey().written()));
             }
         }
         Map<Integer, String> emptyAliases = emptyAliases(model);

@@ -6,6 +6,7 @@ import com.kalix.ide.linter.LinterSchema;
 import com.kalix.ide.linter.model.ValidationResult;
 import com.kalix.ide.linter.model.ValidationRule;
 import com.kalix.ide.utils.EngineNames;
+import com.kalix.ide.utils.NameMap;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -30,7 +31,7 @@ public class UniqueNameValidator implements ValidationStrategy {
         ValidationRule formatRule = schema.getValidationRule("node_name_format");
         if (formatRule != null && formatRule.isEnabled()) {
             for (INIModelParser.NodeSection node : model.getAllNodeSections()) {
-                if (!EngineNames.isValidNodeName(node.getNodeName())) {
+                if (!EngineNames.isValidNodeName(node.getNodeName().written())) {
                     result.addIssue(node.getStartLine(),
                                   EngineNames.NODE_NAME_RULE + ": " + node.getNodeName(),
                                   formatRule.getSeverity(), "node_name_format");
@@ -63,15 +64,15 @@ public class UniqueNameValidator implements ValidationStrategy {
         ValidationRule rule = schema.getValidationRule("unique_section_headers");
         if (rule == null || !rule.isEnabled()) return;
 
-        Map<String, INIModelParser.Section> first = new HashMap<>();
+        NameMap<INIModelParser.Section> first = new NameMap<>();
         for (INIModelParser.Section section : model.getAllSections()) {
             if (section instanceof INIModelParser.NodeSection) continue;
             INIModelParser.Section earlier = first.putIfAbsent(section.getName(), section);
             if (earlier != null) {
-                String written = section.getWrittenName();
-                String also = written.equals(earlier.getWrittenName())
+                String written = section.getName().written();
+                String also = written.equals(earlier.getName().written())
                     ? "also defined on line " + earlier.getStartLine()
-                    : "also defined as [" + earlier.getWrittenName() + "] on line " + earlier.getStartLine()
+                    : "also defined as [" + earlier.getName() + "] on line " + earlier.getStartLine()
                         + "; section names are not case sensitive";
                 result.addIssue(section.getStartLine(),
                               "Duplicate section [" + written + "] (" + also + ")",
@@ -91,13 +92,13 @@ public class UniqueNameValidator implements ValidationStrategy {
         if (rule == null || !rule.isEnabled()) return;
 
         for (INIModelParser.Section section : model.getAllSections()) {
-            if (section.getName().equals("data")) continue;
-            Map<String, Integer> firstLine = new HashMap<>();
+            if (section.getName().is("data")) continue;
+            NameMap<Integer> firstLine = new NameMap<>();
             for (INIModelParser.Property property : section.getAllProperties()) {
                 Integer earlier = firstLine.putIfAbsent(property.getKey(), property.getLineNumber());
                 if (earlier != null) {
                     result.addIssue(property.getLineNumber(),
-                                  "Duplicate key '" + property.getWrittenKey() + "' in [" + section.getWrittenName()
+                                  "Duplicate key '" + property.getKey() + "' in [" + section.getName()
                                       + "] (also defined on line " + earlier + ")",
                                   rule.getSeverity(), "duplicate_key");
                 }
@@ -109,10 +110,10 @@ public class UniqueNameValidator implements ValidationStrategy {
         Set<Integer> aliasLines = new HashSet<>();
         List<INIModelParser.ListEntry> dataKeys = new ArrayList<>();
         for (INIModelParser.Section section : model.getAllSections()) {
-            if (!section.getName().equals("data")) continue;
+            if (!section.getName().is("data")) continue;
             for (INIModelParser.Property property : section.getAllProperties()) {
                 aliasLines.add(property.getLineNumber());
-                dataKeys.add(new INIModelParser.ListEntry(property.getWrittenKey(), property.getLineNumber()));
+                dataKeys.add(new INIModelParser.ListEntry(property.getKey().written(), property.getLineNumber()));
             }
         }
         model.getInputFileEntries().stream()

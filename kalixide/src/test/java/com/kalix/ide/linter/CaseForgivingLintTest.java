@@ -69,17 +69,17 @@ class CaseForgivingLintTest {
 
         INIModelParser.Section kalix = model.getSections().get("KALIX");
         assertNotNull(kalix);
-        assertEquals("kalix", kalix.getName());
-        assertEquals("Kalix", kalix.getWrittenName());
-        assertEquals("version", kalix.getProperties().get("VERSION").getKey());
-        assertEquals("Version", kalix.getProperties().get("version").getWrittenKey());
+        assertEquals("kalix", kalix.getName().folded());
+        assertEquals("Kalix", kalix.getName().written());
+        assertEquals("version", kalix.getProperties().get("VERSION").getKey().folded());
+        assertEquals("Version", kalix.getProperties().get("version").getKey().written());
 
         INIModelParser.NodeSection src = model.getNodes().get("SRC");
         assertNotNull(src);
-        assertEquals("Src", src.getNodeName());
-        assertEquals("node.src", src.getName());
+        assertEquals("Src", src.getNodeName().written());
+        assertEquals("node.src", src.getName().folded());
         assertEquals("Inflow", src.getNodeType());
-        assertTrue(model.getSections().containsKey("node.SINK"));
+        assertTrue(model.getSections().contains("node.SINK"));
     }
 
     @Test

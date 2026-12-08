@@ -237,6 +237,24 @@ the real menu without a display.
 
 Key files: `IniSyntax.java`, `AnnotationKey.java`, `ModelParser.java`, `NodeLabelMode.java`, `MapToolBar.java`, `ClusterIndex.java`, `ClusterCollapseManager.java`, `MapLayers.java`
 
+### Names in a model file (ADR-0031)
+A section header, a key, and a name the modeller defines (a node, a table, a constant,
+an input alias) are matched ignoring case, as the engine matches them.
+- Hold one as a `utils/Name`, not a `String`. Two `Name`s are equal when they differ
+  only in case, and `written()` gives the spelling for messages and for edits to the text.
+- A map keyed by names is a `utils/NameMap`, and a set is a `Set<Name>`. `NameMap` is
+  not a `java.util.Map` on purpose: `Map.get` takes any object, so a lookup by `String`
+  would compile and find nothing.
+- The linter's parsed model (`INIModelParser`) holds its sections, keys and node names
+  this way, so each reader has to choose: `written()` to show or edit, `name.is("type")`
+  or `switch (name.folded())` to compare with one of Kalix's own lowercase words, and
+  `equals` to compare two names.
+- Never fold a name by hand (`toLowerCase`, `equalsIgnoreCase`, `Name.fold` at a call
+  site), and never compare two `folded()` strings. The next reader will not know to do
+  the same.
+
+Key files: `Name.java`, `NameMap.java`, `INIModelParser.java`
+
 ### Map toolbar (#534)
 - `MapView` is a model document's contextual view: a `JLayeredPane` with the `MapPanel` filling it and its `MapToolBar` floating over the top-right corner. The toolbar contains a point only where a button does, so its padding passes the mouse to the map, and the wheel over a button is forwarded to the map.
 - Gridlines, node-label mode and cluster boxes are per-map view state. `MapPanel` owns them and fires them as bound properties; the toolbar's buttons and the View menu's items follow the map and change only that map.

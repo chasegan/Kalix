@@ -104,7 +104,7 @@ public class ValidationUtils {
         if (varSection == null) {
             return VarRefStatus.UNKNOWN_BLOCK;
         }
-        boolean found = !"phase".equals(IniSyntax.fold(key)) && varSection.getProperties().containsKey(key);
+        boolean found = !"phase".equals(IniSyntax.fold(key)) && varSection.getProperties().contains(key);
         return found ? VarRefStatus.OK : VarRefStatus.UNKNOWN_KEY;
     }
 
@@ -254,10 +254,8 @@ public class ValidationUtils {
             return null;
         }
         String outlet = matcher.group(1).toLowerCase(Locale.ROOT);
-        for (String key : node.getProperties().keySet()) {
-            if (key.equalsIgnoreCase(outlet)) {
-                return null;
-            }
+        if (node.getProperties().contains(outlet)) {
+            return null;
         }
         return "Node '" + node.getNodeName() + "' has no " + outlet + ", so it has no output '" + outputProperty
             + "'. An outlet above ds_1 exists only where it has a link, such as '" + outlet + " = some_node'.";
@@ -333,7 +331,7 @@ public class ValidationUtils {
         if (isRas) {
             allowed = RAS_OUTPUT_FIELDS;
             what = "RAS";
-        } else if (model.getSections().containsKey("acc." + segments[1])) {
+        } else if (model.getSections().contains("acc." + segments[1])) {
             allowed = ACCOUNT_GROUP_OUTPUT_FIELDS;
             what = "account group";
         } else {

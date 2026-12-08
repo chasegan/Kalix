@@ -74,7 +74,7 @@ public class CommandExecutor {
                 // A change of case alone is a rename of the same node, not a clash.
                 String newKey = EngineNames.nodeKey(trimmed);
                 boolean taken = parsedModel.getAllNodeSections().stream()
-                    .map(node -> EngineNames.nodeKey(node.getNodeName()))
+                    .map(node -> EngineNames.nodeKey(node.getNodeName().written()))
                     .anyMatch(key -> key.equals(newKey) && !key.equals(EngineNames.nodeKey(oldName)));
                 if (taken) {
                     return "A node named '" + trimmed + "' already exists";
@@ -304,11 +304,11 @@ public class CommandExecutor {
             Pattern.CASE_INSENSITIVE);
         for (INIModelParser.NodeSection section : parsedModel.getAllNodeSections()) {
             for (INIModelParser.Property prop : section.getAllProperties()) {
-                if (ValidationUtils.isDsNodeParam(prop.getKey())) {
+                if (ValidationUtils.isDsNodeParam(prop.getKey().folded())) {
                     if (prop.getValue().trim().equalsIgnoreCase(oldName)) {
                         addValueSpanReplacement(replacements, lines, prop, oldName, newName);
                     }
-                } else if (REGULATED_KEY.equals(prop.getKey()) && bareName.matcher(prop.getValue()).find()) {
+                } else if (prop.getKey().is(REGULATED_KEY) && bareName.matcher(prop.getValue()).find()) {
                     addValueMatches(replacements, lines, prop, bareName, newName);
                 }
             }
@@ -326,7 +326,7 @@ public class CommandExecutor {
 
         // 4. node.NodeName.property in expressions: node, [var.*], [ras.*] and [fn] values
         for (INIModelParser.Section section : parsedModel.getAllSections()) {
-            if (section.getName().equals("data")) continue;
+            if (section.getName().is("data")) continue;
 
             for (INIModelParser.Property prop : section.getAllProperties()) {
                 if (nodeRefPattern.matcher(prop.getValue()).find()) {
@@ -484,7 +484,7 @@ public class CommandExecutor {
 
         // Property values (e.g., data.patterns_csv.by_name.pattern_1 in node, var, ras and fn expressions)
         for (INIModelParser.Section section : parsedModel.getAllSections()) {
-            if (section.getName().equals("data")) continue;
+            if (section.getName().is("data")) continue;
 
             for (INIModelParser.Property prop : section.getAllProperties()) {
                 // Check if this property value contains a reference to the old name

@@ -6,10 +6,10 @@ import com.kalix.ide.linter.parsing.INIModelParser;
 import com.kalix.ide.linter.utils.ValidationUtils;
 import com.kalix.ide.linter.model.ValidationResult;
 import com.kalix.ide.linter.model.ValidationRule;
+import com.kalix.ide.utils.Name;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.regex.Pattern;
 
 /**
@@ -39,10 +39,10 @@ public class CropSectionValidator implements ValidationStrategy {
 
     @Override
     public void validate(INIModelParser.ParsedModel model, LinterSchema schema, ValidationResult result, java.io.File baseDirectory) {
-        for (Map.Entry<String, INIModelParser.Section> entry : model.getSections().entrySet()) {
-            String sectionName = entry.getKey();
-            if (sectionName.startsWith("crop.")) {
-                validateCropSection(entry.getValue().getWrittenName(), entry.getValue(), result);
+        for (INIModelParser.Section section : model.getSections().values()) {
+            Name sectionName = section.getName();
+            if (sectionName.folded().startsWith("crop.")) {
+                validateCropSection(sectionName.written(), section, result);
             }
         }
         for (INIModelParser.NodeSection node : model.getAllNodeSections()) {
@@ -61,7 +61,7 @@ public class CropSectionValidator implements ValidationStrategy {
         java.util.Map<Integer, java.util.Set<String>> slots = new java.util.TreeMap<>();
         java.util.Map<Integer, Integer> slotLines = new java.util.HashMap<>();
         for (INIModelParser.Property prop : node.getProperties().values()) {
-            String key = prop.getKey();
+            String key = prop.getKey().folded();
             if (key.equals("fallow")) {
                 checkCropDeclared(prop, "the fallow", model, result);
                 continue;
@@ -100,7 +100,7 @@ public class CropSectionValidator implements ValidationStrategy {
 
     private void checkCropDeclared(INIModelParser.Property prop, String what, INIModelParser.ParsedModel model, ValidationResult result) {
         String name = prop.getValue().trim();
-        if (!model.getSections().containsKey("crop." + name)) {
+        if (!model.getSections().contains("crop." + name)) {
             result.addIssue(prop.getLineNumber(), "No crop '" + name + "' is declared for " + what + " (a [crop." + name + "] section)",
                     ValidationRule.Severity.ERROR, "undeclared_crop");
         }
@@ -124,7 +124,7 @@ public class CropSectionValidator implements ValidationStrategy {
         boolean hasKc = false;
         for (INIModelParser.Property prop : section.getProperties().values()) {
             String value = prop.getValue().trim();
-            switch (prop.getKey()) {
+            switch (prop.getKey().folded()) {
                 case "root_depth":
                     hasRootDepth = true;
                     if (!isFiniteNumber(value) || Double.parseDouble(value) <= 0) {
@@ -178,7 +178,7 @@ public class CropSectionValidator implements ValidationStrategy {
                     break;
                 default:
                     result.addIssue(prop.getLineNumber(),
-                            "Unexpected property '" + prop.getWrittenKey() + "' in [" + sectionName
+                            "Unexpected property '" + prop.getKey() + "' in [" + sectionName
                                     + "] (allowed: root_depth, initial_root_depth, p, kcb, season_len)",
                             ValidationRule.Severity.ERROR, "unexpected_crop_property");
                     break;

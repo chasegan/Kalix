@@ -1225,7 +1225,7 @@ public class FunctionExpressionValidator {
             // A name that matches an [acc.<name>] section header is a group, so
             // the aggregate field set applies; anything else is an account name.
             boolean isGroup = context.getModel() != null
-                    && context.getModel().getSections().containsKey("acc." + segments[1].toLowerCase());
+                    && context.getModel().getSections().contains("acc." + segments[1].toLowerCase());
             java.util.Set<String> allowed = isGroup ? ACCOUNT_GROUP_FIELDS : ACCOUNT_FIELDS;
 
             if (!allowed.contains(segments[2].toLowerCase())) {

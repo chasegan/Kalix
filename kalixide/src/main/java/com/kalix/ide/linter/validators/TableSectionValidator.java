@@ -6,10 +6,10 @@ import com.kalix.ide.linter.parsing.INIModelParser;
 import com.kalix.ide.linter.utils.ValidationUtils;
 import com.kalix.ide.linter.model.ValidationResult;
 import com.kalix.ide.linter.model.ValidationRule;
+import com.kalix.ide.utils.Name;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 
 /**
  * Validates [table.*] lookup table sections.
@@ -33,10 +33,10 @@ public class TableSectionValidator implements ValidationStrategy {
 
     @Override
     public void validate(INIModelParser.ParsedModel model, LinterSchema schema, ValidationResult result, java.io.File baseDirectory) {
-        for (Map.Entry<String, INIModelParser.Section> entry : model.getSections().entrySet()) {
-            String sectionName = entry.getKey();
-            if (sectionName.startsWith("table.")) {
-                validateTableSection(entry.getValue().getWrittenName(), entry.getValue(), result);
+        for (INIModelParser.Section section : model.getSections().values()) {
+            Name sectionName = section.getName();
+            if (sectionName.folded().startsWith("table.")) {
+                validateTableSection(sectionName.written(), section, result);
             }
         }
     }
@@ -60,7 +60,7 @@ public class TableSectionValidator implements ValidationStrategy {
         INIModelParser.Property valuesProp = null;
         INIModelParser.Property bilinearTrueProp = null;
         for (INIModelParser.Property prop : section.getProperties().values()) {
-            switch (prop.getKey()) {
+            switch (prop.getKey().folded()) {
                 case "n_cols":
                     try {
                         nCols = Integer.parseInt(prop.getValue().trim());
@@ -93,7 +93,7 @@ public class TableSectionValidator implements ValidationStrategy {
                     break;
                 default:
                     result.addIssue(prop.getLineNumber(),
-                            "Unexpected property '" + prop.getWrittenKey() + "' in [" + sectionName
+                            "Unexpected property '" + prop.getKey() + "' in [" + sectionName
                                     + "] (allowed: values, n_cols, bilinear)",
                             ValidationRule.Severity.ERROR, "unexpected_table_property");
                     break;

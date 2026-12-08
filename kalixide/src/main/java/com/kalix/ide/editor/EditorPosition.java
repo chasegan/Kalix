@@ -190,7 +190,7 @@ public final class EditorPosition {
         for (INIModelParser.Section s : model.getSections().values()) {
             int start0 = s.getStartLine() - 1;  // parser is 1-based; we use 0-based here
             if (start0 <= lineNumber && start0 > bestStart) {
-                found = s.getName();
+                found = s.getName().folded();
                 bestStart = start0;
             }
         }

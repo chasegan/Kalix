@@ -89,7 +89,7 @@ public class ContextDetector {
         // The node name as its header spells it; the section name is folded.
         INIModelParser.Section section = parsedModel != null ? parsedModel.getSections().get(sectionName) : null;
         builder.nodeName(section instanceof INIModelParser.NodeSection node
-            ? node.getNodeName() : sectionName.substring(NODE_SECTION_PREFIX.length()));
+            ? node.getNodeName().written() : sectionName.substring(NODE_SECTION_PREFIX.length()));
         if (position.getNodeType() != null) {
             builder.nodeType(position.getNodeType());
         }

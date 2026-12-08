@@ -52,11 +52,11 @@ public class SectionValidator implements ValidationStrategy {
             return;
         }
         for (INIModelParser.Property property : section.getAllProperties()) {
-            String key = property.getKey();
+            String key = property.getKey().folded();
             String name = key.startsWith(CONST_PREFIX) ? key.substring(CONST_PREFIX.length()) : key;
             if (!CONSTANT_NAME.matcher(name).matches()) {
                 result.addIssue(property.getLineNumber(),
-                    "Invalid constant name '" + property.getWrittenKey() + "' (after const., start with a letter;"
+                    "Invalid constant name '" + property.getKey() + "' (after const., start with a letter;"
                         + " use letters, digits, underscores and dots, not ending in a dot)",
                     rule != null ? rule.getSeverity() : ValidationRule.Severity.ERROR, "invalid_constant_name");
             }
@@ -70,9 +70,9 @@ public class SectionValidator implements ValidationStrategy {
             return;
         }
         for (INIModelParser.Section section : model.getAllSections()) {
-            if (NAMED_PREFIXES.contains(section.getName())) {
+            if (NAMED_PREFIXES.contains(section.getName().folded())) {
                 result.addIssue(section.getStartLine(),
-                    "[" + section.getWrittenName() + "] has no name after the dot",
+                    "[" + section.getName() + "] has no name after the dot",
                     rule != null ? rule.getSeverity() : ValidationRule.Severity.ERROR, "empty_section_name");
             }
         }
@@ -86,7 +86,7 @@ public class SectionValidator implements ValidationStrategy {
         }
         ValidationRule.Severity severity = rule != null ? rule.getSeverity() : ValidationRule.Severity.ERROR;
         for (INIModelParser.Section section : model.getAllSections()) {
-            String name = section.getName();
+            String name = section.getName().folded();
             if (!KEYED_SECTIONS.contains(name) && KEYED_PREFIXES.stream().noneMatch(name::startsWith)) {
                 continue;
             }
@@ -115,18 +115,18 @@ public class SectionValidator implements ValidationStrategy {
      */
     private static void validateKnownSections(INIModelParser.ParsedModel model, LinterSchema schema, ValidationResult result) {
         ValidationRule rule = schema.getValidationRule("unknown_section");
-        if ((rule != null && !rule.isEnabled()) || !model.getSections().containsKey("kalix")) {
+        if ((rule != null && !rule.isEnabled()) || !model.getSections().contains("kalix")) {
             return;
         }
         ValidationRule.Severity severity = rule != null ? rule.getSeverity() : ValidationRule.Severity.ERROR;
         for (INIModelParser.Section section : model.getAllSections()) {
-            String name = section.getName();
+            String name = section.getName().folded();
             if (isKnownSection(name)) {
                 continue;
             }
             String message = name.equals("inputs")
                 ? "The [inputs] section was renamed to [data]; rename the header"
-                : "Unknown section [" + section.getWrittenName() + "]";
+                : "Unknown section [" + section.getName() + "]";
             result.addIssue(section.getStartLine(), message, severity, "unknown_section");
         }
     }
@@ -151,13 +151,13 @@ public class SectionValidator implements ValidationStrategy {
         }
         ValidationRule.Severity severity = rule != null ? rule.getSeverity() : ValidationRule.Severity.ERROR;
         for (INIModelParser.Section section : model.getAllSections()) {
-            if (!section.getName().equals("kalix")) {
+            if (!section.getName().is("kalix")) {
                 continue;
             }
             for (INIModelParser.Property property : section.getAllProperties()) {
-                if (!KALIX_KEYS.contains(property.getKey())) {
+                if (!KALIX_KEYS.contains(property.getKey().folded())) {
                     result.addIssue(property.getLineNumber(),
-                        "Unexpected property '" + property.getWrittenKey() + "' in [" + section.getWrittenName()
+                        "Unexpected property '" + property.getKey() + "' in [" + section.getName()
                             + "] (it takes start, end and version)",
                         severity, "unknown_kalix_key");
                 }
@@ -165,7 +165,7 @@ public class SectionValidator implements ValidationStrategy {
             // A line with no '=' is a key with no value to the engine, and no key it takes
             for (INIModelParser.ListEntry bare : section.getBareLines()) {
                 result.addIssue(bare.lineNumber(),
-                    "Unexpected line '" + bare.text() + "' in [" + section.getWrittenName()
+                    "Unexpected line '" + bare.text() + "' in [" + section.getName()
                         + "] (it takes start, end and version, each as key = value)",
                     severity, "unknown_kalix_key");
             }

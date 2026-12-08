@@ -9,6 +9,7 @@ import com.kalix.ide.linter.schema.NodeTypeDefinition;
 import com.kalix.ide.linter.schema.ParameterDefinition;
 import com.kalix.ide.linter.schema.SectionDefinition;
 import com.kalix.ide.utils.EngineNames;
+import com.kalix.ide.utils.Name;
 import org.fife.ui.autocomplete.BasicCompletion;
 import org.fife.ui.autocomplete.Completion;
 import org.fife.ui.autocomplete.DefaultCompletionProvider;
@@ -401,7 +402,7 @@ public class KalixCompletionProvider extends DefaultCompletionProvider {
         }
 
         for (INIModelParser.NodeSection node : model.getNodes().values()) {
-            String nodeName = node.getNodeName();
+            String nodeName = node.getNodeName().written();
             String nodeType = node.getNodeType();
             if (nodeType == null) {
                 continue;
@@ -448,7 +449,7 @@ public class KalixCompletionProvider extends DefaultCompletionProvider {
         }
 
         for (INIModelParser.NodeSection node : model.getNodes().values()) {
-            String nodeName = node.getNodeName();
+            String nodeName = node.getNodeName().written();
             String nodeType = node.getNodeType();
 
             BasicCompletion completion = new BasicCompletion(this, nodeName,
@@ -474,7 +475,7 @@ public class KalixCompletionProvider extends DefaultCompletionProvider {
 
         // Offer all node.name.recorder combinations
         for (INIModelParser.NodeSection node : model.getNodes().values()) {
-            String nodeName = node.getNodeName();
+            String nodeName = node.getNodeName().written();
             String nodeType = node.getNodeType();
             if (nodeType == null) {
                 continue;
@@ -515,7 +516,7 @@ public class KalixCompletionProvider extends DefaultCompletionProvider {
         for (INIModelParser.Property prop : fnSection.getAllProperties()) {
             // Offered as the definition spells it
             com.kalix.ide.linter.model.FnRegistry.Signature sig =
-                    com.kalix.ide.linter.model.FnRegistry.parseSignature(prop.getWrittenKey());
+                    com.kalix.ide.linter.model.FnRegistry.parseSignature(prop.getKey().written());
             if (sig.error() != null) {
                 continue; // malformed keys are reported by the linter
             }
@@ -530,17 +531,17 @@ public class KalixCompletionProvider extends DefaultCompletionProvider {
     }
 
     private void addVarSeriesCompletions(INIModelParser.ParsedModel model) {
-        for (Map.Entry<String, INIModelParser.Section> entry : model.getSections().entrySet()) {
-            String sectionName = entry.getKey();
-            if (!sectionName.equals("var") && !sectionName.startsWith("var.")) {
+        for (INIModelParser.Section section : model.getSections().values()) {
+            Name sectionName = section.getName();
+            if (!sectionName.is("var") && !sectionName.folded().startsWith("var.")) {
                 continue;
             }
             // Offered as the definition spells it
-            String writtenName = entry.getValue().getWrittenName();
-            String blockName = sectionName.equals("var") ? "" : writtenName.substring("var.".length());
-            for (INIModelParser.Property prop : entry.getValue().getAllProperties()) {
-                String key = prop.getWrittenKey();
-                if (prop.getKey().equals("phase")) {
+            String writtenName = sectionName.written();
+            String blockName = sectionName.is("var") ? "" : writtenName.substring("var.".length());
+            for (INIModelParser.Property prop : section.getAllProperties()) {
+                String key = prop.getKey().written();
+                if (prop.getKey().is("phase")) {
                     continue; // 'phase' is configuration, not a series
                 }
                 String completionText = "var." + blockName + "." + key;
@@ -554,15 +555,15 @@ public class KalixCompletionProvider extends DefaultCompletionProvider {
     }
 
     private void addTableCompletions(INIModelParser.ParsedModel model) {
-        for (Map.Entry<String, INIModelParser.Section> entry : model.getSections().entrySet()) {
-            String sectionName = entry.getKey();
-            if (!sectionName.startsWith("table.")) {
+        for (INIModelParser.Section section : model.getSections().values()) {
+            Name sectionName = section.getName();
+            if (!sectionName.folded().startsWith("table.")) {
                 continue;
             }
             // Offered as the definition spells it
-            String tableName = entry.getValue().getWrittenName().substring("table.".length());
+            String tableName = sectionName.written().substring("table.".length());
             String reference = "table." + tableName;
-            boolean is2d = tableIs2d(entry.getValue());
+            boolean is2d = tableIs2d(section);
             String callSignature = is2d
                     ? reference + "(col_key, row_key)"
                     : reference + "(x)";
@@ -571,7 +572,7 @@ public class KalixCompletionProvider extends DefaultCompletionProvider {
                     null,
                     "<html><b>" + callSignature + "</b>"
                             + "<br><br>Lookup table: " + tableName
-                            + "<br>Shape: " + tableShape(is2d, entry.getValue())
+                            + "<br>Shape: " + tableShape(is2d, section)
                             + "</html>");
             addCompletion(completion);
         }

@@ -1,5 +1,6 @@
 package com.kalix.ide.linter.parsing;
 
+import com.kalix.ide.utils.Name;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -40,7 +41,7 @@ class INIModelParserCommentGrammarTest {
     @Test
     void headerCommentMayContainBracketsAndEquals() {
         INIModelParser.ParsedModel parsed = INIModelParser.parse("[node.a] # see [node.b], x = 1\ntype = gr4j\n");
-        assertEquals(List.of("node.a"), List.copyOf(parsed.getSections().keySet()));
+        assertEquals(List.of("node.a"), parsed.getSections().names().stream().map(Name::folded).toList());
         assertEquals("gr4j", parsed.getNodes().get("a").getNodeType());
     }
 
@@ -105,7 +106,7 @@ class INIModelParserCommentGrammarTest {
         assertTrue(issues.stream().allMatch(i -> INIModelParser.RULE_MALFORMED_SECTION_HEADER.equals(i.ruleName())));
 
         // The properties after a malformed header belong to nobody.
-        assertEquals(List.of("node.a"), List.copyOf(parsed.getSections().keySet()));
+        assertEquals(List.of("node.a"), parsed.getSections().names().stream().map(Name::folded).toList());
         assertEquals("gr4j", parsed.getNodes().get("a").getNodeType());
         assertNull(parsed.getNodes().get("a").getProperties().get("type_from_b"));
         assertEquals(1, parsed.getNodes().get("a").getProperties().size());
