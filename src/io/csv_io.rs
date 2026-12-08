@@ -321,13 +321,16 @@ fn read_ts_records<R: Read>(
     }
 
     // A quote that never closes makes the rest of the file one cell of the first row.
-    // Said as such, rather than as a file with no data.
+    // Said as such, rather than as a file with no data. A header-only file with a closed
+    // quote across lines looks the same, so the message says "probably".
     if row_timestamps.is_empty() {
-        if let Some(i) = first_row.iter().position(|cell| cell.contains('\n') || cell.contains('\r')) {
+        // Named by how it starts, not numbered: other messages count only the data columns
+        if let Some(cell) = first_row.iter().find(|cell| cell.contains('\n') || cell.contains('\r')) {
+            let start = cell.lines().next().unwrap_or("");
             return Err(KalixIoError::Parse(format!(
-                "The first row of '{}' has a quote in column {} that is never closed, \
-                 so the rest of the file was read as part of that row",
-                filename, i + 1
+                "'{}' has no data rows, and the quoted value \"{}\" in its first row \
+                 runs over more than one line, so its quote is probably never closed",
+                filename, start
             )));
         }
     }

@@ -549,5 +549,6 @@ fn test_unclosed_header_quote_is_named() {
     let path = write_temp_csv("flows.csv", "date,\"flow,rain\n2000-01-01,1,2\n2000-01-02,1,2\n");
     let Err(err) = crate::io::csv_io::read_ts(&path) else { panic!("an unclosed quote must be refused") };
     assert!(err.to_string().contains(
-        "has a quote in column 2 that is never closed, so the rest of the file was read as part of that row"), "{err}");
+        "has no data rows, and the quoted value \"flow,rain\" in its first row runs over more than one line, \
+         so its quote is probably never closed"), "{err}");
 }
