@@ -244,7 +244,7 @@ public class FunctionExpressionValidator {
             parser.allowLateThis = true;
             parser.programLocals = new HashSet<>();
             for (String p : params) {
-                parser.programLocals.add(Name.fold(p));
+                parser.programLocals.add(Name.of(p));
             }
             if (trimmed.startsWith("{")) {
                 parser.parseProgram(errors);
@@ -741,7 +741,7 @@ public class FunctionExpressionValidator {
         /** Non-null while validating a program block or fn body: the bare
          *  local/parameter names (lowercased) assigned so far. Bare
          *  identifiers resolve against this set instead of erroring. */
-        Set<String> programLocals;
+        Set<Name> programLocals;
 
         /** True when validating a [fn] body: 'this.' is late-bound to the
          *  calling node, so context checks are suppressed. */
@@ -846,7 +846,7 @@ public class FunctionExpressionValidator {
                     advance(); // name
                     advance(); // =
                     parseExpression(errors);
-                    programLocals.add(lower);
+                    programLocals.add(Name.of(name));
                     if (!consumeStatementTerminator(errors, "assignment to '" + name + "'")) {
                         return;
                     }
@@ -1069,8 +1069,7 @@ public class FunctionExpressionValidator {
                 if (peek().type == TokenType.LPAREN) {
                     parseFunctionCall(errors);
                 } else if (programLocals != null) {
-                    String lower = Name.fold(current.value);
-                    if (!programLocals.contains(lower)) {
+                    if (!programLocals.contains(Name.of(current.value))) {
                         errors.add("Local variable '" + current.value
                                 + "' is used before it is assigned (locals must be assigned above their first use; model references need a namespace prefix like data. or node.)");
                     }
@@ -1129,7 +1128,7 @@ public class FunctionExpressionValidator {
             // Validate existence and arity against the model when available
             if (tableName != null && context.getModel() != null) {
                 INIModelParser.Section tableSection =
-                        context.getModel().getSections().get("table." + Name.fold(tableName));
+                        context.getModel().getSections().get("table." + tableName);
                 if (tableSection == null) {
                     errors.add("Unknown table: '" + tableRef + "' (no [table." + Name.fold(tableName)
                             + "] section is defined)");
@@ -1194,7 +1193,7 @@ public class FunctionExpressionValidator {
 
             // Validate existence and arity against the shared [fn] registry.
             if (fnName != null && context.getModel() != null) {
-                Integer expectedArgs = context.getFnRegistry().arity(Name.fold(fnName));
+                Integer expectedArgs = context.getFnRegistry().arity(fnName);
                 if (expectedArgs == null) {
                     errors.add("Unknown function '" + fnRef + "' (no matching definition in the [fn] section)");
                 } else if (argCount != expectedArgs) {
@@ -1226,7 +1225,7 @@ public class FunctionExpressionValidator {
             // A name that matches an [acc.<name>] section header is a group, so
             // the aggregate field set applies; anything else is an account name.
             boolean isGroup = context.getModel() != null
-                    && context.getModel().getSections().contains("acc." + Name.fold(segments[1]));
+                    && context.getModel().getSections().contains("acc." + segments[1]);
             java.util.Set<String> allowed = isGroup ? ACCOUNT_GROUP_FIELDS : ACCOUNT_FIELDS;
 
             if (!allowed.contains(Name.fold(segments[2]))) {

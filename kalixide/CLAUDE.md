@@ -249,9 +249,21 @@ an input alias) are matched ignoring case, as the engine matches them.
   this way, so each reader has to choose: `written()` to show or edit, `name.is("type")`
   or `switch (name.folded())` to compare with one of Kalix's own lowercase words, and
   `equals` to compare two names.
-- Never fold a name by hand (`toLowerCase`, `equalsIgnoreCase`, `Name.fold` at a call
-  site), and never compare two `folded()` strings. The next reader will not know to do
-  the same.
+- Never compare two names, or key a map or set by one, with a hand-folded `String`
+  (`toLowerCase`, `equalsIgnoreCase`, two `folded()` strings). The next reader will not
+  know to do the same. `Name.fold` is for comparing text with one of Kalix's own
+  lowercase words, and for a name put into a message in lowercase.
+- A `Name` never equals a `String`, and `Set<Name>.contains(aString)` compiles and finds
+  nothing. Only `NameMap` refuses a `String` at compile time, so take care with sets.
+- Three places hold names as `String`s on purpose:
+  - The schematic's model (`HydrologicalModel`, `ModelNode`, `ModelLink`, selection sets,
+    link ids) compares names exactly. That is sound because `ModelParser.spelledAsDefined`
+    respells every link end as its node's header spells it, so each node has one spelling
+    there.
+  - `EditorPosition`, `ContextDetector` and the parameter sheet carry a section name
+    already folded.
+  - `NodeSectionLocator`'s records give names as written. Code that compares one makes
+    a `Name` at the comparison (`Name.of(ref.target())`).
 
 Key files: `Name.java`, `NameMap.java`, `INIModelParser.java`
 

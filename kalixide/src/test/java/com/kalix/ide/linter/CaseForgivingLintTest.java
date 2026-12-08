@@ -95,16 +95,50 @@ class CaseForgivingLintTest {
         """;
 
     /**
+     * Capital I where the linter reports something: a function that calls itself, a
+     * local named for a builtin, and account and RAS fields.
+     */
+    private static final String CAPITAL_I_ISSUES_MODEL = """
+        [kalix]
+        start = 2020-01-01
+        end = 2020-01-10
+
+        [fn]
+        SPIN(XI) = FN.SPIN(XI)
+        SHADOW(XI) = { IF = XI; IF }
+
+        [node.src]
+        loc = 0, 0
+        type = inflow
+        inflow = acc.MINE.INITIAL + acc.MINE.BOGUS_I + ras.RESET_I.FIRED + ras.RESET_I.BOGUS_I
+        ds_1 = sink
+
+        [node.sink]
+        loc = 0, 10
+        type = blackhole
+
+        [outputs]
+        node.src.dsflow
+        """;
+
+    private static List<String> messages(String ini) {
+        return lint(ini).stream().map(issue -> issue.getLineNumber() + ": " + issue.getMessage()).toList();
+    }
+
+    /**
      * Under a Turkish locale {@code String.toLowerCase()} turns {@code I} into a
      * dotless {@code \u0131}, so a name folded that way stops matching.
      */
     @Test
     void aModelLintsTheSameUnderATurkishDefaultLocale() {
         assertEquals(List.of(), lint(CAPITAL_I_MODEL));
+        List<String> issues = messages(CAPITAL_I_ISSUES_MODEL);
+        assertTrue(issues.stream().anyMatch(m -> m.contains("'if'")), issues.toString());
         Locale saved = Locale.getDefault();
         try {
             Locale.setDefault(Locale.forLanguageTag("tr-TR"));
             assertEquals(List.of(), lint(CAPITAL_I_MODEL));
+            assertEquals(issues, messages(CAPITAL_I_ISSUES_MODEL));
         } finally {
             Locale.setDefault(saved);
         }
