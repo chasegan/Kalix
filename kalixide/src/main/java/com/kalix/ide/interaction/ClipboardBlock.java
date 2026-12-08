@@ -1,11 +1,11 @@
 package com.kalix.ide.interaction;
 
 import com.kalix.ide.model.NodeSectionLocator;
-import com.kalix.ide.utils.EngineNames;
+import com.kalix.ide.utils.Name;
+import com.kalix.ide.utils.NameMap;
 
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -39,15 +39,15 @@ final class ClipboardBlock {
      * @param copiedNames   the names being pasted
      */
     static String copySuffix(Collection<String> existingNames, Collection<String> copiedNames) {
-        Set<String> taken = new HashSet<>();
+        Set<Name> taken = new HashSet<>();
         for (String name : existingNames) {
-            taken.add(EngineNames.nodeKey(name));
+            taken.add(Name.of(name));
         }
         for (int n = 1; ; n++) {
             String suffix = "_copy" + n;
             boolean clash = false;
             for (String name : copiedNames) {
-                if (taken.contains(EngineNames.nodeKey(name + suffix))) {
+                if (taken.contains(Name.of(name + suffix))) {
                     clash = true;
                     break;
                 }
@@ -106,11 +106,11 @@ final class ClipboardBlock {
         List<String> replacements = new ArrayList<>();
 
         // Links name their targets in any case.
-        Map<String, String> renamesByKey = new HashMap<>();
-        renames.forEach((name, renamed) -> renamesByKey.put(EngineNames.nodeKey(name), renamed));
+        NameMap<String> renamesByName = new NameMap<>();
+        renames.forEach((name, renamed) -> renamesByName.put(Name.of(name), renamed));
 
         NodeSectionLocator.NodeSection section = NodeSectionLocator.find(sectionText, ownName);
-        String newOwnName = renamesByKey.get(EngineNames.nodeKey(ownName));
+        String newOwnName = renamesByName.get(Name.of(ownName));
         if (section != null && newOwnName != null) {
             // Only the name is replaced: the header's prefix and spacing stay as written.
             int at = NodeSectionLocator.headerNameOffset(sectionText, section);
@@ -121,7 +121,7 @@ final class ClipboardBlock {
         }
 
         for (NodeSectionLocator.DsReference ref : NodeSectionLocator.findDsReferences(sectionText)) {
-            String newTarget = renamesByKey.get(EngineNames.nodeKey(ref.target()));
+            String newTarget = renamesByName.get(Name.of(ref.target()));
             if (newTarget == null) {
                 continue;
             }

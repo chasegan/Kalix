@@ -2,12 +2,11 @@ package com.kalix.ide.model;
 
 import com.kalix.ide.linter.parsing.AnnotationKey;
 import com.kalix.ide.linter.parsing.IniSyntax;
-import com.kalix.ide.utils.EngineNames;
+import com.kalix.ide.utils.Name;
+import com.kalix.ide.utils.NameMap;
 
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 
 /**
  * Parses INI format hydrological model definitions into simplified data model.
@@ -47,7 +46,7 @@ public class ModelParser {
      * Parse INI model text and extract nodes and links.
      */
     public static ParseResult parse(String iniText) {
-        Map<String, ModelNode> nodes = new LinkedHashMap<>();
+        NameMap<ModelNode> nodes = new NameMap<>();
         List<ModelLink> links = new ArrayList<>();
 
         String currentNodeName = null;
@@ -164,15 +163,15 @@ public class ModelParser {
         return new ParseResult(new ArrayList<>(nodes.values()), spelledAsDefined(links, nodes));
     }
 
-    /** Adds a node under its folded name; a later definition replaces an earlier one. */
-    private static void addNode(Map<String, ModelNode> nodes, ModelNode node) {
-        String key = EngineNames.nodeKey(node.getName());
-        nodes.remove(key);
-        nodes.put(key, node);
+    /** Adds a node under its name; a later definition replaces an earlier one and takes the last place. */
+    private static void addNode(NameMap<ModelNode> nodes, ModelNode node) {
+        Name name = Name.of(node.getName());
+        nodes.remove(name);
+        nodes.put(name, node);
     }
 
     /** The links with each end named as its node's header spells it, so names compare exactly. */
-    private static List<ModelLink> spelledAsDefined(List<ModelLink> links, Map<String, ModelNode> nodes) {
+    private static List<ModelLink> spelledAsDefined(List<ModelLink> links, NameMap<ModelNode> nodes) {
         List<ModelLink> spelled = new ArrayList<>(links.size());
         for (ModelLink link : links) {
             String upstream = definedName(link.getUpstreamTerminus(), nodes);
@@ -183,8 +182,8 @@ public class ModelParser {
         return spelled;
     }
 
-    private static String definedName(String name, Map<String, ModelNode> nodes) {
-        ModelNode node = nodes.get(EngineNames.nodeKey(name));
+    private static String definedName(String name, NameMap<ModelNode> nodes) {
+        ModelNode node = nodes.get(Name.of(name));
         return node != null ? node.getName() : name;
     }
 

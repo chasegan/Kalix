@@ -9,6 +9,7 @@ import com.kalix.ide.model.SectionSplice;
 import com.kalix.ide.model.NodeSectionLocator;
 import com.kalix.ide.utils.DialogUtils;
 import com.kalix.ide.utils.EngineNames;
+import com.kalix.ide.utils.Name;
 import org.fife.ui.rsyntaxtextarea.RSyntaxTextArea;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -72,10 +73,10 @@ public class CommandExecutor {
                     return EngineNames.NODE_NAME_RULE;
                 }
                 // A change of case alone is a rename of the same node, not a clash.
-                String newKey = EngineNames.nodeKey(trimmed);
+                Name renamed = Name.of(trimmed);
                 boolean taken = parsedModel.getAllNodeSections().stream()
-                    .map(node -> EngineNames.nodeKey(node.getNodeName().written()))
-                    .anyMatch(key -> key.equals(newKey) && !key.equals(EngineNames.nodeKey(oldName)));
+                    .map(INIModelParser.NodeSection::getNodeName)
+                    .anyMatch(name -> name.equals(renamed) && !name.equals(Name.of(oldName)));
                 if (taken) {
                     return "A node named '" + trimmed + "' already exists";
                 }
@@ -302,11 +303,12 @@ public class CommandExecutor {
         // 2. Downstream links (ds_1, ds_2, ...) and regulated pathways name the node bare
         Pattern bareName = Pattern.compile("(?<![A-Za-z0-9_.])" + Pattern.quote(oldName) + "(?![A-Za-z0-9_.])",
             Pattern.CASE_INSENSITIVE);
+        Name oldNode = Name.of(oldName);
         for (INIModelParser.NodeSection section : parsedModel.getAllNodeSections()) {
             for (INIModelParser.Property prop : section.getAllProperties()) {
                 if (ValidationUtils.isDsNodeParam(prop.getKey().folded())) {
-                    if (prop.getValue().trim().equalsIgnoreCase(oldName)) {
-                        addValueSpanReplacement(replacements, lines, prop, oldName, newName);
+                    if (Name.of(prop.getValue().trim()).equals(oldNode)) {
+                        addValueSpanReplacement(replacements, lines, prop, oldNode, newName);
                     }
                 } else if (prop.getKey().is(REGULATED_KEY) && bareName.matcher(prop.getValue()).find()) {
                     addValueMatches(replacements, lines, prop, bareName, newName);
@@ -509,7 +511,7 @@ public class CommandExecutor {
      * The key and any comment are untouchable by construction.
      */
     private void addValueSpanReplacement(List<TextReplacement> replacements, String[] lines,
-                                         INIModelParser.Property prop, String oldName, String newName) {
+                                         INIModelParser.Property prop, Name oldName, String newName) {
         for (int lineNumber = prop.getLineNumber(); lineNumber <= prop.getLastLineNumber(); lineNumber++) {
             String line = lineAt(lines, lineNumber);
             int from = valueStartColumn(line, lineNumber == prop.getLineNumber());
@@ -525,7 +527,7 @@ public class CommandExecutor {
             }
             if (from < end) {
                 String value = line.substring(from, end);
-                if (value.equalsIgnoreCase(oldName)) {
+                if (Name.of(value).equals(oldName)) {
                     replacements.add(new TextReplacement(lineNumber, from, value, newName));
                 }
                 return;
@@ -885,13 +887,13 @@ public class CommandExecutor {
      * up to date.</p>
      */
     static String uniqueNodeName(String templateId, String text) {
-        Set<String> taken = new HashSet<>();
+        Set<Name> taken = new HashSet<>();
         for (NodeSectionLocator.NodeSection section : NodeSectionLocator.findAll(text)) {
-            taken.add(EngineNames.nodeKey(section.nodeName()));
+            taken.add(Name.of(section.nodeName()));
         }
         int suffix = 1;
         String candidate = templateId + "_" + suffix;
-        while (taken.contains(EngineNames.nodeKey(candidate))) {
+        while (taken.contains(Name.of(candidate))) {
             suffix++;
             candidate = templateId + "_" + suffix;
         }
@@ -1022,9 +1024,10 @@ public class CommandExecutor {
      * change nothing.
      */
     static TextEdit dsValueReassignment(String text, String upstreamNode, String oldTarget, String newTarget) {
+        Name upstream = Name.of(upstreamNode);
+        Name target = Name.of(oldTarget);
         for (NodeSectionLocator.DsReference ref : NodeSectionLocator.findDsReferences(text)) {
-            if (!EngineNames.nodeKey(ref.sourceNode()).equals(EngineNames.nodeKey(upstreamNode))
-                    || !EngineNames.nodeKey(ref.target()).equals(EngineNames.nodeKey(oldTarget))) {
+            if (!Name.of(ref.sourceNode()).equals(upstream) || !Name.of(ref.target()).equals(target)) {
                 continue;
             }
             TextEdit edit = dsValueEdit(text.substring(ref.lineStart(), ref.lineEnd()), ref.lineStart(),

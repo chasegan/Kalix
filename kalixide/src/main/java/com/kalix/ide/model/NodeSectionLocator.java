@@ -2,7 +2,7 @@ package com.kalix.ide.model;
 
 import com.kalix.ide.linter.parsing.AnnotationKey;
 import com.kalix.ide.linter.parsing.IniSyntax;
-import com.kalix.ide.utils.EngineNames;
+import com.kalix.ide.utils.Name;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -166,9 +166,9 @@ public final class NodeSectionLocator {
         // Last wins: scan forward and keep overwriting, rather than returning the
         // first match. Expressed over findAll so there is exactly one grammar.
         NodeSection result = null;
-        String key = EngineNames.nodeKey(nodeName);
+        Name wanted = Name.of(nodeName);
         for (NodeSection section : findAll(text)) {
-            if (EngineNames.nodeKey(section.nodeName()).equals(key)) {
+            if (Name.of(section.nodeName()).equals(wanted)) {
                 result = section;
             }
         }

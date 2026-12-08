@@ -2,8 +2,8 @@ package com.kalix.ide.windows.optimisation;
 
 import com.kalix.ide.filedialog.KalixFileDialog;
 import com.kalix.ide.filedialog.FileDialogFilter;
-import com.kalix.ide.linter.parsing.IniSyntax;
 import com.kalix.ide.utils.DialogUtils;
+import com.kalix.ide.utils.Name;
 import javax.swing.BorderFactory;
 import javax.swing.DefaultCellEditor;
 import javax.swing.JButton;
@@ -210,12 +210,12 @@ public class ObjectiveConfigPanel extends JPanel {
     }
 
     private String nextDefaultName() {
-        Set<String> existing = new HashSet<>();
+        Set<Name> existing = new HashSet<>();
         for (int i = 0; i < termsTableModel.getRowCount(); i++) {
-            existing.add(IniSyntax.fold(termsTableModel.getRow(i).name));
+            existing.add(Name.of(termsTableModel.getRow(i).name));
         }
         int n = 1;
-        while (existing.contains("term" + n)) {
+        while (existing.contains(Name.of("term" + n))) {
             n++;
         }
         return "term" + n;
@@ -313,20 +313,20 @@ public class ObjectiveConfigPanel extends JPanel {
     private void revalidateExpression() {
         String expression = expressionField.getText();
         // Term names match ignoring case, as the engine reads them.
-        Set<String> definedTerms = new HashSet<>();
+        Set<Name> definedTerms = new HashSet<>();
         for (int i = 0; i < termsTableModel.getRowCount(); i++) {
-            definedTerms.add(IniSyntax.fold(termsTableModel.getRow(i).name));
+            definedTerms.add(Name.of(termsTableModel.getRow(i).name));
         }
 
         List<String> unknownIdentifiers = new ArrayList<>();
         Matcher m = IDENT_PATTERN.matcher(expression);
         while (m.find()) {
-            String ident = m.group();
-            if (RESERVED_IDENTIFIERS.contains(IniSyntax.fold(ident))) {
+            Name ident = Name.of(m.group());
+            if (RESERVED_IDENTIFIERS.contains(ident.folded())) {
                 continue;
             }
-            if (!definedTerms.contains(IniSyntax.fold(ident))) {
-                unknownIdentifiers.add(ident);
+            if (!definedTerms.contains(ident)) {
+                unknownIdentifiers.add(ident.written());
             }
         }
 
@@ -356,14 +356,14 @@ public class ObjectiveConfigPanel extends JPanel {
             return false;
         }
 
-        Set<String> names = new HashSet<>();
+        Set<Name> names = new HashSet<>();
         for (int i = 0; i < termsTableModel.getRowCount(); i++) {
             TermRow row = termsTableModel.getRow(i);
             if (row.name.isEmpty()) {
                 showError("Term name is required (row " + (i + 1) + ")");
                 return false;
             }
-            if (!names.add(IniSyntax.fold(row.name))) {
+            if (!names.add(Name.of(row.name))) {
                 showError("Duplicate term name: '" + row.name + "' (term names are not case sensitive)");
                 return false;
             }

@@ -5,6 +5,7 @@ import com.kalix.ide.linter.model.ValidationResult;
 import com.kalix.ide.linter.model.ValidationRule;
 import com.kalix.ide.linter.parsing.INIModelParser;
 import com.kalix.ide.linter.parsing.IniSyntax;
+import com.kalix.ide.utils.Name;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -104,7 +105,8 @@ public class ValidationUtils {
         if (varSection == null) {
             return VarRefStatus.UNKNOWN_BLOCK;
         }
-        boolean found = !"phase".equals(IniSyntax.fold(key)) && varSection.getProperties().contains(key);
+        Name series = Name.of(key);
+        boolean found = !series.is("phase") && varSection.getProperties().contains(series);
         return found ? VarRefStatus.OK : VarRefStatus.UNKNOWN_KEY;
     }
 

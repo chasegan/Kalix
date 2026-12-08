@@ -1,16 +1,15 @@
 package com.kalix.ide.linter.validators;
 
 import com.kalix.ide.linter.parsing.INIModelParser;
-import com.kalix.ide.linter.parsing.IniSyntax;
 import com.kalix.ide.linter.LinterSchema;
 import com.kalix.ide.linter.model.ValidationResult;
 import com.kalix.ide.linter.model.ValidationRule;
 import com.kalix.ide.utils.EngineNames;
+import com.kalix.ide.utils.Name;
 import com.kalix.ide.utils.NameMap;
 
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -132,9 +131,9 @@ public class UniqueNameValidator implements ValidationStrategy {
         if (rule != null && !rule.isEnabled()) return;
         ValidationRule.Severity severity = rule != null ? rule.getSeverity() : ValidationRule.Severity.WARNING;
 
-        Map<String, INIModelParser.ListEntry> first = new HashMap<>();
+        NameMap<INIModelParser.ListEntry> first = new NameMap<>();
         for (INIModelParser.ListEntry entry : model.getOutputReferenceEntries()) {
-            INIModelParser.ListEntry earlier = first.putIfAbsent(IniSyntax.fold(entry.text()), entry);
+            INIModelParser.ListEntry earlier = first.putIfAbsent(Name.of(entry.text()), entry);
             if (earlier != null && !earlier.text().equals(entry.text())) {
                 result.addIssue(entry.lineNumber(),
                               "'" + entry.text() + "' repeats '" + earlier.text() + "' (line " + earlier.lineNumber()
@@ -146,9 +145,9 @@ public class UniqueNameValidator implements ValidationStrategy {
 
     private static void checkEntries(List<INIModelParser.ListEntry> entries, String section,
                                      ValidationRule rule, ValidationResult result) {
-        Map<String, Integer> firstLine = new HashMap<>();
+        NameMap<Integer> firstLine = new NameMap<>();
         for (INIModelParser.ListEntry entry : entries) {
-            Integer earlier = firstLine.putIfAbsent(IniSyntax.fold(entry.text()), entry.lineNumber());
+            Integer earlier = firstLine.putIfAbsent(Name.of(entry.text()), entry.lineNumber());
             if (earlier != null) {
                 result.addIssue(entry.lineNumber(),
                               "Duplicate entry '" + entry.text() + "' in [" + section + "] (also listed on line " + earlier + ")",

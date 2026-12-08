@@ -2,7 +2,7 @@ package com.kalix.ide.managers;
 
 import com.kalix.ide.flowviz.data.LabelResolver;
 import com.kalix.ide.flowviz.data.SeriesRef;
-import com.kalix.ide.linter.parsing.IniSyntax;
+import com.kalix.ide.utils.Name;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -261,10 +261,10 @@ public class OutputsTreeBuilder {
      * Populates the tree for multiple sources (runs and/or datasets) using smart hybrid structure.
      */
     private void updateTreeMultiSource(DefaultMutableTreeNode root, List<Object> sources) {
-        // Map: folded series name -> the sources that have it, each with its own spelling.
+        // Map: series name -> the sources that have it, each with its own spelling.
         // Names match ignoring case across sources, as in the model; a series is shown as
         // first seen. A second spelling within one source is a series of its own.
-        Map<String, List<SourcedName>> seriesAvailability = new LinkedHashMap<>();
+        Map<SeriesKey, List<SourcedName>> seriesAvailability = new LinkedHashMap<>();
 
         boolean anyOutputs = false;
         for (Object source : sources) {
@@ -273,12 +273,12 @@ public class OutputsTreeBuilder {
                 anyOutputs = true;
                 for (String seriesName : matchingSeries(source, seriesNames)) {
                     List<SourcedName> sourced =
-                        seriesAvailability.computeIfAbsent(IniSyntax.fold(seriesName), k -> new ArrayList<>());
+                        seriesAvailability.computeIfAbsent(SeriesKey.shared(seriesName), k -> new ArrayList<>());
                     if (sourced.isEmpty() || sourced.get(sourced.size() - 1).source() != source) {
                         sourced.add(new SourcedName(source, seriesName));
                     } else if (!sourced.get(sourced.size() - 1).name().equals(seriesName)) {
-                        // A dataset holding Flow and flow: kept apart, under a key no fold gives
-                        seriesAvailability.computeIfAbsent(OWN_SPELLING + seriesName, k -> new ArrayList<>())
+                        // A dataset holding Flow and flow: kept apart, under a key of its own spelling
+                        seriesAvailability.computeIfAbsent(SeriesKey.ownSpelling(seriesName), k -> new ArrayList<>())
                             .add(new SourcedName(source, seriesName));
                     }
                 }
@@ -325,8 +325,19 @@ public class OutputsTreeBuilder {
         }
     }
 
-    /** Prefix of the availability key of a series kept under its exact spelling. */
-    private static final String OWN_SPELLING = "\0";
+    /**
+     * What the availability map is keyed by: a series name in any case, shared by every
+     * source that has it, or one exact spelling of a name kept apart from the shared one.
+     */
+    private record SeriesKey(Name name, String ownSpelling) {
+        static SeriesKey shared(String seriesName) {
+            return new SeriesKey(Name.of(seriesName), null);
+        }
+
+        static SeriesKey ownSpelling(String seriesName) {
+            return new SeriesKey(Name.of(seriesName), seriesName);
+        }
+    }
 
     /** A series as one source names it. */
     private record SourcedName(Object source, String name) {
@@ -355,10 +366,11 @@ public class OutputsTreeBuilder {
      * Finds or creates a child node with the given name.
      */
     private DefaultMutableTreeNode findOrCreateChild(DefaultMutableTreeNode parent, String childName) {
+        Name wanted = Name.of(childName);
         for (int i = 0; i < parent.getChildCount(); i++) {
             DefaultMutableTreeNode child = (DefaultMutableTreeNode) parent.getChildAt(i);
             Object userObject = child.getUserObject();
-            if (userObject instanceof String name && name.equalsIgnoreCase(childName)) {
+            if (userObject instanceof String name && Name.of(name).equals(wanted)) {
                 return child;
             }
         }

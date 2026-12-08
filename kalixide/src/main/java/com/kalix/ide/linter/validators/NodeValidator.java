@@ -9,6 +9,7 @@ import com.kalix.ide.linter.schema.DataType;
 import com.kalix.ide.linter.schema.NodeTypeDefinition;
 import com.kalix.ide.linter.schema.ParameterDefinition;
 import com.kalix.ide.linter.utils.ValidationUtils;
+import com.kalix.ide.utils.Name;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -420,7 +421,7 @@ public class NodeValidator implements ValidationStrategy {
             result.addIssue(prop.getLineNumber(), "'" + prop.getKey() + "' for node '" + node.getNodeName()
                 + "' takes one or two upstream node names, got " + names.size(),
                 ValidationRule.Severity.ERROR, "invalid_string_format");
-        } else if (names.size() == 2 && names.get(0).equalsIgnoreCase(names.get(1))) {
+        } else if (names.size() == 2 && Name.of(names.get(0)).equals(Name.of(names.get(1)))) {
             result.addIssue(prop.getLineNumber(), "'" + prop.getKey() + "' for node '" + node.getNodeName()
                 + "' names '" + names.get(1) + "' twice (names are not case sensitive)",
                 ValidationRule.Severity.ERROR, "invalid_string_format");

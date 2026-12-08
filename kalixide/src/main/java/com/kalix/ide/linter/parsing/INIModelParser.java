@@ -509,22 +509,20 @@ public class INIModelParser {
      */
     public static Map<String, List<Integer>> findDuplicateNodes(ParsedModel model) {
         Map<String, List<Integer>> duplicates = new HashMap<>();
-        Map<String, List<Integer>> nodeLines = new HashMap<>();
-        Map<String, String> firstSpelling = new HashMap<>();
+        // A NameMap keeps each name under its first spelling
+        NameMap<List<Integer>> nodeLines = new NameMap<>();
 
         // Collect all node sections including duplicates
         for (NodeSection node : model.getAllNodeSections()) {
-            String key = EngineNames.nodeKey(node.getNodeName().written());
-            firstSpelling.putIfAbsent(key, node.getNodeName().written());
-            nodeLines.computeIfAbsent(key, k -> new ArrayList<>()).add(node.getStartLine());
+            nodeLines.computeIfAbsent(node.getNodeName(), k -> new ArrayList<>()).add(node.getStartLine());
         }
 
         // Find nodes that appear more than once
-        for (Map.Entry<String, List<Integer>> entry : nodeLines.entrySet()) {
-            if (entry.getValue().size() > 1) {
-                duplicates.put(firstSpelling.get(entry.getKey()), entry.getValue());
+        nodeLines.forEach((name, lines) -> {
+            if (lines.size() > 1) {
+                duplicates.put(name.written(), lines);
             }
-        }
+        });
 
         return duplicates;
     }

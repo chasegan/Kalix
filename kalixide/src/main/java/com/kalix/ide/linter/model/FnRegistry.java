@@ -3,18 +3,19 @@ package com.kalix.ide.linter.model;
 import com.kalix.ide.language.ExpressionLanguage;
 import com.kalix.ide.linter.parsing.INIModelParser;
 import com.kalix.ide.linter.parsing.IniSyntax;
+import com.kalix.ide.utils.Name;
+import com.kalix.ide.utils.NameMap;
 
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
 
 /**
  * The {@code [fn]} section, parsed once per lint pass into a lookup by
- * (lowercased) function name.
+ * function name, in any case.
  *
  * <p>Before this existed, every {@code fn.foo(...)} call site re-parsed all
  * {@code [fn]} keys to find one function's arity ({@code O(fns × call-sites)}
@@ -41,16 +42,16 @@ public final class FnRegistry {
         }
     }
 
-    private static final FnRegistry EMPTY = new FnRegistry(Map.of());
+    private static final FnRegistry EMPTY = new FnRegistry(new NameMap<>());
 
     // Memoize per parsed model so the registry is built once per lint pass.
     // WeakHashMap: entries clear when a model (parsed fresh each pass) is GC'd.
     private static final Map<INIModelParser.ParsedModel, FnRegistry> CACHE =
             Collections.synchronizedMap(new WeakHashMap<>());
 
-    private final Map<String, Entry> byName;
+    private final NameMap<Entry> byName;
 
-    private FnRegistry(Map<String, Entry> byName) {
+    private FnRegistry(NameMap<Entry> byName) {
         this.byName = byName;
     }
 
@@ -67,36 +68,33 @@ public final class FnRegistry {
         if (fnSection == null) {
             return EMPTY;
         }
-        Map<String, Entry> byName = new LinkedHashMap<>();
+        NameMap<Entry> byName = new NameMap<>();
         for (INIModelParser.Property prop : fnSection.getAllProperties()) {
             Signature sig = parseSignature(prop.getKey().written());
             if (sig.error() != null) {
                 continue; // malformed keys are reported by FnSectionValidator
             }
-            // Names match ignoring case, so the registry holds them folded; keep the
-            // FIRST definition (duplicates are reported by FnSectionValidator).
-            String name = IniSyntax.fold(sig.name());
+            // Names match ignoring case; keep the FIRST definition (duplicates are
+            // reported by FnSectionValidator). An entry holds its name and params folded.
+            Name name = Name.of(sig.name());
             List<String> params = sig.params().stream().map(IniSyntax::fold).toList();
-            byName.putIfAbsent(name, new Entry(name, params, prop.getLineNumber(), prop.getValue()));
+            byName.putIfAbsent(name, new Entry(name.folded(), params, prop.getLineNumber(), prop.getValue()));
         }
-        return byName.isEmpty() ? EMPTY : new FnRegistry(Map.copyOf(byName));
+        return byName.isEmpty() ? EMPTY : new FnRegistry(byName);
     }
 
     public boolean isEmpty() {
         return byName.isEmpty();
     }
 
-    public boolean contains(String lowerName) {
-        return byName.containsKey(lowerName);
+    /** The function with this name, in any case, or null when it is undefined. */
+    public Entry get(String name) {
+        return byName.get(name);
     }
 
-    public Entry get(String lowerName) {
-        return byName.get(lowerName);
-    }
-
-    /** Arity of a function by lowercase name, or null when it is undefined. */
-    public Integer arity(String lowerName) {
-        Entry e = byName.get(lowerName);
+    /** Arity of a function by name, in any case, or null when it is undefined. */
+    public Integer arity(String name) {
+        Entry e = byName.get(name);
         return e == null ? null : e.arity();
     }
 
@@ -157,7 +155,7 @@ public final class FnRegistry {
                     return err("Parameter '" + p + "' in signature '" + key
                             + "' collides with a builtin function or reserved word");
                 }
-                if (params.stream().anyMatch(p::equalsIgnoreCase)) {
+                if (params.stream().map(Name::of).anyMatch(Name.of(p)::equals)) {
                     return err("Duplicate parameter '" + p + "' in signature '" + key + "'");
                 }
                 params.add(p);
