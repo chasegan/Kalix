@@ -1,0 +1,21 @@
+---
+version: "0.5.1"
+date: TBD
+prerelease: false
+assets:
+  Windows: "https://github.com/chasegan/Kalix/releases/download/v0.5.1/KalixIDE-Windows-0.5.1-Portable.zip"
+  macOS: "https://github.com/chasegan/Kalix/releases/download/v0.5.1/KalixIDE-macOS-0.5.1-Portable.zip"
+  Linux: "https://github.com/chasegan/Kalix/releases/download/v0.5.1/KalixIDE-Linux-0.5.1-Portable.zip"
+pip: "pip install kalix==0.5.1"
+---
+
+- New! Write the model file in any case: section headers (`[Kalix]`, `[NODE.dam]`), keys (`Type =`), keywords (`BY_SIZE`) and the names you define (`[table.Rating]`, `Twice(X)`). Kalix stores names in lowercase, so mass-balance reports and a canonical save show them in lowercase. See [Case](https://kalix.org/docs/conventions/#case) (#522).
+- Stricter model checks. **Breaking:** models that break these rules are now refused (#522):
+    - `[kalix]` takes only `version`, `start` and `end`.
+    - A `data.*` reference must match one column. See [Referencing input data](https://kalix.org/docs/referencing-input-data/).
+    - A list value has no empty or extra part (`loc = 1, 2,,`, `order_through = true, 3`).
+    - Two `[data]` entries may not differ only in case.
+    - A constant name starts with a letter.
+- A bare name in `[data]` is read as a file when one of that name exists, and declares an input otherwise.
+- IDE:
+    - The linter, map and editor read the model in any case, and renaming a node or input alias updates every spelling of it.
