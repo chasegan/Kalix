@@ -58,8 +58,12 @@ set of valid tables.
    column and nothing else, and the first row is not changed. The modeller
    chooses where the table bends, as for a routing table.
 4. **Setting one slope keeps every other slope.** The rows after the segment
-   move with it. A segment that is not mapped keeps the slope the model file
-   gave it, and the order in which slopes are set does not matter.
+   move with it. A slope that is not mapped is held at the value the model
+   file gave it: the optimiser reads it once, before the first candidate, and
+   sets every slope of the table on every candidate, in row order. A
+   candidate's table then depends on that candidate alone. Read back from the
+   table after each candidate, a slope that was not mapped drifted, and a
+   slope of 1 drifted past what the node accepts.
 5. **The name is the same on both node types.** It follows the property,
    `table`, as `pwl_tt_<i>` follows `pwl`. The address names the node, so the
    two cannot be confused.
@@ -67,12 +71,15 @@ set of valid tables.
    a run and after it.
 7. **The value is written as given.** A slope outside 0 to 1 makes a table the
    node refuses when it next initialises, and the optimiser scores that
-   candidate as infeasible, as for every other parameter.
+   candidate as infeasible, as for every other parameter. A value that is not
+   a finite number is refused when it is set, because NaN passes the table's
+   checks.
 8. **A value is written into the modeller's table.** The model saved after a
    calibration holds an ordinary table, and the slopes are not model
    properties.
 9. **A loss node with `loss_rate` still offers its slopes.** The table still
-   translates orders there.
+   translates orders there. Where no orders pass, the slopes change nothing
+   in the run, and the docs say not to map them.
 10. **Rejected: the amount removed in each row** (option 1). With each amount
     bounded by its own inflow and the inflows evenly spaced, a table of four
     rows is valid in one candidate in six, and a table of five rows in one in
@@ -89,6 +96,9 @@ set of valid tables.
   be read as an amount removed at one inflow.
 - ❌ A table saved after a calibration is written in the engine's own layout,
   without its column names, as a calibrated routing table is.
+- ❌ A slope that the run's flows and orders never reach has no effect on the
+  objective. The optimiser returns the last value it tried, and that value is
+  written to the table.
 
 ## Pros and cons of the options
 
@@ -128,9 +138,12 @@ nothing is diverted below 1000. A candidate of 0.1 and 0.6 gives the table
 
 **Structural.** The parameters are made, read and set in one place for both
 node types (`slope_param_names`, `get_slope_param` and `set_slope_param` in
-`src/numerical/removal_table.rs`). `src/tests/test_table_slope_params.rs` pins
-each clause, and holds §2 over a seeded sweep of 3,000 tables whose slopes
-include 0 and 1 throughout. `NodeEnum::optimisable` names both node types
+`src/numerical/removal_table.rs`). A node says its slopes are stored together
+(`OptimisableComponent::params_stored_together`), and the optimiser's target
+resolution does the rest of §4. `src/tests/test_table_slope_params.rs` pins
+each clause. It holds §2 over a seeded sweep of 3,000 tables whose slopes
+include 0 and 1 throughout, and §4 over 5,000 candidates on a table with a
+slope of 1 that is not mapped. `NodeEnum::optimisable` names both node types
 ([ADR-0008](0008-ordering-knowledge-in-exhaustive-matches.md) §2).
 
 **Advisory.** None.
