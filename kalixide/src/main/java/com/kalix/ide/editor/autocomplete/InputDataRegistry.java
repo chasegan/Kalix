@@ -1,10 +1,10 @@
 package com.kalix.ide.editor.autocomplete;
 
-import com.kalix.ide.io.DataSourceHeaderReader;
 import com.kalix.ide.io.CompressedCsvFormat;
 import com.kalix.ide.io.EngineCsvHeader;
 import com.kalix.ide.io.PixieHeaderReader;
 import com.kalix.ide.io.SourceResCsvFormat;
+import com.kalix.ide.utils.EngineNames;
 import com.kalix.ide.io.pixie.PixieFormat;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -172,7 +172,7 @@ public class InputDataRegistry {
                 String fileName = resolved.getName();
                 if (resolved.isFile()) {
                     return new CachedDataSource(filePath,
-                            DataSourceHeaderReader.cleanseName(fileName),
+                            EngineNames.sanitize(fileName),
                             new ArrayList<>(columnNames(resolved)), lastModified);
                 }
             }
@@ -180,7 +180,7 @@ public class InputDataRegistry {
             logger.debug("Failed to read headers from {}: {}", filePath, e.getMessage());
         }
         return new CachedDataSource(filePath,
-                DataSourceHeaderReader.cleanseName(fileNameOf(filePath)),
+                EngineNames.sanitize(fileNameOf(filePath)),
                 List.of(), lastModified);
     }
 

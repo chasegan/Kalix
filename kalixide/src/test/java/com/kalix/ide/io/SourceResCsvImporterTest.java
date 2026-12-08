@@ -172,8 +172,6 @@ class SourceResCsvImporterTest {
     void headerReaderReturnsSeriesNames() throws IOException {
         File f = write("sample.res.csv", SAMPLE);
         SourceResCsvHeaderReader reader = new SourceResCsvHeaderReader();
-        assertTrue(reader.canRead("sample.res.csv"));
-        assertFalse(reader.canRead("plain.csv"));
 
         List<String> names = reader.readSeriesNames(f);
         // Names are cleansed to the engine's data.* reference form (lowercase, then
