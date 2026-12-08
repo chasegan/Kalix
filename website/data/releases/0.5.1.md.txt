@@ -20,4 +20,4 @@ pip: "pip install kalix==0.5.1"
 - A `data.*` reference that matches nothing is refused with the names it could have used. An unclosed quote in a CSV header is reported as one.
 - IDE:
     - The linter, map and editor read the model in any case, and renaming a node or input alias updates every spelling of it.
-    - Completions offer the column names Kalix reads from a data file: quoted headers are read whole, a file with no header row offers no names, and a file with any extension is read as CSV. See [CSV files](https://kalix.org/docs/input-data/#csv-files).
+    - Completions offer the column names Kalix reads from a data file. See [CSV files](https://kalix.org/docs/input-data/#csv-files).
