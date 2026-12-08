@@ -95,7 +95,7 @@ everything user-defined; `this` and `self` kept distinct.**
    closing a drift where `[fn]` case-folded while everything else was
    strict). Call-site matching stays case-insensitive. Node names follow
    a weaker rule (amendment 2026-10-29). The lowercase requirement is
-   superseded by ADR-0030 (amendment 2026-12-04).
+   superseded by ADR-0031 (amendment 2026-12-04).
 7. **Reserved names span tiers, and nothing user-named may shadow any
    tier.** The language's names come in three tiers — builtin functions,
    stateful functions (resolved at lowering, not the builtin enum), and
@@ -229,4 +229,4 @@ above; per §2.8.
     - **Enforcement.** `misc_functions::is_valid_name_segment` (engine) and
       `EngineNames.isValidNodeName` (IDE).
 - *2026-12-04 (proposed)* — The lowercase requirement of §2.6 is superseded
-  by [ADR-0030](0030-accept-any-case-in-the-model-file.md) (#522). The remainder of that clause stands.
+  by [ADR-0031](0031-accept-any-case-in-the-model-file.md) (#522). The remainder of that clause stands.

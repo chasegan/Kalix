@@ -1,8 +1,8 @@
 ---
-title: "ADR-0030: Accept any case in the model file; store names lowercase"
+title: "ADR-0031: Accept any case in the model file; store names lowercase"
 ---
 
-# ADR-0030: Accept any case in the model file; store names lowercase
+# ADR-0031: Accept any case in the model file; store names lowercase
 
 - **Status**: Proposed
 - **Date**: 2026-12-08

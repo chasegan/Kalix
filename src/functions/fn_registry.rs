@@ -208,7 +208,7 @@ pub fn collect_fn_call_names(expr: &ExpressionNode, out: &mut Vec<String>) {
 ///
 /// Names are validated against the bare-name rule, in either case, and then
 /// folded to lowercase, so `Net_Demand(X)` defines `fn.net_demand` with
-/// parameter `x` (ADR-0030 §2).
+/// parameter `x` (ADR-0031 §2).
 fn parse_signature(key: &str) -> Result<(String, Vec<String>), String> {
     let key = key.trim();
     let open = key.find('(').ok_or_else(|| format!(

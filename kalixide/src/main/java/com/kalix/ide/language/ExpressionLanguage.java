@@ -203,7 +203,7 @@ public final class ExpressionLanguage {
      * The rule for bare definition names — {@code [fn]} names and parameters,
      * {@code [var.*]} blocks and keys, tables, crops, account groups, accounts and
      * RAS names: an ASCII letter, then letters, digits or underscores, in either
-     * case (ADR-0006 §2.6; ADR-0030 §1). Names differing only in case are
+     * case (ADR-0006 §2.6; ADR-0031 §1). Names differing only in case are
      * the same name. Mirrors the engine's {@code is_valid_bare_name}
      * ({@code src/misc/misc_functions.rs}).
      */

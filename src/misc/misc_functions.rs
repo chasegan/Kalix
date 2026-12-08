@@ -106,7 +106,7 @@ pub fn starts_with_numeric_char(s: &str) -> bool {
 /// The rule for BARE definition names — [fn] function names and parameters,
 /// [var.*] block and key names, crops, account groups and accounts, RAS
 /// names: an ASCII letter first, then letters, digits and underscores, in
-/// either case (ADR-0006 §2.6; ADR-0030 §1). No dots (dots are
+/// either case (ADR-0006 §2.6; ADR-0031 §1). No dots (dots are
 /// namespace separators), no leading digit or underscore (parameters appear
 /// bare in expressions). Names differing only in case are the same name.
 ///

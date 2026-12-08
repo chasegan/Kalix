@@ -180,7 +180,7 @@ fn test_positional_params() {
 /// call is `fn.MIXED(5)`. All fold to the same names; result is 10.
 #[test]
 fn test_case_insensitive() {
-    // Definitions may use either case (ADR-0030 §1, §2) and
+    // Definitions may use either case (ADR-0031 §1, §2) and
     // fold, as call sites do.
     let mut dc = cache_with_x(&[0.0]);
     dc.fns.parse_and_insert("Mixed(X)", "x * 2").unwrap();
