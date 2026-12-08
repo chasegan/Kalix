@@ -1321,10 +1321,6 @@
       "severity": "warning",
       "description": "An [outputs] entry repeats an earlier one in another case; the engine records it once, under the first spelling"
     },
-    "column_name_collision": {
-      "severity": "warning",
-      "description": "Two columns of an input file have the same name once sanitised, so a reference to it is ambiguous"
-    },
     "input_name_collision": {
       "severity": "warning",
       "description": "Two [data] inputs have the same name once sanitised (an alias, or a file's name), so a reference to it is ambiguous"
