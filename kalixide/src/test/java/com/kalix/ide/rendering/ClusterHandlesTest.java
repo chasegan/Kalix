@@ -17,8 +17,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * What stands for a cluster, where the map draws it (clusters.md rule 11): an icon's two
- * cards; an expanded box's proxy, when boxes show one, and its name; none of the box's in
- * hidden label mode. At zoom 1 and no pan a screen point is a map point.
+ * cards; an expanded box's proxy and its name; none of the box's in hidden label mode. At
+ * zoom 1 and no pan a screen point is a map point.
  *
  * <p>The model: north (n1, n2) and south (s1, at the same place as n2, so south's box is
  * drawn over north's).</p>
@@ -93,20 +93,6 @@ class ClusterHandlesTest {
     void aBoxHasItsProxyAndItsName() {
         List<Rectangle2D> shapes = boxNames(NodeLabelMode.NAMES).get(0).shapes();
         assertEquals(3, shapes.size(), "the proxy's two cards and the name strip");
-    }
-
-    @Test
-    void withTheProxySwitchedOffABoxHasOnlyItsName() {
-        boolean was = ClusterBox.showsProxy;
-        try {
-            ClusterBox.showsProxy = false;
-            List<Rectangle2D> shapes = boxNames(NodeLabelMode.NAMES).get(0).shapes();
-            assertEquals(1, shapes.size());
-            Rectangle2D name = shapes.get(0);
-            assertTrue(name.getWidth() > ClusterIcon.PROXY_WIDTH, "the name strip, not a proxy card");
-        } finally {
-            ClusterBox.showsProxy = was;
-        }
     }
 
     @Test

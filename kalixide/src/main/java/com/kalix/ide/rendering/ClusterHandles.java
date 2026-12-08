@@ -41,9 +41,8 @@ public final class ClusterHandles {
     }
 
     /**
-     * The proxy, if boxes show one ({@link ClusterBox#showsProxy}), and the box name of each
-     * expanded cluster, in drawing order. None with boxes hidden, or in a label mode that
-     * draws no labels, which have neither (clusters.md rules 6, 8).
+     * The proxy and the box name of each expanded cluster, in drawing order. There are none
+     * with boxes hidden, or in a label mode that draws no labels (clusters.md rules 6, 8).
      */
     public static List<Handle> boxNames(HydrologicalModel model, ClusterCollapse collapse,
                                         FontMetrics fm, NodeTheme.TextStyle textStyle,
@@ -60,11 +59,9 @@ public final class ClusterHandles {
                 continue;
             }
             List<Rectangle2D> shapes = new ArrayList<>();
-            if (ClusterBox.showsProxy()) {
-                Rectangle2D proxy = ClusterBox.proxyFace(box.getX(), box.getY(), metrics);
-                shapes.add(proxy);
-                shapes.add(ClusterIcon.proxyBack(proxy.getX(), proxy.getY()));
-            }
+            Rectangle2D proxy = ClusterBox.proxyFace(box.getX(), box.getY(), metrics);
+            shapes.add(proxy);
+            shapes.add(ClusterIcon.proxyBack(proxy.getX(), proxy.getY()));
             shapes.add(ClusterBox.nameStrip(box.getX(), box.getY(),
                     fm.stringWidth(layer.clusterName()), metrics));
             handles.add(new Handle(layer.clusterName(), shapes));

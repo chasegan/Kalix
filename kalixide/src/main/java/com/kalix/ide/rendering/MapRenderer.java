@@ -594,19 +594,17 @@ public class MapRenderer {
     }
 
     /**
-     * Draws a cluster's proxy, if boxes show one, then its box name, looking like a node label.
+     * Draws a cluster's proxy, then its box name, looking like a node label.
      * A selected cluster's proxy has a selected icon's border.
      */
     private void renderBoxName(Graphics2D g2d, String name, int count, boolean selected, Rectangle2D box,
                                FontMetrics fm, ClusterBox.TextMetrics metrics, NodeTheme.TextStyle textStyle) {
-        if (ClusterBox.showsProxy()) {
-            Rectangle2D proxy = ClusterBox.proxyFace(box.getX(), box.getY(), metrics);
-            double arc = 2 * ClusterIcon.PROXY_CORNER_RADIUS;
-            renderCards(g2d, ClusterIcon.proxyBack(proxy.getX(), proxy.getY()), proxy, arc, count,
-                    textStyle.getFont().deriveFont(Font.BOLD, ClusterIcon.PROXY_COUNT_SIZE));
-            if (selected) {
-                renderSelectedBorder(g2d, proxy, arc);
-            }
+        Rectangle2D proxy = ClusterBox.proxyFace(box.getX(), box.getY(), metrics);
+        double arc = 2 * ClusterIcon.PROXY_CORNER_RADIUS;
+        renderCards(g2d, ClusterIcon.proxyBack(proxy.getX(), proxy.getY()), proxy, arc, count,
+                textStyle.getFont().deriveFont(Font.BOLD, ClusterIcon.PROXY_COUNT_SIZE));
+        if (selected) {
+            renderSelectedBorder(g2d, proxy, arc);
         }
 
         Rectangle strip = ClusterBox.nameStrip(box.getX(), box.getY(), fm.stringWidth(name), metrics);
