@@ -254,7 +254,8 @@ fn segment_of(written: &Table, name: &str, node_name: &str) -> Result<(usize, Ve
     };
     // Only the plain form of a number names a segment. `table_slope_01` and
     // `table_slope_+1` would otherwise be a second and third name for
-    // `table_slope_1`, and pass the check for a parameter mapped twice.
+    // `table_slope_1`, and pass the config reader's check for a key written
+    // twice.
     let index = index.parse::<usize>().ok()
         .filter(|i| i.to_string() == index)
         .ok_or_else(|| format!("Node '{node_name}': invalid index in parameter '{name}'"))?;

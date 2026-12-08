@@ -447,6 +447,64 @@ fn a_candidates_table_does_not_depend_on_the_candidates_before_it() {
     }
 }
 
+/// A worker's copy of the problem gives the table the problem itself gives, bit
+/// for bit, whenever the copy is made: DE copies the problem after its first
+/// candidates have run on it. The table has slopes that are not mapped before,
+/// between and after the mapped ones, 0 and 1 among them, and the mapped ones
+/// are written out of row order. The rows before the first mapped segment are
+/// not written at all, so they stay as the model file has them.
+#[test]
+fn a_workers_copy_gives_the_same_table_whenever_it_is_made() {
+    let table = "table = 0, 0, 36.1, 7.3, 83.4, 54.6, 120.9, 54.6, 300.7, 100.1, 512.3, 311.7, 900.1, 311.7, 6666.8, 6078.4";
+    for node_type in ["loss", "splitter"] {
+        let make = || {
+            let ini = drift_rig(node_type).replace("table = 0, 0, 3572.1, 1786.05, 6666.8, 4880.75", table);
+            assert!(ini.contains("36.1"));
+            let model = IniModelIO::read_model_string(&ini).unwrap();
+            let config = ParameterMappingConfig::from_strings(vec![
+                "node.thing.table_slope_4 = lin_range(g(1), 0, 1)",
+                "node.thing.table_slope_2 = lin_range(g(2), 0, 1)",
+            ]).unwrap();
+            let mut observed = Timeseries::new_daily();
+            observed.push(0, 0.0);
+            OptimisationProblem::single_comparison(
+                model, config, observed, "node.thing.ds_1".to_string(),
+                ObjectiveFunction::OneMinusNse(NseObjective::new()),
+            )
+        };
+        let genes = [0.37, 0.81];
+        let mut fresh = make();
+        let written = table_of(&fresh);
+        fresh.set_params(&genes).unwrap();
+
+        let mut parent = make();
+        let mut before_resolving = parent.clone_for_worker();
+        parent.resolve().unwrap();
+        let mut after_resolving = parent.clone_for_worker();
+        let mut rng = Rng(11);
+        for _ in 0..500 {
+            parent.set_params(&[rng.unit(), rng.unit()]).unwrap();
+        }
+        let mut after_use = parent.clone_for_worker();
+        for problem in [&mut parent, &mut before_resolving, &mut after_resolving, &mut after_use] {
+            for _ in 0..50 {
+                problem.set_params(&[rng.unit(), rng.unit()]).unwrap();
+            }
+            problem.set_params(&genes).unwrap();
+            assert_eq!(table_of(problem), table_of(&fresh), "{node_type}");
+        }
+
+        // Segments 0 and 1 come before the first mapped one: rows 0 to 2 are the file's.
+        assert_eq!(table_of(&fresh)[..3], written[..3], "{node_type}");
+        problem_runs(&mut fresh, node_type);
+    }
+}
+
+fn problem_runs(problem: &mut OptimisationProblem, node_type: &str) {
+    problem.model.configure().unwrap();
+    problem.model.run().unwrap_or_else(|e| panic!("{node_type}: {e}"));
+}
+
 /// An address that is not a slope of the node's table stops the run before any
 /// candidate, with the node's own message.
 #[test]

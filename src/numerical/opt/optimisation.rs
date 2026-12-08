@@ -246,10 +246,15 @@ impl OptimisationProblem {
                     if !together.iter().any(|name| name == param_name) {
                         steps.push(Step::Mapped(i));
                     } else if !set_together.contains(node_idx) {
-                        // Every parameter stored with this one, in the
+                        // The parameters stored with this one, in the
                         // component's order, the first time the node is met.
+                        // Those before the first mapped one are left alone:
+                        // nothing set after them rewrites them.
                         set_together.push(*node_idx);
-                        for name in together {
+                        let first_mapped = together.iter()
+                            .position(|name| mapped(*node_idx, name).is_some())
+                            .expect("this parameter is among them and is mapped");
+                        for name in together.into_iter().skip(first_mapped) {
                             match mapped(*node_idx, &name) {
                                 Some(j) => steps.push(Step::Mapped(j)),
                                 None => {
@@ -492,7 +497,14 @@ impl Optimisable for OptimisationProblem {
     }
 
     fn clone_for_parallel(&self) -> Box<dyn Optimisable> {
-        Box::new(Self {
+        Box::new(self.clone_for_worker())
+    }
+}
+
+impl OptimisationProblem {
+    /// A copy to evaluate candidates on in parallel.
+    pub(crate) fn clone_for_worker(&self) -> Self {
+        Self {
             // Slim clone: no round-trip INI documents, no raw inputs once
             // configured (see Model::clone_for_run) - a worker only needs
             // what the simulation itself touches.
@@ -506,7 +518,7 @@ impl Optimisable for OptimisationProblem {
             // stored together began with, and a worker must hold the same ones.
             resolved_targets: self.resolved_targets.clone(),
             sim_series_indices: self.sim_series_indices.clone(),
-        })
+        }
     }
 }
 

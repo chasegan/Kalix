@@ -36,17 +36,19 @@ pub trait OptimisableComponent {
         None
     }
 
-    /// The parameters of this component that are stored together: setting one
-    /// rewrites what the others are read from. The slopes of a table are, since
-    /// setting one moves every row after its segment. Empty for a component
-    /// whose parameters are stored apart, which is the default.
+    /// The parameters of this component that are stored together, in the order
+    /// they are stored: setting one rewrites what those after it are read from.
+    /// The slopes of a table are, since setting one moves every row after its
+    /// segment. Empty for a component whose parameters are stored apart, which
+    /// is the default.
     ///
-    /// When the optimiser maps any of these it sets all of them on every
-    /// candidate, in this order: a mapped one at the candidate's value, and each
-    /// of the others at the value it held when the optimisation began. What a
-    /// candidate leaves in the component then depends on that candidate alone.
-    /// Set one at a time and read back in between, the others would be worked
-    /// out again from rounded values on every candidate, and drift.
+    /// When the optimiser maps any of these it sets, on every candidate and in
+    /// this order, the first mapped one and all those after it: a mapped one at
+    /// the candidate's value, and each of the others at the value it held when
+    /// the optimisation began. What a candidate leaves in the component then
+    /// depends on that candidate alone. Set one at a time and read back in
+    /// between, the others would be worked out again from rounded values on
+    /// every candidate, and drift.
     fn params_stored_together(&self) -> Vec<String> {
         vec![]
     }
