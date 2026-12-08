@@ -1,5 +1,7 @@
 package com.kalix.ide.linter.parsing;
 
+import com.kalix.ide.utils.Name;
+
 /**
  * The line-level lexical grammar of Kalix INI text: what is a comment, and what is
  * a section header. Every IDE parser that reads model text (the linter's
@@ -209,27 +211,10 @@ public final class IniSyntax {
 
     /**
      * A name lowercased in ASCII only, as the engine folds section headers, keys and
-     * definition names. Returns the same string when it has no capitals.
+     * definition names. This is {@link Name#fold}; to compare two names or key a map
+     * by one, hold a {@link Name} and let it fold.
      */
     public static String fold(String name) {
-        int i = 0;
-        int length = name.length();
-        while (i < length && !isAsciiUpper(name.charAt(i))) {
-            i++;
-        }
-        if (i == length) {
-            return name;
-        }
-        char[] chars = name.toCharArray();
-        for (; i < length; i++) {
-            if (isAsciiUpper(chars[i])) {
-                chars[i] = (char) (chars[i] + ('a' - 'A'));
-            }
-        }
-        return new String(chars);
-    }
-
-    private static boolean isAsciiUpper(char c) {
-        return c >= 'A' && c <= 'Z';
+        return Name.fold(name);
     }
 }

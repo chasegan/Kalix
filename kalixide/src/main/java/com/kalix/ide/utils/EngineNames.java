@@ -85,10 +85,13 @@ public final class EngineNames {
      * The key node names are compared by. Node names are not case sensitive in the
      * engine, so {@code Dam} and {@code dam} are the same node.
      *
+     * <p>This is {@link Name#fold}, the one fold the IDE has. To compare two node
+     * names or key a map by one, hold a {@link Name}.</p>
+     *
      * @param name the node name
      * @return the name lowercased
      */
     public static String nodeKey(String name) {
-        return name.toLowerCase(Locale.ROOT);
+        return Name.fold(name);
     }
 }
