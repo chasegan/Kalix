@@ -88,6 +88,7 @@ class EngineCsvHeaderTest {
         String name = "f".repeat(EngineCsvHeader.MAX_HEADER_CHARS - "Date,".length());
         assertEquals(1, names("Date," + name + "\n2020-01-01,1\n").size());
         assertThrows(IOException.class, () -> names("Date," + name + "g\n"));
+        assertThrows(IOException.class, () -> names("Date," + name + "g"), "with no line end after it");
     }
 
     @Test

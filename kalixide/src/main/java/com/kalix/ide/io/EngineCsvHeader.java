@@ -150,6 +150,9 @@ public final class EngineCsvHeader {
         if (quoted) {
             throw new IOException("A quote in the first record is never closed");
         }
+        if (done + cell.length() > MAX_HEADER_CHARS) {
+            throw new IOException("The first record is longer than " + MAX_HEADER_CHARS + " characters");
+        }
         cells.add(cell.toString());
         return cells;
     }
