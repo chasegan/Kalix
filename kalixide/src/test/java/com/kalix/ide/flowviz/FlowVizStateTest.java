@@ -1,14 +1,23 @@
 package com.kalix.ide.flowviz;
 
 import com.kalix.ide.flowviz.data.DatasetSeries;
+import com.kalix.ide.flowviz.rendering.LineShape;
+import com.kalix.ide.flowviz.stats.MaskMode;
+import com.kalix.ide.flowviz.stats.SeasonalMaskMode;
+import com.kalix.ide.flowviz.transform.AggregationMethod;
+import com.kalix.ide.flowviz.transform.AggregationPeriod;
+import com.kalix.ide.flowviz.transform.PlotType;
+import com.kalix.ide.flowviz.transform.YAxisScale;
 
 import org.junit.jupiter.api.Test;
 
+import java.time.Month;
 import java.util.List;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -85,5 +94,116 @@ class FlowVizStateTest {
         assertTrue(Double.isNaN(s.getY2MinValue()));
         assertEquals(s, s.withViewport(null), "NaN compares equal to NaN here, or no entry could ever dedup");
         assertEquals(s.hashCode(), s.withViewport(null).hashCode());
+    }
+
+    @Test
+    void everyChangeKeepsTheAxisTitles() {
+        AxisTitles titles = AxisTitles.NONE.with(Axis.X, "Water year").with(Axis.Y2, "Storage");
+        FlowVizState s = FlowVizState.INITIAL.withVisibleSeries(List.of(A, B)).withAxisTitles(titles);
+        List<FlowVizState> changed = List.of(
+            s.withVisibleSeries(List.of(A)),
+            s.withCheckedSources(Set.of()),
+            s.withAggregation(AggregationPeriod.DAILY, AggregationMethod.MEAN),
+            s.withPlotType(PlotType.CUMULATIVE),
+            s.withYAxisScale(YAxisScale.LOG),
+            s.withLineShape(LineShape.STEPPED),
+            s.withMaskMode(MaskMode.EACH),
+            s.withSeasonalMaskMode(SeasonalMaskMode.DISABLED),
+            s.withAutoRange(Axis.Y, false),
+            s.withAutoRangeAll(false),
+            s.withSeriesOnRightAxis(A, true),
+            s.withViewport(null));
+        for (FlowVizState c : changed) {
+            assertEquals(titles, c.getAxisTitles());
+        }
+    }
+
+    /** A plot type that changes what X holds drops the X title; the Y titles stay either way. */
+    @Test
+    void aPlotTypeChangeKeepsTheXTitleOnlyWhileXHoldsTheSame() {
+        AxisTitles titles = AxisTitles.NONE.with(Axis.X, "Water year").with(Axis.Y, "Flow").with(Axis.Y2, "Storage");
+        FlowVizState s = FlowVizState.INITIAL.withAxisTitles(titles);
+
+        assertEquals(titles, s.withPlotType(PlotType.CUMULATIVE).getAxisTitles(), "X still time");
+
+        for (PlotType type : List.of(PlotType.EXCEEDANCE, PlotType.DOUBLE_MASS)) {
+            AxisTitles after = s.withPlotType(type).getAxisTitles();
+            assertEquals(titles.with(Axis.X, null), after, type.name());
+        }
+        FlowVizState exceedance = FlowVizState.INITIAL.withPlotType(PlotType.EXCEEDANCE)
+            .withAxisTitles(AxisTitles.NONE.with(Axis.X, "Probability"));
+        assertEquals(AxisTitles.NONE, exceedance.withPlotType(PlotType.VALUES).getAxisTitles(), "and back to time");
+    }
+
+    @Test
+    void aTitleChangeIsAChangeOfWhatThePlotDraws() {
+        FlowVizState s = FlowVizState.INITIAL.withVisibleSeries(List.of(A));
+        FlowVizState titled = s.withAxisTitles(AxisTitles.NONE.with(Axis.Y, "Flow"));
+        assertNotEquals(s, titled);
+        assertNotEquals(s.hashCode(), titled.hashCode());
+        assertTrue(titled.differsInPlotFrom(s), "or a rename would not repaint");
+        assertEquals(s, titled.withAxisTitles(AxisTitles.NONE));
+    }
+
+    @Test
+    void aNewTabStartsOnTheDefaultTitles() {
+        assertEquals(AxisTitles.NONE, FlowVizState.INITIAL.getAxisTitles());
+        assertEquals(AxisTitles.NONE, FlowVizState.defaults().getAxisTitles());
+    }
+
+    /** A right-axis title is the user's: moving the last series back does not drop it. */
+    @Test
+    void aRightAxisTitleOutlivesTheRightAxis() {
+        FlowVizState s = FlowVizState.INITIAL.withVisibleSeries(List.of(A)).withSeriesOnRightAxis(A, true)
+            .withAxisTitles(AxisTitles.NONE.with(Axis.Y2, "Storage"));
+        FlowVizState back = s.withSeriesOnRightAxis(A, false);
+        assertFalse(back.isRightAxisInUse());
+        assertEquals("Storage", back.getAxisTitles().custom(Axis.Y2));
+    }
+
+    private static final FlowVizState BASE = FlowVizState.INITIAL.withVisibleSeries(List.of(A, B));
+    private static final SeasonalMaskMode SUMMER = SeasonalMaskMode.of(Set.of(Month.DECEMBER, Month.JANUARY));
+
+    /** The Data page shows the display set, so it refreshes on exactly what that set is built from. */
+    @Test
+    void theDataViewChangesWithTheDisplaySetOnly() {
+        for (FlowVizState changed : List.of(
+                BASE.withVisibleSeries(List.of(A)),
+                BASE.withAggregation(AggregationPeriod.DAILY, AggregationMethod.SUM),
+                BASE.withAggregation(AggregationPeriod.ORIGINAL, AggregationMethod.MEAN),
+                BASE.withPlotType(PlotType.CUMULATIVE),
+                BASE.withMaskMode(MaskMode.EACH),
+                BASE.withSeasonalMaskMode(SUMMER))) {
+            assertTrue(BASE.differsInDataViewFrom(changed), changed.toString());
+        }
+        for (FlowVizState same : List.of(
+                BASE.withAxisTitles(AxisTitles.NONE.with(Axis.Y, "Flow")),
+                BASE.withYAxisScale(YAxisScale.LOG),
+                BASE.withLineShape(LineShape.STEPPED),
+                BASE.withAutoRangeAll(false),
+                BASE.withSeriesOnRightAxis(A, true))) {
+            assertFalse(BASE.differsInDataViewFrom(same), same.toString());
+        }
+    }
+
+    /** The Stats page computes from the values, so the plot type and the drawing settings leave it be. */
+    @Test
+    void theStatsChangeWithTheirInputsOnly() {
+        for (FlowVizState changed : List.of(
+                BASE.withVisibleSeries(List.of(A)),
+                BASE.withAggregation(AggregationPeriod.DAILY, AggregationMethod.SUM),
+                BASE.withAggregation(AggregationPeriod.ORIGINAL, AggregationMethod.MEAN),
+                BASE.withMaskMode(MaskMode.EACH),
+                BASE.withSeasonalMaskMode(SUMMER))) {
+            assertTrue(BASE.differsInStatsFrom(changed), changed.toString());
+        }
+        for (FlowVizState same : List.of(
+                BASE.withPlotType(PlotType.CUMULATIVE),
+                BASE.withAxisTitles(AxisTitles.NONE.with(Axis.Y, "Flow")),
+                BASE.withYAxisScale(YAxisScale.LOG),
+                BASE.withLineShape(LineShape.STEPPED),
+                BASE.withSeriesOnRightAxis(A, true))) {
+            assertFalse(BASE.differsInStatsFrom(same), same.toString());
+        }
     }
 }

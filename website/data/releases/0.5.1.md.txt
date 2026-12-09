@@ -21,3 +21,4 @@ pip: "pip install kalix==0.5.1"
 - IDE:
     - The linter, map and editor read the model in any case, and renaming a node or input alias updates every spelling of it.
     - Completions offer the column names Kalix reads from a data file. See [CSV files](https://kalix.org/docs/input-data/#csv-files).
+    - Double-click a plot axis title, or choose `Rename…` from its axis menu, to give it your own title. Y axis titles now default to what the plot type draws, and the right Y axis has a title too. See [Interactions](https://kalix.org/docs/ide/#interactions).

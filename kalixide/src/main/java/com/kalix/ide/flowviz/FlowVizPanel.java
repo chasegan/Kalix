@@ -5,6 +5,7 @@ import com.kalix.ide.flowviz.transform.XAxisType;
 import com.kalix.ide.flowviz.data.DataSet;
 import com.kalix.ide.flowviz.data.LabelResolver;
 import com.kalix.ide.flowviz.data.SeriesRef;
+import com.kalix.ide.flowviz.rendering.AxisTitleText;
 import com.kalix.ide.flowviz.rendering.LineShape;
 import com.kalix.ide.flowviz.rendering.PlotColors;
 import com.kalix.ide.flowviz.rendering.SeriesRenderMode;
@@ -90,9 +91,15 @@ public class FlowVizPanel extends JPanel {
     // Plot margins
     private static final int MARGIN_LEFT = 80;
     private static final int MARGIN_RIGHT = 20;
-    private static final int MARGIN_RIGHT_WITH_Y2 = 70; // room for the right axis' labels
+    private static final int MARGIN_RIGHT_WITH_Y2 = 80; // room for the right axis' labels and title
     private static final int MARGIN_TOP = 20;
     private static final int MARGIN_BOTTOM = 60;
+    // Narrower than this, the value axes keep their fixed margins and the plot its width
+    private static final int MIN_PLOT_WIDTH = 100;
+
+    // The value axes' margins as the last paint fitted them to their labels and titles
+    private int fittedMarginLeft = MARGIN_LEFT;
+    private int fittedMarginRight = MARGIN_RIGHT_WITH_Y2;
 
 
     // === DATA FLOW ===
@@ -176,6 +183,7 @@ public class FlowVizPanel extends JPanel {
         legendManager.setRightAxisTest(this::isOnRightAxis);
         legendManager.setOnAxisToggle(ref -> model.update(s -> s.withSeriesOnRightAxis(ref, !s.isOnRightAxis(ref))));
         plotInteractionManager.setKeyEntryLookup(point -> legendManager.entryAt(point.x, point.y));
+        plotInteractionManager.setAxisTitleLookup(this::axisTitleAt);
 
         // Default to the global palette with a private slot assignment. An owner
         // (e.g. the Run Manager) typically injects a shared resolver afterwards via
@@ -503,6 +511,41 @@ public class FlowVizPanel extends JPanel {
         return state().getPlotType().xAxisType();
     }
 
+    /** The titles the axes show now, resolved from the state and the axis this plot shows. */
+    private AxisTitleText axisTitleText() {
+        return new AxisTitleText(axisTitle(Axis.X), axisTitle(Axis.Y), axisTitle(Axis.Y2));
+    }
+
+    /** The title {@code axis} shows now: the user's, else its default. */
+    public String axisTitle(Axis axis) {
+        return state().getAxisTitles().resolve(axis, state().getPlotType(), determineXAxisType());
+    }
+
+    /**
+     * The axis whose title the last paint drew under {@code point}, or null. A title is
+     * only hit inside the panel, so a long one cannot take clicks meant for elsewhere.
+     */
+    public Axis axisTitleAt(Point point) {
+        Rectangle panel = new Rectangle(0, 0, getWidth(), getHeight());
+        if (!panel.contains(point)) {
+            return null;
+        }
+        if (contains(renderer.xTitleBounds(), point)) {
+            return Axis.X;
+        }
+        if (contains(renderer.yTitleBounds(), point)) {
+            return Axis.Y;
+        }
+        if (isRightAxisInUse() && contains(renderer.y2TitleBounds(), point)) {
+            return Axis.Y2;
+        }
+        return null;
+    }
+
+    private static boolean contains(Rectangle bounds, Point point) {
+        return bounds != null && bounds.contains(point);
+    }
+
     /** A Key label the last paint cut short, in full; otherwise no tip. */
     @Override
     public String getToolTipText(MouseEvent e) {
@@ -593,13 +636,32 @@ public class FlowVizPanel extends JPanel {
         int width = getWidth();
         int height = getHeight();
 
-        int marginRight = isRightAxisInUse() ? MARGIN_RIGHT_WITH_Y2 : MARGIN_RIGHT;
-        return new Rectangle(
-            MARGIN_LEFT,
-            MARGIN_TOP,
-            width - MARGIN_LEFT - marginRight,
-            height - MARGIN_TOP - MARGIN_BOTTOM
-        );
+        int plotHeight = height - MARGIN_TOP - MARGIN_BOTTOM;
+        int marginLeft = fittedMarginLeft;
+        int marginRight = isRightAxisInUse() ? fittedMarginRight : MARGIN_RIGHT;
+        if (width - marginLeft - marginRight < MIN_PLOT_WIDTH) {
+            marginLeft = MARGIN_LEFT;
+            marginRight = isRightAxisInUse() ? MARGIN_RIGHT_WITH_Y2 : MARGIN_RIGHT;
+        }
+        return new Rectangle(marginLeft, MARGIN_TOP, Math.max(1, width - marginLeft - marginRight), plotHeight);
+    }
+
+    /**
+     * Widens a value axis' margin where its tick labels are too wide for it, so its title
+     * does not land on them. Measured once per paint, with the paint's own font metrics; held
+     * while a drag runs, so the plot does not move under the pointer.
+     */
+    private void fitMarginsToLabels(Graphics2D g2d) {
+        if (currentViewport == null || plotInteractionManager.isGestureActive()) {
+            return;
+        }
+        // The value ticks depend on the plot's height alone, which the margins leave as is
+        ViewPort view = currentViewport.withPlotArea(MARGIN_LEFT, MARGIN_TOP,
+            Math.max(1, getWidth() - MARGIN_LEFT - MARGIN_RIGHT_WITH_Y2), getHeight() - MARGIN_TOP - MARGIN_BOTTOM);
+        fittedMarginLeft = Math.max(MARGIN_LEFT, renderer.valueAxisReach(view, g2d::getFontMetrics));
+        fittedMarginRight = isRightAxisInUse() && view.hasY2()
+            ? Math.max(MARGIN_RIGHT_WITH_Y2, renderer.valueAxisReach(view.forY2(), g2d::getFontMetrics))
+            : MARGIN_RIGHT_WITH_Y2;
     }
     
     @Override
@@ -608,6 +670,7 @@ public class FlowVizPanel extends JPanel {
         Graphics2D g2d = (Graphics2D) g.create();
         
         // Update viewport with current plot area
+        fitMarginsToLabels(g2d);
         Rectangle plotArea = getPlotArea();
         if (currentViewport != null) {
             currentViewport = currentViewport.withPlotArea(
@@ -617,9 +680,10 @@ public class FlowVizPanel extends JPanel {
         }
         
         // Render using the new rendering engine
-        if (displayDataSet != null && renderer != null) {
-            renderer.render(g2d, displayDataSet, currentViewport);
+        if (displayDataSet != null) {
+            renderer.render(g2d, displayDataSet, currentViewport, axisTitleText(), getWidth());
         } else {
+            renderer.clearTitleBounds();
             // Fallback to empty state
             g2d.setColor(PlotColors.fromUIManager().emptyForeground);
             g2d.setFont(new Font("Arial", Font.PLAIN, 16));

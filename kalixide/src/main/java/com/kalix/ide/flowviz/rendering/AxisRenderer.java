@@ -9,10 +9,12 @@ import java.awt.BasicStroke;
 import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics2D;
+import java.awt.Rectangle;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.OptionalDouble;
 import java.util.function.DoubleUnaryOperator;
+import java.util.function.Function;
 
 import static com.kalix.ide.flowviz.transform.PlotTypeTransformer.PERCENTILE_SCALE;
 
@@ -32,6 +34,14 @@ public class AxisRenderer {
     private static final int TIME_LABEL_OFFSET = 18;
     private static final int VALUE_LABEL_OFFSET = 8;
     private static final int TIME_TITLE_OFFSET = 40;
+    private static final Font LABEL_FONT = new Font("Arial", Font.PLAIN, 10);
+    private static final Font TITLE_FONT = new Font("Arial", Font.BOLD, 12);
+    // From a value axis' widest tick label to its title's baseline
+    private static final int Y_TITLE_GAP = 15;
+    // The closest a value axis' title comes to the panel's edge
+    private static final int TITLE_EDGE_INSET = 2;
+    // How far outside its glyphs a title still takes the pointer
+    private static final int TITLE_HIT_PADDING = 4;
 
     /** Round mantissas to place within each decade of a LOG axis, densest set first. */
     private static final double[][] LOG_DECADE_SUBDIVISIONS = {
@@ -54,6 +64,11 @@ public class AxisRenderer {
 
     // Decimal places for NUMERIC x-axis labels, computed per draw call
     private int numericDecimalPlaces;
+
+    // Where each title was last drawn, in the panel's coordinates; null when it was not
+    private Rectangle xTitleBounds;
+    private Rectangle yTitleBounds;
+    private Rectangle y2TitleBounds;
 
     public AxisRenderer() {
         this.temporalCalculator = new TemporalAxisCalculator();
@@ -527,33 +542,39 @@ public class AxisRenderer {
     }
 
     /**
-     * Draws both time and value axes with ticks and labels.
+     * Draws both time and value axes with ticks, labels and titles.
      *
      * @param g2d Graphics context
      * @param viewport Current viewport
      * @param axisInfo Pre-calculated axis information
      * @param colors The current theme's plot colours (resolved once per paint)
+     * @param xTitle The X axis' title
+     * @param yTitle The left Y axis' title
      */
-    public void drawAxes(Graphics2D g2d, ViewPort viewport, AxisInfo axisInfo, PlotColors colors) {
+    public void drawAxes(Graphics2D g2d, ViewPort viewport, AxisInfo axisInfo, PlotColors colors,
+                         String xTitle, String yTitle) {
         g2d.setStroke(new BasicStroke(AXIS_STROKE_WIDTH));
-        g2d.setFont(new Font("Arial", Font.PLAIN, 10));
+        g2d.setFont(LABEL_FONT);
 
         drawTimeAxis(g2d, viewport, axisInfo, colors);
         drawValueAxis(g2d, viewport, axisInfo, colors);
-        drawAxisTitles(g2d, viewport, axisInfo, colors);
+        drawAxisTitles(g2d, viewport, axisInfo, colors, xTitle, yTitle);
     }
 
     /**
-     * Draws the right (y2) value axis: ticks on the plot's right edge, labels to their right.
-     * No grid and no title -- the grid follows the left axis.
+     * Draws the right (y2) value axis: ticks on the plot's right edge, labels to their right,
+     * and its title beyond them. No grid -- the grid follows the left axis.
      *
      * @param g2d Graphics context
      * @param y2View The right axis as a single-axis view ({@link ViewPort#forY2})
      * @param colors The current theme's plot colours (resolved once per paint)
+     * @param y2Title The right axis' title
+     * @param panelWidth The width of the panel drawn on, which the title is kept inside
      */
-    public void drawRightValueAxis(Graphics2D g2d, ViewPort y2View, PlotColors colors) {
+    public void drawRightValueAxis(Graphics2D g2d, ViewPort y2View, PlotColors colors,
+                                   String y2Title, int panelWidth) {
         g2d.setStroke(new BasicStroke(AXIS_STROKE_WIDTH));
-        g2d.setFont(new Font("Arial", Font.PLAIN, 10));
+        g2d.setFont(LABEL_FONT);
         FontMetrics fm = g2d.getFontMetrics();
 
         int rightX = y2View.getPlotX() + y2View.getPlotWidth();
@@ -562,16 +583,69 @@ public class AxisRenderer {
         List<Double> ticks = calculateValueTicks(y2View);
         int decimalPlaces = decimalPlacesForTicks(ticks);
 
+        int maxLabelWidth = 0;
         for (Double tickValue : ticks) {
             int screenY = y2View.valueToScreenY(tickValue);
             if (screenY >= plotY && screenY <= plotY + plotHeight) {
+                String valueLabel = formatValue(tickValue, decimalPlaces);
+                maxLabelWidth = Math.max(maxLabelWidth, fm.stringWidth(valueLabel));
                 g2d.setColor(colors.axis);
                 g2d.drawLine(rightX, screenY, rightX + TICK_MARK_LENGTH, screenY);
                 g2d.setColor(colors.label);
-                g2d.drawString(formatValue(tickValue, decimalPlaces), rightX + VALUE_LABEL_OFFSET,
-                             screenY + fm.getAscent() / 2);
+                g2d.drawString(valueLabel, rightX + VALUE_LABEL_OFFSET, screenY + fm.getAscent() / 2);
             }
         }
+
+        // The right title's gap from its labels, on their far side; measured over the ticks drawn
+        g2d.setFont(TITLE_FONT);
+        FontMetrics titleFm = g2d.getFontMetrics();
+        int baseline = rightX + VALUE_LABEL_OFFSET + maxLabelWidth + Y_TITLE_GAP
+            - titleFm.getDescent() + titleFm.getAscent();
+        baseline = Math.min(baseline, panelWidth - TITLE_EDGE_INSET - titleFm.getDescent());
+        y2TitleBounds = drawValueAxisTitle(g2d, y2Title, baseline, plotY, plotHeight, colors);
+    }
+
+    /**
+     * How far a value axis' tick labels and title reach out from the plot in {@code view}:
+     * a margin at least this wide holds both on the panel without the title on the labels.
+     *
+     * @param metrics the metrics of a font on the surface painted on
+     */
+    public int valueAxisReach(ViewPort view, Function<Font, FontMetrics> metrics) {
+        int widest = widestValueLabel(calculateValueTicks(view), metrics.apply(LABEL_FONT));
+        return VALUE_LABEL_OFFSET + widest + Y_TITLE_GAP + metrics.apply(TITLE_FONT).getAscent() + TITLE_EDGE_INSET;
+    }
+
+    /** The widest label among {@code ticks}, every one measured whether drawn or not. */
+    private int widestValueLabel(List<Double> ticks, FontMetrics labelFm) {
+        int decimalPlaces = decimalPlacesForTicks(ticks);
+        int widest = 0;
+        for (Double tickValue : ticks) {
+            widest = Math.max(widest, labelFm.stringWidth(formatValue(tickValue, decimalPlaces)));
+        }
+        return widest;
+    }
+
+    /** Where the X title was last drawn, padded for the pointer, or null when it was not. */
+    public Rectangle xTitleBounds() {
+        return xTitleBounds;
+    }
+
+    /** Where the left Y title was last drawn, padded for the pointer, or null when it was not. */
+    public Rectangle yTitleBounds() {
+        return yTitleBounds;
+    }
+
+    /** Where the right Y title was last drawn, padded for the pointer, or null when it was not. */
+    public Rectangle y2TitleBounds() {
+        return y2TitleBounds;
+    }
+
+    /** Forgets where the titles were: a paint without them must not leave old ones to hit. */
+    public void clearTitleBounds() {
+        xTitleBounds = null;
+        yTitleBounds = null;
+        y2TitleBounds = null;
     }
 
     /**
@@ -746,11 +820,12 @@ public class AxisRenderer {
     }
 
     /**
-     * Draws axis titles for both time and value axes.
+     * Draws the titles of the time axis and the left value axis, and records where they are.
      */
-    private void drawAxisTitles(Graphics2D g2d, ViewPort viewport, AxisInfo axisInfo, PlotColors colors) {
+    private void drawAxisTitles(Graphics2D g2d, ViewPort viewport, AxisInfo axisInfo, PlotColors colors,
+                                String xTitle, String yTitle) {
         g2d.setColor(colors.label);
-        g2d.setFont(new Font("Arial", Font.BOLD, 12));
+        g2d.setFont(TITLE_FONT);
         FontMetrics titleFm = g2d.getFontMetrics();
 
         int plotX = viewport.getPlotX();
@@ -758,46 +833,50 @@ public class AxisRenderer {
         int plotWidth = viewport.getPlotWidth();
         int plotHeight = viewport.getPlotHeight();
 
-        // Draw X-axis title (dynamic based on axis type)
-        String xTitle;
-        if (viewport.getXAxisType() == XAxisType.PERCENTILE) {
-            xTitle = "Exceedance Probability (%)";
-        } else if (viewport.getXAxisType() == XAxisType.COUNT) {
-            xTitle = "Count";
-        } else if (viewport.getXAxisType() == XAxisType.NUMERIC) {
-            xTitle = "Reference Value";
-        } else {
-            xTitle = "Time";
-        }
         int xTitleWidth = titleFm.stringWidth(xTitle);
         int xTitleX = plotX + (plotWidth - xTitleWidth) / 2;
         int xTitleY = plotY + plotHeight + TIME_TITLE_OFFSET;
         g2d.drawString(xTitle, xTitleX, xTitleY);
+        xTitleBounds = padded(new Rectangle(xTitleX, xTitleY - titleFm.getAscent(),
+            xTitleWidth, titleFm.getAscent() + titleFm.getDescent()));
 
         // Calculate dynamic Y-axis title offset based on maximum label width
-        g2d.setFont(new Font("Arial", Font.PLAIN, 10)); // Use same font as axis labels
-        FontMetrics labelFm = g2d.getFontMetrics();
-        int maxLabelWidth = 0;
-        int decimalPlaces = decimalPlacesForTicks(axisInfo.valueTicks);
+        g2d.setFont(LABEL_FONT);
+        int maxLabelWidth = widestValueLabel(axisInfo.valueTicks, g2d.getFontMetrics());
 
-        for (Double tickValue : axisInfo.valueTicks) {
-            String valueLabel = formatValue(tickValue, decimalPlaces);
-            int labelWidth = labelFm.stringWidth(valueLabel);
-            maxLabelWidth = Math.max(maxLabelWidth, labelWidth);
-        }
+        // Dynamic offset: base spacing + max label width + small padding; never so far
+        // that the title leaves the panel
+        int dynamicOffset = VALUE_LABEL_OFFSET + maxLabelWidth + Y_TITLE_GAP;
+        g2d.setFont(TITLE_FONT);
+        int baseline = Math.max(plotX - dynamicOffset, TITLE_EDGE_INSET + titleFm.getAscent());
+        yTitleBounds = drawValueAxisTitle(g2d, yTitle, baseline, plotY, plotHeight, colors);
+    }
 
-        // Dynamic offset: base spacing + max label width + small padding
-        int dynamicOffset = VALUE_LABEL_OFFSET + maxLabelWidth + 15;
+    /**
+     * Draws a value axis' title turned to read upwards, centred on the plot's height, with
+     * its baseline at {@code baselineX}, and returns where it landed on the panel. The
+     * bounds are worked out from the font metrics, not read back through the rotated
+     * transform, so they stay in the panel's coordinates whatever scale the screen paints at.
+     */
+    private static Rectangle drawValueAxisTitle(Graphics2D g2d, String title, int baselineX,
+                                                int plotY, int plotHeight, PlotColors colors) {
+        FontMetrics titleFm = g2d.getFontMetrics();
+        int titleWidth = titleFm.stringWidth(title);
+        // Turned -90 degrees, the text runs up the screen from its start, and the glyphs
+        // rise to the left of the baseline
+        int bottom = plotY + (plotHeight + titleWidth) / 2;
+        Graphics2D rotated = (Graphics2D) g2d.create();
+        rotated.setColor(colors.label);
+        rotated.rotate(-Math.PI / 2);
+        rotated.drawString(title, -bottom, baselineX);
+        rotated.dispose();
+        return padded(new Rectangle(baselineX - titleFm.getAscent(), bottom - titleWidth,
+            titleFm.getAscent() + titleFm.getDescent(), titleWidth));
+    }
 
-        // Draw Y-axis title "Value" (rotated 90 degrees counter-clockwise)
-        g2d.setFont(new Font("Arial", Font.BOLD, 12)); // Restore title font
-        String yTitle = "Value";
-        Graphics2D g2dRotated = (Graphics2D) g2d.create();
-        g2dRotated.rotate(-Math.PI / 2);
-        int yTitleWidth = titleFm.stringWidth(yTitle);
-        int yTitleX = -(plotY + (plotHeight + yTitleWidth) / 2);
-        int yTitleY = plotX - dynamicOffset;
-        g2dRotated.drawString(yTitle, yTitleX, yTitleY);
-        g2dRotated.dispose();
+    /** {@code bounds} grown on every side, so the pointer need not land on a glyph. */
+    private static Rectangle padded(Rectangle bounds) {
+        bounds.grow(TITLE_HIT_PADDING, TITLE_HIT_PADDING);
+        return bounds;
     }
 }
