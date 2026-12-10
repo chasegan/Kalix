@@ -78,7 +78,7 @@ Run a simulation. Alias: `sim`.
 :   File to save the mass-balance report to. The report gives one value per node, in ML per timestep. A node's value is the water its downstream links carried away, less the water its upstream links brought, as a mean over the run. A positive value means the node added water to the network, and a negative value means it removed water. Water at a `ds_1` with no link has left the network at that node, and no link carried it. A gauge with no downstream link therefore reads minus its inflow. A catchment with no downstream link reads zero, because the runoff it made never entered the network. Water bound for a `ds_2` or above with no link leaves at the node too, and counts in the same value.
 
 `-v`, `--verify-mass-balance <VERIFY_MASS_BALANCE>`
-:   Existing mass-balance report to verify against — checks that nothing has changed. Each node's line is compared under its node type, ignoring case and the order of lines. The `TOTAL` is not compared, as it is the sum of the node lines. The report sees a node only through its links. A catchment with no downstream link reads zero whatever its runoff, so link it to a gauge if the check is to cover it.
+:   Existing mass-balance report to verify against — checks that nothing has changed. Each node's line is compared under its node type, ignoring case and the order of lines. The `TOTAL` is not compared, as it is the sum of the node lines. The report sees a node only through its links. A catchment with no downstream link reads zero whatever its runoff, so link it to a gauge if the check is to cover it. If the reports differ, or the report cannot be read, Kalix exits with status 1, so a script or CI job sees the failure.
 
 `-h`, `--help`
 :   Print help.

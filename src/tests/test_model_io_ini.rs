@@ -1,4 +1,5 @@
 use crate::io::ini_model_io::IniModelIO;
+use crate::misc::configuration::SaveMethod;
 use crate::model::Model;
 use crate::nodes::Node;
 use crate::tests::test_helpers::print_text_diff;
@@ -638,4 +639,73 @@ fn test_extra_or_empty_list_parts_are_refused() {
         let err = load(&empty).err().unwrap_or_else(|| panic!("should be refused: {empty}"));
         assert!(format!("{err:?}").contains("Empty item"), "{empty}: {err:?}");
     }
+}
+
+#[test]
+fn test_canonical_save_does_not_declare_an_undeclared_constant() {
+    // A reference to a constant [const] never declares must keep failing after a save,
+    // not come back declared as zero.
+    let ini = "[kalix]\nstart = 2000-01-01\nend = 2000-01-03\n\n\
+               [node.a]\ntype = inflow\nloc = 0, 0\ninflow = const.k\n\n\
+               [const]\nconst.other = 2\n";
+    let mut model = IniModelIO::read_model_string(ini).expect("model should parse");
+    model.configuration.save_method = SaveMethod::Canonical;
+    let saved = IniModelIO::model_to_string(&model);
+    assert!(saved.contains("\nother = 2"), "declared constant is saved, bare:\n{}", saved);
+    assert!(!saved.contains("k = 0"), "undeclared constant is not saved:\n{}", saved);
+}
+
+#[test]
+fn test_bad_constant_value_names_the_constant() {
+    let ini = "[kalix]\n\n[const]\nconst.k = lots\n";
+    let err = IniModelIO::read_model_string(ini).err().expect("bad value is refused").to_string();
+    assert!(err.contains("Value for constant 'const.k'") && err.contains("'lots' is not a number"), "{err}");
+}
+
+fn const_model(consts: &str) -> String {
+    format!("[kalix]\nstart = 2000-01-01\nend = 2000-01-03\n\n\
+             [node.a]\ntype = inflow\nloc = 0, 0\ninflow = const.k + const.m\n\n\
+             [const]\n{consts}\n\n[outputs]\nnode.a.dsflow\n")
+}
+
+#[test]
+fn test_bare_const_key_defines_the_prefixed_constant() {
+    let mut model = IniModelIO::read_model_string(&const_model("k = 2\nconst.m = 3")).expect("model loads");
+    assert_eq!(model.data_cache.constants.get_value_by_name("const.k"), Ok(2.0));
+    model.configure().expect("configures");
+    model.run().expect("runs");
+    let idx = model.data_cache.get_existing_series_idx("node.a.dsflow").unwrap();
+    assert_eq!(model.data_cache.series(idx).values, vec![5.0; 3]);
+}
+
+#[test]
+fn test_const_defined_both_ways_is_refused() {
+    let err = IniModelIO::read_model_string(&const_model("k = 2\nconst.k = 3\nconst.m = 1")).err()
+        .expect("refused").to_string();
+    assert!(err.contains("Constant 'const.k' is already defined on line"), "{err}");
+}
+
+#[test]
+fn test_invalid_constant_name_is_reported_as_written() {
+    let err = IniModelIO::read_model_string(&const_model("1k = 2\nconst.m = 3")).err()
+        .expect("refused").to_string();
+    assert!(err.contains("Invalid constant name '1k' (a letter first"), "{err}");
+}
+
+#[test]
+fn test_saves_write_each_constant_key_bare() {
+    let mut model = IniModelIO::read_model_string(&const_model("K = 2\nconst.m = 3")).expect("model loads");
+    model.configuration.save_method = SaveMethod::Canonical;
+    let canonical = IniModelIO::model_to_string(&model);
+    assert!(canonical.contains("\n[const]\nk = 2\nm = 3\n"), "{canonical}");
+
+    // An unchanged [const] section is kept as written on a standard save
+    model.configuration.save_method = SaveMethod::Standard;
+    let unchanged = IniModelIO::model_to_string(&model);
+    assert!(unchanged.contains("\n[const]\nK = 2\nconst.m = 3\n"), "{unchanged}");
+
+    // A changed one is re-rendered, every key bare
+    model.data_cache.constants.set_value("const.k", 7.0);
+    let changed = IniModelIO::model_to_string(&model);
+    assert!(changed.contains("\n[const]\nk = 7\nm = 3\n"), "{changed}");
 }

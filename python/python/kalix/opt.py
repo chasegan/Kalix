@@ -149,6 +149,9 @@ def optimise(
     are resolved relative to the current working directory, exactly as the CLI
     does. If the config specifies an ``output_file``, a results summary is
     written there as well.
+
+    An optional setting Kalix cannot read, such as ``n_threads = four``, takes
+    its default and raises a ``UserWarning`` naming the line.
     """
     # Resolve the `progress` argument into the native callback (or None).
     finalize = None  # optional cleanup after the run (e.g. terminal newline)

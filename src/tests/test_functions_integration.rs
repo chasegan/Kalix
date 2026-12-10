@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use crate::functions::{evaluate_expression, parse_function};
+use crate::functions::{evaluate_expression, parse_function, parse_program};
 
 #[test]
 fn test_basic_arithmetic() {
@@ -182,4 +182,32 @@ fn test_scientific_notation() {
     // Scientific notation in function arguments
     assert_eq!(evaluate_expression("sqrt(1e4)", &vars).unwrap(), 100.0);
     assert_eq!(evaluate_expression("max(1e-3, 1e-2, 1e-1)", &vars).unwrap(), 0.1);
+}
+/// A word some languages use as a logical operator gets a hint, inside parentheses,
+/// in a call, at the top level and in a program block. An unclosed parenthesis is still
+/// reported as one.
+#[test]
+fn test_word_operators_get_a_hint() {
+    for (expr, symbol) in [("(1 and 1)", "&&"), ("1 and 1", "&&"), ("max(1 OR 0, 2)", "||"),
+                           ("not x", "!"), ("(not x)", "!"), ("if(not a, 1, 0)", "!"), ("not(x)", "!"),
+                           ("NOT 1", "!"), ("not !x", "!")] {
+        let err = parse_function(expr).expect_err("refused").to_string();
+        assert!(err.contains("is not an operator") && err.contains(&format!("write '{symbol}'")), "{expr}: {err}");
+    }
+    // A 'not' that is not followed by an operand is left alone
+    for expr in ["not + 1", "2 * not", "max(not, 1)"] {
+        assert!(parse_function(expr).is_ok(), "{expr}");
+    }
+    // An infix 'not' has no symbol to swap in, so it gets the plain error
+    let err = parse_function("(1 not 2)").expect_err("refused").to_string();
+    assert!(err.contains("Expected ')' but found 'not'"), "{err}");
+    let err = parse_function("(1 + 2").expect_err("refused").to_string();
+    assert!(err.contains("Unmatched parentheses"), "{err}");
+    let err = parse_function("(1 2)").expect_err("refused").to_string();
+    assert!(err.contains("Expected ')' but found '2'"), "{err}");
+    // In a program block, after an assignment and in the result
+    for (program, symbol) in [("{ y = a and b; y }", "&&"), ("{ a or b }", "||")] {
+        let err = parse_program(program).expect_err("refused").to_string();
+        assert!(err.contains("is not an operator") && err.contains(&format!("write '{symbol}'")), "{program}: {err}");
+    }
 }

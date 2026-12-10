@@ -42,6 +42,7 @@ The alternatives that were actually on the table, per decision:
 2. **One precise spelling, synonyms redeemed in the diagnostic** — reject
    synonyms in the grammar; have the unknown-name error suggest the real
    spelling.
+   - See the amendment 2026-12-10 regarding the `[const]` section.
 3. **Bare user-defined names** (`rating(x)`) versus **namespaced ones**
    (`table.rating(x)`).
 4. **Reuse `this` for RAS per-target arguments** versus a distinct **`self`**.
@@ -237,3 +238,9 @@ above; per §2.8.
     - **Why.** Matching already ignored case, so refusing capitals in a
       definition prevented no ambiguity.
     - **Enforcement.** ADR-0031's Enforcement section.
+- *2026-12-10 (proposed)* — §1.2 has one exception, for backwards
+  compatibility: a `[const]` key may be written `k` or `const.k`, and both
+  define `const.k` ([ADR-0033](0033-keys-are-referenced-through-their-section.md)
+  §2). The prefixed spelling is what the `[const]` documentation taught, and
+  existing models are written with it. Defining one constant both ways is
+  refused.

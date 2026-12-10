@@ -107,9 +107,9 @@ def test_optimise_returns_optimised_model_ini(tmp_path):
     ini = res["optimised_model_ini"]
     assert isinstance(ini, str) and "[const]" in ini
     # The tuned constants are serialised back into the model string and match
-    # the returned physical parameters (value-formatting-agnostic).
-    assert _constant(ini, "const.x") == pytest.approx(res["parameters"]["const.x"])
-    assert _constant(ini, "const.y") == pytest.approx(res["parameters"]["const.y"])
+    # the returned physical parameters (value-formatting-agnostic), as bare keys.
+    assert _constant(ini, "x") == pytest.approx(res["parameters"]["const.x"])
+    assert _constant(ini, "y") == pytest.approx(res["parameters"]["const.y"])
 
 
 def test_optimise_save_model_writes_file(tmp_path):
@@ -139,6 +139,16 @@ def test_optimise_missing_model_raises(tmp_path):
 def test_optimise_raises_on_missing_config(tmp_path):
     with pytest.raises(RuntimeError):
         kalix.optimise(tmp_path / "does_not_exist.ini")
+
+
+def test_optimise_warns_on_a_malformed_optional_setting(tmp_path):
+    """A setting replaced by its default raises a Python warning naming the line."""
+    cfg, _ = _write_fixtures(tmp_path)
+    cfg.write_text(cfg.read_text().replace("n_threads = 1", "n_threads = four"))
+    with pytest.warns(UserWarning, match=r"line \d+: 'n_threads' value 'four' is not a whole number") as caught:
+        res = kalix.optimise(cfg, progress=False)
+    assert res["success"] is True
+    assert caught[0].filename == __file__, "the warning names the caller's line"
 
 
 def test_optimise_requires_keyword_model_file(tmp_path):

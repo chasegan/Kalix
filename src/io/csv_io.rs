@@ -1,6 +1,7 @@
 extern crate csv;
 
 use crate::io::error::KalixIoError;
+use crate::misc::misc_functions::parse_finite_f64;
 use crate::timeseries::Timeseries;
 use crate::misc::misc_functions::split_list;
 use crate::tid::utils::{append_date_string, date_string_to_u64_flexible, date_string_to_u64_with_format, needs_time_of_day};
@@ -533,12 +534,9 @@ pub fn write_ts_opts(filename: &str, timeseries_vector: Vec<&Timeseries>, named_
 pub fn csv_string_to_f64_vec(s: &str) -> Result<Vec<f64>, String> {
     let mut result = Vec::new();
     for (i, part) in split_list(s)?.into_iter().enumerate() {
-        match part.trim().parse::<f64>() {
-            Ok(val) => result.push(val),
-            Err(_) => {
-                return Err(format!("Failed to parse '{}' as f64 at position {} in string '{}'", part, i, s));
-            }
-        }
+        let value = parse_finite_f64(part)
+            .map_err(|e| format!("{} (value {} of '{}')", e, i + 1, s.trim()))?;
+        result.push(value);
     }
     Ok(result)
 }

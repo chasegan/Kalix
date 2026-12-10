@@ -191,6 +191,14 @@ class CaseForgivingLintRulesTest {
     }
 
     @Test
+    void aConstantWrittenBothWaysIsDefinedTwice() {
+        String ini = "[kalix]\nversion = 0.0.1\n\n[const]\nk = 1\nconst.K = 2\nm = 3\n";
+        List<ValidationIssue> twice = issues("duplicate_constant", lint(ini));
+        assertEquals(List.of(6), twice.stream().map(ValidationIssue::getLineNumber).toList(), twice.toString());
+        assertTrue(twice.get(0).getMessage().contains("Constant 'const.k' is already defined on line 5"), twice.toString());
+    }
+
+    @Test
     void aModelWithNoPropertiesStillGetsItsSectionAndKalixKeyErrors() {
         assertEquals(1, issues("unknown_section", lint("[kalix]\n[foo]\n")).size());
         assertEquals(1, issues("unknown_kalix_key", lint("[kalix]\nversion\n")).size());

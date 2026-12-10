@@ -1,6 +1,8 @@
 //! Read-only queries against a Model's `IniDocument` (the parsed INI DOM).
 
-use crate::{io::custom_ini_parser::IniSection, model::Model};
+use crate::io::custom_ini_parser::{strip_prefix_ignore_case, IniSection};
+use crate::io::ini_model_io_versions::ini_doc_model_io_0_0_1::declared_constant_key;
+use crate::model::Model;
 
 pub fn list_sections(model: &Model) -> Vec<String> {
     match model.ini_document {
@@ -23,12 +25,16 @@ pub fn get_section<'a>(model: &'a Model, section_name: &str) -> Option<&'a IniSe
         .and_then(|doc| doc.get_section(section_name))
 }
 
+/// A property's value. In `[const]`, `k` and `const.k` find the same constant,
+/// whichever way the model wrote its key, as a merge patch does.
 pub fn get_property(model: &Model, section_name: &str, property_name: &str) -> Option<String> {
-    model
-        .ini_document
-        .as_ref()
-        .and_then(|doc| doc.get_property(section_name, property_name))
-        .map(str::to_string)
+    let doc = model.ini_document.as_ref()?;
+    let key = if section_name.eq_ignore_ascii_case("const") {
+        declared_constant_key(doc, property_name).unwrap_or_else(|| property_name.to_string())
+    } else {
+        property_name.to_string()
+    };
+    doc.get_property(section_name, &key).map(str::to_string)
 }
 
 /// Why a dotted `"<section>.<property>"` lookup failed.
@@ -50,7 +56,12 @@ pub fn get_property_by_designation(
     model: &Model,
     property_designation: &str,
 ) -> Result<String, PropertyLookupError> {
-    let Some((section_name, property_name)) = property_designation.rsplit_once(".") else {
+    // A constant's name may hold dots (`const.levels.high`), so it splits after `const.`
+    let split = match strip_prefix_ignore_case(property_designation, "const.") {
+        Some(rest) => Some((&property_designation[..5], rest)),
+        None => property_designation.rsplit_once("."),
+    };
+    let Some((section_name, property_name)) = split else {
         return Err(PropertyLookupError::InvalidFormat(
             property_designation.to_string(),
         ));
@@ -200,6 +211,19 @@ mod tests {
             get_property_by_designation(&model, "node.bh.type"),
             Ok("blackhole".to_string())
         );
+    }
+
+    #[test]
+    fn a_constant_is_found_whichever_way_it_was_written() {
+        for key in ["k", "const.K", "levels.high", "const.levels.high"] {
+            let ini = format!("{}\n[const]\n{} = 2\n", model_ini(), key);
+            let model = IniModelIO::read_model_string(&ini).expect("model should parse");
+            let bare = key.strip_prefix("const.").unwrap_or(key).to_lowercase();
+            for asked in [bare.clone(), format!("const.{bare}")] {
+                assert_eq!(get_property(&model, "const", &asked), Some("2".to_string()), "{key} asked as {asked}");
+            }
+            assert_eq!(get_property_by_designation(&model, &format!("Const.{bare}")), Ok("2".to_string()), "{key}");
+        }
     }
 
     #[test]

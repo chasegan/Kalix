@@ -1309,6 +1309,10 @@
       "severity": "error",
       "description": "A constant's name, after an optional const. prefix, starts with a letter, then letters, digits, underscores and dots, not ending in a dot"
     },
+    "duplicate_constant": {
+      "severity": "error",
+      "description": "A [const] key k and a key const.k define the same constant, so only one may be written"
+    },
     "bare_line": {
       "severity": "error",
       "description": "A line with no '=', or no key before it, in a section of key = value lines"

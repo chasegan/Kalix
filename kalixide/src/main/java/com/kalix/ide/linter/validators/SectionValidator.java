@@ -6,6 +6,8 @@ import com.kalix.ide.linter.model.ValidationResult;
 import com.kalix.ide.linter.model.ValidationRule;
 import com.kalix.ide.linter.schema.SectionDefinition;
 import com.kalix.ide.linter.utils.ValidationUtils;
+import com.kalix.ide.utils.Name;
+import com.kalix.ide.utils.NameMap;
 
 import java.util.List;
 import java.util.Map;
@@ -44,21 +46,35 @@ public class SectionValidator implements ValidationStrategy {
         validateConstantNames(model, schema, result);
     }
 
-    /** A constant's name, after an optional const. prefix, as the engine's is_valid_variable_name. */
+    /**
+     * A constant's name, after an optional const. prefix, as the engine's is_valid_variable_name;
+     * and one constant per name, since k and const.k both define const.k (ADR-0033 §2).
+     */
     private static void validateConstantNames(INIModelParser.ParsedModel model, LinterSchema schema, ValidationResult result) {
-        ValidationRule rule = schema.getValidationRule("invalid_constant_name");
         INIModelParser.Section section = model.getSections().get("const");
-        if (section == null || (rule != null && !rule.isEnabled())) {
+        if (section == null) {
             return;
         }
+        ValidationRule nameRule = schema.getValidationRule("invalid_constant_name");
+        ValidationRule duplicateRule = schema.getValidationRule("duplicate_constant");
+        NameMap<Integer> definedOn = new NameMap<>();
         for (INIModelParser.Property property : section.getAllProperties()) {
             String key = property.getKey().folded();
             String name = key.startsWith(CONST_PREFIX) ? key.substring(CONST_PREFIX.length()) : key;
             if (!CONSTANT_NAME.matcher(name).matches()) {
+                if (nameRule == null || nameRule.isEnabled()) {
+                    result.addIssue(property.getLineNumber(),
+                        "Invalid constant name '" + property.getKey() + "' (a letter first, then letters, digits,"
+                            + " underscores and dots, not ending in a dot)",
+                        nameRule != null ? nameRule.getSeverity() : ValidationRule.Severity.ERROR, "invalid_constant_name");
+                }
+                continue;
+            }
+            Integer first = definedOn.putIfAbsent(Name.of(name), property.getLineNumber());
+            if (first != null && (duplicateRule == null || duplicateRule.isEnabled())) {
                 result.addIssue(property.getLineNumber(),
-                    "Invalid constant name '" + property.getKey() + "' (after const., start with a letter;"
-                        + " use letters, digits, underscores and dots, not ending in a dot)",
-                    rule != null ? rule.getSeverity() : ValidationRule.Severity.ERROR, "invalid_constant_name");
+                    "Constant '" + CONST_PREFIX + name + "' is already defined on line " + first,
+                    duplicateRule != null ? duplicateRule.getSeverity() : ValidationRule.Severity.ERROR, "duplicate_constant");
             }
         }
     }

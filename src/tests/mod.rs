@@ -63,6 +63,9 @@ mod test_node_routing_reach_losses;
 mod test_unit_hydrograph;
 
 #[cfg(test)]
+mod test_non_finite_numbers;
+
+#[cfg(test)]
 mod test_read_validation;
 mod test_sacramento_model;
 

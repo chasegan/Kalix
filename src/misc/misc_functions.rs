@@ -80,6 +80,18 @@ pub fn split_interleaved(interleaved: &[f64]) -> (Vec<f64>, Vec<f64>) {
 }
 
 
+/// Read a number written in a model or optimisation file, refusing `nan` and
+/// infinities, which `f64::parse` accepts in any case.
+pub fn parse_finite_f64(s: &str) -> Result<f64, String> {
+    let s = s.trim();
+    match s.parse::<f64>() {
+        Ok(v) if v.is_finite() => Ok(v),
+        Ok(_) => Err(format!("'{}' is not a finite number", s)),
+        Err(_) => Err(format!("'{}' is not a number", s)),
+    }
+}
+
+
 /// Read a boolean as Kalix writes it in a model file: `true` or `false`, in any case,
 /// with surrounding whitespace ignored. The one definition every boolean property uses.
 pub fn true_or_false(s: &str) -> Result<bool, String> {
@@ -90,15 +102,6 @@ pub fn true_or_false(s: &str) -> Result<bool, String> {
         Ok(false)
     } else {
         Err(format!("Expected 'true' or 'false': {}", s))
-    }
-}
-
-
-pub fn starts_with_numeric_char(s: &str) -> bool {
-    match s.bytes().next() {
-        //Some(b) => b.is_ascii_digit() || b == b'.',
-        Some(b) => b.is_ascii_digit(),
-        None => false,
     }
 }
 

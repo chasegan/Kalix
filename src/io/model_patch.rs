@@ -1,9 +1,11 @@
 //! Applies patch strings that mutate a Model's `IniDocument` (the parsed INI DOM),
 //! reparsing the result into a brand-new `Model`.
 
+use std::collections::HashMap;
 use crate::io::custom_ini_parser::IniDocument;
 use crate::io::error::KalixIoError;
 use crate::io::ini_model_io::IniModelIO;
+use crate::io::ini_model_io_versions::ini_doc_model_io_0_0_1::{constant_name_for_key, declared_constant_key};
 use crate::misc::misc_functions::sanitize_name;
 use crate::model::Model;
 use crate::timeseries_input::TimeseriesInputDefinition;
@@ -78,18 +80,31 @@ fn apply_patch<F: FnOnce(&mut IniDocument, IniDocument) -> Result<(), PatchError
 }
 
 /// Apply `patch_string` to `model`'s `IniDocument`. For each property in the
-/// patch, updates it if present or creates it otherwise; sections not yet
+/// patch, updates it if present or creates it otherwise (a `[const]` key
+/// updates the key that defines the same constant); sections not yet
 /// present are created and appended to the bottom of the file. Properties
 /// and sections omitted from the patch are left untouched.
 pub fn patch_merge(model: &Model, patch_string: &str) -> Result<Model, PatchError> {
     let mutate = |model_ini_doc: &mut IniDocument, patch_ini_doc: IniDocument| {
         for patch_ini_section in patch_ini_doc.sections {
+            let is_const = patch_ini_section.name.eq_ignore_ascii_case("const");
+            // A patch defines one constant once, as a model file must
+            let mut defined_on: HashMap<String, usize> = HashMap::new();
             for property_content in patch_ini_section.properties {
-                model_ini_doc.set_property(
-                    &patch_ini_section.name,
-                    &property_content.key,
-                    &property_content.value,
-                );
+                let key = if is_const {
+                    let name = constant_name_for_key(&property_content.key);
+                    if let Some(first) = defined_on.insert(name.clone(), property_content.line_number) {
+                        return Err(PatchError::ValidationError(format!(
+                            "Error on line {} of the patch: Constant '{}' is already defined on line {}",
+                            property_content.line_number, name, first)));
+                    }
+                    // An invalid key such as `1k` matches no declared key, so the patched model is refused
+                    declared_constant_key(model_ini_doc, &property_content.key)
+                        .unwrap_or_else(|| property_content.key.clone())
+                } else {
+                    property_content.key.clone()
+                };
+                model_ini_doc.set_property(&patch_ini_section.name, &key, &property_content.value);
             }
         }
         Ok(())
@@ -338,6 +353,41 @@ mod tests {
         let patched = patch_merge(&model, "[node.g]\narea = 99\n").expect("patch should apply");
 
         assert_eq!(patched.working_directory, working_directory);
+    }
+
+    #[test]
+    fn patch_merge_overrides_a_constant_written_the_other_way() {
+        for (model_key, patch_key) in [("const.k", "k"), ("k", "const.k")] {
+            let ini = format!("{}[const]
+{} = 2
+", model_ini(), model_key);
+            let model = IniModelIO::read_model_string(&ini).expect("model should parse");
+
+            let patched = patch_merge(&model, &format!("[const]
+{} = 5
+", patch_key))
+                .unwrap_or_else(|e| panic!("{model_key} patched by {patch_key}: {e}"));
+
+            assert_eq!(patched.data_cache.constants.get_value_by_name("const.k"), Ok(5.0));
+            let ini_doc = patched.ini_document.as_ref().expect("ini_document");
+            assert_eq!(ini_doc.get_property("const", model_key), Some("5"));
+            assert_eq!(ini_doc.sections["const"].properties.len(), 1);
+        }
+    }
+
+    #[test]
+    fn patch_merge_refuses_a_constant_set_both_ways() {
+        let model = IniModelIO::read_model_string(model_ini()).expect("model should parse");
+        let err = patch_merge(&model, "[const]\nk = 5\nconst.K = 6\n").err().expect("refused");
+        assert!(err.to_string().contains("Error on line 3 of the patch: Constant 'const.k' is already defined on line 2"), "{err}");
+    }
+
+    #[test]
+    fn patch_merge_refuses_an_invalid_constant_key_as_a_model_file_does() {
+        let model = IniModelIO::read_model_string(&format!("{}[const]\nk = 2\n", model_ini()))
+            .expect("model should parse");
+        let err = patch_merge(&model, "[const]\n1k = 5\n").err().expect("1k is refused");
+        assert!(err.to_string().contains("'1k'"), "{err}");
     }
 
     #[test]
