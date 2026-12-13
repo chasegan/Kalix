@@ -55,6 +55,7 @@ import java.io.IOException;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.BinaryOperator;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -118,6 +119,12 @@ public class PlotInteractionManager {
     // The axis whose title is under a point (null if none)
     private Function<Point, Axis> axisTitleLookup = point -> null;
 
+    /**
+     * How the user is asked for an axis title: given the prompt and the title to prefill,
+     * it answers what was typed, or null when cancelled. It is a field so tests, which
+     * cannot open a dialog, can answer in its place.
+     */
+    private BinaryOperator<String> titlePrompt = this::askForTitle;
 
     /**
      * Creates a new plot interaction manager for handling all user interactions with the plot.
@@ -1173,15 +1180,23 @@ public class PlotInteractionManager {
         if (axis == Axis.Y2 && !hasY2) {
             return;
         }
-        String typed = (String) JOptionPane.showInputDialog(panel, "Title for " + axis.label(hasY2) + ":",
-            "Rename axis", JOptionPane.PLAIN_MESSAGE, null, null, panel.axisTitle(axis));
-        applyAxisTitle(axis, typed);
+        applyAxisTitle(axis, titlePrompt.apply("Title for " + axis.label(hasY2) + ":", panel.axisTitle(axis)));
+    }
+
+    private String askForTitle(String prompt, String shown) {
+        return (String) JOptionPane.showInputDialog(
+            panel, prompt, "Rename axis", JOptionPane.PLAIN_MESSAGE, null, null, shown);
+    }
+
+    /** Answers the rename dialog's question in its place. Package-private, for tests. */
+    void setTitlePromptForTests(BinaryOperator<String> titlePrompt) {
+        this.titlePrompt = titlePrompt;
     }
 
     /**
      * Gives {@code axis} the rename dialog's answer {@code typed} (null when cancelled), as
      * one undoable step; an answer that changes nothing records nothing. Package-private for
-     * tests, which cannot open the dialog.
+     * tests.
      */
     void applyAxisTitle(Axis axis, String typed) {
         XAxisType xAxisType = panel.getXAxisType();

@@ -24,6 +24,7 @@ import java.awt.event.MouseEvent;
 import java.awt.event.MouseListener;
 import java.awt.event.MouseMotionListener;
 import java.awt.image.BufferedImage;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
@@ -266,6 +267,52 @@ class FlowVizPanelAxisTitleTest {
         panel.setSize(150, HEIGHT);
         paint();
         assertTrue(panel.viewportForTests().getPlotWidth() > 0, "plot width " + panel.viewportForTests().getPlotWidth());
+    }
+
+    /**
+     * A double-click on a title asks for that axis' title, prefilled with the one it shows,
+     * and takes the answer. It fits nothing: a title lies in its axis' band, where a
+     * double-click otherwise fits the axis.
+     */
+    @Test
+    void aDoubleClickOnEachTitleRenamesItAndFitsNothing() {
+        useBothAxes();
+        List<String> asked = new ArrayList<>();
+        panel.interactionsForTests().setTitlePromptForTests((prompt, shown) -> {
+            asked.add(prompt + " " + shown);
+            return "New " + shown;
+        });
+        // Every axis away from its fit, so a fit of any of them would show
+        panel.interactionsForTests().applyAxisRanges(
+            new long[] {DAY / 2, 2 * DAY}, new double[] {100, 500}, new double[] {5500, 6500}, Set.of(Axis.Y, Axis.Y2));
+        paint();
+
+        doubleClick(titlePoint(Axis.X));
+        paint();
+        doubleClick(titlePoint(Axis.Y));
+        paint();
+        doubleClick(titlePoint(Axis.Y2));
+
+        assertEquals(List.of("Title for X axis: Time", "Title for Y axis (left): Value",
+            "Title for Y axis (right): Value"), asked);
+        assertEquals("New Time", panel.axisTitle(Axis.X));
+        assertEquals("New Value", panel.axisTitle(Axis.Y));
+        assertEquals("New Value", panel.axisTitle(Axis.Y2));
+        ViewPort view = panel.viewportForTests();
+        assertEquals(List.of(DAY / 2, 2 * DAY), List.of(view.getStartTimeMs(), view.getEndTimeMs()), "X was not fitted");
+        assertEquals(List.of(100.0, 500.0), List.of(view.getMinValue(), view.getMaxValue()), "Y was not fitted");
+        assertEquals(List.of(5500.0, 6500.0), List.of(view.getY2MinValue(), view.getY2MaxValue()), "Y2 was not fitted");
+    }
+
+    @Test
+    void aCancelledRenameKeepsTheTitle() {
+        panel.interactionsForTests().applyAxisTitle(Axis.X, "Water year");
+        paint();
+        panel.interactionsForTests().setTitlePromptForTests((prompt, shown) -> null);
+
+        doubleClick(titlePoint(Axis.X));
+
+        assertEquals("Water year", panel.axisTitle(Axis.X));
     }
 
     @Test
