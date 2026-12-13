@@ -237,6 +237,28 @@ class FlowVizPanelAxisTitleTest {
         assertTrue(panel.viewportForTests().getPlotX() > plotX, "the margin fits the wider labels once the drag ends");
     }
 
+    /**
+     * A release can be lost, to a dialog that opens mid-drag for one. The next press is a
+     * new gesture, so the margins are not left held by the old one.
+     */
+    @Test
+    void aPressEndsADragWhoseReleaseWasLost() {
+        Point inPlot = new Point(WIDTH / 2, HEIGHT / 2);
+        press(inPlot);
+        assertTrue(panel.interactionsForTests().isGestureActive());
+
+        // A press on a title starts no gesture of its own
+        press(titlePoint(Axis.X));
+        assertFalse(panel.interactionsForTests().isGestureActive());
+
+        MouseEvent shiftPress = new MouseEvent(panel, MouseEvent.MOUSE_PRESSED, 0,
+            InputEvent.BUTTON1_DOWN_MASK | InputEvent.SHIFT_DOWN_MASK, inPlot.x, inPlot.y, 1, false, MouseEvent.BUTTON1);
+        for (MouseListener l : panel.getMouseListeners()) l.mousePressed(shiftPress);
+        assertTrue(panel.interactionsForTests().isGestureActive(), "a zoom rectangle is a gesture");
+        press(titlePoint(Axis.X));
+        assertFalse(panel.interactionsForTests().isGestureActive());
+    }
+
     @Test
     void aNarrowPanelKeepsAPlotToDrawOn() {
         useBothAxes();

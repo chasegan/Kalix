@@ -207,6 +207,15 @@ public class PlotInteractionManager {
                 if (axisDrag != null) {
                     finishAxisDrag(e.getPoint());
                 }
+                // A pan or zoom rectangle whose release was lost ends here too. Left
+                // running, it would hold the plot's margins unfitted (isGestureActive).
+                isDragging = false;
+                if (isZoomSelecting) {
+                    isZoomSelecting = false;
+                    zoomRectStartPoint = null;
+                    zoomRectCurrentPoint = null;
+                    panel.repaint(); // the rectangle it had drawn goes
+                }
                 AxisHandle handle = axisHandleAt(e.getPoint());
                 // isPopupTrigger, checked on BOTH press and release: the trigger fires
                 // on press on macOS/Linux but on release on Windows, and macOS
