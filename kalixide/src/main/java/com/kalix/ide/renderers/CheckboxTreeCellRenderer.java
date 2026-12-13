@@ -116,4 +116,16 @@ public class CheckboxTreeCellRenderer extends JPanel
             label.setForeground(color);
         }
     }
+
+    /**
+     * The colour the row's text is drawn in, which is the label's. FlatLaf decides whether
+     * to give an unfocused selection its own text colour by reading the foreground of the
+     * component the renderer returns, so this must answer for the label; the panel's own
+     * foreground is never drawn.
+     */
+    @Override
+    public Color getForeground() {
+        // Null during construction, as in setForeground
+        return label != null ? label.getForeground() : super.getForeground();
+    }
 }
