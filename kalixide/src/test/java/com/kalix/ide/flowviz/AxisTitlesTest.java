@@ -50,6 +50,18 @@ class AxisTitlesTest {
         assertEquals("Flow (ML/d)", rename(flow, Axis.X, "Water year").custom(Axis.Y), "other axes untouched");
     }
 
+    /** A title is one line of visible text: a no-break space is as blank as a space. */
+    @Test
+    void aTitleOfSpacesOfAnyKindIsBlank() {
+        AxisTitles flow = rename(AxisTitles.NONE, Axis.Y, "Flow");
+        assertEquals(AxisTitles.NONE, rename(flow, Axis.Y, "\u00a0"), "a no-break space alone");
+        assertEquals(AxisTitles.NONE, rename(flow, Axis.Y, " \u00a0\t\u2003\n"), "spaces of several kinds");
+        assertEquals(AxisTitles.NONE, rename(flow, Axis.Y, "Value\u00a0"), "the default with a no-break space after it");
+        assertEquals("Flow (ML/d)", rename(AxisTitles.NONE, Axis.Y, "\u00a0Flow\t\n(ML/d)\u00a0").custom(Axis.Y));
+        assertEquals(AxisTitles.NONE, AxisTitles.NONE.with(Axis.X, "\u00a0"));
+        assertEquals(AxisTitles.NONE, rename(flow, Axis.Y, "\u200b \ufeff"), "zero-width characters alone");
+    }
+
     @Test
     void aTitleOutlivesAPlotTypeChangeAndTheDefaultFollowsIt() {
         AxisTitles flow = rename(AxisTitles.NONE, Axis.Y, "Flow");

@@ -4,6 +4,7 @@ import com.kalix.ide.flowviz.transform.PlotType;
 import com.kalix.ide.flowviz.transform.XAxisType;
 
 import java.util.Objects;
+import java.util.regex.Pattern;
 
 /**
  * The plot's axis titles. Each axis has a default: X names what the axis holds, the Y
@@ -16,6 +17,9 @@ public final class AxisTitles {
 
     /** Every axis on its default. */
     public static final AxisTitles NONE = new AxisTitles(null, null, null);
+
+    // White space and every Unicode separator, the no-break space among them
+    private static final Pattern SPACE_RUN = Pattern.compile("[\\s\\p{Z}]+");
 
     // The user's title per axis; null follows the default
     private final String x;
@@ -60,26 +64,47 @@ public final class AxisTitles {
         return custom != null ? custom : defaultTitle(axis, plotType, xAxisType);
     }
 
-    /** These titles with {@code axis} given {@code title}, trimmed; a null or blank one returns it to its default. */
+    /** These titles with {@code axis} given {@code title}, tidied; a null or blank one returns it to its default. */
     AxisTitles with(Axis axis, String title) {
-        String t = title == null || title.isBlank() ? null : title.trim();
+        String t = tidied(title);
         return new AxisTitles(axis == Axis.X ? t : x, axis == Axis.Y ? t : y, axis == Axis.Y2 ? t : y2);
     }
 
     /**
-     * What the rename dialog's answer {@code typed} makes of these titles. Cancelled (null),
-     * nothing changes. Blank, or the axis' default, and the axis follows its default again,
-     * so it keeps moving with the plot type. Anything else is the axis' title, trimmed.
+     * What the rename dialog's answer {@code typed} makes of these titles. A cancelled
+     * dialog answers null, and nothing changes. A blank answer, or the axis' default,
+     * returns the axis to its default, so it keeps moving with the plot type. Anything
+     * else becomes the axis' title, tidied.
      */
     public AxisTitles renamed(Axis axis, String typed, PlotType plotType, XAxisType xAxisType) {
         if (typed == null) {
             return this;
         }
-        String title = typed.trim();
-        if (title.equals(defaultTitle(axis, plotType, xAxisType))) {
+        String title = tidied(typed);
+        if (defaultTitle(axis, plotType, xAxisType).equals(title)) {
             title = null;
         }
         return with(axis, title);
+    }
+
+    /**
+     * {@code title} as one line of text: each run of spaces, tabs and line breaks becomes
+     * one space, and those at the ends go. The no-break space and its kin count, which
+     * {@link String#trim} and {@link String#isBlank} leave alone; a title made of them
+     * would be drawn as nothing, with nothing to double-click. Null when nothing is left
+     * to see: a title of only zero-width characters, as a paste can carry, is blank too.
+     */
+    private static String tidied(String title) {
+        if (title == null) {
+            return null;
+        }
+        String t = SPACE_RUN.matcher(title).replaceAll(" ").strip();
+        return t.codePoints().allMatch(AxisTitles::isUnseen) ? null : t;
+    }
+
+    private static boolean isUnseen(int codePoint) {
+        int type = Character.getType(codePoint);
+        return type == Character.FORMAT || type == Character.CONTROL || Character.isSpaceChar(codePoint);
     }
 
     @Override
