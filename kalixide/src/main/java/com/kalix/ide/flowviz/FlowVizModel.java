@@ -67,10 +67,7 @@ public class FlowVizModel {
     private DataSet pool;
     private final AggregatedSeriesCache aggregateCache = new AggregatedSeriesCache();
 
-    /**
-     * What a display set was built from: the settings it depends on, and its aggregates by
-     * identity. {@link FlowVizState#differsInDataViewFrom} compares the same settings.
-     */
+    /** What a display set was built from: the settings it depends on, and its aggregates by identity. */
     private record DisplayKey(AggregationPeriod period, AggregationMethod method, PlotType plotType,
                               MaskMode maskMode, SeasonalMaskMode seasonalMaskMode,
                               List<SeriesRef> visibleSeries) {
@@ -80,9 +77,18 @@ public class FlowVizModel {
     private List<TimeSeriesData> displaySources = List.of();
     private DataSet display;
 
-    private DisplayKey keyFor(FlowVizState s) {
+    private static DisplayKey keyFor(FlowVizState s) {
         return new DisplayKey(s.getAggregationPeriod(), s.getAggregationMethod(), s.getPlotType(),
             s.getMaskMode(), s.getSeasonalMaskMode(), s.getVisibleSeries());
+    }
+
+    /**
+     * True when the two states build different display sets from the same data. It asks
+     * the key {@link #display()} is held under, so a page that follows this cannot fall
+     * out of step with the display set.
+     */
+    public static boolean displayDiffers(FlowVizState a, FlowVizState b) {
+        return !keyFor(a).equals(keyFor(b));
     }
 
     /** The current state, never null. */

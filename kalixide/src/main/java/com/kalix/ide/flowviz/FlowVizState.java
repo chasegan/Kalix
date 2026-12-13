@@ -273,20 +273,6 @@ public final class FlowVizState {
             || !Objects.equals(seasonalMaskMode, other.seasonalMaskMode);
     }
 
-    /**
-     * True when the two differ in what the Data page shows: the display set, which
-     * {@link FlowVizModel#display()} builds from the series, their aggregation, the masks
-     * and the plot type. Keep it in step with that method's key.
-     */
-    public boolean differsInDataViewFrom(FlowVizState other) {
-        return !Objects.equals(visibleSeries, other.visibleSeries)
-            || aggregationPeriod != other.aggregationPeriod
-            || aggregationMethod != other.aggregationMethod
-            || plotType != other.plotType
-            || !Objects.equals(maskMode, other.maskMode)
-            || !Objects.equals(seasonalMaskMode, other.seasonalMaskMode);
-    }
-
     public List<SeriesRef> getVisibleSeries() { return visibleSeries; }
     public Set<SourceRef> getCheckedSources() { return checkedSources; }
     public AggregationPeriod getAggregationPeriod() { return aggregationPeriod; }

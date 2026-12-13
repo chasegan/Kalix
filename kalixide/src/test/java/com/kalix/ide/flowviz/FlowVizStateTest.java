@@ -174,7 +174,7 @@ class FlowVizStateTest {
                 BASE.withPlotType(PlotType.CUMULATIVE),
                 BASE.withMaskMode(MaskMode.EACH),
                 BASE.withSeasonalMaskMode(SUMMER))) {
-            assertTrue(BASE.differsInDataViewFrom(changed), changed.toString());
+            assertTrue(FlowVizModel.displayDiffers(BASE, changed), changed.toString());
         }
         for (FlowVizState same : List.of(
                 BASE.withAxisTitles(AxisTitles.NONE.with(Axis.Y, "Flow")),
@@ -182,7 +182,7 @@ class FlowVizStateTest {
                 BASE.withLineShape(LineShape.STEPPED),
                 BASE.withAutoRangeAll(false),
                 BASE.withSeriesOnRightAxis(A, true))) {
-            assertFalse(BASE.differsInDataViewFrom(same), same.toString());
+            assertFalse(FlowVizModel.displayDiffers(BASE, same), same.toString());
         }
     }
 
