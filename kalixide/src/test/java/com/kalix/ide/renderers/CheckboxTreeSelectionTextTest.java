@@ -18,6 +18,7 @@ import java.awt.image.BufferedImage;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 /**
  * A selected row in a tree that does not have the focus is drawn on the inactive selection
@@ -57,6 +58,15 @@ class CheckboxTreeSelectionTextTest {
             g.dispose();
         }
         return ((CheckboxTreeCellRenderer) renderer).getForeground();
+    }
+
+    @Test
+    void aRendererWithNoTextColourStillAnswers() {
+        CheckboxTreeCellRenderer renderer = new CheckboxTreeCellRenderer();
+        renderer.setForeground(null);
+
+        // The label would ask its parent, which is the renderer: this must not go round forever.
+        assertNull(renderer.getForeground());
     }
 
     @Test

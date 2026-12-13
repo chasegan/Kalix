@@ -125,7 +125,9 @@ public class CheckboxTreeCellRenderer extends JPanel
      */
     @Override
     public Color getForeground() {
-        // Null during construction, as in setForeground
-        return label != null ? label.getForeground() : super.getForeground();
+        // The label is null while the superclass constructor runs, as in setForeground. A
+        // label with no colour of its own asks its parent, which is this panel, so it must
+        // not be asked then.
+        return label != null && label.isForegroundSet() ? label.getForeground() : super.getForeground();
     }
 }
