@@ -45,8 +45,8 @@ public class SectionValidator implements ValidationStrategy {
     }
 
     /**
-     * A constant's key is written bare, and named as the engine's is_valid_variable_name.
-     * The const. prefix belongs to a reference, and the engine refuses it on a key.
+     * A constant's key is written bare: the engine refuses the const. prefix, which belongs
+     * to a reference. The key must also pass the engine's is_valid_variable_name.
      */
     private static void validateConstantNames(INIModelParser.ParsedModel model, LinterSchema schema, ValidationResult result) {
         INIModelParser.Section section = model.getSections().get("const");
