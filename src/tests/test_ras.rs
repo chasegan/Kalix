@@ -70,7 +70,7 @@ start = 2020-06-28
 end = 2020-07-03
 
 [const]
-const.wy = 7
+wy = 7
 
 [acc.g1]
 accounts = name, size, initial,
@@ -831,7 +831,7 @@ start = 2020-01-01
 end = 2020-01-04
 
 [const]
-const.day3 = 3
+day3 = 3
 
 [acc.g1]
 accounts = name, size,
@@ -1983,7 +1983,7 @@ start = 2020-06-28
 end = 2020-07-03
 
 [const]
-const.wy = 7
+wy = 7
 
 [acc.g1]
 accounts = name, size, initial,
@@ -1999,7 +1999,7 @@ action  = {action}
     // read as another variant changes what is compared
     let window = |trigger: &str, action: &str| ras(trigger, action)
         .replace("start = 2020-06-28\nend = 2020-07-03", "start = 2019-12-31\nend = 2020-02-01")
-        .replace("const.wy = 7", "const.wy = 2")
+        .replace("\nwy = 7", "\nwy = 2")
         .replace("a1, 42, 2,", "a1, 42, 2,\n           a2, 10, 8,")
         + "ras.r.fired\n";
     let outcome = |trigger: &str, action: &str| {
@@ -2014,6 +2014,8 @@ action  = {action}
             assert_eq!(outcome(trigger, action), outcome(&trigger.to_lowercase(), &action.to_lowercase()), "{trigger} / {action}");
         }
     }
+    // The constant is the same month as the literal, and both fire in the window
+    assert_eq!(outcome("start_water_year(const.wy)", "credit(6)"), outcome("start_water_year(2)", "credit(6)"));
     for (i, a) in triggers[..4].iter().enumerate() {
         for b in &triggers[i + 1..4] {
             assert_ne!(outcome(&a.to_lowercase(), "credit(6)").0, outcome(&b.to_lowercase(), "credit(6)").0, "{a} / {b}");

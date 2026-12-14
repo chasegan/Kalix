@@ -226,7 +226,7 @@ every calendar month/day.
 
 ```ini
 [const]
-const.wy_month = 7
+wy_month = 7
 ```
 ```ini
 # Trailing 3-year total, updated daily, water year starting 1 July
@@ -294,7 +294,7 @@ that day's usage, not zero. Run start acts as an implicit reset.
 
 ```ini
 [const]
-const.wy_month = 7
+wy_month = 7
 ```
 ```ini
 used_wy = sum_since(node.town.diversion, sim.new_month && sim.month == const.wy_month)

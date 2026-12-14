@@ -185,12 +185,12 @@ fn test_reference_to_undeclared_constant_is_refused() {
 fn test_undeclared_constant_is_refused_by_the_structural_check() {
     let mut model = IniModelIO::read_model_string(&model_ini("src", "1 + const.k", "", "node.src.dsflow")).unwrap();
     let err = model.validate_model_structure().unwrap_err();
-    assert!(err.contains("Unknown constant 'const.k'"), "{}", err);
+    assert!(err.contains("Unknown constant 'const.k'. Declare it in [const] as 'k = <number>'."), "{}", err);
 }
 
 #[test]
 fn test_reference_to_constant_declared_after_use_is_accepted() {
-    let extra = "[const]\nconst.k = 2\n";
+    let extra = "[const]\nk = 2\n";
     let model = load_and_run(&model_ini("src", "1 + const.K", extra, "node.src.dsflow")).unwrap();
     let series = model.get_output_series(Some(vec!["node.src.dsflow".to_string()]), false).unwrap();
     assert_eq!(series[0].values[0], 3.0);

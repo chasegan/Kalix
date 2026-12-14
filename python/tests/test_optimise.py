@@ -31,8 +31,8 @@ _BEALE_MODEL = textwrap.dedent("""\
     end = 2000-01-10T00:00:00
 
     [const]
-    const.x = 0.46
-    const.y = 0.34
+    x = 0.46
+    y = 0.34
 
     [node.my_node]
     loc = 0,0
@@ -108,8 +108,8 @@ def test_optimise_returns_optimised_model_ini(tmp_path):
     assert isinstance(ini, str) and "[const]" in ini
     # The tuned constants are serialised back into the model string and match
     # the returned physical parameters (value-formatting-agnostic).
-    assert _constant(ini, "const.x") == pytest.approx(res["parameters"]["const.x"])
-    assert _constant(ini, "const.y") == pytest.approx(res["parameters"]["const.y"])
+    assert _constant(ini, "x") == pytest.approx(res["parameters"]["const.x"])
+    assert _constant(ini, "y") == pytest.approx(res["parameters"]["const.y"])
 
 
 def test_optimise_save_model_writes_file(tmp_path):

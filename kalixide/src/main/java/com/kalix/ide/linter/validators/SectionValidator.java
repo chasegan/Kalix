@@ -44,21 +44,31 @@ public class SectionValidator implements ValidationStrategy {
         validateConstantNames(model, schema, result);
     }
 
-    /** A constant's name, after an optional const. prefix, as the engine's is_valid_variable_name. */
+    /**
+     * A constant's key is written bare: the engine refuses the const. prefix, which belongs
+     * to a reference. The key must also pass the engine's is_valid_variable_name.
+     */
     private static void validateConstantNames(INIModelParser.ParsedModel model, LinterSchema schema, ValidationResult result) {
-        ValidationRule rule = schema.getValidationRule("invalid_constant_name");
         INIModelParser.Section section = model.getSections().get("const");
-        if (section == null || (rule != null && !rule.isEnabled())) {
+        if (section == null) {
             return;
         }
+        ValidationRule prefixRule = schema.getValidationRule("prefixed_constant_key");
+        ValidationRule nameRule = schema.getValidationRule("invalid_constant_name");
         for (INIModelParser.Property property : section.getAllProperties()) {
-            String key = property.getKey().folded();
-            String name = key.startsWith(CONST_PREFIX) ? key.substring(CONST_PREFIX.length()) : key;
-            if (!CONSTANT_NAME.matcher(name).matches()) {
+            String key = property.getKey().toString();
+            if (property.getKey().folded().startsWith(CONST_PREFIX)) {
+                if (prefixRule == null || prefixRule.isEnabled()) {
+                    result.addIssue(property.getLineNumber(),
+                        "A [const] key is written without 'const.': write '"
+                            + key.substring(CONST_PREFIX.length()).trim() + "', not '" + key + "'",
+                        prefixRule != null ? prefixRule.getSeverity() : ValidationRule.Severity.ERROR, "prefixed_constant_key");
+                }
+            } else if (!CONSTANT_NAME.matcher(key).matches() && (nameRule == null || nameRule.isEnabled())) {
                 result.addIssue(property.getLineNumber(),
-                    "Invalid constant name '" + property.getKey() + "' (after const., start with a letter;"
+                    "Invalid constant name '" + key + "' (start with a letter;"
                         + " use letters, digits, underscores and dots, not ending in a dot)",
-                    rule != null ? rule.getSeverity() : ValidationRule.Severity.ERROR, "invalid_constant_name");
+                    nameRule != null ? nameRule.getSeverity() : ValidationRule.Severity.ERROR, "invalid_constant_name");
             }
         }
     }

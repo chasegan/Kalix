@@ -30,7 +30,7 @@ class AccountingGrammarLintTest {
             end = 2020-12-31
 
             [const]
-            const.wy = 7
+            wy = 7
 
             [acc.avl]
             accounts = name, size, initial,

@@ -1,4 +1,5 @@
 use std::path::PathBuf;
+use crate::data_management::constants_cache::CONST_PREFIX;
 use crate::hydrology::accounts::account::Account;
 use crate::hydrology::accounts::account_manager::{AccountGroup, AccountManager, ACCOUNT_SERIES_FIELDS, GROUP_SERIES_FIELDS};
 use crate::hydrology::accounts::account_tree::{duplicate_account_message, is_combination, parse_combination, unknown_account_message, AccountsProperty};
@@ -450,16 +451,14 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
             // -------------------------------------------------------------------------------------
             // Parsing constants
             // -------------------------------------------------------------------------------------
+            refuse_prefixed_constants(&ini_section)?;
             for ini_property in ini_section.properties {
+                // Each key defines a constant, referenced as const.<key>, and each value should be a number
                 let name = ini_property.key.clone();
-                // Each name defines a constant, and each value should be a number
-                let const_name = name.to_lowercase();
-                // The name after an optional `const.` starts with a letter, as other names do
-                let bare = strip_prefix_ignore_case(&name, "const.").unwrap_or(&name);
-                if !is_valid_variable_name(bare) { Err(KalixIoError::Parse(format!("Error on line {}: Invalid constant name '{}' (after const., start with a letter; use letters, digits, underscores and dots, not ending in a dot)", ini_property.line_number, name)))?; }
+                if !is_valid_variable_name(&name) { Err(KalixIoError::Parse(format!("Error on line {}: Invalid constant name '{}' (start with a letter; use letters, digits, underscores and dots, not ending in a dot)", ini_property.line_number, name)))?; }
                 let const_value = ini_property.value.parse::<f64>()
                     .map_err(|_| KalixIoError::Parse(format!("Error on line {}: Value for constant '{}': '{}' is not a number", ini_property.line_number, name, ini_property.value)))?;
-                model.data_cache.constants.set_value(const_name.as_str(), const_value);
+                model.data_cache.constants.set_value(&format!("{CONST_PREFIX}{name}"), const_value);
             }
         } else if section_key.starts_with("node.") {
             // -------------------------------------------------------------------------------------
@@ -1776,7 +1775,8 @@ pub fn render_canonical_0_0_1(model: &Model) -> IniDocument {
 
     // List all constants
     for (name, value) in model.data_cache.constants.get_name_value_pairs() {
-        ini_doc.set_property("const", name.as_str(), value.to_string().as_str());
+        let key = name.strip_prefix(CONST_PREFIX).unwrap_or(&name);
+        ini_doc.set_property("const", key, value.to_string().as_str());
     }
 
     // List all account groups ([acc.*] sections), each as its headed accounts
@@ -2270,6 +2270,21 @@ struct AccountTableData {
     debit_factors: Vec<f64>,
 }
 
+/// Refuses `[const]` keys that carry the `const.` prefix, which a reference has
+/// and a key does not (ADR-0006 §1.2). All of them are listed in one message, each
+/// with its replacement, so a model written with the prefix takes one edit.
+fn refuse_prefixed_constants(section: &IniSection) -> Result<(), KalixIoError> {
+    let prefixed: Vec<_> = section.properties.values()
+        .filter_map(|p| strip_prefix_ignore_case(&p.key, CONST_PREFIX).map(|key| (p, key)))
+        .collect();
+    let Some((first, _)) = prefixed.first() else { return Ok(()) };
+    let mut message = format!("Error on line {}: A [const] key is written without 'const.' (expressions still refer to const.<key>):", first.line_number);
+    for (property, key) in &prefixed {
+        message.push_str(&format!("\n  line {}: write '{}', not '{}'", property.line_number, key.trim(), property.key));
+    }
+    Err(KalixIoError::Parse(message))
+}
+
 /// Parse the `accounts` property of an [acc.*] section: a headed table that
 /// reaches us as one comma-flattened cell stream (multi-line values are joined
 /// by the ini parser). Header length = leading run of allowed column names;
@@ -2426,7 +2441,7 @@ fn parse_ras_trigger(s: &str, model: &mut Model, line: usize) -> Result<RasTrigg
         let arg = inner.trim();
         let month_value = if let Ok(m) = arg.parse::<f64>() {
             m
-        } else if strip_prefix_ignore_case(arg, "const.").is_some() {
+        } else if strip_prefix_ignore_case(arg, CONST_PREFIX).is_some() {
             model.data_cache.constants.get_value_by_name(arg)
                 .map_err(|e| format!("Error on line {}: {}", line, e))?
         } else {

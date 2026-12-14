@@ -476,7 +476,9 @@ class Model:
             ``"node.myreach.lag"``. The section name is everything before
             the last dot, so section names that themselves contain dots
             (as node section names do) are handled correctly. The section and
-            the property are matched in any case.
+            the property are matched in any case. A constant is
+            ``"const.<name>"``, and its name may contain dots, as in
+            ``"const.levels.high"``.
 
         Returns
         -------

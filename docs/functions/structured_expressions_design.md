@@ -278,7 +278,7 @@ used_wy = sum_since(node.town.diversion, sim.new_month && sim.month == 7)
 ```
 
 and a model wanting a single point of truth defines it itself — as a
-constant (`const.wy_month = 7`) or, most readably, a zero-argument function:
+constant (`wy_month = 7` in `[const]`) or, most readably, a zero-argument function:
 
 ```ini
 [fn]
@@ -462,10 +462,10 @@ start = 1990-01-01
 end = 2020-12-31
 
 [const]
-const.demand_fraction = 0.85
-const.low_flow_threshold = 10.0
-const.annual_cap = 15000.0
-const.per_capita = 0.00042
+demand_fraction = 0.85
+low_flow_threshold = 10.0
+annual_cap = 15000.0
+per_capita = 0.00042
 
 [data]
 ./data.csv
