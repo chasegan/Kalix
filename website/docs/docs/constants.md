@@ -52,5 +52,6 @@ a rule threshold.
   Names are matched in any case.
 - A key that carries the `const.` prefix is refused. The message lists each such
   line with its replacement. Kalix 0.5.0 and earlier needed the prefix on the
-  key, so a model written for them needs this edit.
+  key, so a model written for them needs this edit. Expressions and optimisation
+  parameters still use `const.<name>`.
 - Constants are fixed for the whole run; they never vary with time.
