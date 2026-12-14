@@ -195,7 +195,7 @@ class CaseForgivingLintRulesTest {
         List<ValidationIssue> all = lint("[kalix]\nversion = 0.0.1\n\n[const]\nk = 1\nConst.Levels.High = 2\nconst._a = 3\n");
         List<ValidationIssue> prefixed = issues("prefixed_constant_key", all);
         assertEquals(List.of(6, 7), prefixed.stream().map(ValidationIssue::getLineNumber).toList(), all.toString());
-        assertEquals("A [const] key is written without 'const.': write 'Levels.High = 2'", prefixed.get(0).getMessage());
+        assertEquals("A [const] key is written without 'const.': write 'Levels.High', not 'Const.Levels.High'", prefixed.get(0).getMessage());
         assertEquals(List.of(), issues("invalid_constant_name", all));
     }
 

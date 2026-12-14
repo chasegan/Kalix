@@ -2278,9 +2278,9 @@ fn refuse_prefixed_constants(section: &IniSection) -> Result<(), KalixIoError> {
         .filter_map(|p| strip_prefix_ignore_case(&p.key, CONST_PREFIX).map(|key| (p, key)))
         .collect();
     let Some((first, _)) = prefixed.first() else { return Ok(()) };
-    let mut message = format!("Error on line {}: A [const] key is written without 'const.' (expressions still refer to const.<key>). Change:", first.line_number);
+    let mut message = format!("Error on line {}: A [const] key is written without 'const.' (expressions still refer to const.<key>):", first.line_number);
     for (property, key) in &prefixed {
-        message.push_str(&format!("\n  line {}: write '{} = {}'", property.line_number, key, property.value));
+        message.push_str(&format!("\n  line {}: write '{}', not '{}'", property.line_number, key.trim(), property.key));
     }
     Err(KalixIoError::Parse(message))
 }

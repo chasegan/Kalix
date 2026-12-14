@@ -676,7 +676,7 @@ fn test_prefixed_const_keys_are_refused_together_with_their_replacements() {
     let ini = "[kalix]\n\n[const]\nconst.k = 2\nm = 3\nCONST.Levels.High = 1e3  # full\n";
     let err = IniModelIO::read_model_string(ini).err().expect("the prefix is refused").to_string();
     assert!(err.contains("Error on line 4: A [const] key is written without 'const.'"), "{err}");
-    assert!(err.ends_with("\n  line 4: write 'k = 2'\n  line 6: write 'Levels.High = 1e3'"), "{err}");
+    assert!(err.ends_with("\n  line 4: write 'k', not 'const.k'\n  line 6: write 'Levels.High', not 'CONST.Levels.High'"), "{err}");
 }
 
 #[test]

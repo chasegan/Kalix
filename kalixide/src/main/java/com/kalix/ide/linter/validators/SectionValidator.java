@@ -60,8 +60,8 @@ public class SectionValidator implements ValidationStrategy {
             if (property.getKey().folded().startsWith(CONST_PREFIX)) {
                 if (prefixRule == null || prefixRule.isEnabled()) {
                     result.addIssue(property.getLineNumber(),
-                        "A [const] key is written without 'const.': write '" + key.substring(CONST_PREFIX.length())
-                            + " = " + property.getValue() + "'",
+                        "A [const] key is written without 'const.': write '"
+                            + key.substring(CONST_PREFIX.length()).trim() + "', not '" + key + "'",
                         prefixRule != null ? prefixRule.getSeverity() : ValidationRule.Severity.ERROR, "prefixed_constant_key");
                 }
             } else if (!CONSTANT_NAME.matcher(key).matches() && (nameRule == null || nameRule.isEnabled())) {
