@@ -18,7 +18,13 @@ pip: "pip install kalix==0.5.1"
     - An `[outputs]` entry written `Data.` is checked as a `data.` one is.
 - A bare name in `[data]` declares an input in any case, so `Rain` does what `rain` does. **Breaking:** to read a file called `Rain`, write `./Rain`. See [Declaring an input with no file](https://kalix.org/docs/input-data/#declaring-an-input-with-no-file).
 - A `data.*` reference that matches nothing is refused with the names it could have used. An unclosed quote in a CSV header is reported as one.
+- **Breaking:** A node table whose first row starts with a sign or a decimal point (`-2.5`, `.5`) keeps that row. It used to be dropped, so results can change. See [Tables](https://kalix.org/docs/conventions/#tables).
+- **Breaking:** An optimisation setting that Kalix cannot read, such as `n_threads = four`, is refused. See [Optimisation from the CLI](https://kalix.org/tutorials/12-optimisation-cli/).
 - IDE:
     - The linter, map and editor read the model in any case, and renaming a node or input alias updates every spelling of it.
     - Completions offer the column names Kalix reads from a data file. See [CSV files](https://kalix.org/docs/input-data/#csv-files).
     - Double-click a plot axis title to rename it. See [Interactions](https://kalix.org/docs/ide/#interactions).
+- Fixes:
+    - `kalix simulate --verify-mass-balance` exits with status 1 when verification fails. See [kalix simulate](https://kalix.org/docs/cli/#kalix-simulate).
+    - A canonical save no longer adds constants that the model does not declare.
+    - An expression that uses `and`, `or` or `not` is refused with a message that gives the Kalix operator.
