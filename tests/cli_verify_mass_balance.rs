@@ -51,5 +51,5 @@ fn verify_mass_balance_exits_with_the_result() {
 
     let missing = simulate(&model, "-v", &dir.join("no_such_report.txt"));
     assert_eq!(missing.status.code(), Some(1), "{missing:?}");
-    assert!(String::from_utf8_lossy(&missing.stderr).contains("Could not read mass balance file"), "{missing:?}");
+    assert!(String::from_utf8_lossy(&missing.stderr).contains("Could not read mass balance report"), "{missing:?}");
 }

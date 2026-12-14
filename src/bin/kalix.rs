@@ -328,7 +328,7 @@ fn main() {
                             }
                         }
                         Err(s) => {
-                            eprintln!("Error: Could not read mass balance file {}: {}", f, s);
+                            eprintln!("Error: Could not read mass balance report {}: {}", f, s);
                             std::process::exit(1);
                         }
                     }
