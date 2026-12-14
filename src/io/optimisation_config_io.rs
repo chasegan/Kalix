@@ -68,27 +68,28 @@ fn require_property<'a>(ini: &'a IniDocument, section: &str, key: &str) -> Resul
         .ok_or_else(|| format!("Missing '{}' property in [{}] section", key, section))
 }
 
-/// Reads a required [optimisation] setting with `parse`. A value it refuses is an
-/// error naming the line, the value and `expected`, such as "a whole number".
-fn require_parsed<T>(ini: &IniDocument, key: &str, expected: &str,
-                     parse: impl Fn(&str) -> Option<T>) -> Result<T, String> {
-    let value = require_property(ini, "optimisation", key)?.trim();
-    parse(value).ok_or_else(|| {
-        let line = ini.get_section("optimisation")
-            .and_then(|s| s.properties.get(key))
-            .map_or(0, |p| p.line_number);
-        format!("Error on line {}: Invalid '{}' value '{}': must be {}", line, key, value, expected)
-    })
-}
-
-/// Reads an optional [optimisation] setting as `require_parsed` does. An absent or blank
-/// setting gives `None`, so the caller's default applies.
+/// Reads an optional [optimisation] setting with `parse`. An absent or blank setting gives
+/// `None`, so the caller's default applies. A value `parse` refuses is an error naming the
+/// line, the value and `expected`, such as "a finite number".
 fn optional_parsed<T>(ini: &IniDocument, key: &str, expected: &str,
                       parse: impl Fn(&str) -> Option<T>) -> Result<Option<T>, String> {
-    match ini.get_property("optimisation", key) {
-        Some(value) if !value.trim().is_empty() => require_parsed(ini, key, expected, parse).map(Some),
-        _ => Ok(None),
+    let Some(property) = ini.get_section("optimisation").and_then(|s| s.properties.get(key)) else {
+        return Ok(None);
+    };
+    let value = property.value.trim();
+    if value.is_empty() {
+        return Ok(None);
     }
+    parse(value).map(Some).ok_or_else(|| format!(
+        "Error on line {}: Invalid '{}' value '{}': must be {}", property.line_number, key, value, expected))
+}
+
+/// Reads a required [optimisation] setting as `optional_parsed` does. An absent or blank
+/// setting is an error.
+fn require_parsed<T>(ini: &IniDocument, key: &str, expected: &str,
+                     parse: impl Fn(&str) -> Option<T>) -> Result<T, String> {
+    optional_parsed(ini, key, expected, parse)?
+        .ok_or_else(|| format!("Missing '{}' property in [optimisation] section", key))
 }
 
 fn whole_number(s: &str) -> Option<usize> { s.parse().ok() }
@@ -182,11 +183,11 @@ impl OptimisationConfig {
             .map(|s| s.to_string());
 
         // Algorithm configuration (same section)
-        let termination_evaluations = require_parsed(ini, "termination_evaluations", "a whole number", whole_number)?;
+        let termination_evaluations = require_parsed(ini, "termination_evaluations", "a whole number, 0 or more", whole_number)?;
 
-        let random_seed = optional_parsed(ini, "random_seed", "a whole number", |s| s.parse::<u64>().ok())?;
+        let random_seed = optional_parsed(ini, "random_seed", "a whole number, 0 or more", |s| s.parse::<u64>().ok())?;
 
-        let n_threads = optional_parsed(ini, "n_threads", "a whole number", whole_number)?
+        let n_threads = optional_parsed(ini, "n_threads", "a whole number, 0 or more", whole_number)?
             .unwrap_or(1);  // Default to single-threaded
 
         // Parse algorithm-specific parameters
@@ -195,7 +196,7 @@ impl OptimisationConfig {
 
         let algorithm = match algorithm_name.as_str() {
             "DE" => {
-                let population_size = require_parsed(ini, "population_size", "a whole number", whole_number)?;
+                let population_size = require_parsed(ini, "population_size", "a whole number, 0 or more", whole_number)?;
 
                 let f = optional_parsed(ini, "de_f", "a finite number", finite_number)?
                     .unwrap_or(0.8);
@@ -206,14 +207,14 @@ impl OptimisationConfig {
                 AlgorithmParams::DE { population_size, f, cr }
             },
             "CMAES" => {
-                let population_size = require_parsed(ini, "population_size", "a whole number", whole_number)?;
+                let population_size = require_parsed(ini, "population_size", "a whole number, 0 or more", whole_number)?;
 
                 let sigma = require_parsed(ini, "sigma", "a finite number", finite_number)?;
 
                 AlgorithmParams::CMAES { population_size, sigma }
             },
             "SCE" => {
-                let complexes = require_parsed(ini, "complexes", "a whole number", whole_number)?;
+                let complexes = require_parsed(ini, "complexes", "a whole number, 0 or more", whole_number)?;
 
                 // Note: points_per_complex is automatically calculated as 2*n_params + 1
                 // following Duan et al. (1994). If specified in config, it will be ignored.
@@ -707,23 +708,25 @@ node.x.x1 = lin_range(g(1), 0, 10)
     #[test]
     fn test_unreadable_setting_names_line_and_value() {
         // Each bad setting is on line 3
-        let cases: [(&[&str], &str); 10] = [
+        let cases: [(&[&str], &str); 11] = [
             (&["algorithm = SCE", "termination_evaluations = lots", "complexes = 2"],
-             "Invalid 'termination_evaluations' value 'lots': must be a whole number"),
+             "Invalid 'termination_evaluations' value 'lots': must be a whole number, 0 or more"),
             (&["algorithm = DE", "population_size = 3.5", "termination_evaluations = 50"],
-             "Invalid 'population_size' value '3.5': must be a whole number"),
+             "Invalid 'population_size' value '3.5': must be a whole number, 0 or more"),
             (&["algorithm = CMAES", "population_size = x", "sigma = 0.3", "termination_evaluations = 50"],
-             "Invalid 'population_size' value 'x': must be a whole number"),
+             "Invalid 'population_size' value 'x': must be a whole number, 0 or more"),
             (&["algorithm = CMAES", "sigma = nan", "population_size = 10", "termination_evaluations = 50"],
              "Invalid 'sigma' value 'nan': must be a finite number"),
             (&["algorithm = SCE", "complexes = -2", "termination_evaluations = 50"],
-             "Invalid 'complexes' value '-2': must be a whole number"),
+             "Invalid 'complexes' value '-2': must be a whole number, 0 or more"),
             (&["algorithm = SCE", "random_seed = 4a", "complexes = 2", "termination_evaluations = 50"],
-             "Invalid 'random_seed' value '4a': must be a whole number"),
+             "Invalid 'random_seed' value '4a': must be a whole number, 0 or more"),
+            (&["algorithm = SCE", "random_seed = -1", "complexes = 2", "termination_evaluations = 50"],
+             "Invalid 'random_seed' value '-1': must be a whole number, 0 or more"),
             (&["algorithm = SCE", "n_threads = four", "complexes = 2", "termination_evaluations = 50"],
-             "Invalid 'n_threads' value 'four': must be a whole number"),
-            (&["algorithm = DE", "de_f = x", "population_size = 30", "termination_evaluations = 50"],
-             "Invalid 'de_f' value 'x': must be a finite number"),
+             "Invalid 'n_threads' value 'four': must be a whole number, 0 or more"),
+            (&["algorithm = DE", "de_f = nan", "population_size = 30", "termination_evaluations = 50"],
+             "Invalid 'de_f' value 'nan': must be a finite number"),
             (&["algorithm = DE", "de_cr = inf", "population_size = 30", "termination_evaluations = 50"],
              "Invalid 'de_cr' value 'inf': must be a finite number"),
             (&["algorithm = DE", "DE_CR = x", "population_size = 30", "termination_evaluations = 50"],
@@ -733,6 +736,8 @@ node.x.x1 = lin_range(g(1), 0, 10)
             let err = config_with(settings).err().expect("refused");
             assert_eq!(err, format!("Error on line 3: {want}"));
         }
+        let err = config_with(&["algorithm = SCE", "complexes =", "termination_evaluations = 50"]).err().expect("refused");
+        assert_eq!(err, "Missing 'complexes' property in [optimisation] section");
     }
 
     #[test]
