@@ -68,9 +68,10 @@ impl Table {
         }
 
         // A first cell that reads as a number (`nan` and `inf` included) or starts like one is
-        // data, so a mistyped number is refused below rather than taken for a header
+        // data, so a mistyped number is refused below rather than taken for a header. U+2212 is
+        // the minus sign that word processors and web pages use.
         let first_is_data = ss[0].parse::<f64>().is_ok()
-            || ss[0].starts_with(|c: char| c.is_ascii_digit() || c == '-' || c == '+' || c == '.');
+            || ss[0].starts_with(|c: char| c.is_ascii_digit() || matches!(c, '-' | '+' | '.' | '\u{2212}'));
         let mut i = 0;
         if force_read_header || !first_is_data {
             while i < ncols {

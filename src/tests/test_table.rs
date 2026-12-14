@@ -130,7 +130,7 @@ fn test_text_first_cell_starts_a_header() {
 
 #[test]
 fn test_mistyped_first_number_is_refused_not_a_header() {
-    for first in ["9O", "0.0.0", "-2..5"] {
+    for first in ["9O", "0.0.0", "-2..5", "+1..2", ".5.5", "\u{2212}1"] {
         let err = Table::from_csv_string(&format!("{first}, 0, 0, 0, 10, 100"), 2, false).err().expect("refused");
         assert_eq!(err, format!("Could not read '{first}' (cell 1) as a number"));
     }
