@@ -11,10 +11,12 @@ import java.awt.BasicStroke;
 import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics2D;
+import java.awt.Rectangle;
 import java.awt.RenderingHints;
 import java.awt.geom.Path2D;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 import java.util.function.Predicate;
 
 public class TimeSeriesRenderer {
@@ -65,9 +67,16 @@ public class TimeSeriesRenderer {
         this.styleResolver = styleResolver;
     }
     
-    public void render(Graphics2D g2d, DataSet dataSet, ViewPort viewport) {
+    /**
+     * Paints the plot: grid, axes and their titles, series and border. The titles are
+     * passed in at each paint, so they are always the ones the state holds now.
+     *
+     * @param panelWidth the width of the panel painted on, which the right axis' title stays inside
+     */
+    public void render(Graphics2D g2d, DataSet dataSet, ViewPort viewport, AxisTitleText titles, int panelWidth) {
         // Resolve the current theme's plot colours once per paint (never per draw call).
         PlotColors colors = PlotColors.fromUIManager();
+        axisRenderer.clearTitleBounds();
 
         if (dataSet.isEmpty()) {
             renderEmptyState(g2d, viewport, colors);
@@ -98,10 +107,10 @@ public class TimeSeriesRenderer {
         axisRenderer.drawScaleThresholds(g2d, viewport, colors);
 
         // Draw axes
-        axisRenderer.drawAxes(g2d, viewport, axisInfo, colors);
+        axisRenderer.drawAxes(g2d, viewport, axisInfo, colors, titles.x(), titles.y());
         ViewPort y2View = viewport.hasY2() ? viewport.forY2() : null;
         if (y2View != null) {
-            axisRenderer.drawRightValueAxis(g2d, y2View, colors);
+            axisRenderer.drawRightValueAxis(g2d, y2View, colors, titles.y2(), panelWidth);
         }
 
         // Draw time series data in legend order (visibleSeries list order)
@@ -644,6 +653,31 @@ public class TimeSeriesRenderer {
         }
     }
     
+
+    /** How far a value axis' labels and title reach out from the plot; see {@link AxisRenderer#valueAxisReach}. */
+    public int valueAxisReach(ViewPort view, Function<Font, FontMetrics> metrics) {
+        return axisRenderer.valueAxisReach(view, metrics);
+    }
+
+    /** Forgets where the titles were, for a paint that does not call {@link #render}. */
+    public void clearTitleBounds() {
+        axisRenderer.clearTitleBounds();
+    }
+
+    /** Where the X title was last painted, padded for the pointer; null when it was not. */
+    public Rectangle xTitleBounds() {
+        return axisRenderer.xTitleBounds();
+    }
+
+    /** Where the left Y title was last painted, padded for the pointer; null when it was not. */
+    public Rectangle yTitleBounds() {
+        return axisRenderer.yTitleBounds();
+    }
+
+    /** Where the right Y title was last painted, padded for the pointer; null when it was not. */
+    public Rectangle y2TitleBounds() {
+        return axisRenderer.y2TitleBounds();
+    }
 
     // Gap handling
     public void setConnectAcrossGaps(boolean connect) { this.connectAcrossGaps = connect; }

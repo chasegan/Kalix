@@ -48,9 +48,9 @@ public class FlowVizModel {
     }
 
     // Generous by design: a FlowVizState is a list of refs, two sets of refs, a few
-    // enums and six doubles, so even a full history is kilobytes per tab. The old
-    // 50-entry cap predated source ticks becoming undoable steps and could silently
-    // evict "undo to birth" mid-session.
+    // enums, six doubles and three short titles, so even a full history is kilobytes
+    // per tab. The old 50-entry cap predated source ticks becoming undoable steps and
+    // could silently evict "undo to birth" mid-session.
     private static final int MAX_HISTORY_SIZE = 1000;
 
     private final List<FlowVizState> history = new ArrayList<>();
@@ -77,9 +77,18 @@ public class FlowVizModel {
     private List<TimeSeriesData> displaySources = List.of();
     private DataSet display;
 
-    private DisplayKey keyFor(FlowVizState s) {
+    private static DisplayKey keyFor(FlowVizState s) {
         return new DisplayKey(s.getAggregationPeriod(), s.getAggregationMethod(), s.getPlotType(),
             s.getMaskMode(), s.getSeasonalMaskMode(), s.getVisibleSeries());
+    }
+
+    /**
+     * True when the two states build different display sets from the same data. It asks
+     * the key {@link #display()} is held under, so a page that follows this cannot fall
+     * out of step with the display set.
+     */
+    public static boolean displayDiffers(FlowVizState a, FlowVizState b) {
+        return !keyFor(a).equals(keyFor(b));
     }
 
     /** The current state, never null. */

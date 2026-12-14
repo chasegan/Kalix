@@ -52,7 +52,7 @@ public final class StatsVizPanel extends JPanel {
         this.tabModel = tabModel;
         this.loadStates = loadStates;
         tabModel.addListener((old, now, cause) -> {
-            if (cause != FlowVizModel.Cause.USER || affectsStats(old, now)) {
+            if (cause != FlowVizModel.Cause.USER || old.differsInStatsFrom(now)) {
                 refresh();
             }
         });
@@ -101,14 +101,6 @@ public final class StatsVizPanel extends JPanel {
         dirty = false;
         FlowVizState state = tabModel.current();
         model.project(tabModel.aggregated(), state.getVisibleSeries(), state.getMaskMode(), loadStates.get());
-    }
-
-    private static boolean affectsStats(FlowVizState old, FlowVizState now) {
-        return !now.getVisibleSeries().equals(old.getVisibleSeries())
-            || now.getAggregationPeriod() != old.getAggregationPeriod()
-            || now.getAggregationMethod() != old.getAggregationMethod()
-            || now.getMaskMode() != old.getMaskMode()
-            || !now.getSeasonalMaskMode().equals(old.getSeasonalMaskMode());
     }
 
     public void setLabelResolver(LabelResolver labelResolver) {

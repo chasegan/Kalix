@@ -94,11 +94,11 @@ class PlotContextMenuTest {
         JPopupMenu menu = menu();
 
         assertTrue(visibleLabels(menu.getComponents()).containsAll(List.of("X axis", "Y axis (left)", "Y axis (right)")));
-        assertEquals(List.of("Fit to data", "Set range…", "Copy range", "Paste range"),
+        assertEquals(List.of("Fit to data", "---", "Set range…", "---", "Copy range", "Paste range", "---", "Rename…"),
             visibleLabels(submenu(menu, "X axis").getMenuComponents()), "the time axis has no range to auto-fit");
-        assertEquals(List.of("Fit to data", "Set range…", "Copy range", "Paste range", "Auto-range"),
+        assertEquals(List.of("Fit to data", "---", "Set range…", "---", "Copy range", "Paste range", "---", "Rename…", "---", "Auto-range"),
             visibleLabels(submenu(menu, "Y axis (left)").getMenuComponents()));
-        assertEquals(List.of("Fit to data", "Set range…", "Copy range", "Paste range", "Auto-range"),
+        assertEquals(List.of("Fit to data", "---", "Set range…", "---", "Copy range", "Paste range", "---", "Rename…", "---", "Auto-range"),
             visibleLabels(submenu(menu, "Y axis (right)").getMenuComponents()));
     }
 
@@ -117,6 +117,45 @@ class PlotContextMenuTest {
         assertTrue(panel.model().current().isOnRightAxis(large));
         assertTrue(visibleLabels(panel.interactionsForTests().contextMenuForTests(large).getComponents())
             .contains("Move to left Y axis"), "the next menu names the way back");
+    }
+
+    @Test
+    void eachAxisRenameItemAsksForThatAxisTitle() {
+        panel.model().update(st -> st.withSeriesOnRightAxis(large, true));
+        List<String> asked = new ArrayList<>();
+        panel.interactionsForTests().setTitlePromptForTests((prompt, shown) -> {
+            asked.add(prompt + " " + shown);
+            return "New " + shown;
+        });
+        JPopupMenu menu = menu();
+
+        item(submenu(menu, "X axis"), "Rename…").doClick();
+        item(submenu(menu, "Y axis (left)"), "Rename…").doClick();
+        item(submenu(menu, "Y axis (right)"), "Rename…").doClick();
+
+        assertEquals(List.of("Title for X axis: Time", "Title for Y axis (left): Value",
+            "Title for Y axis (right): Value"), asked);
+        assertEquals("New Time", panel.axisTitle(Axis.X));
+        assertEquals("New Value", panel.axisTitle(Axis.Y));
+        assertEquals("New Value", panel.axisTitle(Axis.Y2));
+    }
+
+    /** A menu is built when shown, but its right axis can go before an item is chosen. */
+    @Test
+    void renamingARightAxisThatHasGoneAsksNothing() {
+        panel.model().update(st -> st.withSeriesOnRightAxis(large, true));
+        List<String> asked = new ArrayList<>();
+        panel.interactionsForTests().setTitlePromptForTests((prompt, shown) -> {
+            asked.add(prompt);
+            return "Storage";
+        });
+        JPopupMenu menu = menu();
+        panel.model().update(st -> st.withSeriesOnRightAxis(large, false));
+
+        item(submenu(menu, "Y axis (right)"), "Rename…").doClick();
+
+        assertEquals(List.of(), asked);
+        assertEquals(AxisTitles.NONE, panel.model().current().getAxisTitles());
     }
 
     @Test
