@@ -1,6 +1,8 @@
 //! Read-only queries against a Model's `IniDocument` (the parsed INI DOM).
 
-use crate::{io::custom_ini_parser::IniSection, model::Model};
+use crate::data_management::constants_cache::CONST_PREFIX;
+use crate::io::custom_ini_parser::{strip_prefix_ignore_case, IniSection};
+use crate::model::Model;
 
 pub fn list_sections(model: &Model) -> Vec<String> {
     match model.ini_document {
@@ -50,7 +52,12 @@ pub fn get_property_by_designation(
     model: &Model,
     property_designation: &str,
 ) -> Result<String, PropertyLookupError> {
-    let Some((section_name, property_name)) = property_designation.rsplit_once(".") else {
+    // A constant's name may hold dots (`const.levels.high`), so it splits after `const.`
+    let split = match strip_prefix_ignore_case(property_designation, CONST_PREFIX) {
+        Some(name) => Some(("const", name)),
+        None => property_designation.rsplit_once("."),
+    };
+    let Some((section_name, property_name)) = split else {
         return Err(PropertyLookupError::InvalidFormat(
             property_designation.to_string(),
         ));
@@ -200,6 +207,14 @@ mod tests {
             get_property_by_designation(&model, "node.bh.type"),
             Ok("blackhole".to_string())
         );
+    }
+
+    #[test]
+    fn get_property_by_designation_finds_a_constant_whose_name_holds_dots() {
+        let ini = format!("{}\n[const]\nk = 2\nlevels.high = 3\n", model_ini());
+        let model = IniModelIO::read_model_string(&ini).expect("model should parse");
+        assert_eq!(get_property_by_designation(&model, "const.k"), Ok("2".to_string()));
+        assert_eq!(get_property_by_designation(&model, "Const.Levels.High"), Ok("3".to_string()));
     }
 
     #[test]
