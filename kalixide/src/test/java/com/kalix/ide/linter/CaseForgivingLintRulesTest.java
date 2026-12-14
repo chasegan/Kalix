@@ -168,7 +168,7 @@ class CaseForgivingLintRulesTest {
     @Test
     void aLineWithNoKeyOrValueInAKeyedSectionIsAnError() {
         String ini = "[kalix]\nversion = 0.0.1\n\n[node.a]\ntype = inflow\nloc = 0, 0\nfoo\n= 5\n\n"
-            + "[const]\nconst.k = 1\nbar\n\n[data]\nrain\n\n[outputs]\nnode.a.dsflow\n";
+            + "[const]\nk = 1\nbar\n\n[data]\nrain\n\n[outputs]\nnode.a.dsflow\n";
         List<ValidationIssue> bare = issues("bare_line", lint(ini));
         assertEquals(List.of(7, 8, 12), bare.stream().map(ValidationIssue::getLineNumber).toList(), bare.toString());
         // The engine reads a bare key in a var block as an empty expression
@@ -183,11 +183,20 @@ class CaseForgivingLintRulesTest {
     }
 
     @Test
-    void aConstantNameStartsWithALetterAfterItsPrefix() {
-        String ini = "[kalix]\nversion = 0.0.1\n\n[const]\nconst.Rate = 1\nk = 2\nconst.a.b = 3\n"
-            + "const._a = 4\nconst.1a = 5\n_b = 6\nconst.c. = 7\n";
+    void aConstantNameStartsWithALetter() {
+        String ini = "[kalix]\nversion = 0.0.1\n\n[const]\nRate = 1\nconst = 2\na.b = 3\n"
+            + "_a = 4\n1a = 5\n-b = 6\nc. = 7\n";
         List<ValidationIssue> bad = issues("invalid_constant_name", lint(ini));
         assertEquals(List.of(8, 9, 10, 11), bad.stream().map(ValidationIssue::getLineNumber).toList(), bad.toString());
+    }
+
+    @Test
+    void aConstantKeyWithThePrefixIsAnErrorThatGivesTheBareKey() {
+        List<ValidationIssue> all = lint("[kalix]\nversion = 0.0.1\n\n[const]\nk = 1\nConst.Levels.High = 2\nconst._a = 3\n");
+        List<ValidationIssue> prefixed = issues("prefixed_constant_key", all);
+        assertEquals(List.of(6, 7), prefixed.stream().map(ValidationIssue::getLineNumber).toList(), all.toString());
+        assertEquals("A [const] key is written without 'const.': write 'Levels.High = 2'", prefixed.get(0).getMessage());
+        assertEquals(List.of(), issues("invalid_constant_name", all));
     }
 
     @Test
@@ -347,7 +356,7 @@ class CaseForgivingLintRulesTest {
 
     @Test
     void inputAndConstantOutputsAreValidOutputReferences() {
-        List<ValidationIssue> all = lint("[kalix]\nversion = 0.0.1\n\n[const]\nconst.k = 1\n\n"
+        List<ValidationIssue> all = lint("[kalix]\nversion = 0.0.1\n\n[const]\nk = 1\n\n"
             + "[outputs]\ndata.rain_csv.by_name.value\nData.rain_csv.by_index.1\nconst.k\nnod.a.dsflow\n"
             + "data.\ndata..x\ndata.a-b.x\nconst.\n");
         List<ValidationIssue> format = issues("invalid_output_reference", all);

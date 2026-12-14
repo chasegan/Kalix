@@ -1307,7 +1307,11 @@
     },
     "invalid_constant_name": {
       "severity": "error",
-      "description": "A constant's name, after an optional const. prefix, starts with a letter, then letters, digits, underscores and dots, not ending in a dot"
+      "description": "A constant's name starts with a letter, then letters, digits, underscores and dots, not ending in a dot"
+    },
+    "prefixed_constant_key": {
+      "severity": "error",
+      "description": "A [const] key is written bare (k = 2); only a reference to it carries the prefix (const.k)"
     },
     "bare_line": {
       "severity": "error",
