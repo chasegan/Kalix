@@ -25,6 +25,5 @@ pip: "pip install kalix==0.5.1"
     - Completions offer the column names Kalix reads from a data file. See [CSV files](https://kalix.org/docs/input-data/#csv-files).
     - Double-click a plot axis title to rename it. See [Interactions](https://kalix.org/docs/ide/#interactions).
 - Fixes:
-    - `kalix simulate --verify-mass-balance` exits with status 1 when verification fails. See [kalix simulate](https://kalix.org/docs/cli/#kalix-simulate).
     - A canonical save no longer adds constants that the model does not declare.
     - An expression that uses `and`, `or` or `not` is refused with a message that gives the Kalix operator.
