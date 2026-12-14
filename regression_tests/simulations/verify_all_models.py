@@ -37,8 +37,33 @@ def find_model_files(root_dir):
 
 
 def get_numerical_content(line: str):
-    match = re.search(r'[=,]\s*(-?\d+\.?\d*)\s*$', line)
+    # Kalix writes a non-finite value as NaN, inf or -inf
+    match = re.search(r'[=,]\s*(-?\d+\.?\d*|NaN|-?inf)\s*$', line)
     return float(match.group(1)) if match else None
+
+
+def read_node_group(f, heading_line):
+    """
+    Read a group of node lines up to the blank line that ends it.
+
+    Returns:
+        tuple: (nodes, error) — nodes maps each lowercase node name to its value;
+        error is '' when the group reads cleanly
+    """
+    nodes = {}
+    line_num = heading_line
+    while True:
+        line = f.readline()
+        line_num += 1
+        if line.strip() == '':
+            return nodes, ''
+        name = line.strip().rsplit(', ', 1)[0].lower()
+        num = get_numerical_content(line)
+        if num is None:
+            return nodes, f"line {line_num}: expected numerical content"
+        if name in nodes:
+            return nodes, f"line {line_num}: node '{name}' is listed twice"
+        nodes[name] = num
 
 
 def compare_mass_balance_files(file1, file2):
@@ -68,19 +93,26 @@ def compare_mass_balance_files(file1, file2):
                 return False, f"line {line_num}: files have different lengths"
 
             if node_heading_pattern.match(content1) and node_heading_pattern.match(content2):
-                # Now in a group of nodes
-                while True:
-                    node_content1 = f1.readline()
-                    node_content2 = f2.readline()
-                    line_num += 1
-                    if node_content1.strip() == '' and node_content2.strip() == '':
-                        break  # end of this group of nodes
-                    num1 = get_numerical_content(node_content1)
-                    num2 = get_numerical_content(node_content2)
-                    if num1 is None or num2 is None:
-                        return False, f"line {line_num}: expected numerical content"
-                    if not np.isclose(num1, num2, rtol=1e-5, atol=1e-8):
-                        return False, f"line {line_num}: numerical mismatch {num1} vs {num2}"
+                if content1 != content2:
+                    return False, f"line {line_num}: {content1.rstrip()!r} != {content2.rstrip()!r}"
+                # A group of nodes: match each node by name, ignoring case and order, as
+                # `kalix simulate -v` does
+                group_start = line_num
+                nodes1, error = read_node_group(f1, group_start)
+                if error:
+                    return False, f"{file1}: {error}"
+                nodes2, error = read_node_group(f2, group_start)
+                if error:
+                    return False, f"{file2}: {error}"
+                line_num = group_start + max(len(nodes1), len(nodes2)) + 1
+                heading = content1.strip()
+                if nodes1.keys() != nodes2.keys():
+                    missing = sorted(nodes1.keys() ^ nodes2.keys())
+                    return False, f"{heading}: nodes differ: {', '.join(missing)}"
+                for name, num1 in nodes1.items():
+                    num2 = nodes2[name]
+                    if not np.isclose(num1, num2, rtol=1e-5, atol=1e-8, equal_nan=True):
+                        return False, f"{heading}: node '{name}': numerical mismatch {num1} vs {num2}"
             elif content1.startswith("TOTAL ="):
                 num1 = get_numerical_content(content1)
                 num2 = get_numerical_content(content2)
@@ -90,7 +122,7 @@ def compare_mass_balance_files(file1, file2):
                 # model. It is zero apart from rounding, and its digits differ
                 # between platforms, so it gets the tolerance of a node's value
                 # and no tighter: the check is that it is still negligible.
-                if not np.isclose(num1, num2, rtol=1e-5, atol=1e-8):
+                if not np.isclose(num1, num2, rtol=1e-5, atol=1e-8, equal_nan=True):
                     return False, f"line {line_num}: numerical mismatch {num1} vs {num2}"
             else:
                 if content1 != content2:
@@ -433,6 +465,18 @@ def _run_tests():
     assert not m and '1.0' in d and '2.0' in d
     m, d = cmp("INLET NODES\nnot a number\n\n", "INLET NODES\nnot a number\n\n")
     assert not m and 'numerical' in d
+    # Node lines match by name, ignoring case and order
+    assert cmp("GAUGE NODES\n  a, 1.0\n  B, 2.0\n\n", "GAUGE NODES\n  b, 2.0\n  A, 1.0\n\n") == (True, '')
+    m, d = cmp("GAUGE NODES\n  a, 1.0\n  b, 2.0\n\n", "GAUGE NODES\n  a, 1.0\n  c, 2.0\n\n")
+    assert not m and 'nodes differ: b, c' in d, d
+    m, d = cmp("GAUGE NODES\n  a, 1.0\n  A, 2.0\n\n", "GAUGE NODES\n  a, 1.0\n  b, 2.0\n\n")
+    assert not m and 'listed twice' in d, d
+    m, d = cmp("GAUGE NODES\n  a, 1.0\n\n", "INFLOW NODES\n  a, 1.0\n\n")
+    assert not m and 'GAUGE NODES' in d, d
+    # Kalix writes a non-finite value as NaN, inf or -inf
+    assert cmp("GAUGE NODES\n  a, NaN\n  b, -inf\n\n", "GAUGE NODES\n  a, NaN\n  b, -inf\n\n") == (True, '')
+    m, d = cmp("GAUGE NODES\n  a, NaN\n\n", "GAUGE NODES\n  a, 1.0\n\n")
+    assert not m and 'numerical mismatch' in d, d
     m, d = cmp("line A\n", "line A\nline B\n")
     assert not m and 'lengths' in d
     assert cmp("", "") == (True, '')
