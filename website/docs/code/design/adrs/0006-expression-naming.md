@@ -237,3 +237,12 @@ above; per §2.8.
     - **Why.** Matching already ignored case, so refusing capitals in a
       definition prevented no ambiguity.
     - **Enforcement.** ADR-0031's Enforcement section.
+- *2026-12-14 (proposed)* — A key that defines a name is written bare, and an
+  expression references it through its section's namespace (§1.3, §2.5).
+    - **The rule.** `k = 2` in `[const]` defines `const.k`, as `f(x)` in `[fn]`
+      defines `fn.f`. The prefixed key `const.k = 2` is refused.
+    - **Why.** `[const]` was the exception. Its keys carried the prefix, and a
+      bare key declared a constant that no expression could reach. Accepting
+      both forms would give one key two spellings (§1.2).
+    - **Enforcement.** `refuse_prefixed_constants` (engine) and the linter rule
+      `prefixed_constant_key` (IDE).
