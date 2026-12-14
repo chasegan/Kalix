@@ -98,3 +98,40 @@ fn test_slope_not_exceeding_one_fp_rounding() {
     bad.set_value(2, 0, 5.0);  bad.set_value(2, 1, 5.0);
     assert_eq!(true, bad.assert_slope_not_exceeding_one(0, 1).is_err());
 }
+
+/// A first row that starts with a sign or a decimal point (a level below datum, say) is data.
+#[test]
+fn test_first_row_starting_with_sign_or_point_is_data() {
+    for first in ["-2.5", "+1", ".5", "-0"] {
+        let tab = Table::from_csv_string(&format!("{first}, 0, 10, 100"), 2, false).unwrap();
+        assert_eq!(tab.nrows(), 2, "first cell '{first}' is data");
+        assert_eq!(tab.get_value(0, 0), first.parse::<f64>().unwrap());
+    }
+}
+
+#[test]
+fn test_non_finite_first_cell_is_data() {
+    let tab = Table::from_csv_string("nan, 0, 10, 100", 2, false).unwrap();
+    assert_eq!(tab.nrows(), 2);
+    assert!(tab.get_value(0, 0).is_nan());
+    let tab = Table::from_csv_string("-inf, 0, 10, 100", 2, false).unwrap();
+    assert_eq!(tab.nrows(), 2);
+    assert_eq!(tab.get_value(0, 0), f64::NEG_INFINITY);
+}
+
+#[test]
+fn test_text_first_cell_starts_a_header() {
+    for header in ["level, volume", "Level, 1"] {
+        let tab = Table::from_csv_string(&format!("{header}, 0, 0, 10, 100"), 2, false).unwrap();
+        assert_eq!(tab.nrows(), 2, "'{header}' is a header");
+        assert_eq!(tab.get_value(0, 1), 0.0);
+    }
+}
+
+#[test]
+fn test_mistyped_first_number_is_refused_not_a_header() {
+    for first in ["9O", "0.0.0", "-2..5", "+1..2", ".5.5", "\u{2212}1"] {
+        let err = Table::from_csv_string(&format!("{first}, 0, 0, 0, 10, 100"), 2, false).err().expect("refused");
+        assert_eq!(err, format!("Could not read '{first}' (cell 1) as a number"));
+    }
+}

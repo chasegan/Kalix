@@ -1,5 +1,5 @@
 use std::fs;
-use crate::misc::misc_functions::{split_list, starts_with_numeric_char};
+use crate::misc::misc_functions::split_list;
 
 /// The rounding allowed when the difference `x - y` on one row is compared with
 /// the difference on the row before. On a segment whose slope is 1:1 the two
@@ -43,9 +43,10 @@ impl Table {
     /// Parses a comma-separated list of cells into a table of `ncols` columns.
     ///
     /// The cells may begin with a header row of `ncols` column names, which is
-    /// detected when the first cell does not start with a digit (or always read
-    /// when `force_read_header` is set); the names are kept in `col_names` and
-    /// play no part in the numbers. Trailing commas and whitespace are ignored.
+    /// detected when the first cell neither reads as a number nor starts with a
+    /// digit, sign or decimal point (or always read when `force_read_header` is
+    /// set). The names are kept in `col_names` and play no part in the numbers.
+    /// Trailing commas and whitespace are ignored.
     /// This is the one reader for every node table property (storage
     /// `dimensions`, loss and splitter tables, routing `pwl`), so they all share
     /// the optional-header convention documented on the website's Conventions
@@ -66,9 +67,13 @@ impl Table {
             return Err(format!("Number of elements must be divisible by {}", ncols));
         }
 
-        // If the first element starts with a non-numeric char, then parse ncol header elements
+        // A first cell that reads as a number (`nan` and `inf` included) or starts like one is
+        // data, so a mistyped number is refused below rather than taken for a header. U+2212 is
+        // the minus sign that word processors and web pages use.
+        let first_is_data = ss[0].parse::<f64>().is_ok()
+            || ss[0].starts_with(|c: char| c.is_ascii_digit() || matches!(c, '-' | '+' | '.' | '\u{2212}'));
         let mut i = 0;
-        if !starts_with_numeric_char(&ss[0]) || force_read_header {
+        if force_read_header || !first_is_data {
             while i < ncols {
                 answer.col_names.push(ss[i].to_string());
                 i += 1;

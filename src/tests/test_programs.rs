@@ -215,7 +215,7 @@ fn test_err_unclosed_block() {
 /// documenting the (less specific) message the parser produces there.
 #[test]
 fn test_err_unclosed_block_mid_expression() {
-    expect_program_err("{ x = 1; x", "EOF");
+    expect_program_err("{ x = 1; x", "end of expression");
 }
 
 /// 13. Tokens after the closing brace are rejected.

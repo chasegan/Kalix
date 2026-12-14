@@ -119,14 +119,16 @@ impl ConstantsCache {
         self.names.clone()
     }
 
-    /// Get all constants as (name, value) tuples
+    /// Get the assigned constants as (name, value) tuples
     ///
-    /// Helper for saving the model to INI. Do NOT use in simulation-time code - this is slow
-    /// due to cloning. Use `get_value(idx)` instead for performance-critical code.
+    /// Helper for saving the model to INI. A constant that is only referenced is left out, so
+    /// a save cannot turn a missing declaration into a silent zero. Do NOT use in
+    /// simulation-time code - this is slow due to cloning. Use `get_value(idx)` instead for
+    /// performance-critical code.
     pub fn get_name_value_pairs(&self) -> Vec<(String, f64)> {
-        self.names.iter()
-            .zip(self.value.iter())
-            .map(|(name, &value)| (name.clone(), value))
+        (0..self.len())
+            .filter(|&i| self.is_assigned[i])
+            .map(|i| (self.names[i].clone(), self.value[i]))
             .collect()
     }
 }

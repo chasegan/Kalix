@@ -135,3 +135,11 @@ fn test_variable_name_checker() {
     assert!(!is_valid_variable_name("abc(d)ef")); //contains brackets
     assert!(!is_valid_variable_name("abc.def.")); //ends with a .
 }
+
+#[test]
+fn test_name_value_pairs_leave_out_unassigned_constants() {
+    let mut cache = ConstantsCache::new();
+    cache.set_value("const.a", 1.5);
+    cache.add_if_needed_and_get_idx("const.referenced_only");
+    assert_eq!(cache.get_name_value_pairs(), vec![("const.a".to_string(), 1.5)]);
+}

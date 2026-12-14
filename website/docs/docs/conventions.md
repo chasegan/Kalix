@@ -74,11 +74,13 @@ The table below will be interpreted exactly the same as the one above (scroll le
 dimensions = Level,Volume,Area,Spill,90,0,0,0,91,100,1,0,91.1,101,1,1e8,92,102,1,1e8
 ```
 
-The column headers are entirely optional. If the first character is a non-numerical character (e.g. above “L”) then Kalix will expect a column name for each of the table columns. But you can launch straight into the values if you want:
+The column headers are entirely optional. If the first value is text (e.g. above “Level”) then Kalix will expect a column name for each of the table columns. But you can launch straight into the values if you want:
 
 ```ini
 dimensions = 90,0,0,0,91,100,1,0,91.1,101,1,1e8,92,102,1,1e8
 ```
+
+Kalix reads the first value as data if it is a number, such as `-2.5`, `.5` or `nan`. It also does so if the value starts with a digit, a sign or a decimal point. A mistyped number such as `9O` is therefore refused, and not read as a column name.
 
 ## Comments
 
