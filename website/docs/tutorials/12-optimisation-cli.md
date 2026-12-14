@@ -86,6 +86,8 @@ Line by line:
 
 - `n_threads = 12` — evaluate candidates in parallel across this many threads. Set it near your CPU's core count.
 
+`de_cr`, `de_f`, `n_threads` and `random_seed` are optional. Kalix uses the default for a setting that is absent or blank. It refuses a setting that it cannot read, such as `n_threads = four`, with an error that names the line.
+
 ### The `[term.term1]` section — the objective
 
 ```ini
