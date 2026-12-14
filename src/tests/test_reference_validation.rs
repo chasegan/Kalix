@@ -185,7 +185,7 @@ fn test_reference_to_undeclared_constant_is_refused() {
 fn test_undeclared_constant_is_refused_by_the_structural_check() {
     let mut model = IniModelIO::read_model_string(&model_ini("src", "1 + const.k", "", "node.src.dsflow")).unwrap();
     let err = model.validate_model_structure().unwrap_err();
-    assert!(err.contains("Unknown constant 'const.k'"), "{}", err);
+    assert!(err.contains("Unknown constant 'const.k'. Declare it in [const] as 'k = <number>'."), "{}", err);
 }
 
 #[test]
