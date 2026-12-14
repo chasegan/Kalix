@@ -661,3 +661,12 @@ fn test_bad_constant_value_names_the_constant() {
     let err = IniModelIO::read_model_string(ini).err().expect("bad value is refused").to_string();
     assert!(err.contains("Error on line 4: Value for constant 'const.k': 'lots' is not a number"), "{err}");
 }
+
+#[test]
+fn test_invalid_constant_name_says_what_is_allowed() {
+    for key in ["1k", "const.1k", "const.k."] {
+        let err = IniModelIO::read_model_string(&format!("[kalix]\n\n[const]\n{key} = 2\n")).err()
+            .expect("refused").to_string();
+        assert!(err.contains(&format!("Error on line 4: Invalid constant name '{key}' (a letter first")), "{err}");
+    }
+}
