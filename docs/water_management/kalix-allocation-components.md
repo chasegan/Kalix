@@ -188,7 +188,7 @@ The anatomy is three properties — *to whom, when, what*:
 
 ```ini
 [const]
-const.wy_north = 7                       # the valley's water year, stated once
+wy_north = 7                       # the valley's water year, stated once
 
 [ras.gs_rollover]
 targets = acc.gs_annual

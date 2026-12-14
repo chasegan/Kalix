@@ -166,8 +166,8 @@ Nothing in the model makes ice. Snow never turns into ice, so a glacier exists o
 
 ```ini
 [const]
-const.t_lapse = -0.0065    # °C per m
-const.dz = 800             # m, catchment above the station
+t_lapse = -0.0065    # °C per m
+dz = 800             # m, catchment above the station
 
 [node.my_snowy_node]
 type = gr4jsg

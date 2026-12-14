@@ -15,14 +15,13 @@ than an expression.
 
 ```ini
 [const]
-const.low_flow_threshold = 120
-const.demand_factor = 1.15
-const.wy_month = 7
+low_flow_threshold = 120
+demand_factor = 1.15
+wy_month = 7
 ```
 
-The name *includes* the `const.` prefix, and that is exactly how you reference
-it — the key on the left of the `=` and the reference in an expression are the
-same string:
+Write each key without a prefix. An expression refers to the constant as
+`const.` followed by the key:
 
 ```ini
 [node.pump]
@@ -49,6 +48,9 @@ a rule threshold.
 
 - Each value must be a **plain number** — not an expression. Use a
   [`[var.*]`](vars.md) block for a computed value.
-- Names, after the `const.` prefix, are a letter, then letters, digits,
-  underscores and dots (not last). They are matched in any case.
+- A name is a letter, then letters, digits, underscores and dots (not last).
+  Names are matched in any case.
+- A key that carries the `const.` prefix is refused. The message lists each such
+  line with its replacement. Kalix 0.5.0 and earlier needed the prefix on the
+  key, so a model written for them needs this edit.
 - Constants are fixed for the whole run; they never vary with time.

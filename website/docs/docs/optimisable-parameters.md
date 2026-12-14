@@ -39,7 +39,7 @@ Every constant is optimisable by the address `const.<name>`. This is the general
 ```ini
 # model file
 [const]
-const.scale = 1.0
+scale = 1.0
 
 [node.gauged_inflow]
 type = inflow
