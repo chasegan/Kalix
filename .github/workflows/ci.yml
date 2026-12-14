@@ -150,6 +150,8 @@ jobs:
           pip install dist/*.whl
       - name: Install test dependencies
         run: pip install numpy
+      - name: Self-tests of the regression verifier
+        run: python regression_tests/simulations/verify_all_models.py --test
       - name: Regression tests
         run: python regression_tests/simulations/verify_all_models.py
       - name: Upload failure logs

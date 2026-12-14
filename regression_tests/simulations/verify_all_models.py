@@ -107,8 +107,8 @@ def compare_mass_balance_files(file1, file2):
                 line_num = group_start + max(len(nodes1), len(nodes2)) + 1
                 heading = content1.strip()
                 if nodes1.keys() != nodes2.keys():
-                    missing = sorted(nodes1.keys() ^ nodes2.keys())
-                    return False, f"{heading}: nodes differ: {', '.join(missing)}"
+                    unmatched = sorted(nodes1.keys() ^ nodes2.keys())
+                    return False, f"{heading}: nodes differ: {', '.join(unmatched)}"
                 for name, num1 in nodes1.items():
                     num2 = nodes2[name]
                     if not np.isclose(num1, num2, rtol=1e-5, atol=1e-8, equal_nan=True):
@@ -477,6 +477,7 @@ def _run_tests():
     assert cmp("GAUGE NODES\n  a, NaN\n  b, -inf\n\n", "GAUGE NODES\n  a, NaN\n  b, -inf\n\n") == (True, '')
     m, d = cmp("GAUGE NODES\n  a, NaN\n\n", "GAUGE NODES\n  a, 1.0\n\n")
     assert not m and 'numerical mismatch' in d, d
+    assert cmp("TOTAL = NaN\n", "TOTAL = NaN\n") == (True, '')
     m, d = cmp("line A\n", "line A\nline B\n")
     assert not m and 'lengths' in d
     assert cmp("", "") == (True, '')
