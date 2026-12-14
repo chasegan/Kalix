@@ -119,7 +119,7 @@ fn test_target_level_from_a_constant_follows_the_constant_between_runs() {
     // A constant reference is converted once per run, so a constant changed between runs
     // (as the optimiser does) must be picked up. 1.5 m orders 1500 - 990 = 510 on day 1;
     // 2.0 m orders 2000 - 990 = 1010.
-    let ini = format!("{}\n[const]\nconst.target = 1.5\n", rig(3, "target_level = const.target"));
+    let ini = format!("{}\n[const]\ntarget = 1.5\n", rig(3, "target_level = const.target"));
     let mut model = run(&ini);
     assert!(matches!(weir_target_level(&model), DynamicInput::DirectConstantReference { .. }));
     assert_eq!(series(&mut model, "node.weir.order")[0], 510.0);

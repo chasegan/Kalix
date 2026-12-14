@@ -647,26 +647,52 @@ fn test_canonical_save_does_not_declare_an_undeclared_constant() {
     // not come back declared as zero.
     let ini = "[kalix]\nstart = 2000-01-01\nend = 2000-01-03\n\n\
                [node.a]\ntype = inflow\nloc = 0, 0\ninflow = const.k\n\n\
-               [const]\nconst.other = 2\n";
+               [const]\nother = 2\n";
     let mut model = IniModelIO::read_model_string(ini).expect("model should parse");
     model.configuration.save_method = SaveMethod::Canonical;
     let saved = IniModelIO::model_to_string(&model);
-    assert!(saved.contains("const.other = 2"), "declared constant is saved:\n{}", saved);
-    assert!(!saved.contains("const.k ="), "undeclared constant is not saved:\n{}", saved);
+    assert!(saved.contains("[const]\nother = 2"), "declared constant is saved:\n{}", saved);
+    assert!(!saved.contains("\nk ="), "undeclared constant is not saved:\n{}", saved);
 }
 
 #[test]
 fn test_bad_constant_value_names_the_constant() {
-    let ini = "[kalix]\n\n[const]\nconst.k = lots\n";
+    let ini = "[kalix]\n\n[const]\nk = lots\n";
     let err = IniModelIO::read_model_string(ini).err().expect("bad value is refused").to_string();
-    assert!(err.contains("Error on line 4: Value for constant 'const.k': 'lots' is not a number"), "{err}");
+    assert!(err.contains("Error on line 4: Value for constant 'k': 'lots' is not a number"), "{err}");
 }
 
 #[test]
 fn test_invalid_constant_name_says_what_is_allowed() {
-    for key in ["1k", "const.1k", "const.k."] {
+    for key in ["1k", "_k", "k."] {
         let err = IniModelIO::read_model_string(&format!("[kalix]\n\n[const]\n{key} = 2\n")).err()
             .expect("refused").to_string();
-        assert!(err.contains(&format!("Error on line 4: Invalid constant name '{key}' (after const., start with a letter;")), "{err}");
+        assert!(err.contains(&format!("Error on line 4: Invalid constant name '{key}' (start with a letter;")), "{err}");
     }
+}
+
+#[test]
+fn test_prefixed_const_keys_are_refused_together_with_their_replacements() {
+    let ini = "[kalix]\n\n[const]\nconst.k = 2\nm = 3\nCONST.Levels.High = 1e3  # full\n";
+    let err = IniModelIO::read_model_string(ini).err().expect("the prefix is refused").to_string();
+    assert!(err.contains("Error on line 4: A [const] key is written without 'const.'"), "{err}");
+    assert!(err.ends_with("\n  line 4: write 'k = 2'\n  line 6: write 'Levels.High = 1e3'"), "{err}");
+}
+
+#[test]
+fn test_bare_const_key_is_referenced_through_const_and_saved_bare() {
+    // `const` is an ordinary name: only `const.` is a prefix
+    let ini = "[kalix]\nstart = 2000-01-01\nend = 2000-01-03\n\n\
+               [const]\nk = 2\nLevels.High = 3\nconst = 4\n\n\
+               [node.a]\ntype = inflow\nloc = 0, 0\ninflow = const.K + const.levels.high + const.const\n\n\
+               [outputs]\nnode.a.dsflow\n";
+    let mut model = IniModelIO::read_model_string(ini).expect("model should parse");
+    model.configure().unwrap();
+    model.run().unwrap();
+    assert_eq!(model.get_output_series(None, false).unwrap()[0].values, vec![9.0; 3]);
+
+    model.configuration.save_method = SaveMethod::Canonical;
+    let saved = IniModelIO::model_to_string(&model);
+    assert!(saved.contains("[const]\nk = 2\nlevels.high = 3\nconst = 4\n"), "{saved}");
+    IniModelIO::read_model_string(&saved).expect("the save loads");
 }

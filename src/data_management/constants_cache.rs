@@ -1,5 +1,8 @@
 use std::collections::HashMap;
 
+/// The namespace a `[const]` key is referenced through: the key `k` defines `const.k`.
+pub const CONST_PREFIX: &str = "const.";
+
 /// A name-addressable cache of scalar f64 values, indexed both by name and by a
 /// stable integer idx for fast repeated access.
 ///
@@ -99,8 +102,10 @@ impl ConstantsCache {
     pub fn assert_all_constants_have_assigned_values(&self) -> Result<(), String> {
         for i in 0..self.len() {
             if !self.is_assigned[i] {
+                let name = &self.names[i];
+                let key = name.strip_prefix(CONST_PREFIX).unwrap_or(name);
                 return Err(format!(
-                    "Unknown constant '{0}'. Declare it in [const] as '{0} = <number>'.", self.names[i]));
+                    "Unknown constant '{name}'. Declare it in [const] as '{key} = <number>'."));
             }
         }
         Ok(())

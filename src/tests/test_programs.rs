@@ -346,7 +346,7 @@ start = 2020-01-01
 end = 2020-01-05
 
 [const]
-const.base = 10
+base = 10
 
 [node.a]
 loc = 0, 0
@@ -439,7 +439,7 @@ start = 2020-01-01
 end = 2020-01-05
 
 [const]
-const.base = 10
+base = 10
 
 [node.a]
 loc = 0, 0

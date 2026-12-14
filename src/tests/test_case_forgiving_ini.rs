@@ -252,7 +252,7 @@ start = 2020-01-01
 end = 2020-01-03
 
 [const]
-const.Rate = 2
+Rate = 2
 
 [fn]
 Twice(X) = X * 2
@@ -315,7 +315,7 @@ fn canonical_save_writes_a_data_alias_lowercase() {
 fn canonical_save_writes_names_lowercase() {
     let text = saved(DEFINITIONS, SaveMethod::Canonical);
     // Names and expressions are written lowercase; [outputs] entries keep the text as typed
-    for expected in ["const.rate = 2", "twice(x) = x * 2", "[table.scale]", "[acc.pools]", "mp_a, 100, 50,",
+    for expected in ["[const]\nrate = 2\n", "twice(x) = x * 2", "[table.scale]", "[acc.pools]", "mp_a, 100, 50,",
                      "[ras.top_up]", "[var.calc]\ndoubled = fn.twice(const.rate)\n", "[node.user]", "accounts = mp_a\n",
                      "ds_1 = user\n", "inflow = var.calc.doubled + table.scale(5) + ras.top_up.fired\n",
                      "acc.MP_A.closing_balance"] {
@@ -347,7 +347,7 @@ fn definitions_differing_only_in_case_are_refused() {
         assert!(err.contains(message), "{to}: {err}");
     };
     refused("MP_A, 100, 50,", "MP_A, 100, 50,\n           mp_a, 10, 5,", "Tried to create account 'mp_a' more than once");
-    refused("const.Rate = 2", "const.Rate = 2\nconst.RATE = 3", "Duplicate key 'const.RATE'");
+    refused("Rate = 2", "Rate = 2\nRATE = 3", "Duplicate key 'RATE'");
     refused("Twice(X) = X * 2", "Twice(X) = X * 2\ntwice(y) = y", "twice");
     refused("Twice(X) = X * 2", "Twice(X, x) = X * 2", "duplicate parameter 'x'");
     refused("[table.Scale]", "[table.SCALE]\nvalues = 0, 0\n\n[table.Scale]", "section names are not case sensitive");
@@ -417,15 +417,14 @@ fn canonical_save_keeps_fn_definitions_in_place_with_their_comments() {
 
 #[test]
 fn a_constant_or_table_name_starts_with_a_letter() {
-    for (section, message) in [("[const]\nconst._a = 1", "Invalid constant name 'const._a'"),
-                               ("[const]\nconst.1a = 1", "Invalid constant name 'const.1a'"),
-                               ("[const]\n_a = 1", "Invalid constant name '_a'"),
+    for (section, message) in [("[const]\n_a = 1", "Invalid constant name '_a'"),
+                               ("[const]\n1a = 1", "Invalid constant name '1a'"),
                                ("[table.]\nvalues = 0, 0, 1, 1", "Invalid table name ''")] {
         let err = IniModelIO::read_model_string(&format!("[kalix]\n\n{section}\n")).err()
             .unwrap_or_else(|| panic!("should be refused: {section}")).to_string();
         assert!(err.contains(message), "{section}: {err}");
     }
-    load("[kalix]\n\n[const]\nConst.A.b1 = 1\nk = 2\n");
+    load("[kalix]\n\n[const]\nA.b1 = 1\nk = 2\n");
 }
 
 #[test]

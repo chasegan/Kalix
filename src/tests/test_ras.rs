@@ -70,7 +70,7 @@ start = 2020-06-28
 end = 2020-07-03
 
 [const]
-const.wy = 7
+wy = 7
 
 [acc.g1]
 accounts = name, size, initial,
@@ -831,7 +831,7 @@ start = 2020-01-01
 end = 2020-01-04
 
 [const]
-const.day3 = 3
+day3 = 3
 
 [acc.g1]
 accounts = name, size,
@@ -1983,7 +1983,7 @@ start = 2020-06-28
 end = 2020-07-03
 
 [const]
-const.wy = 7
+wy = 7
 
 [acc.g1]
 accounts = name, size, initial,
