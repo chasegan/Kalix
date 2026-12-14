@@ -456,7 +456,7 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
                 let const_name = name.to_lowercase();
                 // The name after an optional `const.` starts with a letter, as other names do
                 let bare = strip_prefix_ignore_case(&name, "const.").unwrap_or(&name);
-                if !is_valid_variable_name(bare) { Err(KalixIoError::Parse(format!("Error on line {}: Invalid constant name '{}' (a letter first, then letters, digits, underscores and dots, not ending in a dot)", ini_property.line_number, name)))?; }
+                if !is_valid_variable_name(bare) { Err(KalixIoError::Parse(format!("Error on line {}: Invalid constant name '{}' (after const., start with a letter; use letters, digits, underscores and dots, not ending in a dot)", ini_property.line_number, name)))?; }
                 let const_value = ini_property.value.parse::<f64>()
                     .map_err(|_| KalixIoError::Parse(format!("Error on line {}: Value for constant '{}': '{}' is not a number", ini_property.line_number, name, ini_property.value)))?;
                 model.data_cache.constants.set_value(const_name.as_str(), const_value);

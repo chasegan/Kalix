@@ -667,6 +667,6 @@ fn test_invalid_constant_name_says_what_is_allowed() {
     for key in ["1k", "const.1k", "const.k."] {
         let err = IniModelIO::read_model_string(&format!("[kalix]\n\n[const]\n{key} = 2\n")).err()
             .expect("refused").to_string();
-        assert!(err.contains(&format!("Error on line 4: Invalid constant name '{key}' (a letter first")), "{err}");
+        assert!(err.contains(&format!("Error on line 4: Invalid constant name '{key}' (after const., start with a letter;")), "{err}");
     }
 }
