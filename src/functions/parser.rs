@@ -72,10 +72,15 @@ fn word_operator_hint(token: &Token) -> Option<String> {
         "or" => "||",
         _ => return None,
     };
-    Some(format!("'{}' is not an operator: write '{}'", word, symbol))
+    Some(not_an_operator(word, symbol))
+}
+
+fn not_an_operator(word: &str, symbol: &str) -> String {
+    format!("'{}' is not an operator: write '{}'", word, symbol)
 }
 
 /// True when the token can begin an operand, so a word before it is being used as a prefix.
+/// A '-' or '+' is left out, because `not - 1` subtracts from a name.
 fn starts_operand(token: &Token) -> bool {
     matches!(token, Token::Number(_) | Token::Identifier(_) | Token::LeftParen)
         || matches!(token, Token::Operator(op) if op == "!")
@@ -937,7 +942,7 @@ impl FunctionParser {
                 if name.eq_ignore_ascii_case("not") && starts_operand(&self.current_token) {
                     return Err(ParseError::SyntaxError {
                         position: self.tokenizer.position,
-                        message: format!("'{}' is not an operator: write '!'", name),
+                        message: not_an_operator(&name, "!"),
                     });
                 }
 

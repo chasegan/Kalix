@@ -183,6 +183,7 @@ fn test_scientific_notation() {
     assert_eq!(evaluate_expression("sqrt(1e4)", &vars).unwrap(), 100.0);
     assert_eq!(evaluate_expression("max(1e-3, 1e-2, 1e-1)", &vars).unwrap(), 0.1);
 }
+
 /// A word some languages use as a logical operator gets a hint, inside parentheses,
 /// in a call, at the top level and in a program block. An unclosed parenthesis is still
 /// reported as one.
@@ -205,8 +206,9 @@ fn test_word_operators_get_a_hint() {
     assert!(err.contains("Unmatched parentheses"), "{err}");
     let err = parse_function("(1 2)").expect_err("refused").to_string();
     assert!(err.contains("Expected ')' but found '2'"), "{err}");
-    // In a program block, after an assignment and in the result
-    for (program, symbol) in [("{ y = a and b; y }", "&&"), ("{ a or b }", "||")] {
+    // In a program block, after an assignment, in the result and in an assertion
+    for (program, symbol) in [("{ y = a and b; y }", "&&"), ("{ a or b }", "||"),
+                              ("{ assert(a and b); a }", "&&")] {
         let err = parse_program(program).expect_err("refused").to_string();
         assert!(err.contains("is not an operator") && err.contains(&format!("write '{symbol}'")), "{program}: {err}");
     }
