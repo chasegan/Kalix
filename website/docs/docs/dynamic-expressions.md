@@ -19,8 +19,8 @@ rain = 2.5
 
 #### Missing and infinite values
 
-`nan` is a missing value and `inf` is infinity. Both are numbers, and an
-expression can use them wherever it can use a number:
+`nan` is a missing value and `inf` is infinity. An expression can use
+them as values, but not as a window length or an offset:
 
 ```ini
 # No pump limit while the river is high
@@ -228,15 +228,16 @@ which branches past evaluations took.
 
 **Moving windows** — `moving_sum(x, n, default)` and friends compute over the
 last `n` steps. `n` and `default` must be numbers, or arithmetic on
-numbers such as `4 * 7` (state is sized when the model loads): `default` pre-fills the window, so the statistic is
-well-defined from the very first step.
+numbers such as `4 * 7`, because the window is sized when the model loads.
+`default` pre-fills the window, so the statistic is well-defined from the very
+first step.
 
 ```ini
 recent_flow = moving_mean(node.gauge_1.dsflow, 30, 0.0)
 ```
 
-**Annual, monthly, and daily windows** — `moving_sum_years(x, wy_month,
-n_years)` and friends work differently: `x` is bucketed by calendar period
+**Annual, monthly, and daily windows** — `moving_sum_years(x, n_years,
+wy_month)` and friends work differently: `x` is bucketed by calendar period
 first (one running total per water year, month, or day), and the statistic
 is reported over the last `n` *buckets*, not the last `n` steps. There's no
 `default` — a bucket not yet reached simply contributes nothing.

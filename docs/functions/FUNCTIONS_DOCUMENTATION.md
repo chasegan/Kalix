@@ -11,7 +11,7 @@ rain = 2.5
 ```
 
 `nan` is a missing value and `inf` is infinity. Both are numbers, matched in any
-case, and an expression can use them wherever it can use a number:
+case. An expression can use them as values, but not as a window length or an offset:
 
 ```ini
 pump = if(data.river_csv.by_name.level > 2, inf, 10)
@@ -192,8 +192,8 @@ of which branches past evaluations took.
 
 One shared signature: `x` is any expression; `n` is a positive integer,
 written as a number or as arithmetic on numbers such as `4 * 7` (state is sized
-at model load, so it cannot read `const.*`); `default` follows the same rule and is the **element
-default** — the window is pre-filled with it at run start, so the statistic
+at model load, so it cannot read `const.*`). `default` is also written as
+numbers, and is the **element default** — the window is pre-filled with it at run start, so the statistic
 is well-defined from step 0 and warms up from a stated assumption.
 
 ```ini
@@ -233,12 +233,8 @@ engine's one water-year concept — see the note under Event windows below.
 every calendar month/day.
 
 ```ini
-[const]
-wy_month = 7
-```
-```ini
 # Trailing 3-year total, updated daily, water year starting 1 July
-three_yr_diversion = moving_sum_years(node.town.diversion, 3, const.wy_month)
+three_yr_diversion = moving_sum_years(node.town.diversion, 3, 7)
 
 # Trailing 12-month mean
 rolling_12mo_total = moving_sum_months(node.gauge_1.dsflow, 12)
@@ -253,7 +249,7 @@ divisor during warm-up — when fewer than `n` periods have elapsed — is a
 modelling decision, not something the engine should guess. Write it out:
 
 ```ini
-mean_annual_diversion = moving_sum_years(node.town.diversion, 3, const.wy_month) / 3
+mean_annual_diversion = moving_sum_years(node.town.diversion, 3, 7) / 3
 ```
 
 That way the divisor, and what it assumes about the first three years, is
@@ -284,8 +280,8 @@ state the fill deliberately:
 
 ```ini
 daily_total = if(sim.new_day, moving_sum_days(node.gauge_1.dsflow, 1), nan)
-peak_daily_total_wy = moving_max_years(daily_total, 5, const.wy_month)
-sum_daily_totals_wy = moving_sum_years(infill(daily_total, 0), 5, const.wy_month)
+peak_daily_total_wy = moving_max_years(daily_total, 5, 7)
+sum_daily_totals_wy = moving_sum_years(infill(daily_total, 0), 5, 7)
 ```
 
 ### Event windows — since a reset condition last fired
@@ -324,13 +320,14 @@ directly rather than forcing a hand-rolled ring via `[fn]`.
 
 Takes and returns the value of `x` on this time step if `condition` is truthy,
 and returns the previously sampled value of `x` otherwise. Until `condition`
-first fires the latch holds `init`, which must be a number or arithmetic
-on numbers — the state is written at model load, exactly as a moving window's element default is.
+first fires the latch holds `init`, which must be a number or arithmetic on
+numbers — the state is written at model load, exactly as a moving window's
+element default is.
 
 ```ini
 # Recompute the seasonal allocation at the start of the water year, then
 # hold it for the rest of the year.
-allocation = latch(fn.calculate_allocation(), var.ras.is_startwy, const.opening_allocation)
+allocation = latch(fn.calculate_allocation(), var.ras.is_startwy, 0)
 ```
 
 The run start is deliberately **not** an implicit sample — unlike the `*_since`

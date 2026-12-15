@@ -128,8 +128,8 @@ Rules:
 | `moving_max(x, n, default)` | maximum |
 
 - **One common signature** `(x, n, default)`. All three arguments required.
-- `x` is any expression; `n` is a positive integer literal (bounded cost,
-  §2); `default` is the **element default**: at initialisation the window is
+- `x` is any expression; `n` is a positive integer literal or arithmetic on
+  literals (bounded cost, §2); `default` is the **element default**: at initialisation the window is
   pre-filled with it, so the statistic is well-defined from step 0 and warms
   up from a known state. (The modeller states what history to assume — the
   same both-or-neither explicitness as the `[offset, default]` syntax.)
@@ -163,8 +163,8 @@ Rules:
   is no `default` argument: a bucket that hasn't been reached yet
   contributes nothing to sum/mean (starts at 0) and nothing to min/max
   (starts at NaN, which `min`/`max` already suppress).
-- **`moving_*_years` takes an explicit `wy_month`** (1-12, positive integer
-  literal, bounded cost as `n` is): a new water year starts on the first
+- **`moving_*_years` takes an explicit `wy_month`** (1-12, an integer
+  fixed at load as `n` is): a new water year starts on the first
   step whose month equals `wy_month`. This is the one place the engine
   *does* carry a water-year concept — see §7's water year idiom, which this
   family exists alongside rather than replaces: `*_since` and `sim.*` still
@@ -239,7 +239,7 @@ Rules:
   right held value before the first event is a modelling fact — an opening
   allocation, a licence entitlement, a starting trigger level — that only the
   modeller knows. So `init` is mandatory and explicit, as a moving window's
-  element default is (§5), and must be a literal: it is written into the arena
+  element default is (§5), and follows the same rule: it is written into the arena
   init template at load.
 - **Seeding from data is an idiom, not a mode.** `latch(x, cond || sim.step == 0,
   0)` forces a sample on the first step, which lands before the first read and

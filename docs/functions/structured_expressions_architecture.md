@@ -31,7 +31,8 @@ program frame gets a `(offset, len)` range baked into its lowered node), and
 the whole arena resets at run start with two memcpys from the init template.
 The arena also holds run constants. A run constant is a part of a plain
 expression that reads only numbers, `const.*` and fixed node properties, and it
-is computed once, straight after the reset.
+is computed once, straight after the reset. It may hold a table lookup, but not
+an exact 2D one, which panics on a missing column.
 
 Arithmetic on numbers alone, such as `1000 / 86.4`, needs no slot. Lowering
 replaces it with its value, in every kind of expression.
@@ -332,9 +333,9 @@ its bool. Do not compute flags per-expression; they are per-step facts.
 
 ## 9. What must not regress
 
-- **Plain expressions keep their exact current lowered forms.** A value
+- **Plain expressions keep their variants.** A value
   with no block, no stateful call, and no fn reference must produce
-  byte-identical variants to today (`DirectReference`, `Constant`,
+  the same variants (`DirectReference`, `Constant`,
   `LinearCombination`, ...). Guard this with tests on
   `DynamicInput::from_string` variant selection.
 - **Round-trip serialisation**: `original_string()` returns the exact text
