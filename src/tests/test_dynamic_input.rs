@@ -4,6 +4,7 @@
 /// constants, data references, or complex function expressions.
 
 use crate::model_inputs::DynamicInput;
+use crate::model_inputs::dynamic_input::OptimizedExpressionNode;
 use crate::data_management::data_cache::DataCache;
 use crate::timeseries::Timeseries;
 use crate::tid::utils::wrap_to_u64;
@@ -468,7 +469,9 @@ fn test_dynamic_input_unassigned_constant_registers() {
     // Validation should now pass
     assert!(data_cache.constants.assert_all_constants_have_assigned_values().is_ok());
 
-    // And the expression should evaluate correctly
+    // And the expression should evaluate correctly, once its run constant is
+    // recomputed, as a run does when it starts
+    data_cache.refresh_run_constants();
     assert_eq!(input.get_value(&mut data_cache), 50.0); // 5.0 * 10
 }
 
@@ -1525,6 +1528,51 @@ fn eval_x(expression: &str, x: f64) -> f64 {
     let input = DynamicInput::from_string(expression, &mut data_cache, true, None)
         .unwrap_or_else(|e| panic!("'{}' failed to parse: {}", expression, e));
     input.get_value(&mut data_cache)
+}
+
+/// A subtree of constants is computed once into a slot. A lone constant, and
+/// anything that reads the run, stays in the tree.
+#[test]
+fn test_run_constant_subtree_is_read_from_a_slot() {
+    let mut data_cache = cache_with_x(&[3.0]);
+    data_cache.constants.set_value("const.a", 7.5);
+    let input = DynamicInput::from_string("(const.a - 5.5)^2 + data.x * const.a", &mut data_cache, true, None).unwrap();
+    match &input {
+        DynamicInput::Function { optimised_ast: OptimizedExpressionNode::BinaryOp { left, right, .. }, .. } => {
+            assert!(matches!(**left, OptimizedExpressionNode::Local { .. }), "{:?}", left);
+            assert!(matches!(**right, OptimizedExpressionNode::BinaryOp { .. }), "{:?}", right);
+        }
+        other => panic!("expected a Function sum, got {:?}", other),
+    }
+    assert_eq!(data_cache.run_constant_count(), 1);
+    assert_eq!(input.get_value(&mut data_cache), 4.0 + 3.0 * 7.5);
+
+    // Initialising the cache discards the list with the slots it points into
+    data_cache.initialize(wrap_to_u64(1577836800));
+    assert_eq!(data_cache.run_constant_count(), 0);
+    data_cache.refresh_run_constants();
+}
+
+/// Static properties are fixed for a run too.
+#[test]
+fn test_static_property_subtree_is_read_from_a_slot() {
+    let mut data_cache = cache_with_x(&[3.0]);
+    data_cache.static_properties.set_value("node.c.area", 50.0);
+    let input = DynamicInput::from_string("node.c.area * 0.5 + data.x", &mut data_cache, true, None).unwrap();
+    assert_eq!(data_cache.run_constant_count(), 1);
+    assert_eq!(input.get_value(&mut data_cache), 28.0);
+}
+
+/// The calendar, a series, yesterday's value and moving-window state all
+/// change within a run.
+#[test]
+fn test_what_changes_within_a_run_is_not_a_run_constant() {
+    for expression in ["sim.month * 2", "month_at(3) * 2", "data.x * 2", "data.x[-1, 0] * 2",
+                       "moving_sum(data.x, 3, 0) * 2"] {
+        let mut data_cache = cache_with_x(&[3.0]);
+        DynamicInput::from_string(expression, &mut data_cache, true, None).unwrap();
+        assert_eq!(data_cache.run_constant_count(), 0, "{expression}");
+    }
 }
 
 /// Unknown function names must be rejected at model load, not at runtime.

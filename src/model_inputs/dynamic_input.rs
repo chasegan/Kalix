@@ -571,6 +571,53 @@ impl OptimizedExpressionNode {
         }
     }
 
+    /// As `for_each_child`, for rewriting the tree.
+    fn for_each_child_mut(&mut self, f: &mut impl FnMut(&mut Self)) {
+        match self {
+            Self::Constant { .. } | Self::ConstantReference { .. }
+            | Self::StaticPropertyReference { .. } | Self::SimContext { .. }
+            | Self::Local { .. } | Self::DataCacheReference { .. }
+            | Self::DataCacheReferenceWithOffset { .. }
+            | Self::MovingWindow { .. } | Self::StateSlot { .. } => {}
+            Self::BinaryOp { left: a, right: b, .. } | Self::Func2 { a, b, .. }
+            | Self::Lookup2D { col_key: a, row_key: b, .. }
+            | Self::Lookup2DBilinear { col_key: a, row_key: b, .. } => { f(a); f(b); }
+            Self::UnaryOp { operand: a, .. } | Self::Func1 { arg: a, .. }
+            | Self::Lookup1D { arg: a, .. } | Self::CalendarAt { arg: a, .. } => f(a),
+            Self::If { cond, then_branch, else_branch } => { f(cond); f(then_branch); f(else_branch); }
+            Self::Fold { args, .. } => args.iter_mut().for_each(f),
+        }
+    }
+
+    /// Fixed for the whole run: reads only literals, `const.*` and static
+    /// properties. An exact 2D lookup is refused because a missing column
+    /// panics, and the run might never have evaluated it.
+    fn is_run_constant(&self) -> bool {
+        match self {
+            Self::DataCacheReference { .. } | Self::DataCacheReferenceWithOffset { .. }
+            | Self::SimContext { .. } | Self::CalendarAt { .. } | Self::Local { .. }
+            | Self::MovingWindow { .. } | Self::StateSlot { .. } | Self::Lookup2D { .. } => false,
+            _ => {
+                let mut all = true;
+                self.for_each_child(&mut |c| all = all && c.is_run_constant());
+                all
+            }
+        }
+    }
+
+    /// Move each largest run-constant subtree into the cache's run-start list
+    /// and read its value from an arena slot instead. Single reads stay.
+    fn hoist_run_constants(&mut self, data_cache: &mut DataCache) {
+        let single_read = matches!(self, Self::Constant { .. }
+            | Self::ConstantReference { .. } | Self::StaticPropertyReference { .. });
+        if !single_read && self.is_run_constant() {
+            let subtree = std::mem::replace(self, Self::Local { slot: 0 });
+            *self = Self::Local { slot: data_cache.add_run_constant(subtree) };
+        } else {
+            self.for_each_child_mut(&mut |c| c.hoist_run_constants(data_cache));
+        }
+    }
+
     /// Visit every zero-offset DataCache reference in the expression and perform
     /// the checked read, regardless of which branches evaluation would take.
     ///
@@ -1869,7 +1916,7 @@ impl DynamicInput {
     ) -> Result<Self, String> {
         let DataCache { expr_state, tables, needs_calendar_flags, .. } = data_cache;
         let mut stateful = Vec::new();
-        let optimised_ast = transform_to_optimised_ast(
+        let mut optimised_ast = transform_to_optimised_ast(
             parsed, data_variable_map, constant_variable_map, static_variable_map, 
             expr_state, &mut stateful, tables, self_map)?;
         if !*needs_calendar_flags
@@ -1886,6 +1933,7 @@ impl DynamicInput {
                 guard,
             })
         } else {
+            optimised_ast.hoist_run_constants(data_cache);
             Ok(DynamicInput::Function {
                 expression: trimmed.to_string(),
                 optimised_ast,
@@ -2132,7 +2180,7 @@ impl DynamicInput {
         let assert_meta = ctx.assert_meta.into_boxed_slice();
 
         let mut result_stateful = Vec::new();
-        let result = OptimizedExpressionNode::from_expression_node(
+        let mut result = OptimizedExpressionNode::from_expression_node(
             &program.result, &data_variable_map, &constant_variable_map, &static_variable_map, &locals,
             expr_state, &mut result_stateful, tables)?;
         let result_stateful = result_stateful.into_boxed_slice();
@@ -2161,6 +2209,7 @@ impl DynamicInput {
                     guard,
                 }
             } else {
+                result.hoist_run_constants(data_cache);
                 DynamicInput::Function {
                     expression: original.to_string(),
                     optimised_ast: result,

@@ -74,6 +74,19 @@ fn test_illegal_reference_in_untaken_branch_fails_on_first_step() {
     assert!(err.contains("node.b.ds_1"), "error should name the series: {}", err);
 }
 
+/// The same contract for the block, program and stateful forms of a value.
+#[test]
+fn test_illegal_reference_in_untaken_branch_fails_in_every_form() {
+    for expr in [
+        "{ if(0, node.b.ds_1, 1.0) }",
+        "{ a = if(0, node.b.ds_1, 1.0); a }",
+        "if(0, node.b.ds_1, 1.0) + moving_sum(1, 3, 0)",
+    ] {
+        let err = run_model_expect_err(expr, &format!("'{}' must fail on step 0", expr));
+        assert!(err.contains("node.b.ds_1"), "'{}': error should name the series: {}", expr, err);
+    }
+}
+
 /// The legal form of the same reference — yesterday's value with an explicit
 /// default — must work, and produce the expected one-day-lagged feedback.
 #[test]
