@@ -42,6 +42,7 @@ public class SectionValidator implements ValidationStrategy {
         validateEmptyNames(model, schema, result);
         validateBareLines(model, schema, result);
         validateConstantNames(model, schema, result);
+        validateConstantValues(model, schema, result);
     }
 
     /**
@@ -69,6 +70,23 @@ public class SectionValidator implements ValidationStrategy {
                     "Invalid constant name '" + key + "' (start with a letter;"
                         + " use letters, digits, underscores and dots, not ending in a dot)",
                     nameRule != null ? nameRule.getSeverity() : ValidationRule.Severity.ERROR, "invalid_constant_name");
+            }
+        }
+    }
+
+    /** A constant's value is a plain number: the engine evaluates no expression here. */
+    private static void validateConstantValues(INIModelParser.ParsedModel model, LinterSchema schema, ValidationResult result) {
+        INIModelParser.Section section = model.getSections().get("const");
+        ValidationRule rule = schema.getValidationRule("invalid_constant_value");
+        if (section == null || (rule != null && !rule.isEnabled())) {
+            return;
+        }
+        ValidationRule.Severity severity = rule != null ? rule.getSeverity() : ValidationRule.Severity.ERROR;
+        for (INIModelParser.Property property : section.getAllProperties()) {
+            if (ValidationUtils.parseNumber(property.getValue()) == null) {
+                result.addIssue(property.getLineNumber(),
+                    "Value for constant '" + property.getKey() + "': '" + property.getValue() + "' is not a number",
+                    severity, "invalid_constant_value");
             }
         }
     }

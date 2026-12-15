@@ -209,6 +209,14 @@ class CaseForgivingLintRulesTest {
     }
 
     @Test
+    void aConstantsValueIsAPlainNumber() {
+        List<ValidationIssue> bad = issues("invalid_constant_value", lint("[kalix]\nversion = 0.0.1\n\n[const]\n"
+            + "a = 1.5e3  # a comment\nb = -Inf\nc = NaN\nd = lots\ne = 1 + 2\nf =\ng = 1d\nh = 1, 2\n"));
+        assertEquals(List.of(8, 9, 10, 11, 12), bad.stream().map(ValidationIssue::getLineNumber).toList(), bad.toString());
+        assertEquals("Value for constant 'd': 'lots' is not a number", bad.get(0).getMessage());
+    }
+
+    @Test
     void aModelWithNoPropertiesStillGetsItsSectionAndKalixKeyErrors() {
         assertEquals(1, issues("unknown_section", lint("[kalix]\n[foo]\n")).size());
         assertEquals(1, issues("unknown_kalix_key", lint("[kalix]\nversion\n")).size());

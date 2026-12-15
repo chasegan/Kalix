@@ -1327,6 +1327,10 @@
       "severity": "error",
       "description": "A constant's name starts with a letter, then letters, digits, underscores and dots, not ending in a dot"
     },
+    "invalid_constant_value": {
+      "severity": "error",
+      "description": "A constant's value is one plain number, not text or an expression"
+    },
     "prefixed_constant_key": {
       "severity": "error",
       "description": "A [const] key is written bare (k = 2); only a reference to it carries the prefix (const.k)"
