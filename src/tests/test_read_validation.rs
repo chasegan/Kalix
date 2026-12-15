@@ -74,10 +74,12 @@ fn test_illegal_reference_in_untaken_branch_fails_on_first_step() {
     assert!(err.contains("node.b.ds_1"), "error should name the series: {}", err);
 }
 
-/// The same contract for the block, program and stateful forms of a value.
+/// The same contract for the other branch, and for the block, program and
+/// stateful forms of a value.
 #[test]
 fn test_illegal_reference_in_untaken_branch_fails_in_every_form() {
     for expr in [
+        "if(1, 1.0, node.b.ds_1)",
         "{ if(0, node.b.ds_1, 1.0) }",
         "{ a = if(0, node.b.ds_1, 1.0); a }",
         "if(0, node.b.ds_1, 1.0) + moving_sum(1, 3, 0)",

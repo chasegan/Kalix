@@ -1563,15 +1563,28 @@ fn test_static_property_subtree_is_read_from_a_slot() {
     assert_eq!(input.get_value(&mut data_cache), 28.0);
 }
 
-/// The calendar, a series, yesterday's value and moving-window state all
-/// change within a run.
+/// The calendar, a series and yesterday's value change within a run, and so does
+/// an `if` with one of them in any position.
 #[test]
 fn test_what_changes_within_a_run_is_not_a_run_constant() {
     for expression in ["sim.month * 2", "month_at(3) * 2", "data.x * 2", "data.x[-1, 0] * 2",
-                       "moving_sum(data.x, 3, 0) * 2"] {
+                       "if(data.x, 1, 2)", "if(1, data.x, 2)", "if(1, 2, data.x)"] {
         let mut data_cache = cache_with_x(&[3.0]);
         DynamicInput::from_string(expression, &mut data_cache, true, None).unwrap();
         assert_eq!(data_cache.run_constant_count(), 0, "{expression}");
+    }
+}
+
+/// A constant part is found in every position of an `if` and of each operation.
+#[test]
+fn test_run_constants_are_found_in_every_position() {
+    for (expression, count) in [("if(1 + 1, data.x, data.x)", 1), ("if(data.x, 1 + 1, data.x)", 1),
+                                ("if(data.x, data.x, 1 + 1)", 1), ("pow(1 + 1, data.x)", 1),
+                                ("pow(data.x, 1 + 1)", 1), ("max(1 + 1, data.x, 2 + 2)", 2),
+                                ("sqrt(data.x + (1 + 1))", 1)] {
+        let mut data_cache = cache_with_x(&[3.0]);
+        DynamicInput::from_string(expression, &mut data_cache, true, None).unwrap();
+        assert_eq!(data_cache.run_constant_count(), count, "{expression}");
     }
 }
 
