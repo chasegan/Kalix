@@ -1,6 +1,7 @@
 package com.kalix.ide.linter;
 
 import com.kalix.ide.linter.model.ValidationIssue;
+import com.kalix.ide.linter.model.ValidationRule;
 import com.kalix.ide.linter.model.ValidationResult;
 import com.kalix.ide.linter.parsing.INIModelParser;
 import org.junit.jupiter.api.Test;
@@ -194,6 +195,7 @@ class CaseForgivingLintTest {
             .filter(i -> "unknown_parameter".equals(i.getRuleName())).toList();
         assertEquals(1, issues.size());
         assertTrue(issues.get(0).getMessage().contains("'Areaa'"), issues.get(0).getMessage());
+        assertEquals(ValidationRule.Severity.ERROR, issues.get(0).getSeverity(), "the engine refuses it");
     }
 
     @Test
