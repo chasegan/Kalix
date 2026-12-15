@@ -1079,7 +1079,9 @@ impl Model {
         //context is thread-local, and data_cache.current_timestamp still holds
         //the failing step's timestamp after the unwind.
         self.data_cache.expr_state.reset(); // expression state to init templates (fresh run)
-        self.data_cache.refresh_run_constants(); // after the reset, which would undo it
+        // After the reset, which would undo it. Until here a run constant holds the
+        // last run's value, so no node evaluates an expression that has one in initialise.
+        self.data_cache.refresh_run_constants();
         self.begin_streaming()?;
         self.data_cache.set_current_step(0);
         // The steps are run in stretches. A run that holds all its results
