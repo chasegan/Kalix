@@ -246,3 +246,6 @@ above; per §2.8.
       both forms would give one key two spellings (§1.2).
     - **Enforcement.** `refuse_prefixed_constants` (engine) and the linter rule
       `prefixed_constant_key` (IDE).
+- *2026-12-15 (proposed)* — `nan` and `inf` are reserved words (§2.7), because an
+  expression reads both as numbers
+  ([ADR-0034](0034-let-each-property-accept-or-refuse-nan-and-inf.md) §1).
