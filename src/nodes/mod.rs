@@ -29,8 +29,9 @@ pub mod order_control_node;
 
 use crate::data_management::data_cache::DataCache;
 
-/// Refuse a catchment area that a rainfall-runoff node cannot use. A `nan` area
-/// would make every flow `nan`, and the run would still finish (ADR-0034 §2).
+/// Refuse a catchment area that a rainfall-runoff node cannot use. With a `nan`
+/// area the node's flow would be `nan`, the river below it would show zero
+/// (ADR-0023 §6), and the run would still finish (ADR-0034 §2).
 pub(crate) fn check_catchment_area(node_name: &str, area_km2: f64) -> Result<(), String> {
     if area_km2.is_nan() {
         return Err(format!("Error in node '{}'. Catchment area must be a number, but was nan.", node_name));

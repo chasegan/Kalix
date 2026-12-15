@@ -57,7 +57,8 @@ depends on the property.
 - ✅ A modeller can write `nan` or `inf` directly.
 - ✅ A new refusal needs a reason specific to its property.
 - ❌ A bad value can run to completion. An inflow node with `inflow = nan` does
-  so, and every flow it produces is `nan`.
+  so. Its `dsflow` is `nan`, and the node below it receives no water
+  ([ADR-0023](0023-negative-inputs-add-no-water.md) §6).
 - ❌ Modellers need to know how expression functions treat `nan` and `inf`.
 
 ## Pros and cons of the options
@@ -93,8 +94,8 @@ pump = if(data.river_csv.by_name.level > 2, inf, 10)
 Before this ADR Kalix read `inf` here as the name of an input and refused the
 model. Under §1 the model runs.
 
-A rainfall-runoff node refuses a `nan` area, because every flow it produced would
-be `nan` (§2). It checks before the first timestep, at no cost per timestep, and
+A rainfall-runoff node refuses a `nan` area (§2). Its `dsflow` would be `nan` for
+the whole run, and the river below it would show zero flow. It checks before the first timestep, at no cost per timestep, and
 its message meets §3:
 
 ```text
@@ -107,7 +108,8 @@ Error in node 'c'. Catchment area must be a number, but was nan.
   `number_word` (`src/functions/functions.rs`), and `RESERVED_WORDS` beside it
   reserves them. Held by `test_nan_and_inf_are_numbers` and
   `test_nan_and_inf_are_refused_as_offsets_windows_and_names`
-  (`test_dynamic_input.rs`). The IDE mirrors both in `ExpressionLanguage`.
+  (`test_dynamic_input.rs`). An optimisation term cannot take either name, which
+  `test_term_named_after_a_number_word_is_refused` holds. The IDE mirrors both in `ExpressionLanguage`.
 - §2, §3 and §4: **Advisory**. Reviewers ask for the reason behind a new
   refusal and read its message.
 
