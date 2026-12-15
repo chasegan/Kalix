@@ -462,6 +462,29 @@ class FunctionExpressionValidatorTest {
         assertInvalid("log(data.x)", "did you mean 'ln'");
     }
 
+    @Test
+    @DisplayName("nan and inf are numbers, in any case, as the engine reads them")
+    void testNanAndInfAreNumbers() {
+        for (String valid : List.of("nan", "INF", "-inf", "if(data.x < 10, 0, inf)", "infill(data.x, NaN)",
+                "min(inf, data.x)", "data.x[-1, inf]", "moving_max(data.x, 3, -inf)", "moving_sum(data.x, 3, nan)",
+                "{ cap = inf; min(data.x, cap) }")) {
+            assertValid(valid);
+        }
+    }
+
+    @Test
+    @DisplayName("nan and inf are refused as window lengths and as local names, as the engine refuses them")
+    void testNanAndInfAreRefusedAsWindowsAndNames() {
+        for (String window : List.of("inf", "nan")) {
+            assertInvalid("moving_sum(data.x, " + window + ", 0)", "must be a positive integer");
+            assertInvalid("moving_sum_years(data.x, " + window + ", 7)", "must be a positive integer");
+            assertInvalid("moving_sum_days(data.x, " + window + ")", "must be a positive integer");
+            assertInvalid("moving_sum_years(data.x, 3, " + window + ")", "integer between 1 and 12");
+        }
+        assertInvalid("{ inf = 3; inf }", "Cannot use reserved word name 'inf' as a local variable");
+        assertInvalid("{ NaN = 3; 1 }", "Cannot use reserved word name 'nan' as a local variable");
+    }
+
     // ==================== Program Blocks ====================
 
     @Test

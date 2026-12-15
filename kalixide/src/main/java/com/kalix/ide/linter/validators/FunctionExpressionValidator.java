@@ -585,6 +585,11 @@ public class FunctionExpressionValidator {
                 return readBareThisReference(start);
             }
 
+            // nan and inf are numbers
+            if (ExpressionLanguage.isNumberWord(firstSegment)) {
+                return new Token(TokenType.NUMBER, firstSegment, start);
+            }
+
             // Regular identifier (function name or variable)
             return new Token(TokenType.IDENT, firstSegment, start);
         }
@@ -830,8 +835,10 @@ public class FunctionExpressionValidator {
                     continue;
                 }
 
-                // name = expression; - local assignment (bare names only)
-                if (current.type == TokenType.IDENT && peek().type == TokenType.OPERATOR
+                // name = expression; - local assignment (bare names only). nan and inf
+                // are numbers, and the guard below reports them as reserved.
+                if ((current.type == TokenType.IDENT || ExpressionLanguage.isNumberWord(current.value))
+                        && peek().type == TokenType.OPERATOR
                         && peek().value.equals("=")) {
                     String name = current.value;
                     String lower = Name.fold(name);
@@ -1373,7 +1380,7 @@ public class FunctionExpressionValidator {
                 if (window == null) {
                     errors.add(funcName + "'s window (2nd argument) must be a constant"
                             + " — state is sized at model load");
-                } else if (window != Math.floor(window) || window < 1) {
+                } else if (!isPositiveInteger(window)) {
                     errors.add(funcName + "'s window (2nd argument) must be a positive integer, but got "
                             + trimNumber(window));
                 }
@@ -1393,7 +1400,7 @@ public class FunctionExpressionValidator {
                 if (nYears == null) {
                     errors.add(funcName + "'s window length (2nd argument) must be a constant"
                             + " — state is sized at model load");
-                } else if (nYears != Math.floor(nYears) || nYears < 1) {
+                } else if (!isPositiveInteger(nYears)) {
                     errors.add(funcName + "'s window length (2nd argument) must be a positive"
                             + " integer, but got " + trimNumber(nYears));
                 }
@@ -1415,11 +1422,16 @@ public class FunctionExpressionValidator {
                 if (n == null) {
                     errors.add(funcName + "'s window length (2nd argument) must be a constant"
                             + " — state is sized at model load");
-                } else if (n != Math.floor(n) || n < 1) {
+                } else if (!isPositiveInteger(n)) {
                     errors.add(funcName + "'s window length (2nd argument) must be a positive"
                             + " integer, but got " + trimNumber(n));
                 }
             }
+        }
+
+        /** As the engine's window check, which also refuses nan and inf. */
+        private static boolean isPositiveInteger(double v) {
+            return v >= 1 && v == Math.floor(v) && !Double.isInfinite(v);
         }
 
         /** Render a literal argument value without a needless trailing ".0". */
@@ -1490,7 +1502,7 @@ public class FunctionExpressionValidator {
             TokenType next = peekAt(offset).type;
             if (next == TokenType.COMMA || next == TokenType.RPAREN) {
                 try {
-                    return sign * Double.parseDouble(numberToken.value);
+                    return sign * ExpressionLanguage.parseNumber(numberToken.value);
                 } catch (NumberFormatException ignored) {
                     return null;
                 }

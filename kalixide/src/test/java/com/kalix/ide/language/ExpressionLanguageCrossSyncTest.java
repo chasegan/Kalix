@@ -93,6 +93,9 @@ class ExpressionLanguageCrossSyncTest {
         assertEquals("reserved word", ExpressionLanguage.reservedTier("assert"));
         assertEquals("reserved word", ExpressionLanguage.reservedTier("this"));
         assertEquals("reserved word", ExpressionLanguage.reservedTier("self"));
+        for (ExpressionLanguage.NumberWord word : ExpressionLanguage.NUMBER_WORDS) {
+            assertEquals("reserved word", ExpressionLanguage.reservedTier(word.name()));
+        }
         assertEquals("builtin function", ExpressionLanguage.reservedTier("is_leap_year"));
         assertEquals("builtin function", ExpressionLanguage.reservedTier("infill"));
         assertEquals("calendar function", ExpressionLanguage.reservedTier("month_at"));

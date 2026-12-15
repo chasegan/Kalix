@@ -191,13 +191,22 @@ public final class ExpressionLanguage {
             new SimVariable("sim.is_leap", "sim.is_leap - 1 in a leap year, else 0")
     );
 
+    /** A word that is a number, such as {@code nan}. */
+    public record NumberWord(String name, double value, String description) {}
+
+    /** The words that are numbers, matched in any case. Mirrors the engine's {@code number_word}. */
+    public static final List<NumberWord> NUMBER_WORDS = List.of(
+            new NumberWord("nan", Double.NaN, "nan - a missing value"),
+            new NumberWord("inf", Double.POSITIVE_INFINITY, "inf - infinity")
+    );
+
     /**
-     * Grammar keywords: names with statement-level meaning that are neither
+     * Grammar keywords, and the {@link #NUMBER_WORDS}: names that are neither
      * builtins nor stateful functions. Mirrors the engine's {@code RESERVED_WORDS}.
      * {@code this} is the enclosing definition; {@code self} is the per-target
      * binding of [ras.*] action arguments (ADR-0006 §2.8).
      */
-    public static final Set<String> RESERVED_WORDS = Set.of("assert", "this", "self");
+    public static final Set<String> RESERVED_WORDS = Set.of("assert", "this", "self", "nan", "inf");
 
     /**
      * The rule for bare definition names — {@code [fn]} names and parameters,
@@ -303,6 +312,26 @@ public final class ExpressionLanguage {
             return "reserved word";
         }
         return null;
+    }
+
+    /** True if this word is a number, such as {@code nan}, in any case. */
+    public static boolean isNumberWord(String word) {
+        return NUMBER_WORDS.stream().anyMatch(w -> w.name().equalsIgnoreCase(word));
+    }
+
+    /**
+     * The value of a numeric literal as an expression writes it: digits, or one of the
+     * {@link #NUMBER_WORDS}.
+     *
+     * @throws NumberFormatException if the text is neither
+     */
+    public static double parseNumber(String text) {
+        for (NumberWord word : NUMBER_WORDS) {
+            if (word.name().equalsIgnoreCase(text)) {
+                return word.value();
+            }
+        }
+        return Double.parseDouble(text);
     }
 
     /** True if the string satisfies the strict bare-name rule. */
