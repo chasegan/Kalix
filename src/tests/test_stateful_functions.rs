@@ -1026,9 +1026,7 @@ node.calc.inflow
 fn test_moving_default_accepts_signed_literal() {
     let mut dc = DataCache::new();
     dc.get_or_add_new_series("data.x", true);
-    for expr in ["moving_min(data.x, 3, -1)", "moving_max(data.x, 3, +2.5)", "moving_sum(data.x, 3, -0.5)",
-                 "moving_sum(data.x, 4 * 7, 1 / 2)", "moving_sum_years(data.x, 1 + 1, 3 + 4)",
-                 "latch(data.x, data.x > 1, 18.6 * 1000 / 86.4)"] {
+    for expr in ["moving_min(data.x, 3, -1)", "moving_max(data.x, 3, +2.5)", "moving_sum(data.x, 3, -0.5)"] {
         assert!(DynamicInput::from_string(expr, &mut dc, false, None).is_ok(),
             "'{}' should lower (signed literal default)", expr);
     }
@@ -1036,6 +1034,22 @@ fn test_moving_default_accepts_signed_literal() {
     // is a literal, but not a valid window.
     assert!(DynamicInput::from_string("moving_sum(data.x, -3, 0)", &mut dc, false, None).is_err(),
         "negative window must still be rejected");
+}
+
+/// Arithmetic on literals gives a window length, default, water year month or
+/// initial value the same as the number it comes to.
+#[test]
+fn test_literal_arithmetic_is_the_number_it_comes_to() {
+    for (arithmetic, number) in [("moving_sum(data.x, 4 * 7 - 25, 1 / 2)", "moving_sum(data.x, 3, 0.5)"),
+                                 ("moving_sum_years(data.x, 1 + 1, 3 + 4)", "moving_sum_years(data.x, 2, 7)"),
+                                 ("latch(data.x, data.x > 3, 6 / 4)", "latch(data.x, data.x > 3, 1.5)")] {
+        let [got, expected] = [arithmetic, number].map(|expression| {
+            let mut dc = cache_with_x(&[1.0, 2.0, 3.0, 4.0, 5.0, 6.0]);
+            let input = DynamicInput::from_string(expression, &mut dc, true, None).unwrap();
+            run_steps(&input, &mut dc, 6)
+        });
+        assert_series(&got, &expected, arithmetic);
+    }
 }
 
 // ============================================================================

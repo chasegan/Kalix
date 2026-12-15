@@ -31,7 +31,8 @@ monthly_reading = if(sim.day == 1, data.gauge_csv.by_name.flow, nan)
 ```
 
 They are matched in any case. Kalix does not check every value that it is given,
-so a `nan` can carry through to the results.
+so a `nan` can carry through to the results. A comparison with `==` is never
+true for either one, so `x == nan` and `x == inf` are always 0.
 
 #### Data References
 
