@@ -310,7 +310,7 @@
         },
         "annual_cap": {
           "type": "string",
-          "pattern": "^[+-]?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][+-]?\\d+)?\\s*,\\s*\\+?0*([1-9]|1[0-2])(\\.0*)?(\\s*,)?$",
+          "pattern": "^[+-]?(?:(?i:nan|inf|infinity)|(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][+-]?\\d+)?)\\s*,\\s*\\+?0*([1-9]|1[0-2])(\\.0*)?(\\s*,)?$",
           "description": "Annual cap and the month it resets: a number, then a whole month 1-12"
         },
         "demand_carryover": {

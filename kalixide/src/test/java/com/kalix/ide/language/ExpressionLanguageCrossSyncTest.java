@@ -104,6 +104,15 @@ class ExpressionLanguageCrossSyncTest {
     }
 
     @Test
+    @DisplayName("isPureFunction leaves out stateful and calendar functions and reserved words")
+    void testPureFunctions() {
+        assertTrue(ExpressionLanguage.isPureFunction("clamp"));
+        for (String name : new String[] {"moving_mean", "latch", "month_at", "self", "nan", "headroom"}) {
+            assertFalse(ExpressionLanguage.isPureFunction(name), name);
+        }
+    }
+
+    @Test
     @DisplayName("The FunctionExpressionValidator recognises every defined builtin")
     void testValidatorConsumesEveryBuiltin() {
         FunctionExpressionValidator validator = new FunctionExpressionValidator();

@@ -319,6 +319,12 @@ public final class ExpressionLanguage {
         return null;
     }
 
+    /** True if this lowercase name is a builtin whose value depends on its arguments alone. */
+    public static boolean isPureFunction(String lowerName) {
+        Builtin b = BY_NAME.get(lowerName);
+        return b != null && !b.stateful() && !CALENDAR_FUNCTIONS.contains(lowerName);
+    }
+
     /** The number word this is, in any case, or null. Mirrors the engine's {@code number_word}. */
     public static NumberWord numberWord(String word) {
         String lower = Name.fold(word);

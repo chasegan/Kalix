@@ -317,7 +317,8 @@ public class ObjectiveConfigPanel extends JPanel {
         Matcher m = IDENT_PATTERN.matcher(expression);
         while (m.find()) {
             Name ident = Name.of(m.group());
-            if (ExpressionLanguage.reservedTier(ident.folded()) != null) {
+            // An objective has no timestep, so it takes no stateful or calendar function
+            if (ExpressionLanguage.isPureFunction(ident.folded()) || ExpressionLanguage.numberWord(ident.folded()) != null) {
                 continue;
             }
             if (!definedTerms.contains(ident)) {

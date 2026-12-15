@@ -154,6 +154,8 @@ class CaseForgivingLintRulesTest {
 
         String base = "[node.u]\ntype = unregulated_user\nloc = 0, 0\nannual_cap = ";
         assertEquals(List.of(), issues("invalid_string_format", lint(base + ".5, 7\n")));
+        assertEquals(List.of(), issues("invalid_string_format", lint(base + "Inf, 7\n")));
+        assertEquals(1, issues("invalid_string_format", lint(base + "inf, nan\n")).size());
         assertEquals(List.of(), issues("invalid_string_format", lint(base + "1e2, 7\n")), "the cap reads as a float");
         assertEquals(1, issues("invalid_string_format", lint(base + "100, 1e1\n")).size(), "the month stays whole");
     }
