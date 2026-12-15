@@ -61,3 +61,49 @@ fn test_model_constant_optimisation() {
     }
     println!("]");
 }
+
+/// `[const]` follows the node that reads it, and sim.step counts up within a run.
+const MODEL_WITH_RUN_CONSTANT: &str = "[kalix]
+start = 2020-01-01
+end = 2020-01-03
+
+[node.a]
+loc = 0, 0
+type = inflow
+inflow = (const.a - 1) * 2 + sim.step
+
+[const]
+a = 3
+
+[outputs]
+node.a.dsflow
+";
+
+/// A run constant is recomputed when a run starts, so a constant that changed
+/// between runs, as the optimiser changes it, is seen by the next run.
+#[test]
+fn test_run_constant_follows_a_change_between_runs() {
+    let mut model = IniModelIO::read_model_string(MODEL_WITH_RUN_CONSTANT).unwrap();
+    model.configure().unwrap();
+    model.run().unwrap();
+    assert_eq!(model.get_output_series(None, false).unwrap()[0].values, [4.0, 5.0, 6.0]);
+    model.data_cache.constants.set_value("const.a", 6.0);
+    let mut copy = model.clone();
+    for model in [&mut model, &mut copy] {
+        model.run().unwrap();
+        assert_eq!(model.get_output_series(None, false).unwrap()[0].values, [10.0, 11.0, 12.0]);
+    }
+}
+
+/// The value is right as soon as the model is loaded, for a caller that steps
+/// the model by hand.
+#[test]
+fn test_run_constant_is_right_after_loading() {
+    let mut model = IniModelIO::read_model_string(MODEL_WITH_RUN_CONSTANT).unwrap();
+    model.configure().unwrap();
+    model.initialize_network().unwrap();
+    model.data_cache.set_current_step(0);
+    model.run_timestep(model.configuration.sim_start_timestamp);
+    let idx = model.data_cache.get_existing_series_idx("node.a.dsflow").unwrap();
+    assert_eq!(model.data_cache.series(idx).values[0], 4.0);
+}

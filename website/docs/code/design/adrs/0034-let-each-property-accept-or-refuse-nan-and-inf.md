@@ -42,7 +42,8 @@ Chosen option: **3, no blanket policy**. Whether `nan` or `inf` makes sense
 depends on the property.
 
 1. **Kalix has no blanket policy on `nan` or `inf`.** The parser accepts both,
-   in plain numbers and in expressions.
+   in plain numbers and in expressions. In an expression both are reserved words
+   ([ADR-0006](0006-expression-naming.md) §2.7).
 2. **A property can refuse either value.** The reason comes from the context of
    that property, and it need not be physical. For example, a table cell must
    be finite because Kalix interpolates between cells.
@@ -55,8 +56,9 @@ depends on the property.
 
 - ✅ A modeller can write `nan` or `inf` directly.
 - ✅ A new refusal needs a reason specific to its property.
-- ❌ A bad value can run to completion. A GR4J node with `area = nan` currently
-  does so, and every flow it produces is `nan`.
+- ❌ A bad value can run to completion. An inflow node with `inflow = nan` does
+  so. Its `dsflow` is `nan`, and the node below it receives no water
+  ([ADR-0023](0023-negative-inputs-add-no-water.md) §6).
 - ❌ Modellers need to know how expression functions treat `nan` and `inf`.
 
 ## Pros and cons of the options
@@ -89,22 +91,25 @@ demand = 40
 pump = if(data.river_csv.by_name.level > 2, inf, 10)
 ```
 
-Kalix currently reads `inf` here as the name of a series, and the run fails.
-Under §1 the model runs.
+Before this ADR Kalix read `inf` here as the name of an input and refused the
+model. Under §1 the model runs.
 
-A GR4J node already refuses a negative area before the first timestep. Its
-message meets §3:
+A rainfall-runoff node refuses a `nan` area (§2). Its `dsflow` would be `nan` for
+the whole run, and the river below it would show zero flow. It checks before the first timestep, at no cost per timestep, and
+its message meets §3:
 
 ```text
-Error in node 'c'. Catchment area cannot be negative, but was -165.
+Error in node 'c'. Catchment area must be a number, but was nan.
 ```
-
-The node can refuse `nan` in the same place, at no cost per timestep (§2).
 
 ## Enforcement
 
-- §1: **Structural** once parser tests cover both values. The expression parser
-  does not yet accept `nan` and `inf` as general literals.
+- §1: **Structural.** The tokenizer reads both words as numbers through
+  `number_word` (`src/functions/functions.rs`), and `RESERVED_WORDS` beside it
+  reserves them. Held by `test_nan_and_inf_are_numbers` and
+  `test_nan_and_inf_are_refused_as_offsets_windows_and_names`
+  (`test_dynamic_input.rs`). An optimisation term cannot take either name, which
+  `test_term_named_after_a_number_word_is_refused` holds. The IDE mirrors both in `ExpressionLanguage`.
 - §2, §3 and §4: **Advisory**. Reviewers ask for the reason behind a new
   refusal and read its message.
 

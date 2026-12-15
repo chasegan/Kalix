@@ -4,6 +4,7 @@
 /// constants, data references, or complex function expressions.
 
 use crate::model_inputs::DynamicInput;
+use crate::model_inputs::dynamic_input::OptimizedExpressionNode;
 use crate::data_management::data_cache::DataCache;
 use crate::timeseries::Timeseries;
 use crate::tid::utils::wrap_to_u64;
@@ -468,7 +469,9 @@ fn test_dynamic_input_unassigned_constant_registers() {
     // Validation should now pass
     assert!(data_cache.constants.assert_all_constants_have_assigned_values().is_ok());
 
-    // And the expression should evaluate correctly
+    // And the expression should evaluate correctly, once its run constant is
+    // recomputed, as a run does when it starts
+    data_cache.refresh_run_constants();
     assert_eq!(input.get_value(&mut data_cache), 50.0); // 5.0 * 10
 }
 
@@ -1035,6 +1038,65 @@ fn test_dynamic_input_offset_nan_default() {
         .expect("Failed to parse offset with NAN default");
     data_cache.set_current_step(0);
     assert!(input3.get_value(&mut data_cache).is_nan());
+
+    // An infinite default, of either sign
+    for (text, value) in [("data.flow[-1, inf]", f64::INFINITY), ("data.flow[-1, -Inf]", f64::NEG_INFINITY)] {
+        let input = DynamicInput::from_string(text, &mut data_cache, true, None).unwrap();
+        data_cache.set_current_step(0);
+        assert_eq!(input.get_value(&mut data_cache), value, "{text}");
+    }
+}
+
+/// `nan` and `inf` are numbers wherever an expression takes one (ADR-0034 §1).
+#[test]
+fn test_nan_and_inf_are_numbers() {
+    for (expression, at_5) in [("inf", f64::INFINITY), ("-INF", f64::NEG_INFINITY), ("+inf", f64::INFINITY),
+                               ("if(data.x < 10, 0, inf)", 0.0), ("if(data.x > 1, inf, 0)", f64::INFINITY),
+                               ("min(data.x, inf)", 5.0), ("infill(nan, 3)", 3.0), ("data.x < inf", 1.0),
+                               ("nan == nan", 0.0), ("1 / inf", 0.0),
+                               ("{ cap = inf; min(data.x, cap) }", 5.0), ("moving_max(data.x, 3, -inf)", 5.0)] {
+        assert_eq!(eval_x(expression, 5.0), at_5, "{expression}");
+    }
+    for expression in ["nan", "-NaN", "data.x + nan", "inf - inf", "if(data.x < 1, 0, nan)",
+                       "{ gap = nan; gap }", "moving_sum(data.x, 3, nan)"] {
+        assert!(eval_x(expression, 5.0).is_nan(), "{expression}");
+    }
+}
+
+/// The words are only numbers on their own: a dotted name may still use them.
+#[test]
+fn test_dotted_names_may_use_nan_and_inf() {
+    let mut data_cache = cache_with_x(&[1.0]);
+    data_cache.constants.set_value("const.inf", 7.0);
+    let input = DynamicInput::from_string("const.inf + data.x", &mut data_cache, true, None).unwrap();
+    assert_eq!(input.get_value(&mut data_cache), 8.0);
+}
+
+/// Where a whole number is needed, `nan` and `inf` are refused by name.
+#[test]
+fn test_nan_and_inf_are_refused_as_offsets_windows_and_names() {
+    for (expression, message) in [
+        ("data.x[-inf, 0]", "Offset must be an integer, got -inf"),
+        ("data.x[nan, 0]", "Offset must be an integer, got NaN"),
+        ("moving_sum(data.x, inf, 0)", "window length must be a positive integer, got inf"),
+        ("moving_sum(data.x, nan, 0)", "window length must be a positive integer, got NaN"),
+        ("moving_sum_years(data.x, inf, 7)", "window length must be a positive integer, got inf"),
+        ("moving_sum_years(data.x, 3, nan)", "must be an integer between 1 and 12, got NaN"),
+        ("moving_sum_days(data.x, inf)", "window length must be a positive integer, got inf"),
+        ("{ inf = 3; inf + 1 }", "cannot use reserved word name 'inf' as a local variable"),
+        ("{ NaN = 3; 1 }", "cannot use reserved word name 'nan' as a local variable"),
+        ("{ 5 = 3; 1 }", "invalid assignment target"),
+    ] {
+        let mut data_cache = cache_with_x(&[1.0]);
+        let err = DynamicInput::from_string(expression, &mut data_cache, true, None).err()
+            .unwrap_or_else(|| panic!("{expression} should be refused"));
+        assert!(err.contains(message), "{expression}: {err}");
+    }
+    let mut data_cache = cache_with_x(&[1.0]);
+    for definition in ["inf(x)", "f(nan)"] {
+        let err = data_cache.fns.parse_and_insert(definition, "1").unwrap_err();
+        assert!(err.contains("collides with a reserved word"), "{definition}: {err}");
+    }
 }
 
 // ============================================================================
@@ -1525,6 +1587,111 @@ fn eval_x(expression: &str, x: f64) -> f64 {
     let input = DynamicInput::from_string(expression, &mut data_cache, true, None)
         .unwrap_or_else(|e| panic!("'{}' failed to parse: {}", expression, e));
     input.get_value(&mut data_cache)
+}
+
+/// A subtree of constants is computed once into a slot. A lone constant, and
+/// anything that reads the run, stays in the tree.
+#[test]
+fn test_run_constant_subtree_is_read_from_a_slot() {
+    let mut data_cache = cache_with_x(&[3.0]);
+    data_cache.constants.set_value("const.a", 7.5);
+    let input = DynamicInput::from_string("(const.a - 5.5)^2 + data.x * const.a", &mut data_cache, true, None).unwrap();
+    match &input {
+        DynamicInput::Function { optimised_ast: OptimizedExpressionNode::BinaryOp { left, right, .. }, .. } => {
+            assert!(matches!(**left, OptimizedExpressionNode::Local { .. }), "{:?}", left);
+            assert!(matches!(**right, OptimizedExpressionNode::BinaryOp { .. }), "{:?}", right);
+        }
+        other => panic!("expected a Function sum, got {:?}", other),
+    }
+    assert_eq!(data_cache.run_constant_count(), 1);
+    assert_eq!(input.get_value(&mut data_cache), 4.0 + 3.0 * 7.5);
+
+    // Initialising the cache discards the list with the slots it points into
+    data_cache.initialize(wrap_to_u64(1577836800));
+    assert_eq!(data_cache.run_constant_count(), 0);
+    data_cache.refresh_run_constants();
+}
+
+/// Static properties are fixed for a run too.
+#[test]
+fn test_static_property_subtree_is_read_from_a_slot() {
+    let mut data_cache = cache_with_x(&[3.0]);
+    data_cache.static_properties.set_value("node.c.area", 50.0);
+    let input = DynamicInput::from_string("node.c.area * 0.5 + data.x", &mut data_cache, true, None).unwrap();
+    assert_eq!(data_cache.run_constant_count(), 1);
+    assert_eq!(input.get_value(&mut data_cache), 28.0);
+}
+
+/// The calendar, a series and yesterday's value change within a run, and so does
+/// an `if` with one of them in any position.
+#[test]
+fn test_what_changes_within_a_run_is_not_a_run_constant() {
+    for expression in ["sim.month * 2", "month_at(3) * 2", "data.x * 2", "data.x[-1, 0] * 2",
+                       "if(data.x, 1, 2)", "if(1, data.x, 2)", "if(1, 2, data.x)"] {
+        let mut data_cache = cache_with_x(&[3.0]);
+        DynamicInput::from_string(expression, &mut data_cache, true, None).unwrap();
+        assert_eq!(data_cache.run_constant_count(), 0, "{expression}");
+    }
+}
+
+/// A constant part is found in every position of an `if` and of each operation.
+#[test]
+fn test_run_constants_are_found_in_every_position() {
+    for (expression, count) in [("if(const.a + 1, data.x, data.x)", 1), ("if(data.x, const.a + 1, data.x)", 1),
+                                ("if(data.x, data.x, const.a + 1)", 1), ("pow(const.a + 1, data.x)", 1),
+                                ("pow(data.x, const.a + 1)", 1), ("max(const.a + 1, data.x, const.a + 2)", 2),
+                                ("sqrt(data.x + (const.a + 1))", 1)] {
+        let mut data_cache = cache_with_x(&[3.0]);
+        data_cache.constants.set_value("const.a", 1.0);
+        DynamicInput::from_string(expression, &mut data_cache, true, None).unwrap();
+        assert_eq!(data_cache.run_constant_count(), count, "{expression}");
+    }
+}
+
+/// An operation on literals alone is replaced by its value when the model loads.
+#[test]
+fn test_literals_fold_at_load() {
+    for (expression, value) in [("44.3 * 1000 / 86.4", 44.3 * 1000.0 / 86.4), ("-(2 ^ 3)", -8.0),
+                                ("max(1, 2 + 2, 3)", 4.0), ("if(1 > 2, 5, sqrt(49))", 7.0),
+                                ("clamp(12, 0, 3 * 3)", 9.0), ("0 / 0", f64::NAN)] {
+        let mut data_cache = cache_with_x(&[3.0]);
+        let input = DynamicInput::from_string(&format!("data.x + ({expression})"), &mut data_cache, true, None).unwrap();
+        let DynamicInput::Function { optimised_ast: OptimizedExpressionNode::BinaryOp { right, .. }, .. } = &input else {
+            panic!("{expression}: {input:?}");
+        };
+        let OptimizedExpressionNode::Constant { value: folded } = **right else { panic!("{expression}: {right:?}") };
+        assert!(folded == value || (folded.is_nan() && value.is_nan()), "{expression}: {folded}");
+        assert_eq!(data_cache.run_constant_count(), 0, "{expression}");
+    }
+}
+
+/// Literals fold inside a `{ }` block and in the input of a stateful call, where
+/// run constants are not looked for.
+#[test]
+fn test_literals_fold_in_blocks_and_stateful_calls() {
+    for expression in ["{ a = data.x * (2 * 3); a + (4 - 1) }", "latch(data.x * (2 * 3) + (4 - 1), 1, 0)"] {
+        let mut data_cache = cache_with_x(&[3.0]);
+        let input = DynamicInput::from_string(expression, &mut data_cache, true, None).unwrap();
+        let tree = format!("{input:?}");
+        let tree = &tree[tree.find("OptimizedProgram").or(tree.find("optimised_ast")).unwrap()..];
+        assert!(tree.contains("value: 6.0") && tree.contains("value: 3.0"), "{tree}");
+        assert!(!tree.contains("value: 2.0") && !tree.contains("value: 4.0"), "{tree}");
+        data_cache.set_current_step(0);
+        assert_eq!(input.get_value(&mut data_cache), 21.0, "{expression}");
+    }
+}
+
+/// `month_at` reads the clock, so it does not fold; nor does anything that reads a
+/// series or a constant.
+#[test]
+fn test_what_reads_the_run_does_not_fold() {
+    for expression in ["month_at(3) + 1", "if(1, 2, data.x)", "1 || data.x", "const.a * 2"] {
+        let mut data_cache = cache_with_x(&[3.0]);
+        data_cache.constants.set_value("const.a", 1.0);
+        let input = DynamicInput::from_string(expression, &mut data_cache, true, None).unwrap();
+        assert!(!matches!(input, DynamicInput::Function { optimised_ast: OptimizedExpressionNode::Constant { .. }, .. }),
+            "{expression}: {input:?}");
+    }
 }
 
 /// Unknown function names must be rejected at model load, not at runtime.

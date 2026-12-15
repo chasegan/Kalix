@@ -125,4 +125,11 @@ class KalixCompletionProviderDataAliasTest {
         assertTrue(offered.contains("table.Rating"), offered.toString());
         assertTrue(offered.contains("fn.Area("), offered.toString());
     }
+
+    @Test
+    void nanAndInfAreOfferedAsValues() throws InterruptedException {
+        List<String> offered = completionsAtEndOf("[node.gauge]\ntype = inflow\ninflow = in");
+        assertTrue(offered.containsAll(List.of("inf", "infill(")), offered.toString());
+        assertTrue(completionsAtEndOf("[node.gauge]\ntype = inflow\ninflow = na").contains("nan"));
+    }
 }

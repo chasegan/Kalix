@@ -28,7 +28,7 @@ import java.util.TreeSet;
  *       letters, digits, underscores after; no dots), and parameters are
  *       distinct. Trailing/empty parameters ({@code foo(a,)}) are rejected.</li>
  *   <li>Neither the name nor a parameter may shadow a builtin function, a
- *       stateful function, or the reserved words {@code assert} / {@code this}.</li>
+ *       stateful function, or a reserved word ({@link ExpressionLanguage#RESERVED_WORDS}).</li>
  *   <li>Duplicate function names are rejected regardless of arity — fixed
  *       signatures, no overloads (§8.1).</li>
  *   <li>Bodies are validated as expressions or {@code { ... }} blocks whose

@@ -1,5 +1,7 @@
 package com.kalix.ide.language;
 
+import com.kalix.ide.utils.Name;
+
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -31,8 +33,11 @@ import java.util.regex.Pattern;
  *   <li>{@code FnSectionValidator} — the {@code [fn]} name/param reservation
  *       check uses {@link #reservedTier(String)}; the bare-name rule uses
  *       {@link #BARE_NAME}.</li>
- *   <li>{@code KalixCompletionProvider} — builtin and sim-variable completions
- *       derive from {@link #BUILTINS} and {@link #SIM_VARIABLES}.</li>
+ *   <li>{@code KalixCompletionProvider} — builtin, sim-variable and number-word completions
+ *       derive from {@link #BUILTINS}, {@link #SIM_VARIABLES} and
+ *       {@link #NUMBER_WORDS}.</li>
+ *   <li>{@code ObjectiveConfigPanel} — the words an objective expression can use
+ *       beside its term names.</li>
  * </ul>
  *
  * <h2>Checklist for adding a builtin (keep this current — mirror of the one atop
@@ -191,13 +196,22 @@ public final class ExpressionLanguage {
             new SimVariable("sim.is_leap", "sim.is_leap - 1 in a leap year, else 0")
     );
 
+    /** A word that is a number, such as {@code nan}. */
+    public record NumberWord(String name, double value, String description) {}
+
+    /** The words that are numbers. */
+    public static final List<NumberWord> NUMBER_WORDS = List.of(
+            new NumberWord("nan", Double.NaN, "nan - a missing value"),
+            new NumberWord("inf", Double.POSITIVE_INFINITY, "inf - infinity")
+    );
+
     /**
-     * Grammar keywords: names with statement-level meaning that are neither
+     * Grammar keywords, and the {@link #NUMBER_WORDS}: names that are neither
      * builtins nor stateful functions. Mirrors the engine's {@code RESERVED_WORDS}.
      * {@code this} is the enclosing definition; {@code self} is the per-target
      * binding of [ras.*] action arguments (ADR-0006 §2.8).
      */
-    public static final Set<String> RESERVED_WORDS = Set.of("assert", "this", "self");
+    public static final Set<String> RESERVED_WORDS = Set.of("assert", "this", "self", "nan", "inf");
 
     /**
      * The rule for bare definition names — {@code [fn]} names and parameters,
@@ -301,6 +315,23 @@ public final class ExpressionLanguage {
         }
         if (RESERVED_WORDS.contains(lowerName)) {
             return "reserved word";
+        }
+        return null;
+    }
+
+    /** True if this lowercase name is a builtin whose value depends on its arguments alone. */
+    public static boolean isPureFunction(String lowerName) {
+        Builtin b = BY_NAME.get(lowerName);
+        return b != null && !b.stateful() && !CALENDAR_FUNCTIONS.contains(lowerName);
+    }
+
+    /** The number word this is, in any case, or null. Mirrors the engine's {@code number_word}. */
+    public static NumberWord numberWord(String word) {
+        String lower = Name.fold(word);
+        for (NumberWord numberWord : NUMBER_WORDS) {
+            if (numberWord.name().equals(lower)) {
+                return numberWord;
+            }
         }
         return null;
     }

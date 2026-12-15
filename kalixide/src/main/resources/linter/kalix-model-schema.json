@@ -106,6 +106,7 @@
         },
         "area": {
           "type": "number",
+          "not_nan": true,
           "min": 0,
           "description": "Catchment area"
         },
@@ -169,6 +170,7 @@
         },
         "area": {
           "type": "number",
+          "not_nan": true,
           "min": 0,
           "description": "Catchment area"
         },
@@ -200,10 +202,10 @@
         "variant": {"type": "string", "description": "Model formulation: 'awbm' (Boughton daily, default) or 'two_tap' (Hydro Tasmania two-tap groundwater store, 11 params). No validation on value."},
         "cap_ave": {"type": "function_expression", "description": "Optional multiplier on the three store capacities, evaluated each timestep (e.g. a seasonal CapAve profile from a table). Absent means 1."},
         "loc": {"type": "coordinates", "format": "float,float"},
-        "area": {"type": "number", "min": 0, "description": "Catchment area"},
+        "area": {"type": "number", "not_nan": true, "min": 0, "description": "Catchment area"},
         "rain": {"type": "function_expression", "description": "Rainfall input (data reference, constant, or expression)"},
         "evap": {"type": "function_expression", "description": "Evaporation input (data reference, constant, or expression)"},
-        "params": {"type": "number_sequence", "description": "AWBM parameters: a1, a2, c1, c2, c3, bfi, k_base, k_surf (8 values); with variant = two_tap: a1, a2, c1, c2, c3, inf_base, gw_sat, gw_max, k_base, k2, h_gw (11 values)"}
+        "params": {"type": "number_sequence", "finite": true, "description": "AWBM parameters: a1, a2, c1, c2, c3, bfi, k_base, k_surf (8 values); with variant = two_tap: a1, a2, c1, c2, c3, inf_base, gw_sat, gw_max, k_base, k2, h_gw (11 values)"}
       }
     },
     "gr4jsg": {
@@ -218,14 +220,14 @@
       "parameters": {
         "type": {"type": "literal", "value": "gr4jsg"},
         "loc": {"type": "coordinates", "format": "float,float"},
-        "area": {"type": "number", "min": 0, "description": "Catchment area"},
+        "area": {"type": "number", "not_nan": true, "min": 0, "description": "Catchment area"},
         "rain": {"type": "function_expression", "description": "Precipitation input (data reference, constant, or expression)"},
         "evap": {"type": "function_expression", "description": "Evaporation input (data reference, constant, or expression)"},
         "tmax": {"type": "function_expression", "description": "Daily maximum temperature of the catchment in °C (data reference, constant, or expression)"},
         "tmin": {"type": "function_expression", "description": "Daily minimum temperature of the catchment in °C (data reference, constant, or expression)"},
-        "params": {"type": "number_sequence", "count": 4, "description": "GR4J parameters: x1, x2, x3, x4"},
-        "snow_params": {"type": "number_sequence", "count": 5, "description": "Snow parameters: tfrac, taccum, m_rainfall, base_rainfall, m_nonrainfall"},
-        "ice_params": {"type": "number_sequence", "count": 5, "description": "Glacier parameters: initial_ice, ddfi, tmelt, return_flow, accumulation. Declaring this line gives the node a glacier."}
+        "params": {"type": "number_sequence", "finite": true, "count": 4, "description": "GR4J parameters: x1, x2, x3, x4"},
+        "snow_params": {"type": "number_sequence", "finite": true, "count": 5, "description": "Snow parameters: tfrac, taccum, m_rainfall, base_rainfall, m_nonrainfall"},
+        "ice_params": {"type": "number_sequence", "finite": true, "count": 5, "description": "Glacier parameters: initial_ice, ddfi, tmelt, return_flow, accumulation. Declaring this line gives the node a glacier."}
       }
     },
     "surm": {
@@ -239,10 +241,10 @@
       "parameters": {
         "type": {"type": "literal", "value": "surm"},
         "loc": {"type": "coordinates", "format": "float,float"},
-        "area": {"type": "number", "min": 0, "description": "Catchment area"},
+        "area": {"type": "number", "not_nan": true, "min": 0, "description": "Catchment area"},
         "rain": {"type": "function_expression", "description": "Rainfall input (data reference, constant, or expression)"},
         "evap": {"type": "function_expression", "description": "Evaporation input (data reference, constant, or expression)"},
-        "params": {"type": "number_sequence", "count": 9, "description": "SURM parameters: imp_fraction, impsc, smsc, coeff, sq, fc, rfac, bfac, sfac"}
+        "params": {"type": "number_sequence", "finite": true, "count": 9, "description": "SURM parameters: imp_fraction, impsc, smsc, coeff, sq, fc, rfac, bfac, sfac"}
       }
     },
     "unregulated_user": {
@@ -308,7 +310,7 @@
         },
         "annual_cap": {
           "type": "string",
-          "pattern": "^[+-]?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][+-]?\\d+)?\\s*,\\s*\\+?0*([1-9]|1[0-2])(\\.0*)?(\\s*,)?$",
+          "pattern": "^[+-]?(?:(?i:nan|inf|infinity)|(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][+-]?\\d+)?)\\s*,\\s*\\+?0*([1-9]|1[0-2])(\\.0*)?(\\s*,)?$",
           "description": "Annual cap and the month it resets: a number, then a whole month 1-12"
         },
         "demand_carryover": {
@@ -401,6 +403,7 @@
         },
         "order_factor": {
           "type": "number",
+          "finite": true,
           "min": 0,
           "description": "Factor applied to this node's order as it is sent upstream (default 1): the network sees order_factor * order, while order, order_due and the delivery are unchanged"
         }
@@ -542,6 +545,7 @@
         },
         "area": {
           "type": "number",
+          "finite": true,
           "min": 0,
           "description": "Field area [km2]"
         },
@@ -555,54 +559,64 @@
         },
         "efficiency": {
           "type": "number",
+          "finite": true,
           "min": 0,
           "max": 1,
           "description": "Share of supply that reaches the soil; the rest is escape, which leaves the model (default 1)"
         },
         "interception": {
           "type": "number",
+          "finite": true,
           "min": 0,
           "description": "Rain reaches the soil only beyond this fraction of the day's evap; the rest is intercepted and lost (default 0.2, FAO-56)"
         },
         "return_fraction": {
           "type": "number",
+          "finite": true,
           "min": 0,
           "max": 1,
           "description": "Share of the runoff (excess) the farm catches: it leaves on ds_2 as return_flow, the rest on ds_1 with the bypass (default 0)"
         },
         "initial_depletion": {
           "type": "number",
+          "finite": true,
           "min": 0,
           "description": "How far below full every layer of the soil starts, over the whole profile [mm], default 0"
         },
         "curve_number": {
           "type": "number",
+          "finite": true,
           "min": 1,
           "max": 100,
           "description": "USDA-NRCS curve number (CN2, average antecedent condition) for storm runoff off the paddock surface, the day's curve set by the evaporation layer's depletion (ASCE Manual 70); omitted, rain runs off only when the profile is full. Daily steps only"
         },
         "available_water": {
           "type": "number",
+          "finite": true,
           "min": 0,
           "description": "Water the soil holds between full and empty, per metre of soil [mm/m]"
         },
         "tew": {
           "type": "number",
+          "finite": true,
           "min": 0,
           "description": "Total evaporable water of the surface evaporation layer [mm] (FAO-56 Table 19: a clay about 28, a loam 20, a sand 9); goes with rew"
         },
         "rew": {
           "type": "number",
+          "finite": true,
           "min": 0,
           "description": "Readily evaporable water of the surface layer [mm]: evaporation runs at the full rate until this much has gone, then falls to nothing at tew"
         },
         "kc_max": {
           "type": "number",
+          "finite": true,
           "min": 0,
           "description": "Ceiling on kcb + ke for a wet surface, default 1.2 (FAO-56 equation 72); raise for hot, dry, windy climates"
         },
         "wetted_fraction": {
           "type": "number",
+          "finite": true,
           "min": 0,
           "max": 1,
           "description": "Share of the ground that irrigation wets (FAO-56 Table 20): 1 for rain, flood and furrow (default), 0.3 to 0.4 for drip"
@@ -824,6 +838,7 @@
         },
         "ds_1_outlet": {
           "type": "number_sequence",
+          "finite": true,
           "description": "Outlet capacity for ds_1: a minimum operating level (MOL), a MOL and capacity, or a rating table of level, capacity pairs (comma-separated numbers)"
         },
         "ds_1_force_release": {
@@ -832,6 +847,7 @@
         },
         "ds_2_outlet": {
           "type": "number_sequence",
+          "finite": true,
           "description": "Outlet capacity for ds_2: a minimum operating level (MOL), a MOL and capacity, or a rating table of level, capacity pairs (comma-separated numbers)"
         },
         "ds_2_force_release": {
@@ -840,6 +856,7 @@
         },
         "ds_3_outlet": {
           "type": "number_sequence",
+          "finite": true,
           "description": "Outlet capacity for ds_3: a minimum operating level (MOL), a MOL and capacity, or a rating table of level, capacity pairs (comma-separated numbers)"
         },
         "ds_3_force_release": {
@@ -848,6 +865,7 @@
         },
         "ds_4_outlet": {
           "type": "number_sequence",
+          "finite": true,
           "description": "Outlet capacity for ds_4: a minimum operating level (MOL), a MOL and capacity, or a rating table of level, capacity pairs (comma-separated numbers)"
         },
         "ds_4_force_release": {
@@ -1309,6 +1327,10 @@
       "severity": "error",
       "description": "A constant's name starts with a letter, then letters, digits, underscores and dots, not ending in a dot"
     },
+    "invalid_constant_value": {
+      "severity": "error",
+      "description": "A constant's value is one plain number, not text or an expression"
+    },
     "prefixed_constant_key": {
       "severity": "error",
       "description": "A [const] key is written bare (k = 2); only a reference to it carries the prefix (const.k)"
@@ -1343,10 +1365,6 @@
     }
   },
   "data_types": {
-    "number": {
-      "pattern": "^[+-]?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][+-]?\\d+)?$",
-      "parse": "parse_float"
-    },
     "integer": {
       "pattern": "^[+-]?\\d+$",
       "parse": "parse_int"
@@ -1357,10 +1375,6 @@
     },
     "coordinates": {
       "pattern": "^[+-]?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][+-]?\\d+)?\\s*,\\s*[+-]?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][+-]?\\d+)?(?:\\s*,)?$",
-      "parse": "split_floats"
-    },
-    "number_sequence": {
-      "pattern": "^[+-]?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][+-]?\\d+)?(?:\\s*,\\s*[+-]?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][+-]?\\d+)?)*(?:\\s*,)?$",
       "parse": "split_floats"
     },
     "data_reference": {

@@ -38,8 +38,8 @@ public class KalixCompletionProvider extends DefaultCompletionProvider {
     private final InputDataRegistry inputDataRegistry;
     private final InputFileScanner inputFileScanner;
 
-    // The model-independent value completions — builtin functions and sim.*
-    // variables (41 entries) — built once. Per ADR-0004, this
+    // The model-independent value completions — builtin functions, sim.*
+    // variables and number words — built once. Per ADR-0004, this
     // avoids the library re-sorting the whole list after each per-request add:
     // a single addCompletions(List) sorts once.
     private final List<Completion> staticValueCompletions;
@@ -80,8 +80,8 @@ public class KalixCompletionProvider extends DefaultCompletionProvider {
 
     /**
      * Build the model-independent value completions once: the builtin functions
-     * (name plus '(' so the call is ready for its arguments) and the sim.*
-     * variables, all derived from {@link ExpressionLanguage}.
+     * (name plus '(' so the call is ready for its arguments), the sim.*
+     * variables, and nan and inf, all derived from {@link ExpressionLanguage}.
      */
     private List<Completion> buildStaticValueCompletions() {
         List<Completion> list = new ArrayList<>();
@@ -92,6 +92,10 @@ public class KalixCompletionProvider extends DefaultCompletionProvider {
         for (ExpressionLanguage.SimVariable simVar : ExpressionLanguage.SIM_VARIABLES) {
             list.add(new BasicCompletion(this, simVar.name(), simVar.description(),
                     "<html><b>" + simVar.description() + "</b></html>"));
+        }
+        for (ExpressionLanguage.NumberWord word : ExpressionLanguage.NUMBER_WORDS) {
+            list.add(new BasicCompletion(this, word.name(), word.description(),
+                    "<html><b>" + word.description() + "</b></html>"));
         }
         return list;
     }
@@ -461,7 +465,7 @@ public class KalixCompletionProvider extends DefaultCompletionProvider {
     }
 
     private void addGeneralValueCompletions() {
-        // Builtin functions and sim.* variables do not depend on the parsed
+        // Builtin functions, sim.* variables and number words do not depend on the parsed
         // model, so they are offered first - they surface even when no model
         // has parsed yet (the model-dependent completions below need one). Built
         // once (see the constructor); addCompletions sorts the batch once.

@@ -275,6 +275,9 @@ public class LinterSchema {
                         paramDef.max = paramNode.path("max").asDouble();
                     }
 
+                    paramDef.notNan = paramNode.path("not_nan").asBoolean(false);
+                    paramDef.finite = paramNode.path("finite").asBoolean(false);
+
                     // Parse pattern for custom validation, compiled once here rather
                     // than per property per lint pass
                     if (paramNode.has("pattern")) {

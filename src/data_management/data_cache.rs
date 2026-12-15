@@ -1,5 +1,6 @@
 ﻿use rustc_hash::FxHashMap;
 use crate::data_management::constants_cache::ConstantsCache;
+use crate::model_inputs::dynamic_input::OptimizedExpressionNode;
 use crate::numerical::lookup_table::TableRegistry;
 use crate::tid::utils::{u64_to_iso_datetime_string, u64_to_year_month_day_and_seconds};
 use crate::timeseries::Timeseries;
@@ -15,7 +16,8 @@ use crate::timeseries::Timeseries;
 /// load-time.
 #[derive(Default, Clone, Debug)]
 pub struct ExprStateArena {
-    /// f64 state: locals slots, ring-buffer storage, accumulators.
+    /// f64 state: locals slots, ring-buffer storage, accumulators, and the
+    /// values of run constants, which are recomputed straight after a reset.
     pub f: Vec<f64>,
     /// usize state: ring heads, deque indices, last-advanced step guards.
     pub u: Vec<usize>,
@@ -58,11 +60,11 @@ impl ExprStateArena {
     }
 }
 
-/// What the cache keeps for counting lookbacks and for holding part of a run
-/// at a time. None of it is read for each value or for each step. It is kept
-/// out of `DataCache` itself because making that struct larger slowed runs
-/// that do not stream by about 0.2%, with no more instructions run
-/// (ADR-0028).
+/// What the cache keeps for counting lookbacks, for holding part of a run at a
+/// time, and for computing run constants. None of it is read for each value or
+/// for each step. It is kept out of `DataCache` itself because making that
+/// struct larger slowed runs that do not stream by about 0.2%, with no more
+/// instructions run (ADR-0028).
 #[derive(Default, Clone)]
 struct Window {
     /// The furthest back that any expression in the model reads a series, in
@@ -96,13 +98,14 @@ struct Window {
     /// The indices of the series that `set_series_values` has filled, which
     /// is how a series comes to be known in full before the run.
     known_in_full: Vec<usize>,
+
+    /// Expression subtrees whose value is fixed for a run, such as
+    /// `const.a * 2`, each with the `expr_state` slot that holds the value.
+    run_constants: Vec<(usize, OptimizedExpressionNode)>,
 }
 
-// Field order is deliberate: the per-step hot scalars (the series Vec header,
-// current_step, timestamps, calendar flags) sit together at the front so they
-// share cache lines, with the cold registries (name lookup, tables, fns)
-// behind them. Inserting cold registry fields between the hot ones was part
-// of a measured simulation regression (July 2026).
+// Fields are grouped for reading, hot then cold; the order sets no layout.
+// With the default repr, rustc chooses the offsets (per ADR-0004 §3.4).
 #[derive(Default)]
 #[derive(Clone)]
 pub struct DataCache {
@@ -144,10 +147,10 @@ pub struct DataCache {
     /// them. Public so flag-machinery unit tests can opt in explicitly.
     pub needs_calendar_flags: bool,
 
-    /// Expression runtime state (program locals; stateful-builtin state).
-    /// Slot ranges are allocated during expression lowering. Hot for models
-    /// using programs or stateful functions; the Vec headers live here, the
-    /// slots on the heap.
+    /// Expression runtime state (program locals; stateful-builtin state; run
+    /// constants). Slot ranges are allocated during expression lowering. Hot for
+    /// models using any of them; the Vec headers live here, the slots on the
+    /// heap.
     pub expr_state: ExprStateArena,
 
     /// Constants cache
@@ -265,6 +268,7 @@ impl DataCache {
         self.window.held_whole.clear();
         self.window.is_held_whole.clear();
         self.window.known_in_full.clear();
+        self.window.run_constants.clear();
 
         // Set up the timing
         self.start_timestamp = start_timestamp;
@@ -587,6 +591,31 @@ impl DataCache {
     pub fn note_offset_reach(&mut self, (back, forward): (usize, usize)) {
         self.window.max_lookback = self.window.max_lookback.max(back);
         self.window.max_lookahead = self.window.max_lookahead.max(forward);
+    }
+
+    /// Keep a subtree that is fixed for a run and return the slot that holds its
+    /// value. It is evaluated here as well as in `refresh_run_constants`, for a
+    /// caller that builds one expression and evaluates it without a model.
+    pub fn add_run_constant(&mut self, subtree: OptimizedExpressionNode) -> usize {
+        let slot = self.expr_state.alloc_f(&[subtree.evaluate(self)]);
+        self.window.run_constants.push((slot, subtree));
+        slot
+    }
+
+    #[cfg(test)]
+    pub fn run_constant_count(&self) -> usize { self.window.run_constants.len() }
+
+    /// Evaluate every subtree that is fixed for a run into its slot. Called at
+    /// the end of loading, because `[const]` may come after the expressions
+    /// that read it, and at run start, because the optimiser changes constants
+    /// between runs. A caller that changes a constant and evaluates an
+    /// expression without a run calls this first.
+    pub fn refresh_run_constants(&mut self) {
+        for i in 0..self.window.run_constants.len() {
+            let (slot, subtree) = &self.window.run_constants[i];
+            let (slot, value) = (*slot, subtree.evaluate(self));
+            self.expr_state.f[slot] = value;
+        }
     }
 
     /// The furthest back that any expression reads a series, in steps.

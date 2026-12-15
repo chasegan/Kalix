@@ -2,6 +2,7 @@ package com.kalix.ide.linter;
 
 import com.kalix.ide.linter.model.ValidationIssue;
 import com.kalix.ide.linter.model.ValidationRule;
+import com.kalix.ide.linter.utils.ValidationUtils;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -12,6 +13,7 @@ import java.nio.file.Path;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -136,15 +138,24 @@ class CaseForgivingLintRulesTest {
     void numbersTakeEveryShapeTheEnginesFloatParseTakes() {
         LinterSchema schema = LinterSchema.loadDefault();
         for (String n : List.of(".5", "1.", "+.5", "1e1", "1.e5", "-2.5E-3")) {
-            assertTrue(schema.getDataType("number").matches(n), n);
+            assertEquals(Double.parseDouble(n), ValidationUtils.parseNumber(n), n);
         }
         assertTrue(schema.getDataType("coordinates").matches("1., .2"));
-        assertTrue(schema.getDataType("number_sequence").matches(".5, 1., 1e1,"));
-        assertTrue(!schema.getDataType("number").matches("."), "a dot alone is no number");
-        assertTrue(!schema.getDataType("number").matches("1e"), "an exponent needs digits");
+        for (String n : List.of("nan", "NaN", "+nan", "-nan")) {
+            assertEquals(Double.NaN, ValidationUtils.parseNumber(n), n);
+        }
+        for (String n : List.of("inf", "Inf", "+INF", "infinity")) {
+            assertEquals(Double.POSITIVE_INFINITY, ValidationUtils.parseNumber(n), n);
+        }
+        assertEquals(Double.NEGATIVE_INFINITY, ValidationUtils.parseNumber("-inf"));
+        for (String n : List.of("", ".", "1e", "++1", "1d", "0x1p3", "1 2", "nano", "lots")) {
+            assertNull(ValidationUtils.parseNumber(n), n);
+        }
 
         String base = "[node.u]\ntype = unregulated_user\nloc = 0, 0\nannual_cap = ";
         assertEquals(List.of(), issues("invalid_string_format", lint(base + ".5, 7\n")));
+        assertEquals(List.of(), issues("invalid_string_format", lint(base + "Inf, 7\n")));
+        assertEquals(1, issues("invalid_string_format", lint(base + "inf, nan\n")).size());
         assertEquals(List.of(), issues("invalid_string_format", lint(base + "1e2, 7\n")), "the cap reads as a float");
         assertEquals(1, issues("invalid_string_format", lint(base + "100, 1e1\n")).size(), "the month stays whole");
     }
@@ -200,6 +211,20 @@ class CaseForgivingLintRulesTest {
     }
 
     @Test
+    void aConstantsValueIsAPlainNumber() {
+        List<ValidationIssue> bad = issues("invalid_constant_value", lint("[kalix]\nversion = 0.0.1\n\n[const]\n"
+            + "a = 1.5e3  # a comment\nb = -Inf\nc = NaN\nd = lots\ne = 1 + 2\nf =\ng = 1d\nh = 1, 2\n"));
+        assertEquals(List.of(8, 9, 10, 11, 12), bad.stream().map(ValidationIssue::getLineNumber).toList(), bad.toString());
+        assertEquals("Value for constant 'd': 'lots' is not a number", bad.get(0).getMessage());
+    }
+
+    @Test
+    void aTableOrCropValueIsANumberToTheEngineNotToJava() {
+        assertEquals(1, issues("invalid_table_values", lint("[table.t]\nvalues = 0, 0, 1, 1d\n")).size());
+        assertEquals(1, issues("invalid_crop_root_depth", lint("[crop.c]\nroot_depth = 1000d\nkcb = 1\n")).size());
+    }
+
+    @Test
     void aModelWithNoPropertiesStillGetsItsSectionAndKalixKeyErrors() {
         assertEquals(1, issues("unknown_section", lint("[kalix]\n[foo]\n")).size());
         assertEquals(1, issues("unknown_kalix_key", lint("[kalix]\nversion\n")).size());
@@ -247,8 +272,47 @@ class CaseForgivingLintRulesTest {
     void integersAndSequencesMayCarryALeadingPlus() {
         LinterSchema schema = LinterSchema.loadDefault();
         assertTrue(schema.getDataType("integer").matches("+3"));
-        assertTrue(schema.getDataType("number_sequence").matches("+1, -2, +3.5,"));
         assertTrue(!schema.getDataType("integer").matches("++3"));
+        assertEquals(List.of(), issues("invalid_number_sequence",
+            lint("[node.g]\ntype = gr4j\nloc = 0, 0\nparams = +1, -2, +3.5, 1e1,\n")));
+    }
+
+    /** Which of nan and inf a property refuses follows the engine, property by property. */
+    @Test
+    void nanAndInfAreNumbersExceptWhereTheEngineRefusesThem() {
+        String all = "nan inf";
+        assertRefuses("gr4j", "area = %s", "nan");
+        assertRefuses("sacramento", "area = %s", "nan");
+        assertRefuses("awbm", "area = %s", "nan");
+        assertRefuses("gr4jsg", "area = %s", "nan");
+        assertRefuses("surm", "area = %s", "nan");
+        assertRefuses("field", "area = %s", all);
+        assertRefuses("field", "kc_max = %s", all);
+        assertRefuses("field", "curve_number = %s", all);
+        assertRefuses("regulated_user", "order_factor = %s", all);
+        assertRefuses("storage", "initial_volume = %s", "");
+        assertRefuses("routing", "typical_regulated_flow = %s", "");
+
+        assertRefuses("gr4j", "params = 1, %s, 3, 4", "");
+        assertRefuses("routing", "nlm = %s, 1", "");
+        assertRefuses("gr4jsg", "params = 1, %s, 3, 4", all);
+        assertRefuses("gr4jsg", "snow_params = 1, %s, 3, 4, 5", all);
+        assertRefuses("gr4jsg", "ice_params = 1, %s, 3, 4, 5", all);
+        assertRefuses("surm", "params = 1, 2, 3, 4, 5, 6, 7, 8, %s", all);
+        assertRefuses("awbm", "params = %s, 2, 3, 4, 5, 6, 7, 8", all);
+        assertRefuses("storage", "ds_1_outlet = 1, %s", all);
+        assertRefuses("storage", "ds_4_outlet = %s", all);
+    }
+
+    private static void assertRefuses(String type, String property, String refused) {
+        List<String> words = refused.isEmpty() ? List.of() : List.of(refused.split(" "));
+        for (String word : List.of("nan", "inf")) {
+            String line = String.format(property, word);
+            List<ValidationIssue> onLine = lint("[node.n]\ntype = " + type + "\nloc = 0, 0\n" + line + "\n").stream()
+                .filter(issue -> issue.getLineNumber() == 4).toList();
+            assertEquals(words.contains(word) ? List.of("value_out_of_range") : List.of(),
+                onLine.stream().map(ValidationIssue::getRuleName).toList(), type + ": " + line + " " + onLine);
+        }
     }
 
     @Test

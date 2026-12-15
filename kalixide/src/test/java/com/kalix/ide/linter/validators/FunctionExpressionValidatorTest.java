@@ -462,6 +462,29 @@ class FunctionExpressionValidatorTest {
         assertInvalid("log(data.x)", "did you mean 'ln'");
     }
 
+    @Test
+    @DisplayName("nan and inf are numbers, in any case, as the engine reads them")
+    void testNanAndInfAreNumbers() {
+        for (String valid : List.of("nan", "INF", "-inf", "if(data.x < 10, 0, inf)", "infill(data.x, NaN)",
+                "min(inf, data.x)", "data.x[-1, inf]", "moving_max(data.x, 3, -INF)", "const.inf + 1", "moving_sum(data.x, 3, nan)",
+                "{ cap = inf; min(data.x, cap) }")) {
+            assertValid(valid);
+        }
+    }
+
+    @Test
+    @DisplayName("nan and inf are refused as window lengths and as local names, as the engine refuses them")
+    void testNanAndInfAreRefusedAsWindowsAndNames() {
+        for (String window : List.of("inf", "nan")) {
+            assertInvalid("moving_sum(data.x, " + window + ", 0)", "must be a positive integer");
+            assertInvalid("moving_sum_years(data.x, " + window + ", 7)", "must be a positive integer");
+            assertInvalid("moving_sum_days(data.x, " + window + ")", "must be a positive integer");
+            assertInvalid("moving_sum_years(data.x, 3, " + window + ")", "integer between 1 and 12");
+        }
+        assertInvalid("{ inf = 3; inf }", "Cannot use reserved word name 'inf' as a local variable");
+        assertInvalid("{ NaN = 3; 1 }", "Cannot use reserved word name 'nan' as a local variable");
+    }
+
     // ==================== Program Blocks ====================
 
     @Test
@@ -572,7 +595,23 @@ class FunctionExpressionValidatorTest {
     void testMovingNonLiteralWindowRejected() {
         assertInvalid("moving_mean(data.q, data.window, 0)", "window (2nd argument) must be a constant");
         assertInvalid("moving_mean(data.q, const.n, 0)", "window (2nd argument) must be a constant");
-        assertInvalid("moving_min(data.x, 2+3, 0)", "window (2nd argument) must be a constant");
+        assertInvalid("moving_min(data.x, 2 * data.n, 0)", "window (2nd argument) must be a constant");
+        assertInvalid("moving_min(data.x, month_at(1), 0)", "window (2nd argument) must be a constant");
+    }
+
+    @Test
+    @DisplayName("moving_* takes arithmetic on literals, which the engine works out at load")
+    void testMovingLiteralArithmeticAccepted() {
+        assertValid("moving_min(data.x, 2+3, 0)");
+        assertValid("moving_mean(data.x, 4 * 7, -(1 / 2))");
+        assertValid("moving_mean(data.x, max(3, round(7.2)), 0)");
+        assertValid("moving_sum_years(data.x, 1 + 1, 3 + 4)");
+        assertValid("moving_sum_months(data.x, (12))");
+        assertValid("moving_mean(data.x, table.t(3), 0)");
+        assertValid("moving_mean(data.x, fn.week(), 0)");
+        assertInvalid("moving_mean(data.x, table.t(data.n), 0)", "window (2nd argument) must be a constant");
+        assertValid("moving_mean(moving_mean(data.x, 3, 0), 2 * 2, 0)");
+        assertInvalid("moving_mean(moving_mean(data.x, data.n, 0), 2 * 2, 0)", "window (2nd argument) must be a constant");
     }
 
     @Test
@@ -586,14 +625,10 @@ class FunctionExpressionValidatorTest {
     @DisplayName("moving_* rejects a non-literal default")
     void testMovingNonLiteralDefaultRejected() {
         assertInvalid("moving_mean(data.q, 3, data.d)", "default (3rd argument) must be a constant");
-        // The engine does not fold: a leading unary minus is not a bare literal.
-        // Signed literals fold at parse in the engine (July 2026), so a
-        // negative default is a genuine constant — and a signed non-literal
-        // expression is still rejected.
+        // A signed literal is a constant; a signed reference is not.
         assertValid("moving_min(data.q, 3, -1)");
         assertValid("moving_max(data.q, 3, +2.5)");
         assertInvalid("moving_min(data.q, 3, -data.x)", "must be a constant");
-        assertInvalid("moving_sum(data.q, -3 * 2, 0)", "must be a constant");
         assertInvalid("moving_sum(data.q, -3, 0)", "positive integer");
     }
 

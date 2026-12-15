@@ -93,11 +93,23 @@ class ExpressionLanguageCrossSyncTest {
         assertEquals("reserved word", ExpressionLanguage.reservedTier("assert"));
         assertEquals("reserved word", ExpressionLanguage.reservedTier("this"));
         assertEquals("reserved word", ExpressionLanguage.reservedTier("self"));
+        for (ExpressionLanguage.NumberWord word : ExpressionLanguage.NUMBER_WORDS) {
+            assertEquals("reserved word", ExpressionLanguage.reservedTier(word.name()));
+        }
         assertEquals("builtin function", ExpressionLanguage.reservedTier("is_leap_year"));
         assertEquals("builtin function", ExpressionLanguage.reservedTier("infill"));
         assertEquals("calendar function", ExpressionLanguage.reservedTier("month_at"));
         assertEquals("calendar function", ExpressionLanguage.reservedTier("days_in_month_at"));
         assertNull(ExpressionLanguage.reservedTier("headroom"));
+    }
+
+    @Test
+    @DisplayName("isPureFunction leaves out stateful and calendar functions and reserved words")
+    void testPureFunctions() {
+        assertTrue(ExpressionLanguage.isPureFunction("clamp"));
+        for (String name : new String[] {"moving_mean", "latch", "month_at", "self", "nan", "headroom"}) {
+            assertFalse(ExpressionLanguage.isPureFunction(name), name);
+        }
     }
 
     @Test

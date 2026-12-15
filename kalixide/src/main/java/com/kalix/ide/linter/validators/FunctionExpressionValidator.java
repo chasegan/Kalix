@@ -585,6 +585,11 @@ public class FunctionExpressionValidator {
                 return readBareThisReference(start);
             }
 
+            // nan and inf are numbers
+            if (ExpressionLanguage.numberWord(firstSegment) != null) {
+                return new Token(TokenType.NUMBER, firstSegment, start);
+            }
+
             // Regular identifier (function name or variable)
             return new Token(TokenType.IDENT, firstSegment, start);
         }
@@ -736,6 +741,8 @@ public class FunctionExpressionValidator {
         private final Tokenizer tokenizer;
         private final ValidationContext context;
         Token current;
+        /** How many tokens consumed so far read the model, so are not literal arithmetic. */
+        private int tokensReadingTheModel;
         private final List<Token> lookaheadBuffer = new ArrayList<>();
 
         /** Non-null while validating a program block or fn body: the bare
@@ -757,11 +764,26 @@ public class FunctionExpressionValidator {
         }
 
         private void advance() throws ParseException {
+            if (!isLiteralArithmetic(current)) {
+                tokensReadingTheModel++;
+            }
             if (!lookaheadBuffer.isEmpty()) {
                 current = lookaheadBuffer.remove(0);
             } else {
                 current = tokenizer.nextToken();
             }
+        }
+
+        /**
+         * Whether this token can stand in an argument that the engine works out when the model
+         * loads. A table lookup or an fn call may or may not, so the engine is left to report it.
+         */
+        private static boolean isLiteralArithmetic(Token token) {
+            return switch (token.type) {
+                case NUMBER, OPERATOR, LPAREN, RPAREN, COMMA, TABLE_REF, FN_REF -> true;
+                case IDENT -> ExpressionLanguage.isPureFunction(Name.fold(token.value));
+                default -> false;
+            };
         }
 
         /** One-token lookahead (statement-shape decisions: 'name =', 'assert('). */
@@ -830,8 +852,10 @@ public class FunctionExpressionValidator {
                     continue;
                 }
 
-                // name = expression; - local assignment (bare names only)
-                if (current.type == TokenType.IDENT && peek().type == TokenType.OPERATOR
+                // name = expression; - local assignment (bare names only). nan and inf
+                // are numbers, and the guard below reports them as reserved.
+                if ((current.type == TokenType.IDENT || ExpressionLanguage.numberWord(current.value) != null)
+                        && peek().type == TokenType.OPERATOR
                         && peek().value.equals("=")) {
                     String name = current.value;
                     String lower = Name.fold(name);
@@ -1342,7 +1366,7 @@ public class FunctionExpressionValidator {
             advance();
             expect(TokenType.LPAREN, errors);
 
-            List<Double> argLiterals = new ArrayList<>();
+            List<ConstantArg> argLiterals = new ArrayList<>();
             int argCount = 0;
             if (current.type != TokenType.RPAREN) {
                 argCount = parseArgumentList(argLiterals, errors);
@@ -1364,20 +1388,19 @@ public class FunctionExpressionValidator {
             }
 
             // moving_*(x, n, default): the window (arg 2) and default (arg 3) must
-            // be load-time literals — the engine sizes and pre-fills the window
-            // state at model load, and does no constant folding (constant_arg
-            // matches only a lone Constant node). The window must be a positive
+            // be literals or arithmetic on them — the engine sizes and pre-fills
+            // the window state at model load. The window must be a positive
             // integer. *_since functions carry no such constraint.
             if (ExpressionLanguage.isMovingWindowFunction(funcName) && argCount == 3) {
-                Double window = argLiterals.get(1);
-                if (window == null) {
+                Double window = argLiterals.get(1).value();
+                if (!argLiterals.get(1).isConstant()) {
                     errors.add(funcName + "'s window (2nd argument) must be a constant"
                             + " — state is sized at model load");
-                } else if (window != Math.floor(window) || window < 1) {
+                } else if (window != null && !isPositiveInteger(window)) {
                     errors.add(funcName + "'s window (2nd argument) must be a positive integer, but got "
                             + trimNumber(window));
                 }
-                if (argLiterals.get(2) == null) {
+                if (!argLiterals.get(2).isConstant()) {
                     errors.add(funcName + "'s default (3rd argument) must be a constant"
                             + " — state is sized at model load");
                 }
@@ -1385,41 +1408,46 @@ public class FunctionExpressionValidator {
 
             // moving_*_years(x, n, wy_month): argument order mirrors
             // moving_*(x, n, default) — the window length is always the 2nd
-            // argument. n must be a load-time literal positive integer;
-            // wy_month a load-time literal integer in [1, 12]. Mirrors the
+            // argument. n must be a positive integer and wy_month an integer
+            // in [1, 12], both known at load. Mirrors the
             // engine's lower_stateful_call validation.
             if (ExpressionLanguage.isAnnualWindowFunction(funcName) && argCount == 3) {
-                Double nYears = argLiterals.get(1);
-                if (nYears == null) {
+                Double nYears = argLiterals.get(1).value();
+                if (!argLiterals.get(1).isConstant()) {
                     errors.add(funcName + "'s window length (2nd argument) must be a constant"
                             + " — state is sized at model load");
-                } else if (nYears != Math.floor(nYears) || nYears < 1) {
+                } else if (nYears != null && !isPositiveInteger(nYears)) {
                     errors.add(funcName + "'s window length (2nd argument) must be a positive"
                             + " integer, but got " + trimNumber(nYears));
                 }
-                Double wyMonth = argLiterals.get(2);
-                if (wyMonth == null) {
+                Double wyMonth = argLiterals.get(2).value();
+                if (!argLiterals.get(2).isConstant()) {
                     errors.add(funcName + "'s water year month (3rd argument) must be a constant"
                             + " — state is sized at model load");
-                } else if (wyMonth != Math.floor(wyMonth) || wyMonth < 1 || wyMonth > 12) {
+                } else if (wyMonth != null && (wyMonth != Math.floor(wyMonth) || wyMonth < 1 || wyMonth > 12)) {
                     errors.add(funcName + "'s water year month (3rd argument) must be an"
                             + " integer between 1 and 12, but got " + trimNumber(wyMonth));
                 }
             }
 
-            // moving_*_months / moving_*_days (x, n): n must be a load-time
-            // literal positive integer — same rule as n_years above, minus
+            // moving_*_months / moving_*_days (x, n): n must be a positive
+            // integer known at load — same rule as n_years above, minus
             // the wy_month check (no anchor for these two families).
             if (ExpressionLanguage.isPeriodicWindowFunction(funcName) && argCount == 2) {
-                Double n = argLiterals.get(1);
-                if (n == null) {
+                Double n = argLiterals.get(1).value();
+                if (!argLiterals.get(1).isConstant()) {
                     errors.add(funcName + "'s window length (2nd argument) must be a constant"
                             + " — state is sized at model load");
-                } else if (n != Math.floor(n) || n < 1) {
+                } else if (n != null && !isPositiveInteger(n)) {
                     errors.add(funcName + "'s window length (2nd argument) must be a positive"
                             + " integer, but got " + trimNumber(n));
                 }
             }
+        }
+
+        /** As the engine's window check, which also refuses nan and inf. */
+        private static boolean isPositiveInteger(double v) {
+            return v >= 1 && v == Math.floor(v) && !Double.isInfinite(v);
         }
 
         /** Render a literal argument value without a needless trailing ".0". */
@@ -1432,31 +1460,34 @@ public class FunctionExpressionValidator {
 
         // ArgumentList := Expression ( ',' Expression )*
         //
-        // When outLiterals is non-null it is filled with one entry per argument:
-        // the numeric value if that argument was a bare numeric literal, else
-        // null. A fresh list is captured per call site, so nested calls don't
-        // clobber it. "Bare literal" is judged BEFORE descending into the
-        // argument (an optionally signed NUMBER token immediately followed by
-        // ',' or ')'), mirroring the engine's constant_arg: the engine folds
-        // unary +/- over a numeric literal at parse, so signed literals are
-        // Constants; anything else lowers to a non-Constant it rejects.
-        private int parseArgumentList(List<Double> outLiterals, List<String> errors) throws ParseException {
+        // When outLiterals is non-null it is filled with one entry per argument.
+        // A fresh list is captured per call site, so nested calls don't clobber it.
+        private int parseArgumentList(List<ConstantArg> outLiterals, List<String> errors) throws ParseException {
             int count = 1;
-            if (outLiterals != null) {
-                outLiterals.add(bareLiteralValue());
-            }
-            parseExpression(errors);
-
+            parseArgument(outLiterals, errors);
             while (current.type == TokenType.COMMA) {
                 advance();
-                if (outLiterals != null) {
-                    outLiterals.add(bareLiteralValue());
-                }
-                parseExpression(errors);
+                parseArgument(outLiterals, errors);
                 count++;
             }
 
             return count;
+        }
+
+        /**
+         * What the engine knows of an argument when the model loads. It is constant if it
+         * reads nothing from the model. The value is given only for a bare literal; the
+         * linter does no arithmetic, so otherwise it is null and the engine checks it.
+         */
+        private record ConstantArg(boolean isConstant, Double value) {}
+
+        private void parseArgument(List<ConstantArg> outLiterals, List<String> errors) throws ParseException {
+            Double value = outLiterals != null ? bareLiteralValue() : null;
+            int before = tokensReadingTheModel;
+            parseExpression(errors);
+            if (outLiterals != null) {
+                outLiterals.add(new ConstantArg(tokensReadingTheModel == before, value));
+            }
         }
 
         /**
@@ -1489,6 +1520,10 @@ public class FunctionExpressionValidator {
             // literal that's two tokens ahead of `current`.
             TokenType next = peekAt(offset).type;
             if (next == TokenType.COMMA || next == TokenType.RPAREN) {
+                ExpressionLanguage.NumberWord word = ExpressionLanguage.numberWord(numberToken.value);
+                if (word != null) {
+                    return sign * word.value();
+                }
                 try {
                     return sign * Double.parseDouble(numberToken.value);
                 } catch (NumberFormatException ignored) {
