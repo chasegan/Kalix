@@ -2,6 +2,7 @@ package com.kalix.ide.windows.optimisation;
 
 import com.kalix.ide.filedialog.KalixFileDialog;
 import com.kalix.ide.filedialog.FileDialogFilter;
+import com.kalix.ide.language.ExpressionLanguage;
 import com.kalix.ide.utils.DialogUtils;
 import com.kalix.ide.utils.Name;
 import javax.swing.BorderFactory;
@@ -58,12 +59,6 @@ public class ObjectiveConfigPanel extends JPanel {
 
     /** Identifier pattern used to find variable references in the objective expression. */
     private static final Pattern IDENT_PATTERN = Pattern.compile("[A-Za-z_][A-Za-z0-9_]*");
-
-    /** Reserved identifiers that should not be flagged as unknown variables in the expression. */
-    private static final Set<String> RESERVED_IDENTIFIERS = new HashSet<>(java.util.Arrays.asList(
-        // Built-in math functions exposed by Kalix's expression parser
-        "abs", "min", "max", "sqrt", "exp", "log", "ln", "pow", "sin", "cos", "tan", "if"
-    ));
 
     private final java.util.function.Supplier<java.io.File> workingDirectorySupplier;
 
@@ -322,7 +317,7 @@ public class ObjectiveConfigPanel extends JPanel {
         Matcher m = IDENT_PATTERN.matcher(expression);
         while (m.find()) {
             Name ident = Name.of(m.group());
-            if (RESERVED_IDENTIFIERS.contains(ident.folded())) {
+            if (ExpressionLanguage.reservedTier(ident.folded()) != null) {
                 continue;
             }
             if (!definedTerms.contains(ident)) {
@@ -361,6 +356,10 @@ public class ObjectiveConfigPanel extends JPanel {
             TermRow row = termsTableModel.getRow(i);
             if (row.name.isEmpty()) {
                 showError("Term name is required (row " + (i + 1) + ")");
+                return false;
+            }
+            if (ExpressionLanguage.numberWord(row.name) != null) {
+                showError("Term name '" + row.name + "' is a reserved word: an expression reads it as a number");
                 return false;
             }
             if (!names.add(Name.of(row.name))) {
