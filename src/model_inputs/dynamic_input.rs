@@ -286,9 +286,10 @@ pub enum OptimizedExpressionNode {
         arg: Box<OptimizedExpressionNode>,
     },
 
-    /// A program-local variable, resolved at lowering to an absolute slot in
-    /// the DataCache expression-state arena. Same cost class as
-    /// ConstantReference: one indexed read.
+    /// A program-local variable, a RAS `self.*` value or a run constant,
+    /// resolved at lowering to an absolute slot in the DataCache
+    /// expression-state arena. Same cost class as ConstantReference: one
+    /// indexed read.
     Local {
         slot: usize,
     },

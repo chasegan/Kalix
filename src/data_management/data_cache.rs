@@ -16,7 +16,8 @@ use crate::timeseries::Timeseries;
 /// load-time.
 #[derive(Default, Clone, Debug)]
 pub struct ExprStateArena {
-    /// f64 state: locals slots, ring-buffer storage, accumulators.
+    /// f64 state: locals slots, ring-buffer storage, accumulators, and the
+    /// values of run constants, which are recomputed straight after a reset.
     pub f: Vec<f64>,
     /// usize state: ring heads, deque indices, last-advanced step guards.
     pub u: Vec<usize>,
@@ -60,10 +61,10 @@ impl ExprStateArena {
 }
 
 /// What the cache keeps for counting lookbacks, for holding part of a run at a
-/// time, and for computing run constants. None of it is read for each value or for each step. It is kept
-/// out of `DataCache` itself because making that struct larger slowed runs
-/// that do not stream by about 0.2%, with no more instructions run
-/// (ADR-0028).
+/// time, and for computing run constants. None of it is read for each value or
+/// for each step. It is kept out of `DataCache` itself because making that
+/// struct larger slowed runs that do not stream by about 0.2%, with no more
+/// instructions run (ADR-0028).
 #[derive(Default, Clone)]
 struct Window {
     /// The furthest back that any expression in the model reads a series, in
@@ -146,10 +147,10 @@ pub struct DataCache {
     /// them. Public so flag-machinery unit tests can opt in explicitly.
     pub needs_calendar_flags: bool,
 
-    /// Expression runtime state (program locals; stateful-builtin state).
-    /// Slot ranges are allocated during expression lowering. Hot for models
-    /// using programs or stateful functions; the Vec headers live here, the
-    /// slots on the heap.
+    /// Expression runtime state (program locals; stateful-builtin state; run
+    /// constants). Slot ranges are allocated during expression lowering. Hot for
+    /// models using any of them; the Vec headers live here, the slots on the
+    /// heap.
     pub expr_state: ExprStateArena,
 
     /// Constants cache
@@ -592,8 +593,9 @@ impl DataCache {
         self.window.max_lookahead = self.window.max_lookahead.max(forward);
     }
 
-    /// Keep a subtree that is fixed for a run and return the slot that will
-    /// hold its value.
+    /// Keep a subtree that is fixed for a run and return the slot that holds its
+    /// value. It is evaluated here as well as in `refresh_run_constants`, for a
+    /// caller that builds one expression and evaluates it without a model.
     pub fn add_run_constant(&mut self, subtree: OptimizedExpressionNode) -> usize {
         let slot = self.expr_state.alloc_f(&[subtree.evaluate(self)]);
         self.window.run_constants.push((slot, subtree));

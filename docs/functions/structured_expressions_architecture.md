@@ -29,6 +29,10 @@ pub struct ExprStateArena {
 Regions are allocated at lowering time (each stateful instance and each
 program frame gets a `(offset, len)` range baked into its lowered node), and
 the whole arena resets at run start with two memcpys from the init template.
+The arena also holds run constants. A run constant is a part of a plain
+expression that reads only numbers, `const.*` and fixed node properties, and it
+is computed once, straight after the reset.
+
 The signature change is:
 
 ```rust
