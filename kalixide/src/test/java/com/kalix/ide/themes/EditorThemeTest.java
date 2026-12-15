@@ -115,6 +115,8 @@ class EditorThemeTest {
         assertEquals(palette.getIdentifierColor(), editor.getSyntaxScheme().getStyle(Token.IDENTIFIER).foreground);
         assertEquals(palette.getReservedWordColor(), editor.getSyntaxScheme().getStyle(Token.RESERVED_WORD).foreground);
         assertEquals(palette.getCommentColor(), editor.getSyntaxScheme().getStyle(Token.COMMENT_EOL).foreground);
+        assertEquals(palette.getStringColor(), editor.getSyntaxScheme().getStyle(Token.SEPARATOR).foreground,
+            "brackets in a value paint in the value's colour");
         Font annotation = editor.getSyntaxScheme().getStyle(Token.ANNOTATION).font;
         assertTrue(annotation.isItalic(), "annotations are italic in the header's colour");
         assertEquals(palette.getReservedWordColor(), editor.getSyntaxScheme().getStyle(Token.ANNOTATION).foreground);

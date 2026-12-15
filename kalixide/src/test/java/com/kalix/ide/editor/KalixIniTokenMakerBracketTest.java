@@ -1,0 +1,174 @@
+package com.kalix.ide.editor;
+
+import com.kalix.ide.components.KalixIniTextArea;
+import org.fife.ui.rsyntaxtextarea.RSyntaxUtilities;
+import org.fife.ui.rsyntaxtextarea.Token;
+import org.junit.jupiter.api.Test;
+
+import java.awt.Point;
+import java.util.ArrayList;
+import java.util.List;
+import javax.swing.text.Segment;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * Round brackets in values and continuation lines are {@code SEPARATOR} tokens, the only
+ * ones RSyntaxTextArea's bracket matching considers; no other bracket and no other
+ * part of a line is.
+ */
+class KalixIniTokenMakerBracketTest {
+
+    private static final int S = Token.SEPARATOR;
+    private static final int V = Token.LITERAL_STRING_DOUBLE_QUOTE;
+    private static final int START = 100;
+
+    private static List<Token> tokens(String line) {
+        Segment segment = new Segment(line.toCharArray(), 0, line.length());
+        Token token = new KalixIniTokenMaker().getTokenList(segment, Token.NULL, START);
+        List<Token> tokens = new ArrayList<>();
+        for (Token t = token; t != null && t.isPaintable(); t = t.getNextToken()) {
+            tokens.add(t);
+        }
+        return tokens;
+    }
+
+    private static List<Integer> types(String line) {
+        return tokens(line).stream().map(Token::getType).toList();
+    }
+
+    private static List<String> lexemes(String line) {
+        return tokens(line).stream().map(Token::getLexeme).toList();
+    }
+
+    @Test
+    void bracketPairsAreRoundBracketsOnly() {
+        assertEquals("()", new KalixIniTokenMaker().getBracketPairs());
+    }
+
+    @Test
+    void csvMatchesNoBrackets() {
+        assertEquals("", new KalixCsvTokenMaker(',', '"', true).getBracketPairs());
+    }
+
+    @Test
+    void valueBracketsAreSeparators() {
+        String line = "x = f(a)";
+        assertEquals(List.of(Token.IDENTIFIER, Token.OPERATOR, V, S, V, S), types(line));
+        assertEquals(List.of("x ", "=", " f", "(", "a", ")"), lexemes(line));
+    }
+
+    @Test
+    void adjacentBracketsAreOneSeparatorEach() {
+        assertEquals(List.of(Token.IDENTIFIER, Token.OPERATOR, V, S, S, V, S, S), types("x = ((1))"));
+    }
+
+    @Test
+    void aValueOfOnlyBracketsIsAllSeparators() {
+        assertEquals(List.of(Token.IDENTIFIER, Token.OPERATOR, S, S), types("x =()"));
+    }
+
+    @Test
+    void aBracketJustBeforeTheCommentIsASeparator() {
+        assertEquals(List.of(Token.IDENTIFIER, Token.OPERATOR, V, S, Token.COMMENT_EOL), types("x = (# c"));
+    }
+
+    @Test
+    void tokensKeepTheirDocumentOffsets() {
+        assertContiguous("x = f(a) # c");
+        assertContiguous("  (b) # c");
+        assertContiguous("x =()");
+        assertContiguous("x = (# c");
+    }
+
+    /** Each token starts where the one before it ended, from the line's document offset. */
+    private static void assertContiguous(String line) {
+        int offset = START;
+        StringBuilder covered = new StringBuilder();
+        for (Token t : tokens(line)) {
+            assertEquals(offset, t.getOffset(), t.getLexeme());
+            offset += t.length();
+            covered.append(t.getLexeme());
+        }
+        assertEquals(line, covered.toString());
+    }
+
+    @Test
+    void continuationBracketsAreSeparatorsUpToTheComment() {
+        String line = "   (b)) # c)";
+        assertEquals(List.of(V, S, V, S, S, V, Token.COMMENT_EOL), types(line));
+        assertEquals(List.of("   ", "(", "b", ")", ")", " ", "# c)"), lexemes(line));
+    }
+
+    @Test
+    void valueCommentBracketsAreNotSeparators() {
+        assertEquals(List.of(Token.IDENTIFIER, Token.OPERATOR, V, Token.COMMENT_EOL), types("x = 1 # f(x)"));
+    }
+
+    @Test
+    void squareAndCurlyBracketsInValuesAreNotSeparators() {
+        assertEquals(List.of(Token.IDENTIFIER, Token.OPERATOR, V), types("dimensions = Level [m], {a}"));
+    }
+
+    @Test
+    void bracketsOutsideValuesAreNotSeparators() {
+        assertEquals(List.of(Token.RESERVED_WORD, Token.IDENTIFIER, Token.COMMENT_EOL), types("[node.a] (x) # (y)"));
+        assertEquals(List.of(Token.COMMENT_EOL), types("# f(x)"));
+        assertEquals(List.of(Token.ANNOTATION), types("#@aka = f(x)"));
+        assertEquals(List.of(Token.IDENTIFIER, Token.OPERATOR, V), types("f(x) = 1"));
+        assertEquals(List.of(Token.IDENTIFIER), types("f(x)"));
+    }
+
+    /** The matching bracket's offset for a caret just after {@code before}, or -1. */
+    private static int matchAfter(KalixIniTextArea textArea, String before) {
+        return matchAt(textArea, textArea.getText().indexOf(before) + before.length());
+    }
+
+    /** The matching bracket's offset for a caret at {@code caret}, or -1. */
+    private static int matchAt(KalixIniTextArea textArea, int caret) {
+        textArea.setCaretPosition(caret);
+        Point match = RSyntaxUtilities.getMatchingBracketPosition(textArea, null);
+        return match.y;
+    }
+
+    @Test
+    void textAreaMatchesBracketsAcrossContinuationLines() {
+        KalixIniTextArea textArea = new KalixIniTextArea();
+        String text = "[node.a]\nx = f(a,\n   (b + 1))\n";
+        textArea.setText(text);
+
+        assertEquals(text.lastIndexOf(')'), matchAfter(textArea, "f("));
+        assertEquals(text.lastIndexOf(')') - 1, matchAfter(textArea, "   ("));
+        assertEquals(text.indexOf("f(") + 1, matchAfter(textArea, "1))"));
+    }
+
+    @Test
+    void textAreaMatchesWithoutThePopup() {
+        KalixIniTextArea textArea = new KalixIniTextArea();
+        assertTrue(textArea.isBracketMatchingEnabled());
+        assertFalse(textArea.getShowMatchedBracketPopup());
+    }
+
+    @Test
+    void textAreaMatchesTheBracketAfterTheCaret() {
+        KalixIniTextArea textArea = new KalixIniTextArea();
+        String text = "x = f(a)\n";
+        textArea.setText(text);
+        assertEquals(text.indexOf(')'), matchAt(textArea, text.indexOf('(')));
+    }
+
+    @Test
+    void textAreaMatchesNothingInCommentsOrAnnotations() {
+        KalixIniTextArea textArea = new KalixIniTextArea();
+        String text = "#@aka = (a)\n# (b)\ny = (1 # )\nz = (2)\n";
+        textArea.setText(text);
+
+        assertEquals(text.lastIndexOf(')'), matchAfter(textArea, "z = ("), "a value pair still matches");
+
+        assertEquals(-1, matchAfter(textArea, "#@aka = ("));
+        assertEquals(-1, matchAfter(textArea, "# ("));
+        assertEquals(-1, matchAfter(textArea, "y = ("), "a value bracket does not match a comment's");
+    }
+}

@@ -211,6 +211,12 @@ Enhanced text editor using manager pattern:
 - **Uses KalixIniTextArea**: Inherits the font configuration and screen-aware metrics
 - **Manager classes**: `TextSearchManager`, `TextNavigationManager`, `FileDropManager`
 - **Features**: Mark occurrences, current line highlighting, Ctrl+F/Ctrl+H shortcuts
+- **Bracket matching**: RSyntaxTextArea matches only characters its token maker lists in
+  `getBracketPairs()` and emits as `Token.SEPARATOR`, searching across lines.
+  `KalixIniTokenMaker` lists `()` and makes them separators in values and continuation
+  lines only, so headers, keys, comments and annotations never match; the CSV token maker
+  lists none. `EditorTheme` paints separators in the value colour. `KalixIniTextArea` turns
+  matching on, without the library's popup of an off-screen matched line.
 
 ### Node Styling and Navigation
 Enhanced map visualization:
@@ -404,9 +410,8 @@ Key architectural pattern throughout the application:
 
 ## Pending Tasks
 
-1. **Bracket Matching Investigation** - RSyntaxTextArea bracket matching needs debugging
-2. **File Loading Flicker** - Eliminate zoom flicker during file load operations
-3. **Menu Separator** - Add separator before Exit in File menu
+1. **File Loading Flicker** - Eliminate zoom flicker during file load operations
+2. **Menu Separator** - Add separator before Exit in File menu
 
 ## Dependencies
 
