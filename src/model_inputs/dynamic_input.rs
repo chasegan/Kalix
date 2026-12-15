@@ -552,6 +552,25 @@ impl OptimizedExpressionNode {
         }
     }
 
+    /// Visit the direct children, in tree order.
+    fn for_each_child(&self, f: &mut impl FnMut(&Self)) {
+        match self {
+            Self::Constant { .. } | Self::ConstantReference { .. }
+            | Self::StaticPropertyReference { .. } | Self::SimContext { .. }
+            | Self::Local { .. } | Self::DataCacheReference { .. }
+            | Self::DataCacheReferenceWithOffset { .. }
+            // Their sampled inputs are in the owner's StatefulNode list.
+            | Self::MovingWindow { .. } | Self::StateSlot { .. } => {}
+            Self::BinaryOp { left: a, right: b, .. } | Self::Func2 { a, b, .. }
+            | Self::Lookup2D { col_key: a, row_key: b, .. }
+            | Self::Lookup2DBilinear { col_key: a, row_key: b, .. } => { f(a); f(b); }
+            Self::UnaryOp { operand: a, .. } | Self::Func1 { arg: a, .. }
+            | Self::Lookup1D { arg: a, .. } | Self::CalendarAt { arg: a, .. } => f(a),
+            Self::If { cond, then_branch, else_branch } => { f(cond); f(then_branch); f(else_branch); }
+            Self::Fold { args, .. } => args.iter().for_each(f),
+        }
+    }
+
     /// Visit every zero-offset DataCache reference in the expression and perform
     /// the checked read, regardless of which branches evaluation would take.
     ///
@@ -567,57 +586,12 @@ impl OptimizedExpressionNode {
     #[cold]
     #[inline(never)]
     pub fn validate_reads(&self, data_cache: &DataCache) {
-        match self {
-            OptimizedExpressionNode::Constant { .. }
-            | OptimizedExpressionNode::ConstantReference { .. }
-            | OptimizedExpressionNode::StaticPropertyReference { .. }
-            | OptimizedExpressionNode::SimContext { .. }
-            | OptimizedExpressionNode::Local { .. }
-            // Stateful reads have no children; their sampled inputs are
-            // validated through the owner's StatefulNode list.
-            | OptimizedExpressionNode::MovingWindow { .. }
-            | OptimizedExpressionNode::StateSlot { .. }
-            | OptimizedExpressionNode::DataCacheReferenceWithOffset { .. } => {}
-
-            OptimizedExpressionNode::DataCacheReference { cache_index } => {
-                // The checked read panics with the series name if no value
-                // exists yet; the value itself is discarded.
-                data_cache.get_current_value(*cache_index);
-            }
-
-            OptimizedExpressionNode::BinaryOp { left, right, .. } => {
-                left.validate_reads(data_cache);
-                right.validate_reads(data_cache);
-            }
-            OptimizedExpressionNode::UnaryOp { operand, .. } => {
-                operand.validate_reads(data_cache);
-            }
-            OptimizedExpressionNode::Func1 { arg, .. } => arg.validate_reads(data_cache),
-            OptimizedExpressionNode::Func2 { a, b, .. } => {
-                a.validate_reads(data_cache);
-                b.validate_reads(data_cache);
-            }
-            OptimizedExpressionNode::If { cond, then_branch, else_branch } => {
-                cond.validate_reads(data_cache);
-                then_branch.validate_reads(data_cache);
-                else_branch.validate_reads(data_cache);
-            }
-            OptimizedExpressionNode::Fold { args, .. } => {
-                for arg in args {
-                    arg.validate_reads(data_cache);
-                }
-            }
-            OptimizedExpressionNode::Lookup1D { arg, .. } => arg.validate_reads(data_cache),
-            OptimizedExpressionNode::Lookup2D { col_key, row_key, .. } => {
-                col_key.validate_reads(data_cache);
-                row_key.validate_reads(data_cache);
-            }
-            OptimizedExpressionNode::Lookup2DBilinear { col_key, row_key, .. } => {
-                col_key.validate_reads(data_cache);
-                row_key.validate_reads(data_cache);
-            }
-            OptimizedExpressionNode::CalendarAt { arg, .. } => arg.validate_reads(data_cache),
+        if let Self::DataCacheReference { cache_index } = self {
+            // The checked read panics with the series name if no value
+            // exists yet; the value itself is discarded.
+            data_cache.get_current_value(*cache_index);
         }
+        self.for_each_child(&mut |c| c.validate_reads(data_cache));
     }
 
     /// Transform an ExpressionNode to an OptimizedExpressionNode by resolving variables to indices.
@@ -2376,44 +2350,11 @@ impl DynamicInput {
 /// once per input at load, so update_current_timestamp only computes the
 /// flags for models that use them (a measured per-step cost otherwise).
 fn uses_calendar_flags(node: &OptimizedExpressionNode) -> bool {
-    match node {
-        OptimizedExpressionNode::SimContext { field } => matches!(
-            field,
-            SimField::NewDay | SimField::NewMonth | SimField::NewYear
-        ),
-        OptimizedExpressionNode::Constant { .. }
-        | OptimizedExpressionNode::DataCacheReference { .. }
-        | OptimizedExpressionNode::DataCacheReferenceWithOffset { .. }
-        | OptimizedExpressionNode::ConstantReference { .. }
-        | OptimizedExpressionNode::StaticPropertyReference { .. }
-        | OptimizedExpressionNode::Local { .. } => false,
-        // Stateful reads: the calendar dependence lives on the owner's
-        // StatefulNode list (see stateful_use_calendar_flags).
-        OptimizedExpressionNode::MovingWindow { .. }
-        | OptimizedExpressionNode::StateSlot { .. } => false,
-        OptimizedExpressionNode::BinaryOp { left, right, .. } => {
-            uses_calendar_flags(left) || uses_calendar_flags(right)
-        }
-        OptimizedExpressionNode::UnaryOp { operand, .. } => uses_calendar_flags(operand),
-        OptimizedExpressionNode::Func1 { arg, .. } => uses_calendar_flags(arg),
-        OptimizedExpressionNode::Func2 { a, b, .. } => {
-            uses_calendar_flags(a) || uses_calendar_flags(b)
-        }
-        OptimizedExpressionNode::If { cond, then_branch, else_branch } => {
-            uses_calendar_flags(cond)
-                || uses_calendar_flags(then_branch)
-                || uses_calendar_flags(else_branch)
-        }
-        OptimizedExpressionNode::Fold { args, .. } => args.iter().any(uses_calendar_flags),
-        OptimizedExpressionNode::CalendarAt { arg, .. } => uses_calendar_flags(arg),
-        OptimizedExpressionNode::Lookup1D { arg, .. } => uses_calendar_flags(arg),
-        OptimizedExpressionNode::Lookup2D { col_key, row_key, .. } => {
-            uses_calendar_flags(col_key) || uses_calendar_flags(row_key)
-        }
-        OptimizedExpressionNode::Lookup2DBilinear { col_key, row_key, .. } => {
-            uses_calendar_flags(col_key) || uses_calendar_flags(row_key)
-        }
-    }
+    let mut uses = matches!(node, OptimizedExpressionNode::SimContext {
+        field: SimField::NewDay | SimField::NewMonth | SimField::NewYear
+    });
+    node.for_each_child(&mut |c| uses = uses || uses_calendar_flags(c));
+    uses
 }
 
 /// Does any statement (including nested Cond sides) carry stateful calls?
