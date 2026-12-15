@@ -217,6 +217,12 @@ class CaseForgivingLintRulesTest {
     }
 
     @Test
+    void aTableOrCropValueIsANumberToTheEngineNotToJava() {
+        assertEquals(1, issues("invalid_table_values", lint("[table.t]\nvalues = 0, 0, 1, 1d\n")).size());
+        assertEquals(1, issues("invalid_crop_root_depth", lint("[crop.c]\nroot_depth = 1000d\nkcb = 1\n")).size());
+    }
+
+    @Test
     void aModelWithNoPropertiesStillGetsItsSectionAndKalixKeyErrors() {
         assertEquals(1, issues("unknown_section", lint("[kalix]\n[foo]\n")).size());
         assertEquals(1, issues("unknown_kalix_key", lint("[kalix]\nversion\n")).size());

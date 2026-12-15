@@ -155,8 +155,8 @@ public class TableSectionValidator implements ValidationStrategy {
     private static void check1d(String tableName, String[] tokens, List<String> errors) {
         // Optional text header: first two cells both non-numeric
         int bodyStart = 0;
-        if (!isFiniteNumber(tokens[0])) {
-            if (tokens.length < 2 || isFiniteNumber(tokens[1])) {
+        if (!ValidationUtils.isFiniteNumber(tokens[0])) {
+            if (tokens.length < 2 || ValidationUtils.isFiniteNumber(tokens[1])) {
                 errors.add("Table '" + tableName + "': a 1D table header must have exactly 2 non-numeric labels");
                 return;
             }
@@ -189,7 +189,7 @@ public class TableSectionValidator implements ValidationStrategy {
     }
 
     private static void check2d(String tableName, String[] tokens, int nCols, List<String> errors) {
-        if (isFiniteNumber(tokens[0])) {
+        if (ValidationUtils.isFiniteNumber(tokens[0])) {
             errors.add("Table '" + tableName + "': a 2D table must start with a non-numeric corner label (e.g. 'y\\x') followed by its column keys, got '" + tokens[0] + "'");
             return;
         }
@@ -239,19 +239,10 @@ public class TableSectionValidator implements ValidationStrategy {
     }
 
     private static Double parseCell(String tableName, String token, List<String> errors) {
-        if (!isFiniteNumber(token)) {
+        if (!ValidationUtils.isFiniteNumber(token)) {
             errors.add("Table '" + tableName + "': could not parse '" + token + "' as a finite number");
             return null;
         }
         return Double.parseDouble(token);
-    }
-
-    /** Finite numbers only: nan/inf spellings read as text, matching the engine. */
-    private static boolean isFiniteNumber(String token) {
-        try {
-            return Double.isFinite(Double.parseDouble(token));
-        } catch (NumberFormatException e) {
-            return false;
-        }
     }
 }

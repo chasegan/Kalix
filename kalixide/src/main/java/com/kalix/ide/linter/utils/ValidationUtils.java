@@ -53,6 +53,12 @@ public class ValidationUtils {
         return Double.parseDouble(text);
     }
 
+    /** Whether the engine reads this as a number other than nan and infinity, as a table or crop value must be. */
+    public static boolean isFiniteNumber(String text) {
+        Double value = parseNumber(text);
+        return value != null && Double.isFinite(value);
+    }
+
     /**
      * True if the property key is a downstream link parameter (ds_1, ds_2, ...)
      * whose value names a downstream node: {@code ds_} followed by one or more

@@ -127,20 +127,20 @@ public class CropSectionValidator implements ValidationStrategy {
             switch (prop.getKey().folded()) {
                 case "root_depth":
                     hasRootDepth = true;
-                    if (!isFiniteNumber(value) || Double.parseDouble(value) <= 0) {
+                    if (!ValidationUtils.isFiniteNumber(value) || Double.parseDouble(value) <= 0) {
                         result.addIssue(prop.getLineNumber(),
                                 "Crop '" + cropName + "': root_depth must be a positive number of mm, got '" + value + "'",
                                 ValidationRule.Severity.ERROR, "invalid_crop_root_depth");
                     }
                     break;
                 case "initial_root_depth":
-                    if (!isFiniteNumber(value) || Double.parseDouble(value) <= 0) {
+                    if (!ValidationUtils.isFiniteNumber(value) || Double.parseDouble(value) <= 0) {
                         result.addIssue(prop.getLineNumber(),
                                 "Crop '" + cropName + "': initial_root_depth must be a positive number of mm, less than root_depth, got '" + value + "'",
                                 ValidationRule.Severity.ERROR, "invalid_crop_initial_root_depth");
                     } else {
                         INIModelParser.Property rootDepth = section.getProperties().get("root_depth");
-                        if (rootDepth != null && isFiniteNumber(rootDepth.getValue().trim())
+                        if (rootDepth != null && ValidationUtils.isFiniteNumber(rootDepth.getValue().trim())
                                 && Double.parseDouble(value) >= Double.parseDouble(rootDepth.getValue().trim())) {
                             result.addIssue(prop.getLineNumber(),
                                     "Crop '" + cropName + "': initial_root_depth must be less than root_depth (" + rootDepth.getValue().trim() + "), got '" + value + "'",
@@ -149,7 +149,7 @@ public class CropSectionValidator implements ValidationStrategy {
                     }
                     break;
                 case "p":
-                    if (!isFiniteNumber(value) || Double.parseDouble(value) < 0 || Double.parseDouble(value) >= 1) {
+                    if (!ValidationUtils.isFiniteNumber(value) || Double.parseDouble(value) < 0 || Double.parseDouble(value) >= 1) {
                         result.addIssue(prop.getLineNumber(),
                                 "Crop '" + cropName + "': p must be at least 0 and less than 1, got '" + value + "'",
                                 ValidationRule.Severity.ERROR, "invalid_crop_p");
@@ -215,8 +215,8 @@ public class CropSectionValidator implements ValidationStrategy {
             errors.add("Crop '" + cropName + "': kcb is empty");
             return errors;
         }
-        if (isFiniteNumber(trimmed)) {
-            if (!isFiniteNumber(kc.trim())) {
+        if (ValidationUtils.isFiniteNumber(trimmed)) {
+            if (!ValidationUtils.isFiniteNumber(kc.trim())) {
                 // The engine reads "0.5," as a one-value table, not as the number
                 errors.add("Crop '" + cropName + "': kcb is one number with a trailing comma; write the number alone,"
                     + " or a table of (days since planting, kcb) pairs");
@@ -232,8 +232,8 @@ public class CropSectionValidator implements ValidationStrategy {
             tokens[i] = tokens[i].trim();
         }
         int bodyStart = 0;
-        if (!isFiniteNumber(tokens[0])) {
-            if (tokens.length < 2 || isFiniteNumber(tokens[1])) {
+        if (!ValidationUtils.isFiniteNumber(tokens[0])) {
+            if (tokens.length < 2 || ValidationUtils.isFiniteNumber(tokens[1])) {
                 errors.add("Crop '" + cropName + "': kcb must be a number, or a table of two columns (days since planting, kcb) with an optional two-label header");
                 return errors;
             }
@@ -251,7 +251,7 @@ public class CropSectionValidator implements ValidationStrategy {
         double previousDay = Double.NEGATIVE_INFINITY;
         for (int i = bodyStart; i < tokens.length; i += 2) {
             int row = (i - bodyStart) / 2 + 1;
-            if (!isFiniteNumber(tokens[i]) || !isFiniteNumber(tokens[i + 1])) {
+            if (!ValidationUtils.isFiniteNumber(tokens[i]) || !ValidationUtils.isFiniteNumber(tokens[i + 1])) {
                 errors.add("Crop '" + cropName + "': kcb table row " + row + " is not a pair of finite numbers");
                 return errors;
             }
@@ -272,13 +272,5 @@ public class CropSectionValidator implements ValidationStrategy {
             previousDay = day;
         }
         return errors;
-    }
-
-    private static boolean isFiniteNumber(String token) {
-        try {
-            return Double.isFinite(Double.parseDouble(token));
-        } catch (NumberFormatException e) {
-            return false;
-        }
     }
 }
