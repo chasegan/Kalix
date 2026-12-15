@@ -11,7 +11,7 @@
 use std::collections::HashSet;
 use crate::functions::ast::{ExpressionNode, Program, Stmt};
 use crate::functions::errors::ParseError;
-use crate::functions::functions::BuiltinFunction;
+use crate::functions::functions::{number_word, BuiltinFunction};
 use crate::functions::evaluator::VariableContext;
 use crate::functions::operators::{BinaryOperator, UnaryOperator};
 
@@ -21,7 +21,7 @@ use crate::functions::operators::{BinaryOperator, UnaryOperator};
 /// mathematical expressions.
 #[derive(Debug, Clone, PartialEq)]
 enum Token {
-    /// A numeric literal (e.g., 42, 3.14159, -2.5)
+    /// A numeric literal (e.g., 42, 3.14159, nan, inf)
     Number(f64),
     /// An identifier for variables or function names (e.g., x, sin, temperature)
     Identifier(String),
@@ -316,7 +316,10 @@ impl Tokenizer {
             }
             Some(ch) if ch.is_alphabetic() || ch == '_' => {
                 let identifier = self.read_identifier();
-                Ok(Token::Identifier(identifier))
+                Ok(match number_word(&identifier) {
+                    Some(value) => Token::Number(value),
+                    None => Token::Identifier(identifier),
+                })
             }
             Some(_) => {
                 let op = self.read_operator();
@@ -624,8 +627,11 @@ impl FunctionParser {
 
             let is_assign = matches!(&parser.current_token, Token::Operator(op) if op == "=");
             if is_assign {
+                let target = parser.tokenizer.slice_text(stmt_start, parser.tokenizer.last_token_start);
                 let name = match expr {
                     ExpressionNode::Variable { name } if !name.contains('.') => name,
+                    // `nan` and `inf` parse as numbers; the guard below names them as reserved
+                    _ if number_word(&target).is_some() => target,
                     ExpressionNode::Variable { name } => {
                         return Err(ParseError::SyntaxError {
                             position: stmt_start,
@@ -1028,10 +1034,9 @@ impl FunctionParser {
                     }
                     self.consume_token()?; // consume ','
 
-                    // Expect a number (the default value) - can be negative or nan
+                    // Expect a number (the default value) - can be negative
                     let default_value = match &self.current_token {
                         Token::Number(n) => *n,
-                        Token::Identifier(id) if id.to_lowercase() == "nan" => f64::NAN,
                         Token::Operator(op) if op == "-" => {
                             // Handle negative default: consume '-' then number
                             self.consume_token()?;
@@ -1048,13 +1053,13 @@ impl FunctionParser {
                         }
                         _ => {
                             return Err(ParseError::UnexpectedToken {
-                                expected: "default value (number or nan)".to_string(),
+                                expected: "default value (a number)".to_string(),
                                 found: describe_token(&self.current_token),
                                 position: self.tokenizer.position,
                             });
                         }
                     };
-                    self.consume_token()?; // consume the default number/nan
+                    self.consume_token()?; // consume the default number
 
                     if self.current_token != Token::RightBracket {
                         return Err(ParseError::UnexpectedToken {

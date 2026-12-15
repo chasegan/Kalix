@@ -15,7 +15,8 @@
 /// - [`STATEFUL_FUNCTIONS`] — the temporal builtins (`moving_*`, `*_since`),
 ///   which are not enum variants because they resolve at lowering, where their
 ///   arena state is allocated (`lower_stateful_call` in dynamic_input.rs);
-/// - [`RESERVED_WORDS`] — grammar keywords (`assert`, `this`, `self`).
+/// - [`RESERVED_WORDS`] — grammar keywords (`assert`, `this`, `self`) and the
+///   number words (`nan`, `inf`).
 ///
 /// [`reserved_name_kind`] answers "is this name the language's?" for every
 /// consumer: the program parser's local-assignment guard, `[fn]` name/param
@@ -58,8 +59,20 @@ pub const STATEFUL_FUNCTIONS: [&str; 19] = [
 /// builtins nor stateful functions. `this` is the enclosing definition;
 /// `self` is the per-target binding of [ras.*] action arguments
 /// (ADR-0006 §2.8) — reserved everywhere so a local or [fn] name
-/// can never shadow either.
-pub const RESERVED_WORDS: [&str; 3] = ["assert", "this", "self"];
+/// can never shadow either. `nan` and `inf` are numbers (see [`number_word`]).
+pub const RESERVED_WORDS: [&str; 5] = ["assert", "this", "self", "nan", "inf"];
+
+/// The value of a word that is a number, in any case: `nan` is a missing value
+/// and `inf` is infinity (ADR-0034 §1).
+pub fn number_word(word: &str) -> Option<f64> {
+    if word.eq_ignore_ascii_case("nan") {
+        Some(f64::NAN)
+    } else if word.eq_ignore_ascii_case("inf") {
+        Some(f64::INFINITY)
+    } else {
+        None
+    }
+}
 
 /// Calendar functions that read the current simulation date: like the
 /// stateful builtins they are not [`BuiltinFunction`] variants because they

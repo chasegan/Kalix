@@ -1035,6 +1035,65 @@ fn test_dynamic_input_offset_nan_default() {
         .expect("Failed to parse offset with NAN default");
     data_cache.set_current_step(0);
     assert!(input3.get_value(&mut data_cache).is_nan());
+
+    // An infinite default, of either sign
+    for (text, value) in [("data.flow[-1, inf]", f64::INFINITY), ("data.flow[-1, -Inf]", f64::NEG_INFINITY)] {
+        let input = DynamicInput::from_string(text, &mut data_cache, true, None).unwrap();
+        data_cache.set_current_step(0);
+        assert_eq!(input.get_value(&mut data_cache), value, "{text}");
+    }
+}
+
+/// `nan` and `inf` are numbers wherever an expression takes one (ADR-0034 §1).
+#[test]
+fn test_nan_and_inf_are_numbers() {
+    for (expression, at_5) in [("inf", f64::INFINITY), ("-INF", f64::NEG_INFINITY), ("+inf", f64::INFINITY),
+                               ("if(data.x < 10, 0, inf)", 0.0), ("if(data.x > 1, inf, 0)", f64::INFINITY),
+                               ("min(data.x, inf)", 5.0), ("infill(nan, 3)", 3.0), ("data.x < inf", 1.0),
+                               ("nan == nan", 0.0), ("1 / inf", 0.0),
+                               ("{ cap = inf; min(data.x, cap) }", 5.0), ("moving_max(data.x, 3, -inf)", 5.0)] {
+        assert_eq!(eval_x(expression, 5.0), at_5, "{expression}");
+    }
+    for expression in ["nan", "-NaN", "data.x + nan", "inf - inf", "if(data.x < 1, 0, nan)",
+                       "{ gap = nan; gap }", "moving_sum(data.x, 3, nan)"] {
+        assert!(eval_x(expression, 5.0).is_nan(), "{expression}");
+    }
+}
+
+/// The words are only numbers on their own: a dotted name may still use them.
+#[test]
+fn test_dotted_names_may_use_nan_and_inf() {
+    let mut data_cache = cache_with_x(&[1.0]);
+    data_cache.constants.set_value("const.inf", 7.0);
+    let input = DynamicInput::from_string("const.inf + data.x", &mut data_cache, true, None).unwrap();
+    assert_eq!(input.get_value(&mut data_cache), 8.0);
+}
+
+/// Where a whole number is needed, `nan` and `inf` are refused by name.
+#[test]
+fn test_nan_and_inf_are_refused_as_offsets_windows_and_names() {
+    for (expression, message) in [
+        ("data.x[-inf, 0]", "Offset must be an integer, got -inf"),
+        ("data.x[nan, 0]", "Offset must be an integer, got NaN"),
+        ("moving_sum(data.x, inf, 0)", "window length must be a positive integer, got inf"),
+        ("moving_sum(data.x, nan, 0)", "window length must be a positive integer, got NaN"),
+        ("moving_sum_years(data.x, inf, 7)", "window length must be a positive integer, got inf"),
+        ("moving_sum_years(data.x, 3, nan)", "must be an integer between 1 and 12, got NaN"),
+        ("moving_sum_days(data.x, inf)", "window length must be a positive integer, got inf"),
+        ("{ inf = 3; inf + 1 }", "cannot use reserved word name 'inf' as a local variable"),
+        ("{ NaN = 3; 1 }", "cannot use reserved word name 'nan' as a local variable"),
+        ("{ 5 = 3; 1 }", "invalid assignment target"),
+    ] {
+        let mut data_cache = cache_with_x(&[1.0]);
+        let err = DynamicInput::from_string(expression, &mut data_cache, true, None).err()
+            .unwrap_or_else(|| panic!("{expression} should be refused"));
+        assert!(err.contains(message), "{expression}: {err}");
+    }
+    let mut data_cache = cache_with_x(&[1.0]);
+    for definition in ["inf(x)", "f(nan)"] {
+        let err = data_cache.fns.parse_and_insert(definition, "1").unwrap_err();
+        assert!(err.contains("collides with a reserved word"), "{definition}: {err}");
+    }
 }
 
 // ============================================================================

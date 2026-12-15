@@ -329,6 +329,8 @@ mod reserved_registry_tests {
         assert_eq!(reserved_name_kind("moving_max_days"), Some("stateful function"));
         assert_eq!(reserved_name_kind("assert"), Some("reserved word"));
         assert_eq!(reserved_name_kind("this"), Some("reserved word"));
+        assert_eq!(reserved_name_kind("nan"), Some("reserved word"));
+        assert_eq!(reserved_name_kind("inf"), Some("reserved word"));
         assert_eq!(reserved_name_kind("headroom"), None);
     }
 }
