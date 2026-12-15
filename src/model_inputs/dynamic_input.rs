@@ -664,8 +664,8 @@ impl OptimizedExpressionNode {
 
     /// Transform an ExpressionNode to an OptimizedExpressionNode by resolving variables to indices.
     ///
-    /// `locals` maps program-local names (lowercased) to their absolute arena
-    /// slots, containing only the locals assigned by statements *above* the
+    /// `locals` maps program-local names (lowercased) to where their values are,
+    /// containing only the locals assigned by statements *above* the
     /// expression being lowered — so a use-before-assign reference simply
     /// isn't in the map and falls through to the bare-name error below.
     /// Plain (non-program) expressions pass an empty map.
@@ -674,7 +674,7 @@ impl OptimizedExpressionNode {
         data_variable_map: &HashMap<String, usize>,
         constant_variable_map: &HashMap<String, usize>,
         static_variable_map: &HashMap<String, usize>,
-        locals: &HashMap<String, usize>,
+        locals: &HashMap<String, LocalBinding>,
         arena: &mut crate::data_management::data_cache::ExprStateArena,
         stateful: &mut Vec<StatefulNode>,
         tables: &TableRegistry
@@ -689,8 +689,10 @@ impl OptimizedExpressionNode {
 
                 // Program locals first: bare names, cannot collide with the
                 // dotted model namespaces.
-                if let Some(&slot) = locals.get(&lower_name) {
-                    return Ok(OptimizedExpressionNode::Local { slot });
+                match locals.get(&lower_name) {
+                    Some(&LocalBinding::Slot(slot)) => return Ok(OptimizedExpressionNode::Local { slot }),
+                    Some(&LocalBinding::Known(value)) => return Ok(OptimizedExpressionNode::Constant { value }),
+                    None => {}
                 }
 
                 // Check for sim.* namespace (no map lookup needed)
@@ -1234,6 +1236,21 @@ fn advance_deque_at(
 
     arena.u[head_slot] = head;
     arena.u[len_slot] = len;
+}
+
+/// Where a program-local's value is while a program is lowered.
+#[derive(Clone, Copy)]
+enum LocalBinding {
+    /// In an arena slot that a statement writes.
+    Slot(usize),
+    /// Known at load, because its expression folded to a number. Each use becomes
+    /// that number, and no statement is kept.
+    Known(f64),
+}
+
+/// The `self.*` slots of a RAS action argument, if any, as local bindings.
+fn self_bindings(self_map: Option<&HashMap<String, usize>>) -> HashMap<String, LocalBinding> {
+    self_map.into_iter().flatten().map(|(name, &slot)| (name.clone(), LocalBinding::Slot(slot))).collect()
 }
 
 /// A lowered program statement. Few by design: assignments and asserts only
@@ -2079,36 +2096,36 @@ impl DynamicInput {
             }
         }
 
-        // Allocate the locals frame: one slot per distinct assigned name,
-        // zero-initialised (a local is always written before it is read —
-        // the sequential lowering below guarantees it; a Cond result local
-        // is written on whichever side is taken).
-        fn count_assigns<'s>(stmts: &'s [Stmt], seen: &mut Vec<&'s str>) {
+        // Each assigned name: how many statements assign it, and whether one of
+        // them is in a Cond. With both, its value can depend on the side taken.
+        struct Assigned { count: usize, in_cond: bool }
+        fn collect_assigned(stmts: &[Stmt], in_cond: bool, assigned: &mut HashMap<String, Assigned>) {
             for stmt in stmts {
                 match stmt {
                     Stmt::Assign { name, .. } => {
-                        if !seen.iter().any(|s| s.eq_ignore_ascii_case(name)) {
-                            seen.push(name);
-                        }
+                        let entry = assigned.entry(name.to_lowercase())
+                            .or_insert(Assigned { count: 0, in_cond: false });
+                        entry.count += 1;
+                        entry.in_cond |= in_cond;
                     }
                     Stmt::Assert { .. } => {}
                     Stmt::Cond { then_stmts, else_stmts, .. } => {
-                        count_assigns(then_stmts, seen);
-                        count_assigns(else_stmts, seen);
+                        collect_assigned(then_stmts, true, assigned);
+                        collect_assigned(else_stmts, true, assigned);
                     }
                 }
             }
         }
-        let mut n_slots = 0usize;
-        {
-            let mut seen: Vec<&str> = Vec::new();
-            count_assigns(&program.stmts, &mut seen);
-            n_slots = seen.len();
-        }
+        let mut assigned = HashMap::new();
+        collect_assigned(&program.stmts, false, &mut assigned);
         // Split borrows for the lowering section: stateful calls allocate in
         // the arena while table lookups resolve against the registry.
         let DataCache { expr_state, tables, needs_calendar_flags, .. } = data_cache;
-        let frame_offset = expr_state.alloc_f(&vec![0.0; n_slots]);
+        // The locals frame: one slot per distinct assigned name, zero-initialised
+        // (a local is always written before it is read — the sequential lowering
+        // below guarantees it; a Cond result local is written on whichever side
+        // is taken). A local that is known at load leaves its slot unused.
+        let frame_offset = expr_state.alloc_f(&vec![0.0; assigned.len()]);
 
         // Lower statements in order; `locals` grows as assignments bind.
         // Cond sides share the outer locals map: hidden names are hygienic
@@ -2118,8 +2135,10 @@ impl DynamicInput {
             data_variable_map: &'c HashMap<String, usize>,
             constant_variable_map: &'c HashMap<String, usize>,
             static_variable_map: &'c HashMap<String, usize>,
-            locals: HashMap<String, usize>,
-            next_slot: usize,
+            locals: HashMap<String, LocalBinding>,
+            assigned: &'c HashMap<String, Assigned>,
+            slots: HashMap<String, usize>,
+            frame_offset: usize,
             assert_meta: Vec<String>,
         }
         fn lower_stmts(
@@ -2138,12 +2157,16 @@ impl DynamicInput {
                         let lowered = OptimizedExpressionNode::from_expression_node(
                             expr, ctx.data_variable_map, ctx.constant_variable_map, ctx.static_variable_map, 
                             &ctx.locals, expr_state, &mut stateful, tables)?;
-                        let next = &mut ctx.next_slot;
-                        let slot = *ctx.locals.entry(name.to_lowercase()).or_insert_with(|| {
-                            let s = *next;
-                            *next += 1;
-                            s
-                        });
+                        let name = name.to_lowercase();
+                        let Assigned { count, in_cond } = &ctx.assigned[&name];
+                        let varies_by_side = *in_cond && *count > 1;
+                        if let (OptimizedExpressionNode::Constant { value }, false) = (&lowered, varies_by_side) {
+                            ctx.locals.insert(name, LocalBinding::Known(*value));
+                            continue;
+                        }
+                        let next = ctx.frame_offset + ctx.slots.len();
+                        let slot = *ctx.slots.entry(name.clone()).or_insert(next);
+                        ctx.locals.insert(name, LocalBinding::Slot(slot));
                         out.push(OptStmt::Assign {
                             slot,
                             expr: lowered,
@@ -2192,8 +2215,10 @@ impl DynamicInput {
             // Seed the self slots (dotted keys, so no collision with bare
             // program locals is possible) — self.* then resolves through the
             // ordinary locals-first lookup.
-            locals: self_map.cloned().unwrap_or_default(),
-            next_slot: frame_offset,
+            locals: self_bindings(self_map),
+            assigned: &assigned,
+            slots: HashMap::new(),
+            frame_offset,
             assert_meta: Vec::new(),
         };
         let stmts = lower_stmts(&program.stmts, &mut ctx, expr_state, tables)?;
@@ -2472,10 +2497,7 @@ fn transform_to_optimised_ast(
 ) -> Result<OptimizedExpressionNode, String> {
     // Plain expressions have no locals frame — only the (dotted, so
     // collision-free) self slots of a RAS action argument, when present.
-    let locals = match self_map {
-        Some(map) => map.clone(),
-        None => HashMap::new(),
-    };
+    let locals = self_bindings(self_map);
     OptimizedExpressionNode::from_expression_node(parsed.get_ast(), data_variable_map, constant_variable_map, static_variable_map, &locals, arena, stateful, tables)
 }
 

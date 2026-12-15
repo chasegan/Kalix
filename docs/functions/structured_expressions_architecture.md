@@ -35,7 +35,11 @@ is computed once, straight after the reset. It may hold a table lookup, but not
 an exact 2D one, which panics on a missing column.
 
 Arithmetic on numbers alone, such as `1000 / 86.4`, needs no slot. Lowering
-replaces it with its value, in every kind of expression.
+replaces it with its value, in every kind of expression. A local whose
+expression comes to a number is replaced by that number at each use, and its
+statement is dropped. A function argument is a hidden local, so the same holds
+for `fn.f(data.x, 7)`. The exception is a local that a `Cond` assigns on both
+sides, whose value depends on the side taken.
 
 The signature change is:
 

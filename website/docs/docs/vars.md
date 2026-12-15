@@ -78,8 +78,8 @@ The stateful function
 [`latch(x, condition, init)`](dynamic-expressions.md#common-functions)
 is the usual way to write a held value. It samples `x` on each step where
 `condition` is true, and keeps the last sample on the others. `init` is the
-value it gives until `condition` is first true, and must be a
-number or arithmetic on numbers.
+value it gives until `condition` is first true, and must be
+known when the model loads, as a window length is.
 Where the hold is the var's whole definition, `latch(x, condition, init)`
 and `if(condition, x, this[-1, init])` give the same values:
 

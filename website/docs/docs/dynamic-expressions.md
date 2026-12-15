@@ -228,8 +228,10 @@ still updates, so its value depends only on the series it watches, never on
 which branches past evaluations took.
 
 **Moving windows** — `moving_sum(x, n, default)` and friends compute over the
-last `n` steps. `n` and `default` must be numbers, or arithmetic on
-numbers such as `4 * 7`, because the window is sized when the model loads.
+last `n` steps. `n` and `default` must be known when the model
+loads, because the window is sized then. Each can be a number, arithmetic on
+numbers such as `4 * 7`, or a local variable or function argument that comes to
+a number. Neither can read `const.*`.
 `default` pre-fills the window, so the statistic is well-defined from the very
 first step.
 
