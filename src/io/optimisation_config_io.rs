@@ -13,6 +13,7 @@
 //! - Node/series names: case-sensitive (preserved as-is)
 
 use std::fs;
+use crate::functions::functions::number_word;
 use crate::io::custom_ini_parser::IniDocument;
 use crate::misc::misc_functions::sanitize_name;
 use crate::numerical::opt::parameter_mapping::ParameterMappingConfig;
@@ -285,6 +286,12 @@ impl OptimisationConfig {
             // ASCII only, so no two term names fold to one
             if !term_name.is_ascii() {
                 return Err(format!("Term name '{}' must be written in ASCII letters, digits and '_'", term_name));
+            }
+
+            // objective_expression writes a term's name bare, where these words are numbers
+            if number_word(&term_name).is_some() {
+                return Err(format!("Term name '{}' in section [{}] is a reserved word: an expression reads it as a number",
+                    term_name, section.name));
             }
 
             if !seen_names.insert(term_name.clone()) {
@@ -645,6 +652,21 @@ node.x.x1 = lin_range(g(1), 0, 10)
         // The INI parser may merge duplicate sections silently. Either outcome is acceptable
         // as long as we end up with a single coherent term. We just want the parse not to crash.
         let _ = OptimisationConfig::from_ini(ini_content);
+    }
+
+    /// Every candidate would otherwise score `inf`, and the calibration would finish.
+    #[test]
+    fn test_term_named_after_a_number_word_is_refused() {
+        for name in ["inf", "NaN"] {
+            let config = format!("[optimisation]\nmodel_file = model.ini\nobjective_expression = {name}\n\
+                algorithm = DE\npopulation_size = 10\ntermination_evaluations = 10\n\n\
+                [term.{name}]\nsimulated = node.a.dsflow\nobserved_file = obs.csv\nobserved_series = 1\n\
+                statistic = RMSE\n\n[parameters]\nconst.k = lin_range(g(1), 0, 1)\n");
+            let err = OptimisationConfig::from_ini(&config).err().expect("refused");
+            assert!(err.contains(&format!("Term name '{name}' in section [term.{name}] is a reserved word")), "{err}");
+            let renamed = config.replace(name, "inflow");
+            OptimisationConfig::from_ini(&renamed).expect("an ordinary name loads");
+        }
     }
 
     #[test]

@@ -21,7 +21,7 @@ pip: "pip install kalix==0.5.1"
 - A `data.*` reference that matches nothing is refused with the names it could have used. An unclosed quote in a CSV header is reported as one.
 - **Breaking:** A node table whose first row starts with a sign or a decimal point (`-2.5`, `.5`) keeps that row. It used to be dropped, so results can change. See [Tables](https://kalix.org/docs/conventions/#tables).
 - **Breaking:** An optimisation setting that Kalix cannot read, such as `n_threads = four`, is refused. See [Optimisation from the CLI](https://kalix.org/tutorials/12-optimisation-cli/).
-- New! Write `nan` and `inf` in any expression, such as `if(node.a.dsflow < 10, 0, inf)`. **Breaking:** neither can name a local variable, a function or a parameter. See [Missing and infinite values](https://kalix.org/docs/dynamic-expressions/#missing-and-infinite-values).
+- New! Write `nan` and `inf` in any expression, such as `if(node.a.dsflow < 10, 0, inf)`. **Breaking:** neither can name a local variable, a function, a parameter or an optimisation term. See [Missing and infinite values](https://kalix.org/docs/dynamic-expressions/#missing-and-infinite-values).
 - **Breaking:** A rainfall-runoff node with `area = nan` is refused. It used to run, and every flow was `nan`.
 - IDE:
     - The linter, map and editor read the model in any case, and renaming a node or input alias updates every spelling of it.
