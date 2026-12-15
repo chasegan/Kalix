@@ -145,6 +145,8 @@ public class ValidationUtils {
      */
     public static void validateOutputReferencesWithSchema(INIModelParser.ParsedModel model,
                                                         LinterSchema schema, ValidationResult result) {
+        validateOutputFormat(model, schema, result);
+
         ValidationRule rule = schema.getValidationRule("output_references");
         if (rule == null || !rule.isEnabled()) return;
 
@@ -172,6 +174,20 @@ public class ValidationUtils {
         }
     }
 
+    /** The layout of an {@code [outputs]} entry, the one thing about it that the engine refuses (ADR-0017 §3). */
+    private static void validateOutputFormat(INIModelParser.ParsedModel model, LinterSchema schema, ValidationResult result) {
+        ValidationRule rule = schema.getValidationRule("output_format");
+        if (rule == null || !rule.isEnabled()) return;
+
+        for (INIModelParser.ListEntry entry : model.getOutputReferenceEntries()) {
+            if (!DOTTED_OUTPUT_PATTERN.matcher(entry.text()).matches()) {
+                result.addIssue(entry.lineNumber(), "Invalid output reference format: " + entry.text()
+                        + " (two or more parts of letters, digits and '_', separated by dots)",
+                    rule.getSeverity(), "invalid_output_reference");
+            }
+        }
+    }
+
     /**
      * Validate output references using node-specific allowed outputs.
      * @param model Parsed model (references and their lines)
@@ -189,6 +205,11 @@ public class ValidationUtils {
             String outputRef = IniSyntax.fold(written);
             int line = entry.lineNumber();
 
+            // validateOutputFormat reports these
+            if (!DOTTED_OUTPUT_PATTERN.matcher(outputRef).matches()) {
+                continue;
+            }
+
             // A var series (var.<block>.<key>, a series written by a [var.*]
             // block) is recordable in [outputs] just like a node output.
             if (outputRef.startsWith("var.")) {
@@ -203,14 +224,9 @@ public class ValidationUtils {
                 continue;
             }
 
-            // Input series are recordable, and the engine accepts and ignores a const. entry:
-            // only their layout is checked here, as the engine does (it resolves data. at load)
+            // Input series are recordable (the engine resolves data. at load), and the engine
+            // accepts and ignores a const. entry
             if (outputRef.startsWith("data.") || outputRef.startsWith("const.")) {
-                if (!DOTTED_OUTPUT_PATTERN.matcher(outputRef).matches()) {
-                    result.addIssue(line, "Invalid output reference format: " + written
-                            + " (each part is letters, digits and '_', separated by dots)",
-                        rule.getSeverity(), "invalid_output_reference");
-                }
                 continue;
             }
 

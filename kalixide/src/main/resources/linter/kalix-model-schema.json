@@ -1241,9 +1241,13 @@
       "description": "All input file paths must exist",
       "check": "file_exists"
     },
-    "output_references": {
+    "output_format": {
       "severity": "error",
-      "description": "Output references must point to valid node.property combinations",
+      "description": "An [outputs] entry is two or more parts of letters, digits and underscores, separated by dots"
+    },
+    "output_references": {
+      "severity": "warning",
+      "description": "An [outputs] entry names something the model does not record; the run goes ahead and records nothing for it",
       "check": "node_output_validation"
     },
     "dsnode_references": {
