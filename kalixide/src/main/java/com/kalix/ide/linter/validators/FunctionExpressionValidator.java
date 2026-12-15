@@ -774,10 +774,13 @@ public class FunctionExpressionValidator {
             }
         }
 
-        /** Whether this token can stand in an argument that the engine works out when the model loads. */
+        /**
+         * Whether this token can stand in an argument that the engine works out when the model
+         * loads. An exact 2D table lookup cannot, but that is left for the engine to report.
+         */
         private static boolean isLiteralArithmetic(Token token) {
             return switch (token.type) {
-                case NUMBER, OPERATOR, LPAREN, RPAREN, COMMA -> true;
+                case NUMBER, OPERATOR, LPAREN, RPAREN, COMMA, TABLE_REF -> true;
                 case IDENT -> "builtin function".equals(ExpressionLanguage.reservedTier(Name.fold(token.value)));
                 default -> false;
             };

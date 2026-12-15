@@ -607,6 +607,8 @@ class FunctionExpressionValidatorTest {
         assertValid("moving_mean(data.x, max(3, round(7.2)), 0)");
         assertValid("moving_sum_years(data.x, 1 + 1, 3 + 4)");
         assertValid("moving_sum_months(data.x, (12))");
+        assertValid("moving_mean(data.x, table.t(3), 0)");
+        assertInvalid("moving_mean(data.x, table.t(data.n), 0)", "window (2nd argument) must be a constant");
         assertValid("moving_mean(moving_mean(data.x, 3, 0), 2 * 2, 0)");
         assertInvalid("moving_mean(moving_mean(data.x, data.n, 0), 2 * 2, 0)", "window (2nd argument) must be a constant");
     }
