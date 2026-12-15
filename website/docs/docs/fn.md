@@ -58,6 +58,17 @@ nodes, and at each one `this.` reads that node's own outputs.
 prev_own() = this.inflow[-1, 0.0]
 ```
 
+An argument can set a window length, if the call gives it a number:
+
+```ini
+[fn]
+smooth(x, n) = moving_mean(x, n, 0)
+
+[node.farm]
+type = unregulated_user
+demand = fn.smooth(data.town.by_name.use, 7)
+```
+
 Functions may call other functions, but not themselves — recursion, direct or
 mutual, is rejected when the model loads, with the cycle named.
 

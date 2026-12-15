@@ -41,8 +41,8 @@ evaluate every timestep, infallible and allocation-free on the hot path*
 
 > **Every program's execution cost is bounded and known at model load.**
 
-Concretely: no loops, no recursion, window lengths are literals (or
-arithmetic on literals, which folds at load), locals
+Concretely: no loops, no recursion, window lengths are known at load
+(a literal, or an expression that folds to one), locals
 compile to slots in a pre-sized frame, window state lives in a pre-sized
 arena. Nothing a modeller can type is slow, and nothing can fail at step
 10⁶ that could not be rejected at load.
@@ -128,8 +128,8 @@ Rules:
 | `moving_max(x, n, default)` | maximum |
 
 - **One common signature** `(x, n, default)`. All three arguments required.
-- `x` is any expression; `n` is a positive integer literal or arithmetic on
-  literals (bounded cost, §2); `default` is the **element default**: at initialisation the window is
+- `x` is any expression; `n` is a positive integer known at load (bounded
+  cost, §2); `default` is the **element default**: at initialisation the window is
   pre-filled with it, so the statistic is well-defined from step 0 and warms
   up from a known state. (The modeller states what history to assume — the
   same both-or-neither explicitness as the `[offset, default]` syntax.)
@@ -419,7 +419,8 @@ first step, every run, deterministically. No additional phase rules needed.
   reserved (array indexing, deferred §12) — a parse error for now.
 - **Locals** lower to integer slots in a per-input, pre-sized value frame —
   the same resolve-names-to-indices-at-load move the data cache already
-  uses. No hash lookups, no allocation per step (`ADR-0004 §3`).
+  uses. A local that comes to a number becomes that number instead. No hash
+  lookups, no allocation per step (`ADR-0004 §3`).
 - **Window/`*_since` state** lives in a pre-sized state arena, one region
   per stateful call instance (post-inlining), allocated at load and reset at
   run start. The hot-path signature grows a `&mut` state argument (or the

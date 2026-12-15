@@ -23,7 +23,7 @@ pip: "pip install kalix==0.5.1"
 - **Breaking:** An optimisation setting that Kalix cannot read, such as `n_threads = four`, is refused. See [Optimisation from the CLI](https://kalix.org/tutorials/12-optimisation-cli/).
 - New! Write `nan` and `inf` in any expression, such as `if(node.a.dsflow < 10, 0, inf)`. **Breaking:** neither can name a local variable, a function, a parameter or an optimisation term. See [Missing and infinite values](https://kalix.org/docs/dynamic-expressions/#missing-and-infinite-values).
 - **Breaking:** A rainfall-runoff node with `area = nan` is refused. It used to run, with no flow downstream.
-- New! A moving window length can be arithmetic on numbers, such as `moving_mean(data.flow, 4 * 7, 0)`.
+- New! A moving window length can be a function argument or arithmetic on numbers, such as `fn.smooth(data.flow, 4 * 7)`. See [Functions](https://kalix.org/docs/fn/#bodies).
 - Faster runs for models whose expressions combine constants or numbers, such as `const.a * 2` or `1000 / 86.4`.
 - IDE:
     - The linter reports an unknown node parameter as an error, and an output of a missing node as a warning.

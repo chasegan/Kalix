@@ -593,10 +593,10 @@ class FunctionExpressionValidatorTest {
     @Test
     @DisplayName("moving_* rejects a non-literal window (state is sized at model load)")
     void testMovingNonLiteralWindowRejected() {
-        assertInvalid("moving_mean(data.q, data.window, 0)", "window (2nd argument) must be a constant");
-        assertInvalid("moving_mean(data.q, const.n, 0)", "window (2nd argument) must be a constant");
-        assertInvalid("moving_min(data.x, 2 * data.n, 0)", "window (2nd argument) must be a constant");
-        assertInvalid("moving_min(data.x, month_at(1), 0)", "window (2nd argument) must be a constant");
+        assertInvalid("moving_mean(data.q, data.window, 0)", "window (2nd argument) must be known when the model loads");
+        assertInvalid("moving_mean(data.q, const.n, 0)", "window (2nd argument) must be known when the model loads");
+        assertInvalid("moving_min(data.x, 2 * data.n, 0)", "window (2nd argument) must be known when the model loads");
+        assertInvalid("moving_min(data.x, month_at(1), 0)", "window (2nd argument) must be known when the model loads");
     }
 
     @Test
@@ -609,9 +609,18 @@ class FunctionExpressionValidatorTest {
         assertValid("moving_sum_months(data.x, (12))");
         assertValid("moving_mean(data.x, table.t(3), 0)");
         assertValid("moving_mean(data.x, fn.week(), 0)");
-        assertInvalid("moving_mean(data.x, table.t(data.n), 0)", "window (2nd argument) must be a constant");
+        assertValid("{ n = 7; moving_mean(data.x, n, 0) }");
+        assertValid("{ n = data.x; n = 7; moving_mean(data.x, N * 2, n) }");
+        assertValid("moving_mean(data.x, fn.second(data.x, 2), 0)");
+        assertValid("{ n = fn.second(const.k, 2); moving_mean(data.x, n, 0) }");
+        assertInvalid("{ n = const.k; moving_mean(data.x, n, 0) }", "window (2nd argument) must be known when the model loads");
+        assertInvalid("{ n = 7; n = data.x; m = n + 1; moving_mean(data.x, M, 0) }", "window (2nd argument) must be known when the model loads");
+        assertInvalid("moving_mean(data.x, fn.second(data.x, 2) + data.x, 0)", "window (2nd argument) must be known when the model loads");
+        assertFnBodyValid("moving_mean(v, n, 0)", List.of("v", "n"));
+        assertInvalid("{ d = data.x; moving_mean(data.x, 7, d) }", "default (3rd argument) must be known when the model loads");
+        assertInvalid("moving_mean(data.x, table.t(data.n), 0)", "window (2nd argument) must be known when the model loads");
         assertValid("moving_mean(moving_mean(data.x, 3, 0), 2 * 2, 0)");
-        assertInvalid("moving_mean(moving_mean(data.x, data.n, 0), 2 * 2, 0)", "window (2nd argument) must be a constant");
+        assertInvalid("moving_mean(moving_mean(data.x, data.n, 0), 2 * 2, 0)", "window (2nd argument) must be known when the model loads");
     }
 
     @Test
@@ -624,11 +633,11 @@ class FunctionExpressionValidatorTest {
     @Test
     @DisplayName("moving_* rejects a non-literal default")
     void testMovingNonLiteralDefaultRejected() {
-        assertInvalid("moving_mean(data.q, 3, data.d)", "default (3rd argument) must be a constant");
+        assertInvalid("moving_mean(data.q, 3, data.d)", "default (3rd argument) must be known when the model loads");
         // A signed literal is a constant; a signed reference is not.
         assertValid("moving_min(data.q, 3, -1)");
         assertValid("moving_max(data.q, 3, +2.5)");
-        assertInvalid("moving_min(data.q, 3, -data.x)", "must be a constant");
+        assertInvalid("moving_min(data.q, 3, -data.x)", "must be known when the model loads");
         assertInvalid("moving_sum(data.q, -3, 0)", "positive integer");
     }
 
@@ -654,9 +663,9 @@ class FunctionExpressionValidatorTest {
     @DisplayName("moving_*_years rejects a non-literal window length (state is sized at model load)")
     void testMovingYearsNonLiteralNRejected() {
         assertInvalid("moving_sum_years(data.q, data.n, 7)",
-                "window length (2nd argument) must be a constant");
+                "window length (2nd argument) must be known when the model loads");
         assertInvalid("moving_sum_years(data.q, const.n, 7)",
-                "window length (2nd argument) must be a constant");
+                "window length (2nd argument) must be known when the model loads");
     }
 
     @Test
@@ -671,7 +680,7 @@ class FunctionExpressionValidatorTest {
     @DisplayName("moving_*_years rejects a wy_month that is non-literal or outside [1,12]")
     void testMovingYearsWyMonthRejected() {
         assertInvalid("moving_sum_years(data.q, 3, data.month)",
-                "water year month (3rd argument) must be a constant");
+                "water year month (3rd argument) must be known when the model loads");
         assertInvalid("moving_sum_years(data.q, 3, 0)", "water year month (3rd argument) must be an integer between 1 and 12");
         assertInvalid("moving_sum_years(data.q, 3, 13)", "water year month (3rd argument) must be an integer between 1 and 12");
         assertInvalid("moving_sum_years(data.q, 3, 6.5)", "water year month (3rd argument) must be an integer between 1 and 12");
@@ -702,9 +711,9 @@ class FunctionExpressionValidatorTest {
     @Test
     @DisplayName("moving_*_months / moving_*_days reject a non-literal n (state is sized at model load)")
     void testMovingPeriodicNonLiteralNRejected() {
-        assertInvalid("moving_sum_months(data.q, data.n)", "window length (2nd argument) must be a constant");
-        assertInvalid("moving_sum_months(data.q, const.n)", "window length (2nd argument) must be a constant");
-        assertInvalid("moving_sum_days(data.q, data.n)", "window length (2nd argument) must be a constant");
+        assertInvalid("moving_sum_months(data.q, data.n)", "window length (2nd argument) must be known when the model loads");
+        assertInvalid("moving_sum_months(data.q, const.n)", "window length (2nd argument) must be known when the model loads");
+        assertInvalid("moving_sum_days(data.q, data.n)", "window length (2nd argument) must be known when the model loads");
     }
 
     @Test

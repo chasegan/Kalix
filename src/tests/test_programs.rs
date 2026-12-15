@@ -500,3 +500,97 @@ fn test_local_cannot_shadow_stateful_or_reserved() {
             "'{}' error should mention '{}', got: {}", value, needle, err);
     }
 }
+
+/// A local whose expression folds to a number becomes that number at each use,
+/// and its statement is dropped.
+#[test]
+fn test_known_locals_fold() {
+    for (expression, value) in [("{ a = 34; b = 2; a + b }", 36.0),
+                                ("{ a = 2; A * a * a }", 8.0),
+                                ("{ a = 1; a = a + 1; a = a * 10; a }", 20.0),
+                                ("{ scale = 1000 / 8; half = scale / 2; half }", 62.5)] {
+        let mut dc = cache_with_x(&[3.0]);
+        let input = DynamicInput::from_string(expression, &mut dc, true, None).unwrap();
+        let DynamicInput::Program { program, .. } = &input else { panic!("{expression}: {input:?}") };
+        let program = format!("{program:?}");
+        assert!(program.contains("stmts: []"), "{expression}: {program}");
+        assert!(program.contains(&format!("result: Constant {{ value: {value:?} }}")), "{expression}: {program}");
+    }
+}
+
+/// A local stops being known when it is assigned something that is read during
+/// the run, and can become known again.
+#[test]
+fn test_a_reassigned_local_takes_its_latest_value() {
+    for (expression, value) in [("{ a = 1; b = a; a = a + data.x; a * 10 + b }", 41.0),
+                                ("{ a = data.x; b = a; a = 5; a * 10 + b }", 53.0),
+                                ("{ a = 1; a = data.x; a = 2; a = a + data.x; a }", 5.0),
+                                ("{ a = data.x; b = a * 2; a * 10 + b }", 36.0),
+                                ("{ d = nan; max(d, data.x) }", 3.0), ("{ d = inf; min(-d, data.x) }", f64::NEG_INFINITY)] {
+        let mut dc = cache_with_x(&[3.0]);
+        let input = DynamicInput::from_string(expression, &mut dc, true, None).unwrap();
+        dc.set_current_step(0);
+        assert_eq!(input.get_value(&mut dc), value, "{expression}");
+    }
+}
+
+/// A call inside an `if` or a short-circuit operand assigns its result on both
+/// sides, so the result is not known even when each side gives a number.
+#[test]
+fn test_a_result_that_depends_on_the_side_taken_is_not_known() {
+    for (expression, values) in [("if(data.x > 2, fn.scaled(3), 7)", [7.0, 30.0]),
+                                 ("if(data.x > 2, 7, fn.scaled(3))", [30.0, 7.0]),
+                                 ("if(data.x > 2, fn.scaled(3), fn.scaled(4))", [40.0, 30.0]),
+                                 ("data.x > 2 && fn.scaled(3)", [0.0, 1.0]),
+                                 ("data.x > 2 || fn.scaled(0)", [0.0, 1.0])] {
+        let mut dc = cache_with_x(&[1.0, 3.0]);
+        dc.fns.parse_and_insert("scaled(v)", "{ k = 10; v * k }").unwrap();
+        let input = DynamicInput::from_string(expression, &mut dc, true, None).unwrap();
+        for (step, value) in values.into_iter().enumerate() {
+            dc.set_current_step(step);
+            assert_eq!(input.get_value(&mut dc), value, "{expression} at step {step}");
+        }
+    }
+}
+
+/// A window length may be a local or a function argument that is known at load.
+#[test]
+fn test_a_known_local_can_be_a_window_length() {
+    for expression in ["{ n = 2; moving_sum(data.x, n, 0) }", "{ half = 1; moving_sum(data.x, half * 2, half - 1) }",
+                       "fn.total(data.x, 2)", "fn.total(data.x, 4 / 2)", "if(data.x > 0, fn.total(data.x, 2), 0)",
+                       "fn.outer(data.x, 2)", "fn.bumped(data.x, 1)", "if(data.x > 0, fn.bumped(data.x, 1), 0)",
+                       "if(data.x < 0, 0, fn.bumped(data.x, 1))", "if(data.x > 0, if(data.x < 0, 0, fn.bumped(data.x, 1)), 0)"] {
+        let mut dc = cache_with_x(&[1.0, 3.0, 5.0]);
+        dc.fns.parse_and_insert("total(v, n)", "moving_sum(v, n, 0)").unwrap();
+        dc.fns.parse_and_insert("outer(v, n)", "fn.total(v, n)").unwrap();
+        dc.fns.parse_and_insert("bumped(v, n)", "{ n = n + 1; moving_sum(v, n, 0) }").unwrap();
+        let input = DynamicInput::from_string(expression, &mut dc, true, None).unwrap();
+        for (step, value) in [1.0, 4.0, 8.0].into_iter().enumerate() {
+            dc.set_current_step(step);
+            assert_eq!(input.get_value(&mut dc), value, "{expression} at step {step}");
+        }
+    }
+    for expression in ["{ n = data.x; moving_sum(data.x, n, 0) }", "{ n = 2; n = data.x; moving_sum(data.x, n, 0) }",
+                       "fn.total(data.x, data.x)", "fn.total(data.x, const.n)"] {
+        let mut dc = cache_with_x(&[1.0]);
+        dc.constants.set_value("const.n", 2.0);
+        dc.fns.parse_and_insert("total(v, n)", "moving_sum(v, n, 0)").unwrap();
+        let error = DynamicInput::from_string(expression, &mut dc, true, None).unwrap_err();
+        assert!(error.contains("must be known when the model loads"), "{expression}: {error}");
+    }
+}
+
+/// Inside a short-circuit operand, a local that its function assigns twice is still known.
+#[test]
+fn test_a_reassigned_local_in_a_short_circuit_operand_is_known() {
+    for (expression, values) in [("data.x > 2 && fn.bumped(data.x, 1)", [0.0, 1.0]),
+                                 ("data.x > 2 || fn.bumped(data.x, 1)", [1.0, 1.0])] {
+        let mut dc = cache_with_x(&[1.0, 3.0]);
+        dc.fns.parse_and_insert("bumped(v, n)", "{ n = n + 1; moving_sum(v, n, 0) }").unwrap();
+        let input = DynamicInput::from_string(expression, &mut dc, true, None).unwrap();
+        for (step, value) in values.into_iter().enumerate() {
+            dc.set_current_step(step);
+            assert_eq!(input.get_value(&mut dc), value, "{expression} at step {step}");
+        }
+    }
+}

@@ -741,8 +741,10 @@ public class FunctionExpressionValidator {
         private final Tokenizer tokenizer;
         private final ValidationContext context;
         Token current;
-        /** How many tokens consumed so far read the model, so are not literal arithmetic. */
+        /** How many tokens consumed so far read the model, so are not known when it loads. */
         private int tokensReadingTheModel;
+        /** The locals whose latest value reads the model. */
+        private final Set<Name> localsReadingTheModel = new HashSet<>();
         private final List<Token> lookaheadBuffer = new ArrayList<>();
 
         /** Non-null while validating a program block or fn body: the bare
@@ -764,7 +766,7 @@ public class FunctionExpressionValidator {
         }
 
         private void advance() throws ParseException {
-            if (!isLiteralArithmetic(current)) {
+            if (!mayBeKnownAtLoad(current)) {
                 tokensReadingTheModel++;
             }
             if (!lookaheadBuffer.isEmpty()) {
@@ -776,12 +778,17 @@ public class FunctionExpressionValidator {
 
         /**
          * Whether this token can stand in an argument that the engine works out when the model
-         * loads. A table lookup or an fn call may or may not, so the engine is left to report it.
+         * loads. A table lookup, an fn call or a parameter may or may not, so the engine is left to
+         * report it.
          */
-        private static boolean isLiteralArithmetic(Token token) {
+        private boolean mayBeKnownAtLoad(Token token) {
             return switch (token.type) {
                 case NUMBER, OPERATOR, LPAREN, RPAREN, COMMA, TABLE_REF, FN_REF -> true;
-                case IDENT -> ExpressionLanguage.isPureFunction(Name.fold(token.value));
+                case IDENT -> {
+                    String name = Name.fold(token.value);
+                    yield ExpressionLanguage.isPureFunction(name) || ExpressionLanguage.reservedTier(name) == null
+                            && !localsReadingTheModel.contains(Name.of(name));
+                }
                 default -> false;
             };
         }
@@ -869,8 +876,14 @@ public class FunctionExpressionValidator {
                     }
                     advance(); // name
                     advance(); // =
+                    int before = tokensReadingTheModel;
                     parseExpression(errors);
                     programLocals.add(Name.of(name));
+                    if (tokensReadingTheModel == before) {
+                        localsReadingTheModel.remove(Name.of(name));
+                    } else {
+                        localsReadingTheModel.add(Name.of(name));
+                    }
                     if (!consumeStatementTerminator(errors, "assignment to '" + name + "'")) {
                         return;
                     }
@@ -1209,11 +1222,15 @@ public class FunctionExpressionValidator {
             }
             advance(); // consume '('
 
+            // The function may not use an argument that reads the model, so the call may
+            // still come to a number.
+            int before = tokensReadingTheModel;
             int argCount = 0;
             if (current.type != TokenType.RPAREN) {
                 argCount = parseArgumentList(null, errors);
             }
             expect(TokenType.RPAREN, errors);
+            tokensReadingTheModel = before;
 
             // Validate existence and arity against the shared [fn] registry.
             if (fnName != null && context.getModel() != null) {
@@ -1388,21 +1405,21 @@ public class FunctionExpressionValidator {
             }
 
             // moving_*(x, n, default): the window (arg 2) and default (arg 3) must
-            // be literals or arithmetic on them — the engine sizes and pre-fills
-            // the window state at model load. The window must be a positive
+            // be known at load — the engine sizes and pre-fills the window state
+            // at model load. The window must be a positive
             // integer. *_since functions carry no such constraint.
             if (ExpressionLanguage.isMovingWindowFunction(funcName) && argCount == 3) {
                 Double window = argLiterals.get(1).value();
                 if (!argLiterals.get(1).isConstant()) {
-                    errors.add(funcName + "'s window (2nd argument) must be a constant"
-                            + " — state is sized at model load");
+                    errors.add(funcName + "'s window (2nd argument) must be known when the model loads,"
+                            + " so it cannot read const.*, data or results");
                 } else if (window != null && !isPositiveInteger(window)) {
                     errors.add(funcName + "'s window (2nd argument) must be a positive integer, but got "
                             + trimNumber(window));
                 }
                 if (!argLiterals.get(2).isConstant()) {
-                    errors.add(funcName + "'s default (3rd argument) must be a constant"
-                            + " — state is sized at model load");
+                    errors.add(funcName + "'s default (3rd argument) must be known when the model loads,"
+                            + " so it cannot read const.*, data or results");
                 }
             }
 
@@ -1414,16 +1431,16 @@ public class FunctionExpressionValidator {
             if (ExpressionLanguage.isAnnualWindowFunction(funcName) && argCount == 3) {
                 Double nYears = argLiterals.get(1).value();
                 if (!argLiterals.get(1).isConstant()) {
-                    errors.add(funcName + "'s window length (2nd argument) must be a constant"
-                            + " — state is sized at model load");
+                    errors.add(funcName + "'s window length (2nd argument) must be known when the model loads,"
+                            + " so it cannot read const.*, data or results");
                 } else if (nYears != null && !isPositiveInteger(nYears)) {
                     errors.add(funcName + "'s window length (2nd argument) must be a positive"
                             + " integer, but got " + trimNumber(nYears));
                 }
                 Double wyMonth = argLiterals.get(2).value();
                 if (!argLiterals.get(2).isConstant()) {
-                    errors.add(funcName + "'s water year month (3rd argument) must be a constant"
-                            + " — state is sized at model load");
+                    errors.add(funcName + "'s water year month (3rd argument) must be known when the model loads,"
+                            + " so it cannot read const.*, data or results");
                 } else if (wyMonth != null && (wyMonth != Math.floor(wyMonth) || wyMonth < 1 || wyMonth > 12)) {
                     errors.add(funcName + "'s water year month (3rd argument) must be an"
                             + " integer between 1 and 12, but got " + trimNumber(wyMonth));
@@ -1436,8 +1453,8 @@ public class FunctionExpressionValidator {
             if (ExpressionLanguage.isPeriodicWindowFunction(funcName) && argCount == 2) {
                 Double n = argLiterals.get(1).value();
                 if (!argLiterals.get(1).isConstant()) {
-                    errors.add(funcName + "'s window length (2nd argument) must be a constant"
-                            + " — state is sized at model load");
+                    errors.add(funcName + "'s window length (2nd argument) must be known when the model loads,"
+                            + " so it cannot read const.*, data or results");
                 } else if (n != null && !isPositiveInteger(n)) {
                     errors.add(funcName + "'s window length (2nd argument) must be a positive"
                             + " integer, but got " + trimNumber(n));
@@ -1475,8 +1492,8 @@ public class FunctionExpressionValidator {
         }
 
         /**
-         * What the engine knows of an argument when the model loads. It is constant if it
-         * reads nothing from the model. The value is given only for a bare literal; the
+         * What the engine knows of an argument when the model loads. It is constant if the
+         * linter sees nothing in it that reads the model. The value is given only for a bare literal; the
          * linter does no arithmetic, so otherwise it is null and the engine checks it.
          */
         private record ConstantArg(boolean isConstant, Double value) {}
