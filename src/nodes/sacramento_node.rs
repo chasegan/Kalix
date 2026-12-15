@@ -1,4 +1,4 @@
-use super::{recorder, single_outlet_node_impls, Node};
+use super::{check_catchment_area, recorder, single_outlet_node_impls, Node};
 use super::rainfall_weights::RainfallWeightHandler;
 use crate::model_inputs::DynamicInput;
 use crate::hydrology::rainfall_runoff::sacramento::Sacramento;
@@ -82,10 +82,7 @@ impl Node for SacramentoNode {
         // DynamicInput fields are already initialized during parsing
 
         // Checks
-        if self.area_km2 < 0.0 {
-            let message = format!("Error in node '{}'. Catchment area cannot be negative, but was {}.", self.name, self.area_km2);
-            return Err(message);
-        }
+        check_catchment_area(&self.name, self.area_km2)?;
 
         // Initialize result recorders
         self.recorder_idx_usflow = recorder(data_cache, &self.name, "usflow");

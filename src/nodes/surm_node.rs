@@ -1,4 +1,4 @@
-use super::{recorder, single_outlet_node_impls, Node};
+use super::{check_catchment_area, recorder, single_outlet_node_impls, Node};
 use super::rainfall_weights::RainfallWeightHandler;
 use crate::hydrology::rainfall_runoff::surm::Surm;
 use crate::model_inputs::DynamicInput;
@@ -88,10 +88,7 @@ impl Node for SurmNode {
         // DynamicInput fields are already initialized during parsing
 
         // Checks
-        if self.area_km2 < 0.0 {
-            let message = format!("Error in node '{}'. Catchment area cannot be negative, but was {}.", self.name, self.area_km2);
-            return Err(message);
-        }
+        check_catchment_area(&self.name, self.area_km2)?;
         if let Err(message) = self.surm_model.validate_params() {
             return Err(format!("Error in node '{}'. {}", self.name, message));
         }

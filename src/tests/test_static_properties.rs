@@ -499,3 +499,29 @@ fn loss_and_splitter_with_tables() -> (crate::nodes::loss_node::LossNode, crate:
     splitter.splitter_table = table();
     (loss, splitter)
 }
+
+/// Every rainfall-runoff node refuses an area that is negative or `nan` before the
+/// first timestep, and names the node (ADR-0034 §2, §3). An infinite area is not refused.
+#[test]
+fn test_rainfall_runoff_nodes_refuse_a_negative_or_nan_area() {
+    for (node_type, extra) in [("gr4j", "params = 350, 0, 90, 1.7"),
+                               ("gr4jsg", "tmax = 20\ntmin = 10"),
+                               ("awbm", "params = 0.134, 0.433, 7, 70, 150, 0.35, 0.95, 0.35"),
+                               ("surm", "params = 0, 1, 97, 360, 0.5, 79, 1, 0.5, 0"),
+                               ("sacramento", "")] {
+        let run = |area: &str| {
+            let ini = format!("[kalix]\nstart = 2000-01-01\nend = 2000-01-03\n\n[node.c]\ntype = {node_type}\n\
+                               loc = 0, 0\narea = {area}\nrain = 5\nevap = 1\n{extra}\n\n[outputs]\nnode.c.dsflow\n");
+            let mut model = IniModelIO::read_model_string(&ini).unwrap_or_else(|e| panic!("{node_type}: {e}"));
+            model.configure().and_then(|_| model.run())
+        };
+        for (area, message) in [("nan", "Error in node 'c'. Catchment area must be a number, but was nan."),
+                                ("-165", "Error in node 'c'. Catchment area cannot be negative, but was -165.")] {
+            let err = run(area).expect_err(&format!("{node_type} with area {area} should be refused"));
+            assert!(err.contains(message), "{node_type}: {err}");
+        }
+        for area in ["0", "165", "inf"] {
+            run(area).unwrap_or_else(|e| panic!("{node_type} with area {area}: {e}"));
+        }
+    }
+}
