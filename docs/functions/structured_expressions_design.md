@@ -419,7 +419,8 @@ first step, every run, deterministically. No additional phase rules needed.
   reserved (array indexing, deferred §12) — a parse error for now.
 - **Locals** lower to integer slots in a per-input, pre-sized value frame —
   the same resolve-names-to-indices-at-load move the data cache already
-  uses. No hash lookups, no allocation per step (`ADR-0004 §3`).
+  uses. A local that comes to a number becomes that number instead. No hash
+  lookups, no allocation per step (`ADR-0004 §3`).
 - **Window/`*_since` state** lives in a pre-sized state arena, one region
   per stateful call instance (post-inlining), allocated at load and reset at
   run start. The hot-path signature grows a `&mut` state argument (or the

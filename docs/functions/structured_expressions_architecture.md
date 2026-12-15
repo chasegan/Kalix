@@ -156,7 +156,7 @@ which §5 advances; the tree keeps only the read node.
 
 The `sim.new_*` flags are `SimContext` fields (§8).
 
-Locals are resolved to slots **at lowering**, names discarded — the same
+Locals are resolved to slots, or to numbers (§1), **at lowering**, names discarded — the same
 resolve-once move as `data_variable_map`. Name resolution order inside a
 program: locals (declared above the use, this program only) → existing
 namespace rules. Shadowing a builtin function name is a load error with a

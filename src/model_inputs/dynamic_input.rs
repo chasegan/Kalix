@@ -26,7 +26,7 @@
 //! This allows simulations to continue running even with problematic data, while making
 //! issues clearly visible in the output. Check for NaN/∞ in results to detect problems.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use crate::data_management::data_cache::DataCache;
 use crate::functions::{parse_function, EvaluationConfig, VariableContext};
@@ -2096,28 +2096,27 @@ impl DynamicInput {
             }
         }
 
-        // Each assigned name: how many statements assign it, and whether one of
-        // them is in a Cond. With both, its value can depend on the side taken.
-        struct Assigned { count: usize, in_cond: bool }
-        fn collect_assigned(stmts: &[Stmt], in_cond: bool, assigned: &mut HashMap<String, Assigned>) {
+        // Every assigned name, and the names that a Cond assigns on both sides.
+        // The value of those depends on the side taken, so it is never known.
+        fn collect_assigned(stmts: &[Stmt], two_sided: &mut HashSet<String>) -> HashSet<String> {
+            let mut assigned = HashSet::new();
             for stmt in stmts {
                 match stmt {
-                    Stmt::Assign { name, .. } => {
-                        let entry = assigned.entry(name.to_lowercase())
-                            .or_insert(Assigned { count: 0, in_cond: false });
-                        entry.count += 1;
-                        entry.in_cond |= in_cond;
-                    }
+                    Stmt::Assign { name, .. } => { assigned.insert(name.to_lowercase()); }
                     Stmt::Assert { .. } => {}
                     Stmt::Cond { then_stmts, else_stmts, .. } => {
-                        collect_assigned(then_stmts, true, assigned);
-                        collect_assigned(else_stmts, true, assigned);
+                        let in_then = collect_assigned(then_stmts, two_sided);
+                        let in_else = collect_assigned(else_stmts, two_sided);
+                        two_sided.extend(in_then.intersection(&in_else).cloned());
+                        assigned.extend(in_then);
+                        assigned.extend(in_else);
                     }
                 }
             }
+            assigned
         }
-        let mut assigned = HashMap::new();
-        collect_assigned(&program.stmts, false, &mut assigned);
+        let mut two_sided = HashSet::new();
+        let assigned = collect_assigned(&program.stmts, &mut two_sided);
         // Split borrows for the lowering section: stateful calls allocate in
         // the arena while table lookups resolve against the registry.
         let DataCache { expr_state, tables, needs_calendar_flags, .. } = data_cache;
@@ -2136,7 +2135,7 @@ impl DynamicInput {
             constant_variable_map: &'c HashMap<String, usize>,
             static_variable_map: &'c HashMap<String, usize>,
             locals: HashMap<String, LocalBinding>,
-            assigned: &'c HashMap<String, Assigned>,
+            two_sided: &'c HashSet<String>,
             slots: HashMap<String, usize>,
             frame_offset: usize,
             assert_meta: Vec<String>,
@@ -2158,11 +2157,12 @@ impl DynamicInput {
                             expr, ctx.data_variable_map, ctx.constant_variable_map, ctx.static_variable_map, 
                             &ctx.locals, expr_state, &mut stateful, tables)?;
                         let name = name.to_lowercase();
-                        let Assigned { count, in_cond } = &ctx.assigned[&name];
-                        let varies_by_side = *in_cond && *count > 1;
-                        if let (OptimizedExpressionNode::Constant { value }, false) = (&lowered, varies_by_side) {
-                            ctx.locals.insert(name, LocalBinding::Known(*value));
-                            continue;
+                        match lowered {
+                            OptimizedExpressionNode::Constant { value } if !ctx.two_sided.contains(&name) => {
+                                ctx.locals.insert(name, LocalBinding::Known(value));
+                                continue;
+                            }
+                            _ => {}
                         }
                         let next = ctx.frame_offset + ctx.slots.len();
                         let slot = *ctx.slots.entry(name.clone()).or_insert(next);
@@ -2216,7 +2216,7 @@ impl DynamicInput {
             // program locals is possible) — self.* then resolves through the
             // ordinary locals-first lookup.
             locals: self_bindings(self_map),
-            assigned: &assigned,
+            two_sided: &two_sided,
             slots: HashMap::new(),
             frame_offset,
             assert_meta: Vec::new(),
@@ -2638,7 +2638,7 @@ fn lower_function_call(
 
 /// Extract a load-time constant from a lowered argument, or explain why not.
 /// The stateful builtins require their window length, element default and
-/// latch init to be literals, or arithmetic on literals: state is sized and pre-filled at load (bounded
+/// latch init to fold to a number: state is sized and pre-filled at load (bounded
 /// cost known at load — the language's governing rule).
 fn constant_arg(args: &[OptimizedExpressionNode], idx: usize, func: &str, what: &str) -> Result<f64, String> {
     match &args[idx] {
