@@ -318,7 +318,8 @@ prev = var.accounting.headroom[-1, 0.0]
 - Names are not case sensitive, whether you call them or define them
   (functions, parameters, var blocks and keys)
 
-- Nothing you name may collide with an inbuilt function, a temporal function,
-  or a reserved word (`assert`, `this`, `self`, `nan`, `inf`) — the load error names the clash
+- A local variable, a function or a parameter cannot take the name of an inbuilt
+  function, a temporal function or a reserved word (`assert`, `this`, `self`,
+  `nan`, `inf`). The load error names the clash.
 
 [Referencing Input Data](referencing-input-data.md)[Referencing Model Results](referencing-model-results.md)[Simulation Context Vars](simulation-context-vars.md)[Constants](constants.md)[Tables](tables.md)
