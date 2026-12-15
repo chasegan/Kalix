@@ -166,7 +166,7 @@ public class ValidationUtils {
         }
 
         for (INIModelParser.ListEntry entry : model.getOutputReferenceEntries()) {
-            if (!outputPattern.matcher(entry.text()).matches()) {
+            if (isWellFormedOutput(entry) && !outputPattern.matcher(entry.text()).matches()) {
                 result.addIssue(entry.lineNumber(),
                               "Invalid output reference format: " + entry.text(),
                               rule.getSeverity(), "invalid_output_reference");
@@ -174,18 +174,24 @@ public class ValidationUtils {
         }
     }
 
-    /** The layout of an {@code [outputs]} entry, the one thing about it that the engine refuses (ADR-0017 §3). */
+    /** The layout of an {@code [outputs]} entry. The engine refuses a badly formed one (ADR-0017 §3). */
     private static void validateOutputFormat(INIModelParser.ParsedModel model, LinterSchema schema, ValidationResult result) {
+        // A custom schema may predate the rule
         ValidationRule rule = schema.getValidationRule("output_format");
-        if (rule == null || !rule.isEnabled()) return;
+        if (rule != null && !rule.isEnabled()) return;
+        ValidationRule.Severity severity = rule != null ? rule.getSeverity() : ValidationRule.Severity.ERROR;
 
         for (INIModelParser.ListEntry entry : model.getOutputReferenceEntries()) {
-            if (!DOTTED_OUTPUT_PATTERN.matcher(entry.text()).matches()) {
+            if (!isWellFormedOutput(entry)) {
                 result.addIssue(entry.lineNumber(), "Invalid output reference format: " + entry.text()
                         + " (two or more parts of letters, digits and '_', separated by dots)",
-                    rule.getSeverity(), "invalid_output_reference");
+                    severity, "invalid_output_reference");
             }
         }
+    }
+
+    private static boolean isWellFormedOutput(INIModelParser.ListEntry entry) {
+        return DOTTED_OUTPUT_PATTERN.matcher(entry.text()).matches();
     }
 
     /**
@@ -206,7 +212,7 @@ public class ValidationUtils {
             int line = entry.lineNumber();
 
             // validateOutputFormat reports these
-            if (!DOTTED_OUTPUT_PATTERN.matcher(outputRef).matches()) {
+            if (!isWellFormedOutput(entry)) {
                 continue;
             }
 
@@ -356,8 +362,7 @@ public class ValidationUtils {
      * Validate an accounting series reference in {@code [outputs]}:
      * {@code acc.<account or group>.<field>} or {@code ras.<name>.fired}.
      * Account names are not resolvable here (they live in the [acc.*] tables,
-     * which the linter does not parse), so this checks shape and field name;
-     * the engine catches unknown names at load.
+     * which the linter does not parse), so this checks shape and field name.
      */
     private static void validateAccountingOutputReference(String outputRef, int line, INIModelParser.ParsedModel model,
                                                           ValidationResult result, ValidationRule rule) {
