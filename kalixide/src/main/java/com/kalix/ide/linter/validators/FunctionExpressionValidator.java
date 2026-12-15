@@ -586,7 +586,7 @@ public class FunctionExpressionValidator {
             }
 
             // nan and inf are numbers
-            if (ExpressionLanguage.isNumberWord(firstSegment)) {
+            if (ExpressionLanguage.numberWord(firstSegment) != null) {
                 return new Token(TokenType.NUMBER, firstSegment, start);
             }
 
@@ -837,7 +837,7 @@ public class FunctionExpressionValidator {
 
                 // name = expression; - local assignment (bare names only). nan and inf
                 // are numbers, and the guard below reports them as reserved.
-                if ((current.type == TokenType.IDENT || ExpressionLanguage.isNumberWord(current.value))
+                if ((current.type == TokenType.IDENT || ExpressionLanguage.numberWord(current.value) != null)
                         && peek().type == TokenType.OPERATOR
                         && peek().value.equals("=")) {
                     String name = current.value;
@@ -1501,8 +1501,12 @@ public class FunctionExpressionValidator {
             // literal that's two tokens ahead of `current`.
             TokenType next = peekAt(offset).type;
             if (next == TokenType.COMMA || next == TokenType.RPAREN) {
+                ExpressionLanguage.NumberWord word = ExpressionLanguage.numberWord(numberToken.value);
+                if (word != null) {
+                    return sign * word.value();
+                }
                 try {
-                    return sign * ExpressionLanguage.parseNumber(numberToken.value);
+                    return sign * Double.parseDouble(numberToken.value);
                 } catch (NumberFormatException ignored) {
                     return null;
                 }

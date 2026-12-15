@@ -1,5 +1,7 @@
 package com.kalix.ide.language;
 
+import com.kalix.ide.utils.Name;
+
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -31,8 +33,11 @@ import java.util.regex.Pattern;
  *   <li>{@code FnSectionValidator} — the {@code [fn]} name/param reservation
  *       check uses {@link #reservedTier(String)}; the bare-name rule uses
  *       {@link #BARE_NAME}.</li>
- *   <li>{@code KalixCompletionProvider} — builtin and sim-variable completions
- *       derive from {@link #BUILTINS} and {@link #SIM_VARIABLES}.</li>
+ *   <li>{@code KalixCompletionProvider} — builtin, sim-variable and number-word completions
+ *       derive from {@link #BUILTINS}, {@link #SIM_VARIABLES} and
+ *       {@link #NUMBER_WORDS}.</li>
+ *   <li>{@code ObjectiveConfigPanel} — the words an objective expression can use
+ *       beside its term names.</li>
  * </ul>
  *
  * <h2>Checklist for adding a builtin (keep this current — mirror of the one atop
@@ -194,7 +199,7 @@ public final class ExpressionLanguage {
     /** A word that is a number, such as {@code nan}. */
     public record NumberWord(String name, double value, String description) {}
 
-    /** The words that are numbers, matched in any case. Mirrors the engine's {@code number_word}. */
+    /** The words that are numbers. */
     public static final List<NumberWord> NUMBER_WORDS = List.of(
             new NumberWord("nan", Double.NaN, "nan - a missing value"),
             new NumberWord("inf", Double.POSITIVE_INFINITY, "inf - infinity")
@@ -314,24 +319,15 @@ public final class ExpressionLanguage {
         return null;
     }
 
-    /** True if this word is a number, such as {@code nan}, in any case. */
-    public static boolean isNumberWord(String word) {
-        return NUMBER_WORDS.stream().anyMatch(w -> w.name().equalsIgnoreCase(word));
-    }
-
-    /**
-     * The value of a numeric literal as an expression writes it: digits, or one of the
-     * {@link #NUMBER_WORDS}.
-     *
-     * @throws NumberFormatException if the text is neither
-     */
-    public static double parseNumber(String text) {
-        for (NumberWord word : NUMBER_WORDS) {
-            if (word.name().equalsIgnoreCase(text)) {
-                return word.value();
+    /** The number word this is, in any case, or null. Mirrors the engine's {@code number_word}. */
+    public static NumberWord numberWord(String word) {
+        String lower = Name.fold(word);
+        for (NumberWord numberWord : NUMBER_WORDS) {
+            if (numberWord.name().equals(lower)) {
+                return numberWord;
             }
         }
-        return Double.parseDouble(text);
+        return null;
     }
 
     /** True if the string satisfies the strict bare-name rule. */

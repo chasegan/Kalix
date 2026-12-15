@@ -466,7 +466,7 @@ class FunctionExpressionValidatorTest {
     @DisplayName("nan and inf are numbers, in any case, as the engine reads them")
     void testNanAndInfAreNumbers() {
         for (String valid : List.of("nan", "INF", "-inf", "if(data.x < 10, 0, inf)", "infill(data.x, NaN)",
-                "min(inf, data.x)", "data.x[-1, inf]", "moving_max(data.x, 3, -inf)", "moving_sum(data.x, 3, nan)",
+                "min(inf, data.x)", "data.x[-1, inf]", "moving_max(data.x, 3, -INF)", "const.inf + 1", "moving_sum(data.x, 3, nan)",
                 "{ cap = inf; min(data.x, cap) }")) {
             assertValid(valid);
         }
