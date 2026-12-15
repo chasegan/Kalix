@@ -10,6 +10,13 @@ evap = 5.0
 rain = 2.5
 ```
 
+`nan` is a missing value and `inf` is infinity. Both are numbers, matched in any
+case, and an expression can use them wherever it can use a number:
+
+```ini
+pump = if(data.river_csv.by_name.level > 2, inf, 10)
+```
+
 ### Data References
 ```ini
 evap = data.climate.by_date.evaporation
@@ -263,7 +270,7 @@ NaN, exactly like plain `moving_sum`: a genuine gap in a raw series should
 make that water year's total suspect, not silently vanish.
 
 This asymmetry matters for a common pattern: gating a value to only count
-once per period, via `if(cond, x, NAN)` — the *only* way to express "only
+once per period, via `if(cond, x, nan)` — the *only* way to express "only
 this branch counts" in this language. Feed that straight into
 `moving_max_years`/`min` and it works, because NaN is exactly what those
 suppress. Feed it straight into `moving_sum_years` and the first
@@ -275,7 +282,7 @@ substitution inside a plain `moving_mean` would be counted in the average, so
 state the fill deliberately:
 
 ```ini
-daily_total = if(sim.new_day, moving_sum_days(node.gauge_1.dsflow, 1), 0.0 / 0.0)
+daily_total = if(sim.new_day, moving_sum_days(node.gauge_1.dsflow, 1), nan)
 peak_daily_total_wy = moving_max_years(daily_total, 5, const.wy_month)
 sum_daily_totals_wy = moving_sum_years(infill(daily_total, 0), 5, const.wy_month)
 ```

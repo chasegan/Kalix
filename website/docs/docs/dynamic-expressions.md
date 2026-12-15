@@ -17,6 +17,22 @@ evap = 5.0
 rain = 2.5
 ```
 
+#### Missing and infinite values
+
+`nan` is a missing value and `inf` is infinity. Both are numbers, and an
+expression can use them wherever it can use a number:
+
+```ini
+# No pump limit while the river is high
+pump = if(data.river_csv.by_name.level > 2, inf, 10)
+
+# No value on any day but the first of the month
+monthly_reading = if(sim.day == 1, data.gauge_csv.by_name.flow, nan)
+```
+
+They are matched in any case. Kalix does not check every value that it is given,
+so a `nan` can carry through to the results.
+
 #### Data References
 
 ```ini
@@ -242,14 +258,12 @@ NaN — a NaN input never disturbs the tracked extremum, matching plain
 `moving_min`/`max`. `moving_sum_years` (and the monthly/daily sums) still
 **poison** on NaN, like plain `moving_sum`: a real gap in the data should
 make that year's total suspect, not vanish quietly. This matters if you build a value with
-`if(cond, x, 0.0 / 0.0)` to make it count only on certain steps (the usual
-way to say "only this branch counts" in a side-effect-free expression
-language, since there's no bare `nan` literal outside the `[offset,
-default]` position) — that composes straight into `moving_max_years`, but
-needs `infill(..., 0)` to compose into `moving_sum_years`. `infill` substitutes the value rather than dropping the element, so the fill is stated at the call site:
+`if(cond, x, nan)` to make it count only on certain steps. That composes
+straight into `moving_max_years`, but needs `infill(..., 0)` to compose into
+`moving_sum_years`. `infill` substitutes the value rather than dropping the element, so the fill is stated at the call site:
 
 ```ini
-daily_total = if(sim.new_day, moving_sum_days(node.gauge_1.dsflow, 1), 0.0 / 0.0)
+daily_total = if(sim.new_day, moving_sum_days(node.gauge_1.dsflow, 1), nan)
 peak_daily_total_wy = moving_max_years(daily_total, 5, 7)
 sum_daily_totals_wy = moving_sum_years(infill(daily_total, 0), 5, 7)
 ```
@@ -305,6 +319,6 @@ prev = var.accounting.headroom[-1, 0.0]
   (functions, parameters, var blocks and keys)
 
 - Nothing you name may collide with an inbuilt function, a temporal function,
-  or a reserved word (`assert`, `this`) — the load error names the clash
+  or a reserved word (`assert`, `this`, `self`, `nan`, `inf`) — the load error names the clash
 
 [Referencing Input Data](referencing-input-data.md)[Referencing Model Results](referencing-model-results.md)[Simulation Context Vars](simulation-context-vars.md)[Constants](constants.md)[Tables](tables.md)
