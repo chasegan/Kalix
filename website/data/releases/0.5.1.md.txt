@@ -21,7 +21,7 @@ pip: "pip install kalix==0.5.1"
 - A `data.*` reference that matches nothing is refused with the names it could have used. An unclosed quote in a CSV header is reported as one.
 - **Breaking:** A node table whose first row starts with a sign or a decimal point (`-2.5`, `.5`) keeps that row. It used to be dropped, so results can change. See [Tables](https://kalix.org/docs/conventions/#tables).
 - **Breaking:** An optimisation setting that Kalix cannot read, such as `n_threads = four`, is refused. See [Optimisation from the CLI](https://kalix.org/tutorials/12-optimisation-cli/).
-- Faster expressions: the parts of an expression that use only numbers, constants and fixed node properties are computed once per run. Models that scale numbers by a constant gain the most.
+- Faster runs for models whose expressions combine constants, such as `const.a * 2`.
 - IDE:
     - The linter, map and editor read the model in any case, and renaming a node or input alias updates every spelling of it.
     - Completions offer the column names Kalix reads from a data file. See [CSV files](https://kalix.org/docs/input-data/#csv-files).
