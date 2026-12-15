@@ -49,7 +49,9 @@ Chosen option: **2**.
 3. **Where the linter cannot tell, it reports nothing.** The engine reports the
    problem when the model loads.
 4. **A warning may flag a model that runs.** It points at something that is
-   probably a mistake, such as a misspelt name that the engine ignores.
+   probably a mistake. For example, the engine runs a model whose `[outputs]`
+   entry matches nothing, and records nothing for that entry
+   ([ADR-0017](0017-resolve-references-at-load.md) §4).
 5. **A missed error is an improvement to consider, not a bug.** It is worth
    adding when the check is cheap and the mistake is common.
 
@@ -100,17 +102,14 @@ moving_mean's window length must be a positive integer, got 2.5
   `CaseForgivingLintRulesTest` pin expressions and values that the engine
   accepts as free of errors. No test yet compares the linter with the engine
   over the models in the repository.
-- §1, §3, §4 and §5: **Advisory.** Reviewers of a new lint error ask for the
+- §4: **Held by test** for `[outputs]`, by
+  `anOutputIsAnErrorForItsLayoutAndAWarningForNamingNothing`
+  (`CaseForgivingLintRulesTest`).
+- §1, §3 and §5: **Advisory.** Reviewers of a new lint error ask for the
   engine's refusal that it mirrors.
 
-Three false errors are known:
-
-- The linter refuses `loc = nan, 0`.
-- It refuses repeated signs such as `--3`.
-- It reports an `[outputs]` entry that matches nothing as an error. The engine
-  runs that model and records nothing for the entry
-  ([ADR-0017](0017-resolve-references-at-load.md) §4), so §4 above makes this a
-  warning.
+Two false errors are known. The linter refuses `loc = nan, 0`, and it refuses
+repeated signs such as `--3`.
 
 ## Links and references
 
