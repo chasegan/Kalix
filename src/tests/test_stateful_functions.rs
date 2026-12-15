@@ -557,6 +557,8 @@ fn test_load_errors() {
     // Zero and non-integer window lengths.
     expect_load_err("moving_sum(data.x, 0, 0)", "positive integer");
     expect_load_err("moving_sum(data.x, 2.5, 0)", "positive integer");
+    expect_load_err("moving_sum(data.x, 5 / 2, 0)", "positive integer");
+    expect_load_err("moving_sum(data.x, const.n, 0)", "must be a constant");
     // Wrong arity for moving_* (needs exactly 3).
     expect_load_err("moving_sum(data.x, 3)", "expects 3 arguments");
     expect_load_err("moving_sum(data.x, 3, 0, 1)", "expects 3 arguments");
@@ -1024,7 +1026,9 @@ node.calc.inflow
 fn test_moving_default_accepts_signed_literal() {
     let mut dc = DataCache::new();
     dc.get_or_add_new_series("data.x", true);
-    for expr in ["moving_min(data.x, 3, -1)", "moving_max(data.x, 3, +2.5)", "moving_sum(data.x, 3, -0.5)"] {
+    for expr in ["moving_min(data.x, 3, -1)", "moving_max(data.x, 3, +2.5)", "moving_sum(data.x, 3, -0.5)",
+                 "moving_sum(data.x, 4 * 7, 1 / 2)", "moving_sum_years(data.x, 1 + 1, 3 + 4)",
+                 "latch(data.x, data.x > 1, 18.6 * 1000 / 86.4)"] {
         assert!(DynamicInput::from_string(expr, &mut dc, false, None).is_ok(),
             "'{}' should lower (signed literal default)", expr);
     }

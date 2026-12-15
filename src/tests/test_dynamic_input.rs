@@ -1578,13 +1578,60 @@ fn test_what_changes_within_a_run_is_not_a_run_constant() {
 /// A constant part is found in every position of an `if` and of each operation.
 #[test]
 fn test_run_constants_are_found_in_every_position() {
-    for (expression, count) in [("if(1 + 1, data.x, data.x)", 1), ("if(data.x, 1 + 1, data.x)", 1),
-                                ("if(data.x, data.x, 1 + 1)", 1), ("pow(1 + 1, data.x)", 1),
-                                ("pow(data.x, 1 + 1)", 1), ("max(1 + 1, data.x, 2 + 2)", 2),
-                                ("sqrt(data.x + (1 + 1))", 1)] {
+    for (expression, count) in [("if(const.a + 1, data.x, data.x)", 1), ("if(data.x, const.a + 1, data.x)", 1),
+                                ("if(data.x, data.x, const.a + 1)", 1), ("pow(const.a + 1, data.x)", 1),
+                                ("pow(data.x, const.a + 1)", 1), ("max(const.a + 1, data.x, const.a + 2)", 2),
+                                ("sqrt(data.x + (const.a + 1))", 1)] {
         let mut data_cache = cache_with_x(&[3.0]);
+        data_cache.constants.set_value("const.a", 1.0);
         DynamicInput::from_string(expression, &mut data_cache, true, None).unwrap();
         assert_eq!(data_cache.run_constant_count(), count, "{expression}");
+    }
+}
+
+/// An operation on literals alone is replaced by its value when the model loads.
+#[test]
+fn test_literals_fold_at_load() {
+    for (expression, value) in [("44.3 * 1000 / 86.4", 44.3 * 1000.0 / 86.4), ("-(2 ^ 3)", -8.0),
+                                ("max(1, 2 + 2, 3)", 4.0), ("if(1 > 2, 5, sqrt(49))", 7.0),
+                                ("clamp(12, 0, 3 * 3)", 9.0), ("0 / 0", f64::NAN)] {
+        let mut data_cache = cache_with_x(&[3.0]);
+        let input = DynamicInput::from_string(&format!("data.x + ({expression})"), &mut data_cache, true, None).unwrap();
+        let DynamicInput::Function { optimised_ast: OptimizedExpressionNode::BinaryOp { right, .. }, .. } = &input else {
+            panic!("{expression}: {input:?}");
+        };
+        let OptimizedExpressionNode::Constant { value: folded } = **right else { panic!("{expression}: {right:?}") };
+        assert!(folded == value || (folded.is_nan() && value.is_nan()), "{expression}: {folded}");
+        assert_eq!(data_cache.run_constant_count(), 0, "{expression}");
+    }
+}
+
+/// Literals fold inside a `{ }` block and in the input of a stateful call, where
+/// run constants are not looked for.
+#[test]
+fn test_literals_fold_in_blocks_and_stateful_calls() {
+    for expression in ["{ a = data.x * (2 * 3); a + (4 - 1) }", "latch(data.x * (2 * 3) + (4 - 1), 1, 0)"] {
+        let mut data_cache = cache_with_x(&[3.0]);
+        let input = DynamicInput::from_string(expression, &mut data_cache, true, None).unwrap();
+        let tree = format!("{input:?}");
+        let tree = &tree[tree.find("OptimizedProgram").or(tree.find("optimised_ast")).unwrap()..];
+        assert!(tree.contains("value: 6.0") && tree.contains("value: 3.0"), "{tree}");
+        assert!(!tree.contains("value: 2.0") && !tree.contains("value: 4.0"), "{tree}");
+        data_cache.set_current_step(0);
+        assert_eq!(input.get_value(&mut data_cache), 21.0, "{expression}");
+    }
+}
+
+/// `month_at` reads the clock, so it does not fold; nor does anything that reads a
+/// series or a constant.
+#[test]
+fn test_what_reads_the_run_does_not_fold() {
+    for expression in ["month_at(3) + 1", "if(1, 2, data.x)", "1 || data.x", "const.a * 2"] {
+        let mut data_cache = cache_with_x(&[3.0]);
+        data_cache.constants.set_value("const.a", 1.0);
+        let input = DynamicInput::from_string(expression, &mut data_cache, true, None).unwrap();
+        assert!(!matches!(input, DynamicInput::Function { optimised_ast: OptimizedExpressionNode::Constant { .. }, .. }),
+            "{expression}: {input:?}");
     }
 }
 

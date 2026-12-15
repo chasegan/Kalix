@@ -646,6 +646,22 @@ impl OptimizedExpressionNode {
         self.for_each_child(&mut |c| c.validate_reads(data_cache));
     }
 
+    /// The value in place of an operation on literals alone, such as `1000 / 86.4`.
+    /// The operands have been folded already, so one level is looked at.
+    /// `evaluate` gives the value, so results do not change.
+    fn fold_literals(self) -> Self {
+        let (mut has_operands, mut all_literal) = (false, true);
+        self.for_each_child(&mut |c| {
+            has_operands = true;
+            all_literal = all_literal && matches!(c, Self::Constant { .. });
+        });
+        if has_operands && all_literal && self.is_run_constant() {
+            Self::Constant { value: self.evaluate(&DataCache::new()) }
+        } else {
+            self
+        }
+    }
+
     /// Transform an ExpressionNode to an OptimizedExpressionNode by resolving variables to indices.
     ///
     /// `locals` maps program-local names (lowercased) to their absolute arena
@@ -762,7 +778,7 @@ impl OptimizedExpressionNode {
                     left: Box::new(left_opt),
                     op: *op,
                     right: Box::new(right_opt),
-                })
+                }.fold_literals())
             }
             ExpressionNode::UnaryOp { op, operand } => {
                 let operand_opt = Self::from_expression_node(operand, data_variable_map, constant_variable_map, static_variable_map, locals, arena, stateful, tables)?;
@@ -770,7 +786,7 @@ impl OptimizedExpressionNode {
                 Ok(OptimizedExpressionNode::UnaryOp {
                     op: *op,
                     operand: Box::new(operand_opt),
-                })
+                }.fold_literals())
             }
             ExpressionNode::FunctionCall { func, args } => {
                 let args_opt: Result<Vec<_>, String> = args
@@ -778,7 +794,7 @@ impl OptimizedExpressionNode {
                     .map(|arg| Self::from_expression_node(arg, data_variable_map, constant_variable_map, static_variable_map, locals, arena, stateful, tables))
                     .collect();
 
-                lower_function_call(func, args_opt?, arena, stateful, tables)
+                Ok(lower_function_call(func, args_opt?, arena, stateful, tables)?.fold_literals())
             }
         }
     }
@@ -2590,7 +2606,7 @@ fn lower_function_call(
             let hi = args.pop().unwrap();
             let lo = args.pop().unwrap();
             let x = args.pop().unwrap();
-            let inner = OptimizedExpressionNode::Fold { op: FoldOp::Max, args: vec![x, lo] };
+            let inner = OptimizedExpressionNode::Fold { op: FoldOp::Max, args: vec![x, lo] }.fold_literals();
             Ok(OptimizedExpressionNode::Fold { op: FoldOp::Min, args: vec![inner, hi] })
         }
         // All single-argument built-ins were handled above.
@@ -2600,7 +2616,7 @@ fn lower_function_call(
 
 /// Extract a load-time constant from a lowered argument, or explain why not.
 /// The stateful builtins require their window length, element default and
-/// latch init to be literals: state is sized and pre-filled at load (bounded
+/// latch init to be literals, or arithmetic on literals: state is sized and pre-filled at load (bounded
 /// cost known at load — the language's governing rule).
 fn constant_arg(args: &[OptimizedExpressionNode], idx: usize, func: &str, what: &str) -> Result<f64, String> {
     match &args[idx] {

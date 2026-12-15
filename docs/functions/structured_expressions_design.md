@@ -41,7 +41,8 @@ evaluate every timestep, infallible and allocation-free on the hot path*
 
 > **Every program's execution cost is bounded and known at model load.**
 
-Concretely: no loops, no recursion, window lengths are literals, locals
+Concretely: no loops, no recursion, window lengths are literals (or
+arithmetic on literals, which folds at load), locals
 compile to slots in a pre-sized frame, window state lives in a pre-sized
 arena. Nothing a modeller can type is slow, and nothing can fail at step
 10⁶ that could not be rejected at load.

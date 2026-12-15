@@ -211,8 +211,8 @@ still updates, so its value depends only on the series it watches, never on
 which branches past evaluations took.
 
 **Moving windows** — `moving_sum(x, n, default)` and friends compute over the
-last `n` steps. `n` and `default` must be plain numbers (state is sized when
-the model loads): `default` pre-fills the window, so the statistic is
+last `n` steps. `n` and `default` must be numbers, or arithmetic on
+numbers such as `4 * 7` (state is sized when the model loads): `default` pre-fills the window, so the statistic is
 well-defined from the very first step.
 
 ```ini
