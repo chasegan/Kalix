@@ -286,9 +286,10 @@ pub enum OptimizedExpressionNode {
         arg: Box<OptimizedExpressionNode>,
     },
 
-    /// A program-local variable, resolved at lowering to an absolute slot in
-    /// the DataCache expression-state arena. Same cost class as
-    /// ConstantReference: one indexed read.
+    /// A program-local variable, a RAS `self.*` value or a run constant,
+    /// resolved at lowering to an absolute slot in the DataCache
+    /// expression-state arena. Same cost class as ConstantReference: one
+    /// indexed read.
     Local {
         slot: usize,
     },
@@ -552,6 +553,76 @@ impl OptimizedExpressionNode {
         }
     }
 
+    /// Visit the direct children, in tree order.
+    fn for_each_child(&self, f: &mut impl FnMut(&Self)) {
+        match self {
+            Self::Constant { .. } | Self::ConstantReference { .. }
+            | Self::StaticPropertyReference { .. } | Self::SimContext { .. }
+            | Self::Local { .. } | Self::DataCacheReference { .. }
+            | Self::DataCacheReferenceWithOffset { .. }
+            // Their sampled inputs are in the owner's StatefulNode list.
+            | Self::MovingWindow { .. } | Self::StateSlot { .. } => {}
+            Self::BinaryOp { left: a, right: b, .. } | Self::Func2 { a, b, .. }
+            | Self::Lookup2D { col_key: a, row_key: b, .. }
+            | Self::Lookup2DBilinear { col_key: a, row_key: b, .. } => { f(a); f(b); }
+            Self::UnaryOp { operand: a, .. } | Self::Func1 { arg: a, .. }
+            | Self::Lookup1D { arg: a, .. } | Self::CalendarAt { arg: a, .. } => f(a),
+            Self::If { cond, then_branch, else_branch } => { f(cond); f(then_branch); f(else_branch); }
+            Self::Fold { args, .. } => args.iter().for_each(f),
+        }
+    }
+
+    /// As `for_each_child`, for rewriting the tree.
+    fn for_each_child_mut(&mut self, f: &mut impl FnMut(&mut Self)) {
+        match self {
+            Self::Constant { .. } | Self::ConstantReference { .. }
+            | Self::StaticPropertyReference { .. } | Self::SimContext { .. }
+            | Self::Local { .. } | Self::DataCacheReference { .. }
+            | Self::DataCacheReferenceWithOffset { .. }
+            | Self::MovingWindow { .. } | Self::StateSlot { .. } => {}
+            Self::BinaryOp { left: a, right: b, .. } | Self::Func2 { a, b, .. }
+            | Self::Lookup2D { col_key: a, row_key: b, .. }
+            | Self::Lookup2DBilinear { col_key: a, row_key: b, .. } => { f(a); f(b); }
+            Self::UnaryOp { operand: a, .. } | Self::Func1 { arg: a, .. }
+            | Self::Lookup1D { arg: a, .. } | Self::CalendarAt { arg: a, .. } => f(a),
+            Self::If { cond, then_branch, else_branch } => { f(cond); f(then_branch); f(else_branch); }
+            Self::Fold { args, .. } => args.iter_mut().for_each(f),
+        }
+    }
+
+    /// Fixed for the whole run: reads only literals, `const.*` and static
+    /// properties. An exact 2D lookup is refused because a missing column
+    /// panics, and the run might never have evaluated it.
+    fn is_run_constant(&self) -> bool {
+        match self {
+            Self::DataCacheReference { .. } | Self::DataCacheReferenceWithOffset { .. }
+            | Self::SimContext { .. } | Self::CalendarAt { .. } | Self::Local { .. }
+            | Self::MovingWindow { .. } | Self::StateSlot { .. } | Self::Lookup2D { .. } => false,
+            // Named, not `_`: a new kind must be placed here before it compiles
+            Self::Constant { .. } | Self::ConstantReference { .. }
+            | Self::StaticPropertyReference { .. } | Self::BinaryOp { .. } | Self::UnaryOp { .. }
+            | Self::Func1 { .. } | Self::Func2 { .. } | Self::If { .. } | Self::Fold { .. }
+            | Self::Lookup1D { .. } | Self::Lookup2DBilinear { .. } => {
+                let mut all = true;
+                self.for_each_child(&mut |c| all = all && c.is_run_constant());
+                all
+            }
+        }
+    }
+
+    /// Move each largest run-constant subtree into the cache's run-start list
+    /// and read its value from an arena slot instead. Single reads stay.
+    fn hoist_run_constants(&mut self, data_cache: &mut DataCache) {
+        let single_read = matches!(self, Self::Constant { .. }
+            | Self::ConstantReference { .. } | Self::StaticPropertyReference { .. });
+        if !single_read && self.is_run_constant() {
+            let subtree = std::mem::replace(self, Self::Local { slot: 0 });
+            *self = Self::Local { slot: data_cache.add_run_constant(subtree) };
+        } else {
+            self.for_each_child_mut(&mut |c| c.hoist_run_constants(data_cache));
+        }
+    }
+
     /// Visit every zero-offset DataCache reference in the expression and perform
     /// the checked read, regardless of which branches evaluation would take.
     ///
@@ -567,56 +638,27 @@ impl OptimizedExpressionNode {
     #[cold]
     #[inline(never)]
     pub fn validate_reads(&self, data_cache: &DataCache) {
-        match self {
-            OptimizedExpressionNode::Constant { .. }
-            | OptimizedExpressionNode::ConstantReference { .. }
-            | OptimizedExpressionNode::StaticPropertyReference { .. }
-            | OptimizedExpressionNode::SimContext { .. }
-            | OptimizedExpressionNode::Local { .. }
-            // Stateful reads have no children; their sampled inputs are
-            // validated through the owner's StatefulNode list.
-            | OptimizedExpressionNode::MovingWindow { .. }
-            | OptimizedExpressionNode::StateSlot { .. }
-            | OptimizedExpressionNode::DataCacheReferenceWithOffset { .. } => {}
+        if let Self::DataCacheReference { cache_index } = self {
+            // The checked read panics with the series name if no value
+            // exists yet; the value itself is discarded.
+            data_cache.get_current_value(*cache_index);
+        }
+        self.for_each_child(&mut |c| c.validate_reads(data_cache));
+    }
 
-            OptimizedExpressionNode::DataCacheReference { cache_index } => {
-                // The checked read panics with the series name if no value
-                // exists yet; the value itself is discarded.
-                data_cache.get_current_value(*cache_index);
-            }
-
-            OptimizedExpressionNode::BinaryOp { left, right, .. } => {
-                left.validate_reads(data_cache);
-                right.validate_reads(data_cache);
-            }
-            OptimizedExpressionNode::UnaryOp { operand, .. } => {
-                operand.validate_reads(data_cache);
-            }
-            OptimizedExpressionNode::Func1 { arg, .. } => arg.validate_reads(data_cache),
-            OptimizedExpressionNode::Func2 { a, b, .. } => {
-                a.validate_reads(data_cache);
-                b.validate_reads(data_cache);
-            }
-            OptimizedExpressionNode::If { cond, then_branch, else_branch } => {
-                cond.validate_reads(data_cache);
-                then_branch.validate_reads(data_cache);
-                else_branch.validate_reads(data_cache);
-            }
-            OptimizedExpressionNode::Fold { args, .. } => {
-                for arg in args {
-                    arg.validate_reads(data_cache);
-                }
-            }
-            OptimizedExpressionNode::Lookup1D { arg, .. } => arg.validate_reads(data_cache),
-            OptimizedExpressionNode::Lookup2D { col_key, row_key, .. } => {
-                col_key.validate_reads(data_cache);
-                row_key.validate_reads(data_cache);
-            }
-            OptimizedExpressionNode::Lookup2DBilinear { col_key, row_key, .. } => {
-                col_key.validate_reads(data_cache);
-                row_key.validate_reads(data_cache);
-            }
-            OptimizedExpressionNode::CalendarAt { arg, .. } => arg.validate_reads(data_cache),
+    /// The value in place of an operation on literals alone, such as `1000 / 86.4`.
+    /// The operands have been folded already, so one level is looked at.
+    /// `evaluate` gives the value, so results do not change.
+    fn fold_literals(self) -> Self {
+        let (mut has_operands, mut all_literal) = (false, true);
+        self.for_each_child(&mut |c| {
+            has_operands = true;
+            all_literal = all_literal && matches!(c, Self::Constant { .. });
+        });
+        if has_operands && all_literal && self.is_run_constant() {
+            Self::Constant { value: self.evaluate(&DataCache::new()) }
+        } else {
+            self
         }
     }
 
@@ -736,7 +778,7 @@ impl OptimizedExpressionNode {
                     left: Box::new(left_opt),
                     op: *op,
                     right: Box::new(right_opt),
-                })
+                }.fold_literals())
             }
             ExpressionNode::UnaryOp { op, operand } => {
                 let operand_opt = Self::from_expression_node(operand, data_variable_map, constant_variable_map, static_variable_map, locals, arena, stateful, tables)?;
@@ -744,7 +786,7 @@ impl OptimizedExpressionNode {
                 Ok(OptimizedExpressionNode::UnaryOp {
                     op: *op,
                     operand: Box::new(operand_opt),
-                })
+                }.fold_literals())
             }
             ExpressionNode::FunctionCall { func, args } => {
                 let args_opt: Result<Vec<_>, String> = args
@@ -752,7 +794,7 @@ impl OptimizedExpressionNode {
                     .map(|arg| Self::from_expression_node(arg, data_variable_map, constant_variable_map, static_variable_map, locals, arena, stateful, tables))
                     .collect();
 
-                lower_function_call(func, args_opt?, arena, stateful, tables)
+                Ok(lower_function_call(func, args_opt?, arena, stateful, tables)?.fold_literals())
             }
         }
     }
@@ -1895,7 +1937,7 @@ impl DynamicInput {
     ) -> Result<Self, String> {
         let DataCache { expr_state, tables, needs_calendar_flags, .. } = data_cache;
         let mut stateful = Vec::new();
-        let optimised_ast = transform_to_optimised_ast(
+        let mut optimised_ast = transform_to_optimised_ast(
             parsed, data_variable_map, constant_variable_map, static_variable_map, 
             expr_state, &mut stateful, tables, self_map)?;
         if !*needs_calendar_flags
@@ -1912,6 +1954,7 @@ impl DynamicInput {
                 guard,
             })
         } else {
+            optimised_ast.hoist_run_constants(data_cache);
             Ok(DynamicInput::Function {
                 expression: trimmed.to_string(),
                 optimised_ast,
@@ -2158,7 +2201,7 @@ impl DynamicInput {
         let assert_meta = ctx.assert_meta.into_boxed_slice();
 
         let mut result_stateful = Vec::new();
-        let result = OptimizedExpressionNode::from_expression_node(
+        let mut result = OptimizedExpressionNode::from_expression_node(
             &program.result, &data_variable_map, &constant_variable_map, &static_variable_map, &locals,
             expr_state, &mut result_stateful, tables)?;
         let result_stateful = result_stateful.into_boxed_slice();
@@ -2187,6 +2230,7 @@ impl DynamicInput {
                     guard,
                 }
             } else {
+                result.hoist_run_constants(data_cache);
                 DynamicInput::Function {
                     expression: original.to_string(),
                     optimised_ast: result,
@@ -2376,44 +2420,11 @@ impl DynamicInput {
 /// once per input at load, so update_current_timestamp only computes the
 /// flags for models that use them (a measured per-step cost otherwise).
 fn uses_calendar_flags(node: &OptimizedExpressionNode) -> bool {
-    match node {
-        OptimizedExpressionNode::SimContext { field } => matches!(
-            field,
-            SimField::NewDay | SimField::NewMonth | SimField::NewYear
-        ),
-        OptimizedExpressionNode::Constant { .. }
-        | OptimizedExpressionNode::DataCacheReference { .. }
-        | OptimizedExpressionNode::DataCacheReferenceWithOffset { .. }
-        | OptimizedExpressionNode::ConstantReference { .. }
-        | OptimizedExpressionNode::StaticPropertyReference { .. }
-        | OptimizedExpressionNode::Local { .. } => false,
-        // Stateful reads: the calendar dependence lives on the owner's
-        // StatefulNode list (see stateful_use_calendar_flags).
-        OptimizedExpressionNode::MovingWindow { .. }
-        | OptimizedExpressionNode::StateSlot { .. } => false,
-        OptimizedExpressionNode::BinaryOp { left, right, .. } => {
-            uses_calendar_flags(left) || uses_calendar_flags(right)
-        }
-        OptimizedExpressionNode::UnaryOp { operand, .. } => uses_calendar_flags(operand),
-        OptimizedExpressionNode::Func1 { arg, .. } => uses_calendar_flags(arg),
-        OptimizedExpressionNode::Func2 { a, b, .. } => {
-            uses_calendar_flags(a) || uses_calendar_flags(b)
-        }
-        OptimizedExpressionNode::If { cond, then_branch, else_branch } => {
-            uses_calendar_flags(cond)
-                || uses_calendar_flags(then_branch)
-                || uses_calendar_flags(else_branch)
-        }
-        OptimizedExpressionNode::Fold { args, .. } => args.iter().any(uses_calendar_flags),
-        OptimizedExpressionNode::CalendarAt { arg, .. } => uses_calendar_flags(arg),
-        OptimizedExpressionNode::Lookup1D { arg, .. } => uses_calendar_flags(arg),
-        OptimizedExpressionNode::Lookup2D { col_key, row_key, .. } => {
-            uses_calendar_flags(col_key) || uses_calendar_flags(row_key)
-        }
-        OptimizedExpressionNode::Lookup2DBilinear { col_key, row_key, .. } => {
-            uses_calendar_flags(col_key) || uses_calendar_flags(row_key)
-        }
-    }
+    let mut uses = matches!(node, OptimizedExpressionNode::SimContext {
+        field: SimField::NewDay | SimField::NewMonth | SimField::NewYear
+    });
+    node.for_each_child(&mut |c| uses = uses || uses_calendar_flags(c));
+    uses
 }
 
 /// Does any statement (including nested Cond sides) carry stateful calls?
@@ -2595,7 +2606,7 @@ fn lower_function_call(
             let hi = args.pop().unwrap();
             let lo = args.pop().unwrap();
             let x = args.pop().unwrap();
-            let inner = OptimizedExpressionNode::Fold { op: FoldOp::Max, args: vec![x, lo] };
+            let inner = OptimizedExpressionNode::Fold { op: FoldOp::Max, args: vec![x, lo] }.fold_literals();
             Ok(OptimizedExpressionNode::Fold { op: FoldOp::Min, args: vec![inner, hi] })
         }
         // All single-argument built-ins were handled above.
@@ -2605,7 +2616,7 @@ fn lower_function_call(
 
 /// Extract a load-time constant from a lowered argument, or explain why not.
 /// The stateful builtins require their window length, element default and
-/// latch init to be literals: state is sized and pre-filled at load (bounded
+/// latch init to be literals, or arithmetic on literals: state is sized and pre-filled at load (bounded
 /// cost known at load — the language's governing rule).
 fn constant_arg(args: &[OptimizedExpressionNode], idx: usize, func: &str, what: &str) -> Result<f64, String> {
     match &args[idx] {

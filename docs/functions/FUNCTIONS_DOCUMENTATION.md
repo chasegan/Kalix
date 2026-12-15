@@ -190,8 +190,9 @@ of which branches past evaluations took.
 `moving_sum(x, n, default)`, `moving_mean(...)`, `moving_min(...)`,
 `moving_max(...)`
 
-One shared signature: `x` is any expression; `n` is a positive integer
-literal (state is sized at model load); `default` is the **element
+One shared signature: `x` is any expression; `n` is a positive integer,
+written as a number or as arithmetic on numbers such as `4 * 7` (state is sized
+at model load, so it cannot read `const.*`); `default` follows the same rule and is the **element
 default** — the window is pre-filled with it at run start, so the statistic
 is well-defined from step 0 and warms up from a stated assumption.
 
@@ -323,8 +324,8 @@ directly rather than forcing a hand-rolled ring via `[fn]`.
 
 Takes and returns the value of `x` on this time step if `condition` is truthy,
 and returns the previously sampled value of `x` otherwise. Until `condition`
-first fires the latch holds `init`, which must be a literal — the state is
-written at model load, exactly as a moving window's element default is.
+first fires the latch holds `init`, which must be a number or arithmetic
+on numbers — the state is written at model load, exactly as a moving window's element default is.
 
 ```ini
 # Recompute the seasonal allocation at the start of the water year, then

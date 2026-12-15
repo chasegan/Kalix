@@ -131,6 +131,22 @@ fn test_zero_arg_lowers_to_function() {
     assert_series(&got, &[2.0, 2.0, 2.0], "fn.two");
 }
 
+/// A2b. A zero-argument function body made of constants is computed once per run,
+/// like the same expression written out.
+#[test]
+fn test_constant_function_body_is_a_run_constant() {
+    let mut dc = cache_with_x(&[4.0]);
+    dc.constants.set_value("const.a", 2.0);
+    dc.fns.parse_and_insert("k()", "const.a * 3 + 1").unwrap();
+    let input = DynamicInput::from_string("fn.k() + data.x", &mut dc, true, None)
+        .expect("fn.k() + data.x should lower");
+    assert_eq!(dc.run_constant_count(), 1);
+    assert_eq!(input.get_value(&mut dc), 11.0);
+    dc.constants.set_value("const.a", 5.0);
+    dc.refresh_run_constants();
+    assert_eq!(input.get_value(&mut dc), 20.0);
+}
+
 /// A3. Hygiene: a block-body function's local `m` cannot collide with the
 /// caller's local `m`. Caller `{ m = 5; y = fn.addm(m); y + m }` with
 /// `addm(x) = { m = x + 1; m * 2 }` gives 17: inside the function m = 6, so

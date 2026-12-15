@@ -595,7 +595,20 @@ class FunctionExpressionValidatorTest {
     void testMovingNonLiteralWindowRejected() {
         assertInvalid("moving_mean(data.q, data.window, 0)", "window (2nd argument) must be a constant");
         assertInvalid("moving_mean(data.q, const.n, 0)", "window (2nd argument) must be a constant");
-        assertInvalid("moving_min(data.x, 2+3, 0)", "window (2nd argument) must be a constant");
+        assertInvalid("moving_min(data.x, 2 * data.n, 0)", "window (2nd argument) must be a constant");
+        assertInvalid("moving_min(data.x, month_at(1), 0)", "window (2nd argument) must be a constant");
+    }
+
+    @Test
+    @DisplayName("moving_* takes arithmetic on literals, which the engine works out at load")
+    void testMovingLiteralArithmeticAccepted() {
+        assertValid("moving_min(data.x, 2+3, 0)");
+        assertValid("moving_mean(data.x, 4 * 7, -(1 / 2))");
+        assertValid("moving_mean(data.x, max(3, round(7.2)), 0)");
+        assertValid("moving_sum_years(data.x, 1 + 1, 3 + 4)");
+        assertValid("moving_sum_months(data.x, (12))");
+        assertValid("moving_mean(moving_mean(data.x, 3, 0), 2 * 2, 0)");
+        assertInvalid("moving_mean(moving_mean(data.x, data.n, 0), 2 * 2, 0)", "window (2nd argument) must be a constant");
     }
 
     @Test
@@ -609,14 +622,10 @@ class FunctionExpressionValidatorTest {
     @DisplayName("moving_* rejects a non-literal default")
     void testMovingNonLiteralDefaultRejected() {
         assertInvalid("moving_mean(data.q, 3, data.d)", "default (3rd argument) must be a constant");
-        // The engine does not fold: a leading unary minus is not a bare literal.
-        // Signed literals fold at parse in the engine (July 2026), so a
-        // negative default is a genuine constant — and a signed non-literal
-        // expression is still rejected.
+        // A signed literal is a constant; a signed reference is not.
         assertValid("moving_min(data.q, 3, -1)");
         assertValid("moving_max(data.q, 3, +2.5)");
         assertInvalid("moving_min(data.q, 3, -data.x)", "must be a constant");
-        assertInvalid("moving_sum(data.q, -3 * 2, 0)", "must be a constant");
         assertInvalid("moving_sum(data.q, -3, 0)", "positive integer");
     }
 

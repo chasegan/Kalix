@@ -469,6 +469,23 @@ fn test_expression_2d_bilinear_lookup_advances_stateful_arguments() {
     assert_eq!(value, 1050.0);
 }
 
+/// An exact 2D lookup with no matching column panics, so one that the run never
+/// reaches must not be computed when the run starts. The bilinear form cannot miss.
+#[test]
+fn test_exact_2d_lookup_is_not_a_run_constant() {
+    let mut data_cache = cache_with_tables();
+    data_cache.constants.set_value("const.col", 99.0);
+    let input = DynamicInput::from_string(
+        "if(data.stage > -1000, 1, table.grid(const.col, 0))", &mut data_cache, true, None)
+        .expect("an unreachable missing column must not fail at load");
+    assert_eq!(data_cache.run_constant_count(), 0);
+    data_cache.set_current_step(0);
+    assert_eq!(input.get_value(&mut data_cache), 1.0);
+
+    DynamicInput::from_string("table.grid_bilinear(const.col, 0) + data.stage", &mut data_cache, true, None).unwrap();
+    assert_eq!(data_cache.run_constant_count(), 1);
+}
+
 #[test]
 fn test_expression_constant_argument_table_lookup() {
     // No variables at all: must not be folded away by the constant path,
