@@ -26,7 +26,7 @@ pip: "pip install kalix==0.5.1"
 - New! A moving window length can be arithmetic on numbers, such as `moving_mean(data.flow, 4 * 7, 0)`.
 - Faster runs for models whose expressions combine constants or numbers, such as `const.a * 2` or `1000 / 86.4`.
 - IDE:
-    - The linter reports an unknown node parameter as an error, and an output that matches nothing as a warning.
+    - The linter reports an unknown node parameter as an error, and an output of a missing node as a warning.
     - The linter, map and editor read the model in any case, and renaming a node or input alias updates every spelling of it.
     - Completions offer the column names Kalix reads from a data file. See [CSV files](https://kalix.org/docs/input-data/#csv-files).
     - Double-click a plot axis title to rename it. See [Interactions](https://kalix.org/docs/ide/#interactions).

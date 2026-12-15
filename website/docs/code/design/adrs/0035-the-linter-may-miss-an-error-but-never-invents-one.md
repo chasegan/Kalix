@@ -50,7 +50,7 @@ Chosen option: **2**.
    problem when the model loads.
 4. **A warning may flag a model that runs.** It points at something that is
    probably a mistake. For example, the engine runs a model whose `[outputs]`
-   entry matches nothing, and records nothing for that entry
+   entry names a missing node, and records nothing for that entry
    ([ADR-0017](0017-resolve-references-at-load.md) §4).
 5. **A missed error is an improvement to consider, not a bug.** It is worth
    adding when the check is cheap and the mistake is common.
@@ -93,23 +93,35 @@ The linter sees that the window length is arithmetic on numbers and reports
 nothing (§3). The engine refuses the model when it loads:
 
 ```text
-moving_mean's window length must be a positive integer, got 2.5
+Error on line N: moving_mean's window length must be a positive integer, got 2.5
 ```
 
 ## Enforcement
 
 - §2: **Partly held by test.** `FunctionExpressionValidatorTest` and
   `CaseForgivingLintRulesTest` pin expressions and values that the engine
-  accepts as free of errors. No test yet compares the linter with the engine
+  accepts as free of errors. They do not cover the cases listed below. Reviewers of
+  a new lint error ask for the engine's refusal that it mirrors. No test yet compares the linter with the engine
   over the models in the repository.
 - §4: **Held by test** for `[outputs]`, by
   `anOutputIsAnErrorForItsLayoutAndAWarningForNamingNothing`
   (`CaseForgivingLintRulesTest`).
-- §1, §3 and §5: **Advisory.** Reviewers of a new lint error ask for the
-  engine's refusal that it mirrors.
+- §1, §3 and §5: **Advisory.**
 
-Two false errors are known. The linter refuses `loc = nan, 0`, and it refuses
-repeated signs such as `--3`.
+The linter does not yet follow §2 everywhere. Each of these is an error in the
+linter, and the engine runs the model:
+
+- a node with no `loc`, or a rainfall-runoff node with no `area`, `rain`, `evap`
+  or `params`;
+- a model with no `[kalix]` section, whose dates come from its data;
+- a value outside a range that the engine does not check, such as
+  `initial_volume = -1` on a storage or `x = 2` on a routing node;
+- an `[fn]` function that is never called and has an error in its body;
+- `nan` or `inf` in `loc`, a repeated sign such as `--3` or `!!1`, and a stray
+  carriage return.
+
+Each one is either downgraded to a warning or dropped from the linter, or the
+engine starts to refuse it.
 
 ## Links and references
 
