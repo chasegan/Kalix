@@ -4,8 +4,8 @@ import com.kalix.ide.editor.search.AsyncMatchScanner;
 import com.kalix.ide.editor.search.MatchScan;
 import com.kalix.ide.editor.search.SearchQuery;
 
-import org.fife.ui.rsyntaxtextarea.DocumentRange;
 import org.fife.ui.rsyntaxtextarea.RSyntaxTextArea;
+import org.fife.ui.rtextarea.DocumentRange;
 import org.fife.ui.rtextarea.SearchContext;
 import org.fife.ui.rtextarea.SearchEngine;
 import org.fife.ui.rtextarea.SearchResult;

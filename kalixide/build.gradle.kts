@@ -50,8 +50,8 @@ dependencies {
     implementation("org.kordamp.ikonli:ikonli-fontawesome6-pack:12.4.0")
     
     // RSyntaxTextArea for enhanced text components
-    implementation("com.fifesoft:rsyntaxtextarea:3.5.4")
-    implementation("com.fifesoft:autocomplete:3.3.2")
+    implementation("com.fifesoft:rsyntaxtextarea:4.1.0")
+    implementation("com.fifesoft:autocomplete:4.0.0")
 
     // Diff utilities for model comparison
     implementation("io.github.java-diff-utils:java-diff-utils:4.18")
