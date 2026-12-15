@@ -597,7 +597,11 @@ impl OptimizedExpressionNode {
             Self::DataCacheReference { .. } | Self::DataCacheReferenceWithOffset { .. }
             | Self::SimContext { .. } | Self::CalendarAt { .. } | Self::Local { .. }
             | Self::MovingWindow { .. } | Self::StateSlot { .. } | Self::Lookup2D { .. } => false,
-            _ => {
+            // Named, not `_`: a new kind must be placed here before it compiles
+            Self::Constant { .. } | Self::ConstantReference { .. }
+            | Self::StaticPropertyReference { .. } | Self::BinaryOp { .. } | Self::UnaryOp { .. }
+            | Self::Func1 { .. } | Self::Func2 { .. } | Self::If { .. } | Self::Fold { .. }
+            | Self::Lookup1D { .. } | Self::Lookup2DBilinear { .. } => {
                 let mut all = true;
                 self.for_each_child(&mut |c| all = all && c.is_run_constant());
                 all
