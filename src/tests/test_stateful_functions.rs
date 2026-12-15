@@ -427,7 +427,7 @@ fn test_latch_matches_if_previous_value_idiom() {
 fn test_latch_arity_and_init_load_errors() {
     expect_load_err("latch(data.x, sim.new_month)", "expects 3 arguments");
     expect_load_err("latch(data.x, sim.new_month, 0, 1)", "expects 3 arguments");
-    expect_load_err("latch(data.x, sim.new_month, data.y)", "must be a constant");
+    expect_load_err("latch(data.x, sim.new_month, data.y)", "must be known when the model loads");
     // A signed literal is a literal (see the moving_* case below).
     let mut dc = cache_with_x(&[5.0]);
     assert!(DynamicInput::from_string("latch(data.x, 0, -1.5)", &mut dc, true, None).is_ok(),
@@ -553,12 +553,12 @@ fn expect_load_err(body: &str, needle: &str) {
 #[test]
 fn test_load_errors() {
     // Non-constant window length: state cannot be sized at load.
-    expect_load_err("moving_sum(data.x, data.y, 0)", "must be a constant");
+    expect_load_err("moving_sum(data.x, data.y, 0)", "must be known when the model loads");
     // Zero and non-integer window lengths.
     expect_load_err("moving_sum(data.x, 0, 0)", "positive integer");
     expect_load_err("moving_sum(data.x, 2.5, 0)", "positive integer");
     expect_load_err("moving_sum(data.x, 5 / 2, 0)", "positive integer");
-    expect_load_err("moving_sum(data.x, const.n, 0)", "must be a constant");
+    expect_load_err("moving_sum(data.x, const.n, 0)", "must be known when the model loads");
     // Wrong arity for moving_* (needs exactly 3).
     expect_load_err("moving_sum(data.x, 3)", "expects 3 arguments");
     expect_load_err("moving_sum(data.x, 3, 0, 1)", "expects 3 arguments");
@@ -1265,11 +1265,11 @@ fn test_moving_min_years_nan_suppressed() {
 fn test_moving_years_load_errors() {
     for name in ["moving_sum_years", "moving_min_years", "moving_max_years"] {
         // arg 2 is the window length (matching moving_*(x, n, default))...
-        expect_load_err(&format!("{}(data.x, data.y, 6)", name), "must be a constant");
+        expect_load_err(&format!("{}(data.x, data.y, 6)", name), "must be known when the model loads");
         expect_load_err(&format!("{}(data.x, 0, 6)", name), "positive integer");
         expect_load_err(&format!("{}(data.x, 2.5, 6)", name), "positive integer");
         // ...and arg 3 the water-year anchor month.
-        expect_load_err(&format!("{}(data.x, 2, data.y)", name), "must be a constant");
+        expect_load_err(&format!("{}(data.x, 2, data.y)", name), "must be known when the model loads");
         expect_load_err(&format!("{}(data.x, 2, 0)", name), "between 1 and 12");
         expect_load_err(&format!("{}(data.x, 2, 13)", name), "between 1 and 12");
         expect_load_err(&format!("{}(data.x, 2, 6.5)", name), "between 1 and 12");
@@ -1382,7 +1382,7 @@ fn test_moving_min_months_max_matches_bucket_oracle() {
 #[test]
 fn test_moving_months_load_errors() {
     for name in ["moving_sum_months", "moving_min_months", "moving_max_months"] {
-        expect_load_err(&format!("{}(data.x, data.y)", name), "must be a constant");
+        expect_load_err(&format!("{}(data.x, data.y)", name), "must be known when the model loads");
         expect_load_err(&format!("{}(data.x, 0)", name), "positive integer");
         expect_load_err(&format!("{}(data.x, 2.5)", name), "positive integer");
         expect_load_err(&format!("{}(data.x, 3, 1)", name), "expects 2 arguments");
@@ -1452,7 +1452,7 @@ fn test_moving_min_days_max_hand_computed() {
 #[test]
 fn test_moving_days_load_errors() {
     for name in ["moving_sum_days", "moving_min_days", "moving_max_days"] {
-        expect_load_err(&format!("{}(data.x, data.y)", name), "must be a constant");
+        expect_load_err(&format!("{}(data.x, data.y)", name), "must be known when the model loads");
         expect_load_err(&format!("{}(data.x, 0)", name), "positive integer");
         expect_load_err(&format!("{}(data.x, 2.5)", name), "positive integer");
         expect_load_err(&format!("{}(data.x, 3, 1)", name), "expects 2 arguments");

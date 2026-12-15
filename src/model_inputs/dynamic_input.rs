@@ -2644,7 +2644,7 @@ fn constant_arg(args: &[OptimizedExpressionNode], idx: usize, func: &str, what: 
     match &args[idx] {
         OptimizedExpressionNode::Constant { value } => Ok(*value),
         _ => Err(format!(
-            "{}'s {} must be a constant (state is sized and initialised at model load)",
+            "{}'s {} must be known when the model loads, so it cannot read const.*, data or results",
             func, what
         )),
     }

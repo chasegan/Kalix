@@ -1411,15 +1411,15 @@ public class FunctionExpressionValidator {
             if (ExpressionLanguage.isMovingWindowFunction(funcName) && argCount == 3) {
                 Double window = argLiterals.get(1).value();
                 if (!argLiterals.get(1).isConstant()) {
-                    errors.add(funcName + "'s window (2nd argument) must be a constant"
-                            + " — state is sized at model load");
+                    errors.add(funcName + "'s window (2nd argument) must be known when the model loads,"
+                            + " so it cannot read const.*, data or results");
                 } else if (window != null && !isPositiveInteger(window)) {
                     errors.add(funcName + "'s window (2nd argument) must be a positive integer, but got "
                             + trimNumber(window));
                 }
                 if (!argLiterals.get(2).isConstant()) {
-                    errors.add(funcName + "'s default (3rd argument) must be a constant"
-                            + " — state is sized at model load");
+                    errors.add(funcName + "'s default (3rd argument) must be known when the model loads,"
+                            + " so it cannot read const.*, data or results");
                 }
             }
 
@@ -1431,16 +1431,16 @@ public class FunctionExpressionValidator {
             if (ExpressionLanguage.isAnnualWindowFunction(funcName) && argCount == 3) {
                 Double nYears = argLiterals.get(1).value();
                 if (!argLiterals.get(1).isConstant()) {
-                    errors.add(funcName + "'s window length (2nd argument) must be a constant"
-                            + " — state is sized at model load");
+                    errors.add(funcName + "'s window length (2nd argument) must be known when the model loads,"
+                            + " so it cannot read const.*, data or results");
                 } else if (nYears != null && !isPositiveInteger(nYears)) {
                     errors.add(funcName + "'s window length (2nd argument) must be a positive"
                             + " integer, but got " + trimNumber(nYears));
                 }
                 Double wyMonth = argLiterals.get(2).value();
                 if (!argLiterals.get(2).isConstant()) {
-                    errors.add(funcName + "'s water year month (3rd argument) must be a constant"
-                            + " — state is sized at model load");
+                    errors.add(funcName + "'s water year month (3rd argument) must be known when the model loads,"
+                            + " so it cannot read const.*, data or results");
                 } else if (wyMonth != null && (wyMonth != Math.floor(wyMonth) || wyMonth < 1 || wyMonth > 12)) {
                     errors.add(funcName + "'s water year month (3rd argument) must be an"
                             + " integer between 1 and 12, but got " + trimNumber(wyMonth));
@@ -1453,8 +1453,8 @@ public class FunctionExpressionValidator {
             if (ExpressionLanguage.isPeriodicWindowFunction(funcName) && argCount == 2) {
                 Double n = argLiterals.get(1).value();
                 if (!argLiterals.get(1).isConstant()) {
-                    errors.add(funcName + "'s window length (2nd argument) must be a constant"
-                            + " — state is sized at model load");
+                    errors.add(funcName + "'s window length (2nd argument) must be known when the model loads,"
+                            + " so it cannot read const.*, data or results");
                 } else if (n != null && !isPositiveInteger(n)) {
                     errors.add(funcName + "'s window length (2nd argument) must be a positive"
                             + " integer, but got " + trimNumber(n));

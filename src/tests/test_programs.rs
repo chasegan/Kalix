@@ -576,7 +576,7 @@ fn test_a_known_local_can_be_a_window_length() {
         dc.constants.set_value("const.n", 2.0);
         dc.fns.parse_and_insert("total(v, n)", "moving_sum(v, n, 0)").unwrap();
         let error = DynamicInput::from_string(expression, &mut dc, true, None).unwrap_err();
-        assert!(error.contains("must be a constant"), "{expression}: {error}");
+        assert!(error.contains("must be known when the model loads"), "{expression}: {error}");
     }
 }
 
