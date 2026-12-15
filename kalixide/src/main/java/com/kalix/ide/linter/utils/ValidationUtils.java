@@ -145,6 +145,8 @@ public class ValidationUtils {
      */
     public static void validateOutputReferencesWithSchema(INIModelParser.ParsedModel model,
                                                         LinterSchema schema, ValidationResult result) {
+        validateOutputFormat(model, schema, result);
+
         ValidationRule rule = schema.getValidationRule("output_references");
         if (rule == null || !rule.isEnabled()) return;
 
@@ -164,12 +166,32 @@ public class ValidationUtils {
         }
 
         for (INIModelParser.ListEntry entry : model.getOutputReferenceEntries()) {
-            if (!outputPattern.matcher(entry.text()).matches()) {
+            if (isWellFormedOutput(entry) && !outputPattern.matcher(entry.text()).matches()) {
                 result.addIssue(entry.lineNumber(),
                               "Invalid output reference format: " + entry.text(),
                               rule.getSeverity(), "invalid_output_reference");
             }
         }
+    }
+
+    /** The layout of an {@code [outputs]} entry. The engine refuses a badly formed one (ADR-0017 §3). */
+    private static void validateOutputFormat(INIModelParser.ParsedModel model, LinterSchema schema, ValidationResult result) {
+        // A custom schema may predate the rule
+        ValidationRule rule = schema.getValidationRule("output_format");
+        if (rule != null && !rule.isEnabled()) return;
+        ValidationRule.Severity severity = rule != null ? rule.getSeverity() : ValidationRule.Severity.ERROR;
+
+        for (INIModelParser.ListEntry entry : model.getOutputReferenceEntries()) {
+            if (!isWellFormedOutput(entry)) {
+                result.addIssue(entry.lineNumber(), "Invalid output reference format: " + entry.text()
+                        + " (two or more parts of letters, digits and '_', separated by dots)",
+                    severity, "invalid_output_reference");
+            }
+        }
+    }
+
+    private static boolean isWellFormedOutput(INIModelParser.ListEntry entry) {
+        return DOTTED_OUTPUT_PATTERN.matcher(entry.text()).matches();
     }
 
     /**
@@ -189,6 +211,11 @@ public class ValidationUtils {
             String outputRef = IniSyntax.fold(written);
             int line = entry.lineNumber();
 
+            // validateOutputFormat reports these
+            if (!isWellFormedOutput(entry)) {
+                continue;
+            }
+
             // A var series (var.<block>.<key>, a series written by a [var.*]
             // block) is recordable in [outputs] just like a node output.
             if (outputRef.startsWith("var.")) {
@@ -203,14 +230,9 @@ public class ValidationUtils {
                 continue;
             }
 
-            // Input series are recordable, and the engine accepts and ignores a const. entry:
-            // only their layout is checked here, as the engine does (it resolves data. at load)
+            // Input series are recordable (the engine resolves data. at load), and the engine
+            // accepts and ignores a const. entry
             if (outputRef.startsWith("data.") || outputRef.startsWith("const.")) {
-                if (!DOTTED_OUTPUT_PATTERN.matcher(outputRef).matches()) {
-                    result.addIssue(line, "Invalid output reference format: " + written
-                            + " (each part is letters, digits and '_', separated by dots)",
-                        rule.getSeverity(), "invalid_output_reference");
-                }
                 continue;
             }
 
@@ -340,8 +362,7 @@ public class ValidationUtils {
      * Validate an accounting series reference in {@code [outputs]}:
      * {@code acc.<account or group>.<field>} or {@code ras.<name>.fired}.
      * Account names are not resolvable here (they live in the [acc.*] tables,
-     * which the linter does not parse), so this checks shape and field name;
-     * the engine catches unknown names at load.
+     * which the linter does not parse), so this checks shape and field name.
      */
     private static void validateAccountingOutputReference(String outputRef, int line, INIModelParser.ParsedModel model,
                                                           ValidationResult result, ValidationRule rule) {

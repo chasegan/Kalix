@@ -277,6 +277,55 @@ class CaseForgivingLintRulesTest {
             lint("[node.g]\ntype = gr4j\nloc = 0, 0\nparams = +1, -2, +3.5, 1e1,\n")));
     }
 
+    /** The engine refuses a badly formed [outputs] entry, and runs a model whose entry names nothing (ADR-0017). */
+    @Test
+    void anOutputIsAnErrorForItsLayoutAndAWarningForNamingNothing() {
+        String model = "[kalix]\nversion = 0.0.1\n\n[node.a]\ntype = inflow\nloc = 0, 0\ninflow = 5\n\n[outputs]\n";
+        for (String entry : List.of("foo", "node.a-b.dsflow", "node.a.", "node..dsflow", "node.a.dsflow[-1, 0]", "node.a dsflow")) {
+            assertEquals(List.of(ValidationRule.Severity.ERROR), severitiesOnLine10(model + entry + "\n"), entry);
+        }
+        for (String entry : List.of("node.retired.dsflow", "node.a.nonsense", "node.a.ds_2", "node.a", "node.a.b.c", "foo.bar",
+                "var.x.y", "var.x", "acc.x.nonsense", "acc.x", "ras.r.nonsense")) {
+            assertEquals(List.of(ValidationRule.Severity.WARNING), severitiesOnLine10(model + entry + "\n"), entry);
+        }
+        for (String entry : List.of("node.a.dsflow", "NODE.A.DSFLOW", "const.k")) {
+            assertEquals(List.of(), severitiesOnLine10(model + entry + "\n"), entry);
+        }
+    }
+
+    /** A custom schema exported before output_format existed still gets the layout check. */
+    @Test
+    void aSchemaWithoutTheOutputFormatRuleStillReportsABadLayout(@TempDir Path dir) throws IOException {
+        String json;
+        try (var in = LinterSchema.class.getResourceAsStream("/linter/kalix-model-schema.json")) {
+            json = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        }
+        Path older = dir.resolve("older.json");
+        Files.writeString(older, json.replace("\"output_format\"", "\"some_other_rule\""));
+        LinterSchema schema = LinterSchema.loadFromFile(older);
+        assertNull(schema.getValidationRule("output_format"));
+
+        SchemaManager manager = new SchemaManager() {
+            @Override
+            public LinterSchema getCurrentSchema() {
+                return schema;
+            }
+
+            @Override
+            public boolean isLintingEnabled() {
+                return true;
+            }
+        };
+        List<ValidationIssue> bad = new ModelLinter(manager)
+            .validate("[kalix]\nversion = 0.0.1\n\n[node.a]\ntype = inflow\nloc = 0, 0\n\n[outputs]\nfoo\n", null).getIssues().stream()
+            .filter(issue -> issue.getLineNumber() == 9).toList();
+        assertEquals(List.of(ValidationRule.Severity.ERROR), bad.stream().map(ValidationIssue::getSeverity).toList(), bad.toString());
+    }
+
+    private static List<ValidationRule.Severity> severitiesOnLine10(String ini) {
+        return lint(ini).stream().filter(issue -> issue.getLineNumber() == 10).map(ValidationIssue::getSeverity).toList();
+    }
+
     /** Which of nan and inf a property refuses follows the engine, property by property. */
     @Test
     void nanAndInfAreNumbersExceptWhereTheEngineRefusesThem() {
@@ -425,7 +474,7 @@ class CaseForgivingLintRulesTest {
             + "data.\ndata..x\ndata.a-b.x\nconst.\n");
         List<ValidationIssue> format = issues("invalid_output_reference", all);
         // A misspelt prefix, and entries the engine refuses for their layout
-        assertEquals(List.of(11, 12, 13, 14, 15), format.stream().map(ValidationIssue::getLineNumber).toList(), all.toString());
+        assertEquals(List.of(11, 12, 13, 14, 15), format.stream().map(ValidationIssue::getLineNumber).sorted().toList(), all.toString());
     }
 
     @Test

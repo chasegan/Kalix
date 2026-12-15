@@ -176,3 +176,7 @@ engine's half of §4, are held by review.
   ignoring case. [ADR-0031](0031-accept-any-case-in-the-model-file.md) §4
   now states that rule, and its §5.2 says which spelling the column header
   takes. §3 is unchanged.
+- *2026-12-15 (proposed)* — An `[outputs]` entry that names nothing is now a
+  lint warning, because the model runs. The Consequences section above calls it
+  a lint error. The linter's `output_format` rule covers §3, as an error. §3 and
+  §4 are unchanged.

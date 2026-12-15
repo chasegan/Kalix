@@ -197,7 +197,7 @@ public class NodeValidator implements ValidationStrategy {
         if (!typeDef.getAllowedParams().contains(paramName)) {
             result.addIssue(prop.getLineNumber(),
                           "Unknown parameter '" + prop.getKey() + "' for node type '" + typeDef.name + "'",
-                          ValidationRule.Severity.WARNING, "unknown_parameter");
+                          ValidationRule.Severity.ERROR, "unknown_parameter");
             return;
         }
 
