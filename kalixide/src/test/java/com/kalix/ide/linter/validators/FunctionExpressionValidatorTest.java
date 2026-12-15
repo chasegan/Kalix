@@ -610,6 +610,13 @@ class FunctionExpressionValidatorTest {
         assertValid("moving_mean(data.x, table.t(3), 0)");
         assertValid("moving_mean(data.x, fn.week(), 0)");
         assertValid("{ n = 7; moving_mean(data.x, n, 0) }");
+        assertValid("{ n = data.x; n = 7; moving_mean(data.x, N * 2, n) }");
+        assertValid("moving_mean(data.x, fn.second(data.x, 2), 0)");
+        assertValid("{ n = fn.second(const.k, 2); moving_mean(data.x, n, 0) }");
+        assertInvalid("{ n = const.k; moving_mean(data.x, n, 0) }", "window (2nd argument) must be a constant");
+        assertInvalid("{ n = 7; n = data.x; m = n + 1; moving_mean(data.x, M, 0) }", "window (2nd argument) must be a constant");
+        assertInvalid("moving_mean(data.x, fn.second(data.x, 2) + data.x, 0)", "window (2nd argument) must be a constant");
+        assertInvalid("{ d = data.x; moving_mean(data.x, 7, d) }", "default (3rd argument) must be a constant");
         assertInvalid("moving_mean(data.x, table.t(data.n), 0)", "window (2nd argument) must be a constant");
         assertValid("moving_mean(moving_mean(data.x, 3, 0), 2 * 2, 0)");
         assertInvalid("moving_mean(moving_mean(data.x, data.n, 0), 2 * 2, 0)", "window (2nd argument) must be a constant");
