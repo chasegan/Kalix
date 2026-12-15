@@ -90,6 +90,7 @@ repository has the complete record.
 
 Newest first.
 
+- [ADR-0035 — The linter may miss an error but never invents one](0035-the-linter-may-miss-an-error-but-never-invents-one.md)
 - [ADR-0034 — Let each property accept or refuse nan and inf](0034-let-each-property-accept-or-refuse-nan-and-inf.md)
 - [ADR-0032 — Kalix behaves the same under any regional settings](0032-kalix-behaves-the-same-under-any-regional-settings.md)
 - [ADR-0031 — Accept any case in the model file; store names lowercase](0031-accept-any-case-in-the-model-file.md)

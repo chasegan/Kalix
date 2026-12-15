@@ -242,6 +242,7 @@ nav:
               - "0031 Accept any case in the model file; store names lowercase": code/design/adrs/0031-accept-any-case-in-the-model-file.md
               - "0032 Kalix behaves the same under any regional settings": code/design/adrs/0032-kalix-behaves-the-same-under-any-regional-settings.md
               - "0034 Let each property accept or refuse nan and inf": code/design/adrs/0034-let-each-property-accept-or-refuse-nan-and-inf.md
+              - "0035 The linter may miss an error but never invents one": code/design/adrs/0035-the-linter-may-miss-an-error-but-never-invents-one.md
           - Website:
               - code/design/website/index.md
   # Contact (docs/contact.md) runs inside the Material theme but hides both
