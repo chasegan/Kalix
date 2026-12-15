@@ -214,7 +214,7 @@ public class NodeValidator implements ValidationStrategy {
                 validateFunctionExpression(node, prop, model, schema, result);
                 break;
             case "number":
-                validateNumber(prop, schema, result, paramDef.min, paramDef.max);
+                validateNumber(prop, result, paramDef);
                 break;
             case "integer":
                 Integer min = paramDef.min != null ? paramDef.min.intValue() : null;
@@ -225,7 +225,7 @@ public class NodeValidator implements ValidationStrategy {
                 validateCoordinates(prop, schema, result);
                 break;
             case "number_sequence":
-                validateNumberSequenceWithCount(node, prop, typeDef, schema, result);
+                validateNumberSequenceWithCount(prop, typeDef, result);
                 break;
             case "string":
                 if (paramDef.compiledPattern != null) {
@@ -296,47 +296,76 @@ public class NodeValidator implements ValidationStrategy {
         }
     }
 
-    private void validateNumber(INIModelParser.Property prop, LinterSchema schema, ValidationResult result,
-                              Double min, Double max) {
-        DataType numberType = schema.getDataType("number");
-        if (numberType != null && !numberType.matches(prop.getValue())) {
+    private void validateNumber(INIModelParser.Property prop, ValidationResult result, ParameterDefinition paramDef) {
+        Double value = ValidationUtils.parseNumber(prop.getValue());
+        if (value == null) {
             result.addIssue(prop.getLineNumber(),
                           "Invalid number format: " + prop.getValue(),
                           ValidationRule.Severity.ERROR, "invalid_number");
             return;
         }
+        if (isRefused(value, paramDef)) {
+            result.addIssue(prop.getLineNumber(),
+                          "'" + prop.getKey() + "' cannot be " + prop.getValue(),
+                          ValidationRule.Severity.ERROR, "value_out_of_range");
+            return;
+        }
 
         // Check bounds if specified
-        try {
-            double value = Double.parseDouble(prop.getValue());
-            if (min != null && value < min) {
-                result.addIssue(prop.getLineNumber(),
-                              "Value must be >= " + min + ": " + prop.getValue(),
-                              ValidationRule.Severity.ERROR, "value_out_of_range");
-            }
-            if (max != null && value > max) {
-                result.addIssue(prop.getLineNumber(),
-                              "Value must be <= " + max + ": " + prop.getValue(),
-                              ValidationRule.Severity.ERROR, "value_out_of_range");
-            }
-        } catch (NumberFormatException e) {
-            // Already handled by pattern validation above
+        if (paramDef.min != null && value < paramDef.min) {
+            result.addIssue(prop.getLineNumber(),
+                          "Value must be >= " + paramDef.min + ": " + prop.getValue(),
+                          ValidationRule.Severity.ERROR, "value_out_of_range");
+        }
+        if (paramDef.max != null && value > paramDef.max) {
+            result.addIssue(prop.getLineNumber(),
+                          "Value must be <= " + paramDef.max + ": " + prop.getValue(),
+                          ValidationRule.Severity.ERROR, "value_out_of_range");
         }
     }
 
-    private void validateNumberSequenceWithCount(INIModelParser.NodeSection node, INIModelParser.Property prop,
-                                               NodeTypeDefinition typeDef, LinterSchema schema,
+    /** Whether the engine refuses this nan or infinity for this parameter. */
+    private static boolean isRefused(double value, ParameterDefinition paramDef) {
+        return (paramDef.finite && !Double.isFinite(value)) || (paramDef.notNan && Double.isNaN(value));
+    }
+
+    /** The sequence's values, or null if it is empty or one of its parts is not a number. */
+    private static List<Double> parseSequence(String text) {
+        List<Double> values = new ArrayList<>();
+        try {
+            for (String part : ValidationUtils.splitList(text)) {
+                Double value = ValidationUtils.parseNumber(part);
+                if (value == null) {
+                    return null;
+                }
+                values.add(value);
+            }
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+        return values.isEmpty() ? null : values;
+    }
+
+    private void validateNumberSequenceWithCount(INIModelParser.Property prop, NodeTypeDefinition typeDef,
                                                ValidationResult result) {
+        ParameterDefinition paramDef = typeDef.getParameterDefinition(prop.getKey().folded());
+
         // First validate the format
-        DataType seqType = schema.getDataType("number_sequence");
-        if (seqType != null && !seqType.matches(prop.getValue())) {
+        List<Double> values = parseSequence(prop.getValue());
+        if (values == null) {
             result.addIssue(prop.getLineNumber(),
                           "Invalid number sequence format. Expected comma-separated numbers",
                           ValidationRule.Severity.ERROR, "invalid_number_sequence");
+        } else if (paramDef != null) {
+            for (int i = 0; i < values.size(); i++) {
+                if (isRefused(values.get(i), paramDef)) {
+                    result.addIssue(prop.getLineNumber(),
+                                  "Value " + (i + 1) + " of '" + prop.getKey() + "' must be a finite number",
+                                  ValidationRule.Severity.ERROR, "value_out_of_range");
+                }
+            }
         }
 
-        // Get parameter definition for count validation
-        ParameterDefinition paramDef = typeDef.getParameterDefinition(prop.getKey().folded());
         if (paramDef == null || paramDef.count == null) {
             return; // No count constraint specified
         }

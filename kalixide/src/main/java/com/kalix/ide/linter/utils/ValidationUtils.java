@@ -30,7 +30,28 @@ public class ValidationUtils {
     private static final Pattern VAR_OUTPUT_REFERENCE_PATTERN = Pattern.compile("^var\\.([\\w_]+)\\.([\\w_]+)$");
     /** {@code ds_2}, {@code ds_3_order}: the outlet, and what follows it. */
     private static final Pattern OUTLET_OUTPUT_PATTERN = Pattern.compile("(ds_[2-9])(?:_(.+))?", Pattern.CASE_INSENSITIVE);
+    /** The text the engine's float parse takes; a word may be in any case. */
+    private static final Pattern NUMBER_PATTERN = Pattern.compile(
+        "([+-]?)(?:(nan)|(inf|infinity)|(?:\\d+\\.?\\d*|\\.\\d+)(?:e[+-]?\\d+)?)", Pattern.CASE_INSENSITIVE);
     private static final String DSNODE_PARAM_PREFIX = "ds_";
+
+    /**
+     * The value of a plain number as the engine reads it, or null if the engine refuses the text.
+     * Java's own parse differs: it refuses {@code inf} and takes {@code 1d}.
+     */
+    public static Double parseNumber(String text) {
+        Matcher matcher = NUMBER_PATTERN.matcher(text);
+        if (!matcher.matches()) {
+            return null;
+        }
+        if (matcher.group(2) != null) {
+            return Double.NaN;
+        }
+        if (matcher.group(3) != null) {
+            return "-".equals(matcher.group(1)) ? Double.NEGATIVE_INFINITY : Double.POSITIVE_INFINITY;
+        }
+        return Double.parseDouble(text);
+    }
 
     /**
      * True if the property key is a downstream link parameter (ds_1, ds_2, ...)
