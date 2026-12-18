@@ -597,6 +597,7 @@ fn test_a_functions_a_and_its_callers_a_are_separate() {
         // The function assigns its own `a`.
         ("{ a = data.x; y = fn.seta(a); a * 100 + y }", [111.0, 313.0]),
         ("{ a = 5; y = fn.seta(1); a * 100 + y }", [511.0, 511.0]),
+        // The caller spells its `a` both ways; it is still one local, apart from the function's.
         ("{ A = data.x; fn.seta(A) + a }", [12.0, 16.0]),
         // The function's parameter is called `a` and is reassigned.
         ("{ a = data.x; b = fn.twice(a + 1); a * 100 + b }", [104.0, 308.0]),
