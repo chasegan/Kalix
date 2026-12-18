@@ -49,6 +49,11 @@ A body is a plain expression or a `{ ... }`
 `data.*`, `node.*`, `const.*`, `sim.*`, `table.*`, other `fn.*` functions — and
 `this.`.
 
+A body cannot read a local variable of the block that calls it. Every bare
+name in a body must be a parameter, or a local assigned above its use. A value
+from the caller is passed as an argument. A function's locals and parameters
+never change the caller's locals of the same name.
+
 **`this.` rebinds to the calling node.** That turns a function into a rule
 template: define a standard loss rule or licence check once, use it at fifty
 nodes, and at each one `this.` reads that node's own outputs.

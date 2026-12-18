@@ -82,6 +82,7 @@ impl FnRegistry {
 
         let body = parse_body(body_text)
             .map_err(|e| format!("in function '{}': {}", name, e))?;
+        check_closed(&name, &params, &body)?;
 
         self.order.push(name.clone());
         self.map.insert(name.clone(), Arc::new(FnDef {
@@ -260,6 +261,24 @@ fn validate_definition_name(name: &str, what: &str) -> Result<(), String> {
         ));
     }
     Ok(())
+}
+
+/// A body sees only its parameters, its own locals and model references, never
+/// its caller's locals (ADR-0036). So every bare name it reads must be a
+/// parameter or a local assigned above the read.
+fn check_closed(name: &str, params: &[String], body: &Program) -> Result<(), String> {
+    let mut unknown: Vec<String> = body.get_external_variables().into_iter()
+        .filter(|v| !v.contains('.') && !params.contains(&v.to_lowercase()))
+        .collect();
+    unknown.sort();
+    match unknown.first() {
+        None => Ok(()),
+        Some(v) => Err(format!(
+            "in function '{}': '{}' is not a parameter, and is not assigned above its use \
+             (a function cannot read its caller's local variables)",
+            name, v
+        )),
+    }
 }
 
 /// Parse a function body: a `{ ... }` block or a plain expression, either

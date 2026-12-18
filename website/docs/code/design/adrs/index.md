@@ -90,6 +90,7 @@ repository has the complete record.
 
 Newest first.
 
+- [ADR-0036 — A function cannot read its caller's local variables](0036-a-function-cannot-read-its-callers-locals.md)
 - [ADR-0035 — A clean lint does not guarantee that the model runs](0035-a-clean-lint-does-not-guarantee-a-run.md)
 - [ADR-0034 — Let each property accept or refuse nan and inf](0034-let-each-property-accept-or-refuse-nan-and-inf.md)
 - [ADR-0032 — Kalix behaves the same under any regional settings](0032-kalix-behaves-the-same-under-any-regional-settings.md)
