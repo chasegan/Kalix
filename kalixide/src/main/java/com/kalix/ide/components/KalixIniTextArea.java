@@ -83,6 +83,9 @@ public class KalixIniTextArea extends KalixTextArea {
         setMarkOccurrencesDelay(300);
         setHighlightCurrentLine(true);
         setCodeFoldingEnabled(true);
+        setBracketMatchingEnabled(true);
+        // No popup of the matched bracket's line when it is off screen
+        setShowMatchedBracketPopup(false);
     }
 
     /**
