@@ -271,14 +271,21 @@ fn check_closed(name: &str, params: &[String], body: &Program) -> Result<(), Str
         .filter(|v| !v.contains('.') && !params.contains(&v.to_lowercase()))
         .collect();
     unknown.sort();
-    match unknown.first() {
-        None => Ok(()),
-        Some(v) => Err(format!(
-            "in function '{}': '{}' is not a parameter, and is not assigned above its use \
-             (a function cannot read its caller's local variables)",
-            name, v
-        )),
-    }
+    let Some(v) = unknown.first() else { return Ok(()) };
+    let lower = v.to_lowercase();
+    let problem = match reserved_name_kind(&lower) {
+        _ if lower == "this" => "a bare 'this' has no meaning in a function body \
+            (write this.<name> to read the calling node)".to_string(),
+        Some("reserved word") => format!("'{}' is a reserved word, not a value", v),
+        Some(kind) => format!("'{}' is a {}, so it must be called with parentheses", v, kind),
+        None => format!(
+            "'{}' is not a parameter, and is not assigned above its use (a function cannot \
+             read its caller's local variables, and a model reference needs a prefix such \
+             as data. or node.)",
+            v
+        ),
+    };
+    Err(format!("in function '{}': {}", name, problem))
 }
 
 /// Parse a function body: a `{ ... }` block or a plain expression, either

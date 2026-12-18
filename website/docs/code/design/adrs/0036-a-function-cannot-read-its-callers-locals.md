@@ -85,7 +85,7 @@ inflow = { a = 5; fn.k(1) }
 The model is refused when it loads:
 
 ```text
-in function 'k': 'a' is not a parameter, and is not assigned above its use (a function cannot read its caller's local variables)
+in function 'k': 'a' is not a parameter, and is not assigned above its use (a function cannot read its caller's local variables, and a model reference needs a prefix such as data. or node.)
 ```
 
 Passing the value as an argument gives 6, as intended:
