@@ -575,6 +575,7 @@ class FunctionExpressionValidatorTest {
     void testValidateFnBody() {
         assertFnBodyValid("x * 2", List.of("x"));
         assertFnBodyInvalid("y * 2", List.of("x"), "used before it is assigned");
+        assertFnBodyInvalid("{ b = a; a = 1; b + x }", List.of("x"), "used before it is assigned");
         assertFnBodyValid("{ m = x + 1; m * 2 }", List.of("x"));
         // 'this.' is late-bound to the calling node, so it passes here.
         assertFnBodyValid("this.inflow[-1, 0] + x", List.of("x"));

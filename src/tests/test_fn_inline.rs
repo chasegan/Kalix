@@ -570,3 +570,50 @@ fn test_if_with_fn_calls_both_sides_result_plumbing() {
     let got = run_steps(&input, &mut dc, 2);
     assert_series(&got, &[201.0, 301.0], "if result plumbing inside expression");
 }
+
+// ============================================================================
+// Closed scope (ADR-0036)
+// ============================================================================
+
+/// A body reads only its parameters, its own locals and model references. A
+/// bare name that is none of these is refused when the function is read, even
+/// if every caller has a local of that name.
+#[test]
+fn test_a_body_cannot_read_a_callers_local() {
+    for (signature, body) in [("k(x)", "a + x"), ("k(x)", "{ b = a; a = 1; b + x }"),
+                              ("k(x)", "{ assert(a > 0); x }"), ("k(x)", "moving_sum(x, a, 0)"),
+                              ("k(x)", "fn.other(A) + x")] {
+        let mut dc = cache_with_x(&[1.0]);
+        let err = dc.fns.parse_and_insert(signature, body).unwrap_err();
+        assert!(err.to_lowercase().contains("in function 'k': 'a' is not a parameter"), "{body}: {err}");
+    }
+}
+
+/// A function's `a`, whether a local or a parameter, never changes the
+/// caller's `a`, and the caller's `a` never changes the function's.
+#[test]
+fn test_a_functions_a_and_its_callers_a_are_separate() {
+    for (value, expected) in [
+        // The function assigns its own `a`.
+        ("{ a = data.x; y = fn.seta(a); a * 100 + y }", [111.0, 313.0]),
+        ("{ a = 5; y = fn.seta(1); a * 100 + y }", [511.0, 511.0]),
+        ("{ A = data.x; fn.seta(A) + a }", [12.0, 16.0]),
+        // The function's parameter is called `a` and is reassigned.
+        ("{ a = data.x; b = fn.twice(a + 1); a * 100 + b }", [104.0, 308.0]),
+        // Nested calls, each with its own `a`.
+        ("{ a = data.x; fn.outer(a * 10) + a }", [34.0, 96.0]),
+        // Calls inside a condition and a short-circuit operand.
+        ("{ a = data.x; if(a > 2, fn.seta(a), a) + a }", [2.0, 16.0]),
+        ("{ a = data.x; (a > 2 && fn.seta(a) > 12) * 100 + a }", [1.0, 103.0]),
+        // Two calls of one function in one expression.
+        ("{ a = data.x; fn.seta(1) * 100 + fn.seta(2) + a }", [1113.0, 1115.0]),
+    ] {
+        let mut dc = cache_with_x(&[1.0, 3.0]);
+        dc.fns.parse_and_insert("seta(x)", "{ a = x + 10; a }").unwrap();
+        dc.fns.parse_and_insert("twice(a)", "{ a = a * 2; a }").unwrap();
+        dc.fns.parse_and_insert("outer(a)", "{ a = a + 1; fn.twice(a) + a }").unwrap();
+        let input = DynamicInput::from_string(value, &mut dc, true, None)
+            .unwrap_or_else(|e| panic!("{value}: {e}"));
+        assert_series(&run_steps(&input, &mut dc, 2), &expected, value);
+    }
+}

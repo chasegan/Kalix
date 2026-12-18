@@ -3,7 +3,8 @@
 /// Every call site is expanded at model load, before lowering: arguments are
 /// bound once to hidden locals (evaluate-once, design §8.2), the body's
 /// parameters and locals are renamed per call site (hygiene — they can never
-/// collide with the caller's names), `this.` rebinds to the calling node,
+/// collide with the caller's names, and a body reads no caller name, which
+/// the registry checks per ADR-0036), `this.` rebinds to the calling node,
 /// and nested calls expand recursively with a cycle check. After inlining,
 /// nothing downstream — lowering, evaluation, the optimiser — knows
 /// functions exist, and a call costs exactly what the pasted body would.

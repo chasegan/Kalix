@@ -335,7 +335,9 @@ new_wy() = sim.new_month && sim.month == 7
 ### 8.2 Semantics: function semantics, macro implementation
 
 - **Hygiene**: argument names and body locals live in their own scope; they
-  can never collide with names at the call site.
+  can never collide with names at the call site. A body reads no caller
+  local either: every bare name in it is a parameter or a local assigned
+  above its use (ADR-0036).
 - **Arguments evaluate exactly once**, bound to hidden local slots. An
   argument used three times in the body does not evaluate three times. This
   is semantically load-bearing: a stateful `moving_mean(...)` passed as an
