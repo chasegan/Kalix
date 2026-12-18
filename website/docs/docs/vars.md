@@ -96,9 +96,8 @@ can stop a run under `latch` on a step where the `if` form would go on.
 
 `this` always needs an offset (`this[-1, default]`) — a var can never read
 its own not-yet-written value — and takes no field (`this.x` is an error).
-It refers to the *enclosing definition* only: `this` inside an `[fn]` body
-names the function, never the var that calls it. Saved files keep `this` as
-written.
+It refers to the var being defined. A function body cannot use a bare `this`,
+even when a var calls the function. Saved files keep `this` as written.
 
 ## Rules
 
