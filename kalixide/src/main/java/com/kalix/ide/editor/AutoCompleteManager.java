@@ -7,6 +7,7 @@ import com.kalix.ide.linter.LinterSchema;
 import com.kalix.ide.linter.SchemaManager;
 import com.kalix.ide.linter.parsing.INIModelParser;
 import org.fife.ui.autocomplete.AutoCompletion;
+import org.fife.ui.autocomplete.DescWindowVisibility;
 import org.fife.ui.rsyntaxtextarea.RSyntaxTextArea;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -79,7 +80,7 @@ public class AutoCompleteManager {
                 return result;
             }
         };
-        autoCompletion.setShowDescWindow(true);
+        autoCompletion.setDescWindowVisibility(DescWindowVisibility.ALWAYS);
         autoCompletion.setAutoActivationEnabled(false);
         autoCompletion.setAutoCompleteSingleChoices(false);
         autoCompletion.setParameterAssistanceEnabled(false);

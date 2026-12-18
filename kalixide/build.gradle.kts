@@ -33,16 +33,16 @@ repositories {
 }
 
 dependencies {
-    implementation("com.fasterxml.jackson.core:jackson-core:2.15.2")
-    implementation("com.fasterxml.jackson.core:jackson-databind:2.15.2")
+    implementation("com.fasterxml.jackson.core:jackson-core:2.21.8")
+    implementation("com.fasterxml.jackson.core:jackson-databind:2.21.8")
 
     // Logging: SLF4J over java.util.logging (slf4j-jdk14), configured by
     // src/main/resources/com/kalix/ide/logging/logging.properties.
-    implementation("org.slf4j:slf4j-api:2.0.9")
-    runtimeOnly("org.slf4j:slf4j-jdk14:2.0.9")
+    implementation("org.slf4j:slf4j-api:2.0.20")
+    runtimeOnly("org.slf4j:slf4j-jdk14:2.0.20")
     
     // FlatLaf modern look and feel
-    implementation("com.formdev:flatlaf:3.2.5")
+    implementation("com.formdev:flatlaf:3.8")
     
     // Ikonli icons
     implementation("org.kordamp.ikonli:ikonli-core:12.4.0")
@@ -50,19 +50,19 @@ dependencies {
     implementation("org.kordamp.ikonli:ikonli-fontawesome6-pack:12.4.0")
     
     // RSyntaxTextArea for enhanced text components
-    implementation("com.fifesoft:rsyntaxtextarea:3.5.4")
-    implementation("com.fifesoft:autocomplete:3.3.2")
+    implementation("com.fifesoft:rsyntaxtextarea:4.1.0")
+    implementation("com.fifesoft:autocomplete:4.0.0")
 
     // Diff utilities for model comparison
-    implementation("io.github.java-diff-utils:java-diff-utils:4.12")
+    implementation("io.github.java-diff-utils:java-diff-utils:4.18")
 
     // jna is directory-watcher's (FSEvents on macOS); pinned here so the transitive is not an old one.
-    implementation("net.java.dev.jna:jna:5.14.0")
+    implementation("net.java.dev.jna:jna:5.19.1")
 
     // Directory watching with native FSEvents on macOS (project tree live updates)
-    implementation("io.methvin:directory-watcher:0.18.0")
+    implementation("io.methvin:directory-watcher:0.19.1")
 
-    testImplementation(platform("org.junit:junit-bom:5.9.1"))
+    testImplementation(platform("org.junit:junit-bom:6.1.3"))
     testImplementation("org.junit.jupiter:junit-jupiter")
     // Gradle 9 no longer puts the JUnit Platform launcher on the test runtime classpath
     // for us; the version comes from the BOM above.
@@ -71,13 +71,13 @@ dependencies {
 
 application {
     mainClass.set("com.kalix.ide.KalixIDE")
-    // Grant native access for JNA (taskbar AppUserModelID, directory watcher) and the
-    // Foreign Function & Memory API (Windows "Reveal in File Manager" calls the Shell API
-    // directly). JDK 24+ (JEP 472) warns on restricted native access by default and will
-    // eventually block it; this covers `gradlew run`, the installDist start scripts, the
-    // jpackage app image and (below) the test JVM. Launchers that bypass the application
-    // plugin — an IDE "Application" run configuration, bare `java -cp` — must pass the
-    // same flag in their own VM options.
+    // Grant native access for JNA (the directory watcher) and the Foreign Function &
+    // Memory API (Windows taskbar AppUserModelID and "Reveal in File Manager" call the
+    // Shell API directly). JDK 24+ (JEP 472) warns on restricted native access by default
+    // and will eventually block it; this covers `gradlew run`, the installDist start
+    // scripts, the jpackage app image and (below) the test JVM. Launchers that bypass the
+    // application plugin — an IDE "Application" run configuration, bare `java -cp` — must
+    // pass the same flag in their own VM options.
     applicationDefaultJvmArgs = listOf("--enable-native-access=ALL-UNNAMED")
 }
 
