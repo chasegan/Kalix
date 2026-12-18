@@ -586,6 +586,21 @@ fn test_a_body_cannot_read_a_callers_local() {
         let mut dc = cache_with_x(&[1.0]);
         let err = dc.fns.parse_and_insert(signature, body).unwrap_err();
         assert!(err.to_lowercase().contains("in function 'k': 'a' is not a parameter"), "{body}: {err}");
+        assert!(err.contains("a prefix such as data. or node."), "{body}: {err}");
+    }
+}
+
+/// A language name used bare in a body is reported as what it is.
+#[test]
+fn test_a_bare_language_name_in_a_body_is_named() {
+    for (body, needle) in [("this[-1, 0] + x", "a bare 'this' has no meaning in a function body"),
+                           ("THIS[-1, 0] + x", "a bare 'this' has no meaning in a function body"),
+                           ("self + x", "'self' is a reserved word, not a value"),
+                           ("abs + x", "'abs' is a builtin function, so it must be called with parentheses"),
+                           ("moving_sum + x", "'moving_sum' is a stateful function, so it must be called")] {
+        let mut dc = cache_with_x(&[1.0]);
+        let err = dc.fns.parse_and_insert("k(x)", body).unwrap_err();
+        assert!(err.contains(needle), "{body}: {err}");
     }
 }
 
