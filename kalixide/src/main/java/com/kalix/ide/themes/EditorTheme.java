@@ -84,14 +84,16 @@ public final class EditorTheme {
     }
 
     /**
-     * The token colours: the syntax palette's six, and annotations in the section
-     * header's colour and italics, since an annotation belongs to the header below it.
+     * The token colours: the syntax palette's six, brackets in the value colour they
+     * sit in, and annotations in the section header's colour and italics, since an
+     * annotation belongs to the header below it.
      */
     private static SyntaxScheme scheme(RSyntaxTextArea textArea, SyntaxTheme.Theme palette) {
         SyntaxScheme scheme = (SyntaxScheme) textArea.getSyntaxScheme().clone();
         scheme.getStyle(Token.IDENTIFIER).foreground = palette.getIdentifierColor();
         scheme.getStyle(Token.OPERATOR).foreground = palette.getOperatorColor();
         scheme.getStyle(Token.LITERAL_STRING_DOUBLE_QUOTE).foreground = palette.getStringColor();
+        scheme.getStyle(Token.SEPARATOR).foreground = palette.getStringColor();
         scheme.getStyle(Token.RESERVED_WORD).foreground = palette.getReservedWordColor();
         scheme.getStyle(Token.COMMENT_EOL).foreground = palette.getCommentColor();
         scheme.getStyle(Token.WHITESPACE).foreground = palette.getWhitespaceColor();

@@ -115,9 +115,6 @@ public class EnhancedTextEditor extends JPanel {
         // KalixIniTextArea handles font configuration, syntax highlighting, and Windows cursor fix
         textArea = new KalixIniTextArea();
 
-        // Enable bracket matching
-        textArea.setBracketMatchingEnabled(true);
-
         // Hover tips (lint issues, property help) via Swing's ToolTipManager; the
         // sources are attached by initializeLinter / initializePropertyTooltips.
         hoverTips = com.kalix.ide.linter.ui.HoverTipSupplier.install(textArea);

@@ -13,8 +13,20 @@ import org.fife.ui.rsyntaxtextarea.TokenTypes;
  * TokenMaker for INI format with line continuation support.
  *
  * Line continuation is determined by checking if the current line starts with whitespace.
+ *
+ * <p>Round brackets in values and continuation lines are {@code SEPARATOR} tokens, the
+ * only type RSyntaxTextArea's bracket matching considers; headers, keys, comments and
+ * annotations never match.
  */
 public class KalixIniTokenMaker extends AbstractTokenMaker {
+
+    /** Matched bracket pairs, each opening character followed by its closing one. */
+    private static final String BRACKET_PAIRS = "()";
+
+    @Override
+    public String getBracketPairs() {
+        return BRACKET_PAIRS;
+    }
 
     @Override
     public TokenMap getWordsToHighlight() {
@@ -94,14 +106,14 @@ public class KalixIniTokenMaker extends AbstractTokenMaker {
             // Continuation line has comment
             if (commentStart > offset) {
                 // Add continuation part
-                addToken(text, offset, commentStart - 1, Token.LITERAL_STRING_DOUBLE_QUOTE, startOffset);
+                addValueTokens(text, offset, commentStart - 1, startOffset);
             }
             // Add comment part
             addToken(text, commentStart, end - 1, Token.COMMENT_EOL,
                     startOffset + (commentStart - offset));
         } else {
             // Entire line is continuation
-            addToken(text, offset, end - 1, Token.LITERAL_STRING_DOUBLE_QUOTE, startOffset);
+            addValueTokens(text, offset, end - 1, startOffset);
         }
 
         addNullToken();
@@ -189,14 +201,38 @@ public class KalixIniTokenMaker extends AbstractTokenMaker {
         int valueEnd = (commentPos >= valueStart) ? commentPos - 1 : end - 1;
 
         if (valueStart <= valueEnd) {
-            addToken(text, valueStart, valueEnd, Token.LITERAL_STRING_DOUBLE_QUOTE,
-                    startOffset + (valueStart - offset));
+            addValueTokens(text, valueStart, valueEnd, startOffset + (valueStart - offset));
         }
 
         // Add comment part if present
         if (commentPos >= valueStart) {
             addToken(text, commentPos, end - 1, Token.COMMENT_EOL,
                     startOffset + (commentPos - offset));
+        }
+    }
+
+    /**
+     * Adds value text {@code array[start..end]} (inclusive) as value tokens, with each
+     * bracket character its own {@code SEPARATOR} token so that it can match.
+     * {@code startOffset} is the document offset of {@code start}.
+     */
+    private void addValueTokens(Segment text, int start, int end, int startOffset) {
+        char[] array = text.array;
+        int runStart = start;
+        for (int i = start; i <= end; i++) {
+            if (BRACKET_PAIRS.indexOf(array[i]) < 0) {
+                continue;
+            }
+            if (i > runStart) {
+                addToken(text, runStart, i - 1, Token.LITERAL_STRING_DOUBLE_QUOTE,
+                        startOffset + (runStart - start));
+            }
+            addToken(text, i, i, Token.SEPARATOR, startOffset + (i - start));
+            runStart = i + 1;
+        }
+        if (runStart <= end) {
+            addToken(text, runStart, end, Token.LITERAL_STRING_DOUBLE_QUOTE,
+                    startOffset + (runStart - start));
         }
     }
 
