@@ -1,6 +1,7 @@
 package com.kalix.ide.editor;
 
 import com.kalix.ide.components.KalixIniTextArea;
+import com.kalix.ide.themes.EditorTheme;
 import org.fife.ui.rsyntaxtextarea.RSyntaxUtilities;
 import org.fife.ui.rsyntaxtextarea.Token;
 import org.junit.jupiter.api.Test;
@@ -149,6 +150,14 @@ class KalixIniTokenMakerBracketTest {
         KalixIniTextArea textArea = new KalixIniTextArea();
         assertTrue(textArea.isBracketMatchingEnabled());
         assertFalse(textArea.getShowMatchedBracketPopup());
+    }
+
+    @Test
+    void textAreaBoxesBothBracketsWithoutAnimation() {
+        KalixIniTextArea textArea = new KalixIniTextArea();
+        EditorTheme.apply(textArea, true);
+        assertTrue(textArea.getPaintMatchedBracketPair(), "the bracket beside the caret is boxed too");
+        assertFalse(textArea.getAnimateBracketMatching(), "the box appears at once, square-cornered");
     }
 
     @Test

@@ -2,10 +2,18 @@ package com.kalix.ide.components;
 
 import com.kalix.ide.editor.KalixIniFoldParser;
 import org.fife.ui.rsyntaxtextarea.AbstractTokenMakerFactory;
+import org.fife.ui.rsyntaxtextarea.RSyntaxTextArea;
+import org.fife.ui.rsyntaxtextarea.RSyntaxTextAreaUI;
 import org.fife.ui.rsyntaxtextarea.TokenMakerFactory;
 import org.fife.ui.rsyntaxtextarea.folding.FoldParserManager;
+import org.fife.ui.rtextarea.RTextAreaUI;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+
+import javax.swing.JComponent;
+import java.awt.Color;
+import java.awt.Graphics;
+import java.awt.Rectangle;
 
 /**
  * Text area pre-configured for Kalix INI file editing.
@@ -84,8 +92,46 @@ public class KalixIniTextArea extends KalixTextArea {
         setHighlightCurrentLine(true);
         setCodeFoldingEnabled(true);
         setBracketMatchingEnabled(true);
+        // Both brackets of the pair, boxed at once with square corners (the animated box is
+        // rounded, and its last frames could leave pixels behind)
+        setPaintMatchedBracketPair(true);
+        setAnimateBracketMatching(false);
         // No popup of the matched bracket's line when it is off screen
         setShowMatchedBracketPopup(false);
+    }
+
+    @Override
+    protected RTextAreaUI createRTextAreaUI() {
+        return new BracketBoxUI(this);
+    }
+
+    /**
+     * Paints the matched-bracket box inside the bracket's bounds. The library strokes a
+     * one-pixel border centred on those bounds, so at 2x scaling half of its top edge lies
+     * one device pixel above them. When the caret moves along the line the library repaints
+     * only the bounds, and that row of pixels is left behind. Filling one-pixel strips keeps
+     * every painted pixel inside the bounds. The library's animated, rounded box is not
+     * drawn, since animation is off.
+     */
+    static final class BracketBoxUI extends RSyntaxTextAreaUI {
+
+        BracketBoxUI(JComponent textArea) {
+            super(textArea);
+        }
+
+        @Override
+        protected void paintMatchedBracketImpl(Graphics g, RSyntaxTextArea textArea, Rectangle r) {
+            Color fill = textArea.getMatchedBracketBGColor();
+            if (fill != null) {
+                g.setColor(fill);
+                g.fillRect(r.x, r.y, r.width, r.height);
+            }
+            g.setColor(textArea.getMatchedBracketBorderColor());
+            g.fillRect(r.x, r.y, r.width, 1);
+            g.fillRect(r.x, r.y + r.height - 1, r.width, 1);
+            g.fillRect(r.x, r.y + 1, 1, r.height - 2);
+            g.fillRect(r.x + r.width - 1, r.y + 1, 1, r.height - 2);
+        }
     }
 
     /**

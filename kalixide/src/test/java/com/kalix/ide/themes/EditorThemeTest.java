@@ -100,6 +100,17 @@ class EditorThemeTest {
     }
 
     @Test
+    void matchedBracketsAreBoxedInTheMutedGrey() {
+        lookAndFeel(DARK_BG, DARK_FG);
+        KalixIniTextArea editor = new KalixIniTextArea(5, 20);
+        Color muted = UIManager.getColor("Label.disabledForeground") == null ? Color.GRAY
+            : new Color(UIManager.getColor("Label.disabledForeground").getRGB(), true);
+        assertEquals(muted, editor.getMatchedBracketBorderColor(), "a grey border, not the accent colour");
+        assertEquals(new Color(muted.getRed(), muted.getGreen(), muted.getBlue(), 45), editor.getMatchedBracketBGColor(),
+            "and a faint fill of the same grey");
+    }
+
+    @Test
     void aPlainTextAreaPaintsInTheForegroundNotThePalette() {
         lookAndFeel(DARK_BG, DARK_FG);
         KalixPlainTextArea plain = new KalixPlainTextArea(5, 20);
