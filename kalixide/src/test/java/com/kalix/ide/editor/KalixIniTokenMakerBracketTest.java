@@ -146,6 +146,23 @@ class KalixIniTokenMakerBracketTest {
         assertEquals(List.of(Token.IDENTIFIER), types("f(x)"));
     }
 
+    @Test
+    void squareAndCurlyBracketsOutsideValuesAreNotSeparators() {
+        assertEquals(List.of(Token.RESERVED_WORD, Token.IDENTIFIER, Token.COMMENT_EOL), types("[node.a] {x} # [y]"));
+        assertEquals(List.of(Token.COMMENT_EOL), types("# [x] {y}"));
+        assertEquals(List.of(Token.ANNOTATION), types("#@aka = {x[1]}"));
+        assertEquals(List.of(Token.IDENTIFIER, Token.OPERATOR, V), types("a[1] = 2"));
+        assertEquals(List.of(Token.IDENTIFIER), types("q[1]"));
+    }
+
+    @Test
+    void textAreaMatchSkipsALaterHeadersBrackets() {
+        KalixIniTextArea textArea = new KalixIniTextArea();
+        String text = "[node.a]\nx = q[-1\n[node.b]\ny = 1]\n";
+        textArea.setText(text);
+        assertEquals(text.lastIndexOf(']'), matchAfter(textArea, "q["));
+    }
+
     /** The matching bracket's offset for a caret just after {@code before}, or -1. */
     private static int matchAfter(KalixIniTextArea textArea, String before) {
         return matchAt(textArea, textArea.getText().indexOf(before) + before.length());
