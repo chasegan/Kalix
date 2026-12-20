@@ -56,7 +56,7 @@ Ctrl+f in the model editor for **find**, or Ctrl+h for **find-and-replace**
 
 **Folding** collapses part of the model text to its first line. Every section folds from its `[header]`, every multi-line value folds from its first line, and a `#@region = Title` annotation folds everything down to the next region (see [Annotations](conventions.md#annotations)). Click the markers in the editor's margin, or use **Fold**, **Unfold**, **Fold All** and **Unfold All** on the Edit menu (Ctrl+minus, Ctrl+equals, and the same with Shift). Going to a node, a line, a find result or a lint issue inside a fold opens it, as does undoing an edit made there. Folds are not saved with the file.
 
-**Bracket matching** highlights the bracket `()` that pairs with the one beside the caret. A pair can span the lines of a multi-line value. Brackets in headers, keys, comments and annotations are not matched.
+**Bracket matching** highlights the bracket `()` that pairs with the one beside the caret. A pair can span the lines of a multi-line value. An unclosed bracket can match a bracket in a later value. Brackets in headers, keys, comments and annotations are not matched.
 
 **Table View** for node parameters that accept tabular values. Find this in the editor’s context menu, or by using the shortcut Ctrl+t.
 
