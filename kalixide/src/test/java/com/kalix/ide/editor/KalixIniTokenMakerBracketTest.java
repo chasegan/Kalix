@@ -16,9 +16,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Round brackets in values and continuation lines are {@code SEPARATOR} tokens, the only
- * ones RSyntaxTextArea's bracket matching considers; no other bracket and no other
- * part of a line is.
+ * Round, square and curly brackets in values and continuation lines are {@code SEPARATOR}
+ * tokens, the only ones RSyntaxTextArea's bracket matching considers; no other part of a
+ * line is.
  */
 class KalixIniTokenMakerBracketTest {
 
@@ -45,8 +45,8 @@ class KalixIniTokenMakerBracketTest {
     }
 
     @Test
-    void bracketPairsAreRoundBracketsOnly() {
-        assertEquals("()", new KalixIniTokenMaker().getBracketPairs());
+    void bracketPairsAreRoundSquareAndCurly() {
+        assertEquals("()[]{}", new KalixIniTokenMaker().getBracketPairs());
     }
 
     @Test
@@ -109,8 +109,32 @@ class KalixIniTokenMakerBracketTest {
     }
 
     @Test
-    void squareAndCurlyBracketsInValuesAreNotSeparators() {
-        assertEquals(List.of(Token.IDENTIFIER, Token.OPERATOR, V), types("dimensions = Level [m], {a}"));
+    void squareAndCurlyBracketsInValuesAreSeparators() {
+        int S = Token.SEPARATOR;
+        assertEquals(List.of(Token.IDENTIFIER, Token.OPERATOR, V, S, V, S, V, S, V, S),
+                types("y = x[-1, 0] + {a}"));
+        assertEquals(List.of("y ", "=", " x", "[", "-1, 0", "]", " + ", "{", "a", "}"),
+                lexemes("y = x[-1, 0] + {a}"));
+    }
+
+    @Test
+    void textAreaMatchesALagInsideACall() {
+        KalixIniTextArea textArea = new KalixIniTextArea();
+        String text = "x = f(q[-1, 0])\n";
+        textArea.setText(text);
+        assertEquals(text.indexOf(']'), matchAfter(textArea, "q["), "a square bracket pairs with its own kind");
+        assertEquals(text.lastIndexOf(')'), matchAfter(textArea, "f("));
+        assertEquals(text.indexOf('['), matchAfter(textArea, "0]"));
+    }
+
+    @Test
+    void textAreaMatchesAProgramBlockAcrossLines() {
+        KalixIniTextArea textArea = new KalixIniTextArea();
+        String text = "[node.a]\nd = {\n   a = (1);\n   a * 2\n   }\n";
+        textArea.setText(text);
+        assertEquals(text.lastIndexOf('}'), matchAfter(textArea, "d = {"));
+        assertEquals(text.indexOf('{'), matchAfter(textArea, "   }"));
+        assertEquals(-1, matchAfter(textArea, "["), "a header's brackets do not match");
     }
 
     @Test

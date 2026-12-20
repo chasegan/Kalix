@@ -14,14 +14,14 @@ import org.fife.ui.rsyntaxtextarea.TokenTypes;
  *
  * Line continuation is determined by checking if the current line starts with whitespace.
  *
- * <p>Round brackets in values and continuation lines are {@code SEPARATOR} tokens, the
- * only type RSyntaxTextArea's bracket matching considers; headers, keys, comments and
- * annotations never match.
+ * <p>Round, square and curly brackets in values and continuation lines are
+ * {@code SEPARATOR} tokens, the only type RSyntaxTextArea's bracket matching considers;
+ * brackets in headers, keys, comments and annotations never match.
  */
 public class KalixIniTokenMaker extends AbstractTokenMaker {
 
     /** Matched bracket pairs, each opening character followed by its closing one. */
-    private static final String BRACKET_PAIRS = "()";
+    private static final String BRACKET_PAIRS = "()[]{}";
 
     @Override
     public String getBracketPairs() {
