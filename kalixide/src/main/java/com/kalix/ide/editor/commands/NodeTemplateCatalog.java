@@ -9,7 +9,6 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 
@@ -101,9 +100,7 @@ public final class NodeTemplateCatalog {
             JsonNode root = new ObjectMapper().readTree(content);
             JsonNode nodeTypesNode = root.path("node_types");
 
-            Iterator<Map.Entry<String, JsonNode>> fields = nodeTypesNode.fields();
-            while (fields.hasNext()) {
-                Map.Entry<String, JsonNode> entry = fields.next();
+            for (Map.Entry<String, JsonNode> entry : nodeTypesNode.properties()) {
                 String id = entry.getKey();
                 JsonNode definition = entry.getValue();
 
@@ -113,9 +110,7 @@ public final class NodeTemplateCatalog {
                     lines.add(lineNode.asText());
                 }
                 List<CarriedSection> sections = new ArrayList<>();
-                Iterator<Map.Entry<String, JsonNode>> sectionFields = definition.path("sections").fields();
-                while (sectionFields.hasNext()) {
-                    Map.Entry<String, JsonNode> section = sectionFields.next();
+                for (Map.Entry<String, JsonNode> section : definition.path("sections").properties()) {
                     List<String> sectionLines = new ArrayList<>();
                     for (JsonNode lineNode : section.getValue()) {
                         sectionLines.add(lineNode.asText());

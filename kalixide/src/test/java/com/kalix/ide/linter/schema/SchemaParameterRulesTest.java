@@ -6,7 +6,6 @@ import com.kalix.ide.linter.LinterSchema;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -30,8 +29,7 @@ class SchemaParameterRulesTest {
     void nodeTypesUseOnlyTheKeysTheLoaderReads() throws Exception {
         JsonNode types = new ObjectMapper().readTree(LinterSchema.getDefaultSchemaContent()).path("node_types");
         List<String> unknown = new ArrayList<>();
-        for (Iterator<Map.Entry<String, JsonNode>> it = types.fields(); it.hasNext(); ) {
-            Map.Entry<String, JsonNode> type = it.next();
+        for (Map.Entry<String, JsonNode> type : types.properties()) {
             type.getValue().fieldNames().forEachRemaining(key -> {
                 if (!NODE_TYPE_KEYS.contains(key)) {
                     unknown.add(type.getKey() + "." + key);
