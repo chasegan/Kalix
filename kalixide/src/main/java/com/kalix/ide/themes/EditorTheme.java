@@ -64,8 +64,9 @@ public final class EditorTheme {
         theme.markOccurrencesColor = withAlpha(selection, 70);
         theme.markOccurrencesBorder = false;
         theme.markAllHighlightColor = withAlpha(accent, 110);
-        theme.matchedBracketBG = withAlpha(selection, 70);
-        theme.matchedBracketFG = accent;
+        // A faint box with a thin grey border, quieter than the accent colour
+        theme.matchedBracketBG = withAlpha(muted, 45);
+        theme.matchedBracketFG = muted;
         theme.hyperlinkFG = color("Component.linkColor", accent);
 
         theme.gutterBackgroundColor = bg;
