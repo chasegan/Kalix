@@ -84,6 +84,10 @@ public class KalixIniTextArea extends KalixTextArea {
         setHighlightCurrentLine(true);
         setCodeFoldingEnabled(true);
         setBracketMatchingEnabled(true);
+        // Both brackets of the pair, boxed at once with square corners (the animated box is
+        // rounded, and its last frames could leave pixels behind)
+        setPaintMatchedBracketPair(true);
+        setAnimateBracketMatching(false);
         // No popup of the matched bracket's line when it is off screen
         setShowMatchedBracketPopup(false);
     }
