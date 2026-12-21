@@ -4,9 +4,9 @@ title: "Unregulated_User"
 
 # Unregulated_User
 
-## At a glance…
+## Overview
 
-The unregulated\_user node represents a water user whose access is opportunistic. The user diverts water subject to licence conditions to satisfy their demands. If the demand cannot be fully satisfied, this is called a shortfall.
+The unregulated\_user node represents a water user whose access is opportunistic. The user diverts water, subject to licence conditions, to meet its demand. A shortfall occurs when the demand cannot be fully met.
 
 ```ini
 [node.water_harvester]
@@ -21,19 +21,19 @@ ds_1 = my_other_node
 
 | Property | Description |
 | --- | --- |
-| [node.?] (compulsory) | Start of node declaration. This says we are creating a node, and also defines the name of the node. Node naming conventions are discussed at . Example: `[node.urban_user]` |
-| type (compulsory) | The node type, which is “unregulated\_user” in this case. `type = user` |
-| loc (compulsory) | The location of the node in cartesian coordinates.  Example: `loc = 20, 30` |
-| demand (optional) | Demand data [ML].  Example: `demand = data.extendeddataset.by_name.urban_demand` |
-| pump (optional) | Use this to limit the amount of water the user can extract each timestep. Example: `pump = 86.4` |
-| flow\_threshold (optional) | Use this to leave a certain amount of flow in the river (not extract it). This can be used to set flow conditions as may be associated with unregulated licence conditions. Example: `flow_threshold = 100.0` |
-| annual\_cap (optional) | Use this to set an annual diversion limit. Specify the cap volume (ML), and the month in which the annual cap resets.  Example:  `annual_cap = 2250, 7` |
-| demand\_carryover (optional) | Turn on/off demand carryover. This behaviour is off be default. Set this to “true” if you want the user to carryover unmet demands to the following timestep.  Example:  `demand_carryover = true` And if you want the carryover to reset each year, then also specify the month when that should happen. Example:  `demand_carryover = true, 7` |
-| accounts (optional) | Names of the [accounts](accounts.md) this user draws on, comma-separated in order of use, or a [combination](accounts.md#combining-accounts) of them with `|`, `&` and parentheses. Availability is capped by what the accounts make available and diversions are debited from them, so an [allocation system](allocation-systems.md) can constrain the user. Examples: `accounts = harvest_licence`; `accounts = harvest_licence & daily_limit` |
-| ds\_1 (optional) | Name of the downstream node on the river. This property defines a downstream link: what the user does not divert flows down it.  Example: `ds_1 = my_other_node` |
-| ds\_2, ds\_3, ds\_4 (optional) | Supply outlets. The node on a supply outlet places its orders with this user, and the user diverts that water and sends it down the outlet. `ds_2` also carries the water the user diverts for itself. See [Supply outlets](#supply-outlets). Example: `ds_2 = my_field` |
+| [node.?] (compulsory) | Start of the node declaration. It creates a node and names it. See [Node names](conventions.md#node-names). Example: `[node.urban_user]` |
+| type (compulsory) | The node type, which is `unregulated_user` for this node. `type = user` |
+| loc (compulsory) | The location of the node in Cartesian coordinates. Example: `loc = 20, 30` |
+| demand (optional) | Demand data [ML]. Example: `demand = data.extendeddataset.by_name.urban_demand` |
+| pump (optional) | Use this to limit the water the user can divert each timestep. Example: `pump = 86.4` |
+| flow\_threshold (optional) | Use this to leave a given flow in the river. It can set the flow conditions that an unregulated licence may carry. Example: `flow_threshold = 100.0` |
+| annual\_cap (optional) | Use this to set an annual diversion limit. Specify the cap volume (ML) and the month in which the annual cap resets. Example: `annual_cap = 2250, 7` |
+| demand\_carryover (optional) | Turns demand carryover on or off. It is off by default. Set it to `true` to carry unmet demand over to the following timestep. Example: `demand_carryover = true` To reset the carryover each year, also specify the reset month. Example: `demand_carryover = true, 7` |
+| accounts (optional) | Names of the [accounts](accounts.md) this user draws on, comma-separated in order of use, or a [combination](accounts.md#combining-accounts) of them with `|`, `&` and parentheses. Availability is capped at what the accounts make available, and diversions are debited from them. An [allocation system](allocation-systems.md) can thus constrain the user. Examples: `accounts = harvest_licence`; `accounts = harvest_licence & daily_limit` |
+| ds\_1 (optional) | Name of the downstream node on the river. This property defines a downstream link, which carries the water the user does not divert. Example: `ds_1 = my_other_node` |
+| ds\_2, ds\_3, ds\_4 (optional) | Supply outlets. The node on a supply outlet places its orders with this user. The user diverts that water and sends it down the outlet. `ds_2` also carries the water the user diverts for itself. See [Supply outlets](#supply-outlets). Example: `ds_2 = my_field` |
 
-## Results associated with this node
+## Results
 
 | Result | Description |
 | --- | --- |
@@ -47,17 +47,17 @@ ds_1 = my_other_node
 | order\_due | Zero (0) for unregulated users |
 | demand | Demand at this node [ML] |
 | diversion | Diverted volume [ML]. This is the whole metered take, including what is sent down supply outlets |
-| pump | Pump capacity value [ML] which may vary due to functions |
-| flow\_threshold | Flow threshold value [ML] which may vary due to functions |
-| demand\_carryover | Total demand carried over to the next timestep [ML]. |
+| pump | Pump capacity value [ML], which may vary due to functions |
+| flow\_threshold | Flow threshold value [ML], which may vary due to functions |
+| demand\_carryover | Total demand carried over to the next timestep [ML] |
 
 ## How the node works
 
-Demands and diversions must be positive. The user node extract flows to meet the demand as specified in the user node.
+Demands and diversions must be positive. The user node diverts flow to meet its demand.
 
 #### Pump capacity
 
-Flow available for diversion is limited by the specified pump capacity.
+The pump capacity limits the flow available for diversion.
 
 `available=min(usflow,pump capacity)`
 
@@ -67,18 +67,18 @@ Flow available for diversion is limited by the specified pump capacity.
 
 #### Annual cap
 
-Limits diversions on an annual basis. Diversion accounting starts on the first timestep of the specified month.
+The annual cap limits diversions each year. Diversion accounting starts on the first timestep of the specified month.
 
 #### Demand carryover
 
-If demand carryover is allowed, then unmet demands will be carried forward with the hope of satisfying them in the next timestep. If a reset month is been specified, the carryover will be reset to 0 at the start of the first timestep on that calendar month each year.
+If demand carryover is on, the user carries unmet demand forward to the next timestep. If a reset month is specified, the carryover resets to 0 at the start of the first timestep of that calendar month each year.
 
 #### Accounts
 
-If the node lists `accounts`, availability is further capped by the combined
-account balance, and each diversion is debited from the accounts in the order
-listed. This lets an [allocation system](allocation-systems.md) govern
-opportunistic take — for example an account credited only on flow events. See
+If the node lists `accounts`, the combined account balance further caps
+availability. Each diversion is debited from the accounts in the order listed.
+An [allocation system](allocation-systems.md) can thus govern opportunistic
+take, for example through an account credited only on flow events. See
 [`[acc.*]`](accounts.md).
 
 Where an account has a [debit factor](accounts.md#debit-factor), the diversion
@@ -91,8 +91,8 @@ diversion available = balance / debit_factor
 The account is debited the diversion times the factor.
 
 When `accounts` is a [combination](accounts.md#combining-accounts),
-availability is what the combination makes available of the balances: `|` sums
-its sides and `&` takes the least. The diversion is debited left to right
+availability is what the combination makes available of the balances. Here `|`
+sums its sides and `&` takes the least. The diversion is debited left to right
 through `|` and in full from every side of `&`, the supply outlets' share
 included.
 
@@ -104,7 +104,7 @@ included.
 
 #### Supply outlets
 
-An unregulated user can supply water to other nodes through its supply outlets, `ds_2`, `ds_3` and `ds_4`. The usual case is a [field](field.md): the field does not pump from the river itself, it is supplied by the user, through the user's pump, its flow threshold, its annual cap and its accounts.
+An unregulated user can supply water to other nodes through its supply outlets, `ds_2`, `ds_3` and `ds_4`. The usual case is a [field](field.md). The field does not pump from the river itself, and the user supplies it through the user's pump, flow threshold, annual cap and accounts.
 
 ```ini
 [node.farm_pump]
@@ -125,19 +125,19 @@ ds_1 = river_below
 
 The node on a supply outlet places its orders with the user. The user is the supply at the top of that node's regulated zone, in the way a storage is for the reach below it:
 
-- The orders arriving on the supply outlets are added to the user's demand on the step they arrive, and the user diverts them and sends them down the outlets on that same step. The `demand` result stays the user's own demand.
-- Travel time for the nodes on a supply outlet is counted from the user. With routing between the user and the node below, that node orders ahead by that travel time, and the water the user diverts today reaches it as the order falls due. This holds wherever the user sits, including inside a storage's regulated zone: the supply outlet starts a new zone, while `ds_1` carries on the river's.
-- An unregulated user places no orders upstream, and that includes these. It takes what the river is carrying, within its limits. If the river cannot supply an order, the order is not met.
+- The user adds the orders arriving on the supply outlets to its demand on the step they arrive. It diverts them and sends them down the outlets on that same step. The `demand` result stays the user's own demand.
+- Travel time for the nodes on a supply outlet is counted from the user. With routing between the user and the node below, that node orders ahead by that travel time, and the water the user diverts today reaches it as the order falls due. This holds wherever the user sits, including inside a storage's regulated zone. The supply outlet starts a new zone, while `ds_1` continues the river's zone.
+- An unregulated user places no orders upstream, and that includes the orders from its supply outlets. It takes what the river is carrying, within its limits. If the river cannot supply an order, the order is not met.
 
 When the user cannot divert everything that is wanted, the supply outlets are served first, `ds_2` then `ds_3` then `ds_4`, and the user's own demand takes what is left.
 
-Everything that limits or meters the take applies to the whole diversion, the supply outlets' share included: `flow_threshold`, `pump`, `annual_cap`, the accounts' balance, and the debit to the accounts. It is the user's water. Water that the node below returns to the river is not credited back.
+Everything that limits or meters the take applies to the whole diversion, the supply outlets' share included. This covers `flow_threshold`, `pump`, `annual_cap`, the accounts' balance and the debit to the accounts. It is the user's water. Water that the node below returns to the river is not credited back.
 
-Orders on the supply outlets take no part in `demand_carryover`, which carries over the user's own unmet demand alone. A node that orders to meet a deficit, as a field does, orders that deficit again the next day; carrying it over as well would deliver it twice.
+Orders on the supply outlets take no part in `demand_carryover`, which carries over the user's own unmet demand alone. A node that orders to meet a deficit, as a field does, orders that deficit again the next day. Carrying it over as well would deliver it twice.
 
-#### The user's own take goes down ds_2
+#### The user's own take
 
-The water the user diverts for itself goes down `ds_2`, when `ds_2` has a link. This is the take that meets its `demand`. It is added to the order due on `ds_2`, so `ds_2` carries both. To keep the two apart, put the node that orders on `ds_3`. Link `ds_2` to a node that orders nothing, such as a [gauge](gauge.md), to carry the user's take on into the model:
+The water the user diverts for itself goes down `ds_2` when `ds_2` has a link. This is the take that meets its `demand`. It is added to the order due on `ds_2`, so `ds_2` carries both. To keep the two apart, put the node that orders on `ds_3`. Link `ds_2` to a node that orders nothing, such as a [gauge](gauge.md), to carry the user's take on into the model:
 
 ```ini
 [node.farm_pump]

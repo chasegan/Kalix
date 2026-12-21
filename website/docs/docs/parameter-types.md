@@ -10,5 +10,5 @@ title: "Parameter types"
 
 <figure markdown class="kx-figure--plain">
 ![](../assets/docs-concepts-parameter-types/image.png)
-<figcaption>A table parameter: a loss node's table, one flow, loss pair per row.</figcaption>
+<figcaption>The figure shows a loss node's table parameter, with one flow, loss pair per row.</figcaption>
 </figure>

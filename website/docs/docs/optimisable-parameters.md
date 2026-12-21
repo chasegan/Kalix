@@ -4,7 +4,7 @@ title: "Optimisable parameters"
 
 # Optimisable parameters
 
-This page is the reference for what the optimiser can tune: every parameter address that may appear on the left-hand side of a line in the `[parameters]` section of an optimisation configuration.
+This page lists what the optimiser can tune. It covers every parameter address that may appear on the left-hand side of a line in the `[parameters]` section of an optimisation configuration.
 
 ```ini
 [parameters]
@@ -13,7 +13,7 @@ node.my_gr4j.x4 = lin_range(g(2), 0.0001, 4)
 const.divert_frac   = lin_range(g(3), 0, 1)
 ```
 
-Each line maps a **parameter address** to a Kalix expression driven by one or more **genes** `g(n)` — normalised values in `[0, 1]` that the algorithm searches. `lin_range(g(n), min, max)` searches linearly between the bounds; `log_range(g(n), min, max)` searches logarithmically, which suits parameters spanning orders of magnitude. The same gene may drive several targets (tying parameters together), and expressions can be composed freely. For a worked walkthrough see [Tutorial 12 — Optimisation from the commandline](../tutorials/12-optimisation-cli.md).
+Each line maps a **parameter address** to a Kalix expression driven by one or more **genes** `g(n)`. A gene is a normalised value in `[0, 1]` that the optimiser searches. `lin_range(g(n), min, max)` searches linearly between the bounds. `log_range(g(n), min, max)` searches logarithmically, which suits parameters that span orders of magnitude. The same gene may drive several targets, which ties those parameters together. You may compose expressions freely. For a worked example see [Tutorial 12 — Optimisation from the commandline](../tutorials/12-optimisation-cli.md).
 
 ## Parameter addresses
 
@@ -22,19 +22,19 @@ There are two families of address:
 | Address | Meaning |
 | --- | --- |
 | `const.<name>` | A model constant from the `[const]` section |
-| `node.<name>.<param>` | A parameter of a named node. Supported by `gr4j`, `gr4jsg`, `sacramento`, `awbm`, `surm`, `routing`, `loss` and `splitter` nodes |
+| `node.<name>.<param>` | A parameter of a named node. The `gr4j`, `gr4jsg`, `sacramento`, `awbm`, `surm`, `routing`, `loss` and `splitter` nodes support it. |
 
-KalixIDE lists the addresses the loaded model offers (via the engine's `get_optimisable_params` command), which is the quickest way to discover what a given model exposes. A few older addresses are accepted without being listed; the Sacramento section below names them.
+Kalix IDE lists the addresses the loaded model offers, through the engine's `get_optimisable_params` command. The list is the quickest way to find what a given model exposes. A few older addresses are accepted without being listed. The Sacramento section below names them.
 
 ### Validation and infeasible candidates
 
 The addresses themselves are checked before the optimisation starts. One that names a missing node, or a parameter the node does not have, stops the run with an error.
 
-Candidate values are applied to the model as-is; the engine re-validates all parameters at the start of every run. A candidate that fails validation — or that produces non-finite flows inside the assessment window — is treated as **infeasible** and scores an objective of infinity, so it cannot win but also teaches the optimiser nothing. Keep your `lin_range`/`log_range` bounds inside each parameter's valid range so evaluations aren't wasted on infeasible candidates.
+Candidate values are applied to the model as they are. The engine re-validates all parameters at the start of every run. A candidate is **infeasible** if it fails validation or produces non-finite flows inside the assessment window. It scores an objective of infinity, so it cannot win, but it also gives the optimiser no information. Keep your `lin_range`/`log_range` bounds inside each parameter's valid range so that evaluations are not wasted on infeasible candidates.
 
 ## Constants (`const.*`)
 
-Every constant is optimisable by the address `const.<name>`. This is the general-purpose route for optimisation beyond the built-in node parameters: any node property or expression that references a constant becomes calibratable through it.
+Every constant is optimisable by the address `const.<name>`. This is the general route for optimisation beyond the built-in node parameters. Any node property or expression that references a constant can be calibrated through it.
 
 ```ini
 # model file
@@ -59,11 +59,11 @@ const.scale = lin_range(g(1), 0.5, 2.0)
 | `x3` | Routing store capacity (mm) | 10 – 500, log |
 | `x4` | Unit hydrograph base time (days) | 0.0001 – 4, linear |
 
-The ranges above are the ones used in Kalix's own calibration examples; the [GR4J node page](gr4j.md) discusses the broader literature bounds. GR4J nodes whose rainfall input is a linear combination of stations also expose the [rainfall input parameters](#rainfall-input-parameters-rf_bias-rf_di) below.
+The ranges above are those used in Kalix's own calibration examples. The [GR4J node page](gr4j.md) discusses the broader literature bounds. GR4J nodes whose rainfall input is a linear combination of stations also expose the [rainfall input parameters](#rainfall-input-parameters-rf_bias-rf_di) below.
 
 ## GR4JSG nodes (`type = gr4jsg`)
 
-Every GR4JSG node exposes the four GR4J parameters (`x1` to `x4`, as above) and the five snow parameters. The ranges below are those of the Source plugin the model comes from; see the [GR4JSG node page](gr4jsg.md) for what each parameter means.
+Every GR4JSG node exposes the four GR4J parameters (`x1` to `x4`, as above) and the five snow parameters. The ranges below are those of the Source plugin the model comes from. See the [GR4JSG node page](gr4jsg.md) for what each parameter means.
 
 | Parameter | Description | Common search range |
 | --- | --- | --- |
@@ -86,7 +86,7 @@ A node with a glacier (an `ice_params` line) exposes four more. A node without o
 
 ## Sacramento nodes (`type = sacramento`)
 
-All seventeen Sacramento parameters are optimisable. Two of them, `lzpk` and `sarva`, are searched as ratios to another parameter. The ranges below are typical search bounds; see the [Sacramento node page](sacramento.md) for what each parameter means.
+All seventeen Sacramento parameters are optimisable. Two of them, `lzpk` and `sarva`, are searched as ratios to another parameter. The ranges below are typical search bounds. See the [Sacramento node page](sacramento.md) for what each parameter means.
 
 | Parameter | Common search range |
 | --- | --- |
@@ -115,9 +115,9 @@ All seventeen Sacramento parameters are optimisable. Two of them, `lzpk` and `sa
 | `lzpkonlzsk` | `lzpk / lzsk` | `lzpk` |
 | `sarvaonpctim` | `sarva / pctim` | `sarva` |
 
-The optimiser searches the ratio, and the numerator is derived from it and the denominator (`lzpk = lzpkonlzsk × lzsk`). An upper bound of 1 on `lzpkonlzsk` keeps `lzpk` at or below `lzsk`: the primary store is the slow one by convention, and the engine does not enforce it. For `sarvaonpctim` the bound is likewise a choice: `sarva` may exceed `pctim`.
+The optimiser searches the ratio. The numerator is derived from the ratio and the denominator (`lzpk = lzpkonlzsk × lzsk`). An upper bound of 1 on `lzpkonlzsk` keeps `lzpk` at or below `lzsk`. This follows the convention that the primary store is the slow one. The engine does not enforce the convention. For `sarvaonpctim` the bound is likewise a choice, because `sarva` may exceed `pctim`.
 
-The denominator is usually searched alongside its ratio. If it is left out of `[parameters]`, it keeps the value in the model file, which must then be non-zero: a ratio to zero is undefined, and every candidate would write a numerator of 0. Such a configuration stops before the optimisation starts, with an error naming the fix.
+The denominator is usually searched alongside its ratio. If it is left out of `[parameters]`, it keeps the value in the model file, which must then be non-zero. A ratio to zero is undefined, and every candidate would write a numerator of 0. Such a configuration stops before the optimisation starts, with an error that names the fix.
 
 ```ini
 [parameters]
@@ -128,7 +128,7 @@ node.my_sac.sarvaonpctim = log_range(g(3), 0.0001, 1)
 
 Here `lzsk` is searched and `pctim` stays as the model file has it.
 
-The saved model holds `lzpk` and `sarva` as usual; the ratios are not model properties. The reverse also holds: searching `pctim` without its ratio leaves `sarva` where the model file has it, so the ratio moves. To hold the ratio instead and let `sarva` follow `pctim`, as the Fors calibration tool does, map the ratio to a constant:
+The saved model holds `lzpk` and `sarva` as usual. The ratios are not model properties. In the reverse case, searching `pctim` without its ratio leaves `sarva` where the model file has it, so the ratio moves. To hold the ratio instead and let `sarva` follow `pctim`, as the Fors calibration tool does, map the ratio to a constant:
 
 ```ini
 [parameters]
@@ -138,9 +138,9 @@ node.my_sac.sarvaonpctim = 0.5
 
 ### Searching `lzpk` and `sarva` directly
 
-The ratios are what KalixIDE offers, and with the bounds above they keep `lzpk` at or below `lzsk` and `sarva` at or below `pctim`.
+Kalix IDE offers the ratios. With the bounds above they keep `lzpk` at or below `lzsk` and `sarva` at or below `pctim`.
 
-`lzpk` and `sarva` are still accepted as addresses, so a configuration written before the ratios existed runs unchanged. KalixIDE no longer lists them. To search one independently of its denominator, for example to let `sarva` exceed `pctim`, write its line by hand in place of the ratio's:
+`lzpk` and `sarva` are still accepted as addresses, so a configuration written before the ratios existed runs unchanged. Kalix IDE no longer lists them. To search one independently of its denominator, for example to let `sarva` exceed `pctim`, write its line by hand in place of the ratio's:
 
 ```ini
 [parameters]
@@ -154,7 +154,7 @@ Sacramento nodes whose rainfall input is a linear combination of stations also e
 
 ## AWBM nodes (`type = awbm`)
 
-All eight AWBM parameters are optimisable; see the [AWBM node page](awbm.md) for what each means.
+All eight AWBM parameters are optimisable. See the [AWBM node page](awbm.md) for what each means.
 
 | Parameter | Description | Common search range |
 | --- | --- | --- |
@@ -179,7 +179,7 @@ node.my_awbm.k_base = lin_range(g(3), 0, 1)
 node.my_awbm.k_surf = lin_range(g(4), 0, 1)
 ```
 
-The third partial area is `1 − a1 − a2`, so a candidate with `a1 + a2 > 1` is infeasible and scores infinity. Independent bounds of 0 – 1 on both would waste roughly a third of evaluations on such candidates; bounding each at 0.5 avoids that and still covers the usual values. To search the full triangle instead, tie the two parameters through one gene:
+The third partial area is `1 − a1 − a2`, so a candidate with `a1 + a2 > 1` is infeasible and scores infinity. Independent bounds of 0 – 1 on both would waste roughly a third of evaluations on such candidates. Bounding each at 0.5 avoids that and still covers the usual values. To search the full triangle instead, tie the two parameters through one gene:
 
 ```ini
 [parameters]
@@ -198,13 +198,13 @@ An AWBM node with `variant = two_tap` reports eleven parameters instead: the sam
 | `k2` | Upper-tap retention (fast) | 0 – 1, linear |
 | `h_gw` | Depth of the upper tap (mm) | 0 – 200, linear |
 
-A candidate with `gw_max` at or below `gw_sat` is infeasible. When the capacities are written as factors of a `cap_ave` expression, calibrate the average capacity by tying `c1`, `c2` and `c3` to one gene, since `cap_ave` itself is not a parameter.
+A candidate with `gw_max` at or below `gw_sat` is infeasible. When the capacities are written as factors of a `cap_ave` expression, calibrate the average capacity by tying `c1`, `c2` and `c3` to one gene, since `cap_ave` is not a parameter.
 
 AWBM nodes whose rainfall input is a linear combination of stations also expose the [rainfall input parameters](#rainfall-input-parameters-rf_bias-rf_di) below.
 
 ## SURM nodes (`type = surm`)
 
-All nine SURM parameters are optimisable. The ranges below are the calibration bounds given in the Source scientific reference guide for SURM; see the [SURM node page](surm.md) for what each parameter means.
+All nine SURM parameters are optimisable. The ranges below are the calibration bounds given in the Source scientific reference guide for SURM. See the [SURM node page](surm.md) for what each parameter means.
 
 | Parameter | Description | Common search range |
 | --- | --- | --- |
@@ -222,7 +222,7 @@ SURM nodes whose rainfall input is a linear combination of stations also expose 
 
 ## Routing nodes (`type = routing`)
 
-A routing node exposes whichever parameter family matches how it is configured — never both:
+A routing node exposes one of two parameter families, according to its configuration:
 
 | Node configuration | Optimisable parameters |
 | --- | --- |
@@ -231,7 +231,9 @@ A routing node exposes whichever parameter family matches how it is configured �
 
 Addressing a parameter from the inactive family is a configuration error.
 
-**Nonlinear Muskingum.** `nlm_k` and `nlm_m` are the k and m of the storage relationship S = k·Qᵐ (see the [routing node page](routing.md) for units and the per-division convention). Give `nlm_k` a strictly positive lower bound — `log_range` does this naturally — because k = 0 turns routing off entirely, leaving a degenerate pass-through candidate in the search space. `nlm_m` must lie in (0, 5]; typical hydrological values are 0.6 – 1.0. A lag-only node (no `pwl` table, no `nlm`) also accepts these two parameters: calibrating a positive k onto it is how you give it Muskingum routing.
+### Nonlinear Muskingum
+
+`nlm_k` and `nlm_m` are the k and m of the storage relationship S = k·Qᵐ. See the [routing node page](routing.md) for units and the per-division convention. Give `nlm_k` a strictly positive lower bound, as `log_range` does naturally, because k = 0 turns routing off. That leaves a degenerate pass-through candidate in the search space. `nlm_m` must lie in (0, 5]. Typical hydrological values are 0.6 – 1.0. A lag-only node (no `pwl` table, no `nlm`) also accepts these two parameters. Calibrating a positive k onto it gives it Muskingum routing.
 
 ```ini
 [parameters]
@@ -239,7 +241,9 @@ node.reach_4.nlm_k = log_range(g(1), 1, 1000)
 node.reach_4.nlm_m = lin_range(g(2), 0.5, 1.1)
 ```
 
-**Piecewise linear travel times.** The optimiser tunes the travel-time column of the `pwl` table; the index flows stay fixed as the modeller wrote them, so you choose the flow breakpoints and the optimiser shapes the rating between them. A table with n rows exposes `pwl_tt_0` through `pwl_tt_<n−1>`, in row order. Travel times must be non-negative — a candidate with a negative travel time is rejected as infeasible — so give each gene a lower bound of 0 or more.
+### Piecewise linear travel times
+
+The optimiser tunes the travel-time column of the `pwl` table. The index flows stay fixed as the modeller wrote them, so you choose the flow breakpoints and the optimiser shapes the rating between them. A table with n rows exposes `pwl_tt_0` through `pwl_tt_<n−1>`, in row order. Travel times must be non-negative. A candidate with a negative travel time is rejected as infeasible, so give each gene a lower bound of 0 or more.
 
 ```ini
 # model file:  pwl = 0, 5,  50, 3,  150, 2,  1000, 1   (4 rows)
@@ -316,37 +320,37 @@ A loss node with `loss_rate` set still exposes the slopes of its table. The tabl
 
 ## Rainfall input parameters (`rf_bias`, `rf_d<i>`)
 
-When a rainfall-runoff node's (GR4J, GR4JSG, Sacramento, AWBM or SURM) `rain` input is a **linear combination of stations** (`rain = w1 * data.a + w2 * data.b + ...`), two derived parameter families become available on the node:
+Two derived parameter families become available on a rainfall-runoff node (GR4J, GR4JSG, Sacramento, AWBM or SURM) when its `rain` input is a **linear combination of stations** (`rain = w1 * data.a + w2 * data.b + ...`):
 
 | Parameter | Meaning | Common search range |
 | --- | --- | --- |
 | `rf_bias` | Overall bias multiplier applied across all stations | 0.7 – 1.3, linear |
 | `rf_d0` … `rf_d<n−2>` | Relative distribution between the n stations | 0 – 1, linear |
 
-These calibrate the rainfall weighting itself alongside the model parameters; the optimised weights are written back into the node's `rain` expression when the model is saved. A single-station input exposes only `rf_bias`.
+These calibrate the rainfall weighting alongside the model parameters. The optimised weights are written back into the node's `rain` expression when the model is saved. A single-station input exposes only `rf_bias`.
 
-Note that `rf_bias` and `rf_d<i>` are not the station weights themselves — they are a re-parameterisation of them. The section below describes how the weights written in the model convert to and from these optimisation parameters.
+`rf_bias` and `rf_d<i>` are not the station weights. They are a re-parameterisation of them. The section below describes how the weights written in the model convert to and from these optimisation parameters.
 
 ## How linear-combination weights become optimisation parameters
 
-When Kalix detects that an input is a linear combination of data series,
+An input may be a linear combination of data series:
 
 ```ini
 rain = 0.3 * data.rain1 + 0.7 * data.rain2
 ```
 
-it does not expose the coefficients to the optimiser directly. Instead the n coefficients are re-parameterised as:
+Kalix detects this and does not expose the coefficients to the optimiser directly. Instead the n coefficients are re-parameterised as:
 
-- a **bias** (`rf_bias`) — the sum of all coefficients, i.e. the total volume multiplier; and
-- **n − 1 distribution parameters** (`rf_d0` … `rf_d<n−2>`), each in `[0, 1]`, controlling how that total is shared among the stations.
+- **Bias** (`rf_bias`). This is the sum of all coefficients, which is the total volume multiplier.
+- **Distribution parameters** (`rf_d0` … `rf_d<n−2>`). There are n − 1 of them, each in `[0, 1]`, and they control how that total is shared among the stations.
 
-This split exists for two reasons. First, total input volume is the dominant sensitivity in a calibration, while the mix between nearby stations is second-order; factoring the sum out as its own parameter aligns the search axes with that structure instead of entangling the two. Second, Kalix optimisers search a box (each gene in `[0, 1]`), but "shares that are non-negative and sum to one" is not a box — the distribution parameters exist to map a box onto that constraint so the optimiser never has to see it.
+This split exists for two reasons. First, total input volume is the dominant sensitivity in a calibration, while the mix between nearby stations is second-order. Factoring the sum out as its own parameter aligns the search axes with that structure instead of mixing the two. Second, Kalix optimisers search a box (each gene in `[0, 1]`), but shares that are non-negative and sum to one do not form a box. The distribution parameters map a box onto that constraint, so the optimiser never has to handle it.
 
-The section is written in terms of the rainfall parameters because that is where the scheme currently surfaces (the `rain` input of the rainfall-runoff nodes), but the parameterisation itself applies to any linear combination of input data — it is about weighted sums, not about rainfall specifically.
+This section is written in terms of the rainfall parameters because the scheme currently appears there, on the `rain` input of the rainfall-runoff nodes. The parameterisation applies to any linear combination of input data. It concerns weighted sums, not rainfall specifically.
 
 ### From parameters to weights
 
-Stations are taken in the order they appear in the expression. Each distribution parameter assigns its station a fraction of the weight *remaining* at its turn, and the last station takes whatever is left ("stick-breaking"):
+Stations are taken in the order they appear in the expression. Each distribution parameter assigns its station a fraction of the weight remaining at its turn, and the last station takes what is left. This stick-breaking scheme is:
 
 ```
 v_i     = 1 - (1 - u_i)^(1 / (n - 1 - i))     # u_i is rf_d<i>
@@ -354,23 +358,23 @@ share_i = v_i × remaining_i                   # remaining_0 = 1
 a_i     = rf_bias × share_i                   # coefficient written to the model
 ```
 
-The exponent `1/(n−1−i)` is a correction chosen so that a uniform search of the distribution parameters is an exactly uniform search of the possible weight distributions: no station is statistically favoured or penalised by the order the modeller happened to write them in. Two consequences worth knowing:
+The exponent `1/(n−1−i)` is a correction chosen so that a uniform search of the distribution parameters is an exactly uniform search of the possible weight distributions. No station is statistically favoured or penalised by its place in the expression. The consequences are:
 
-- **Exact zero weights are reachable** at the ends of the `[0, 1]` range, so the optimiser can switch an uninformative station off completely. `lin_range(g(#), 0, 1)` is the natural mapping, whatever n is.
-- For **n = 2**, `rf_d0` is simply station 0's fractional share of the total.
-- For **n > 2**, equal weighting is *not* at `rf_d = 0.5`; it is at `u_i = 1 - (m/(m+1))^m` where `m = n-1-i` (e.g. `0.5556, 0.5` for three stations).
+- Exact zero weights are reachable at the ends of the `[0, 1]` range, so the optimiser can switch off an uninformative station. `lin_range(g(#), 0, 1)` is the natural mapping, whatever n is.
+- For n = 2, `rf_d0` is station 0's fractional share of the total.
+- For n > 2, equal weighting is not at `rf_d = 0.5`. It is at `u_i = 1 - (m/(m+1))^m` where `m = n-1-i` (for example `0.5556, 0.5` for three stations).
 
-Because each parameter divides what earlier ones left behind, an individual `rf_d<i>` is not a per-station knob for `i > 0` — it sets station i's share *of the remainder*, conditioned on the parameters before it.
+Each parameter divides what earlier ones left behind. An individual `rf_d<i>` is therefore not a per-station control for `i > 0`. It sets station i's share of the remainder, conditioned on the parameters before it.
 
 ### From weights to parameters
 
-The map is exactly invertible, and Kalix inverts it when the model loads: the coefficients written in the expression are converted back to `(rf_bias, rf_d*)`. This means:
+The map is exactly invertible, and Kalix inverts it when the model loads. The coefficients written in the expression are converted back to `(rf_bias, rf_d*)`. This means:
 
-- an optimisation **warm-starts from the weights already in the model file**, not from a default; and
-- setting only a *subset* of the parameters (for example calibrating `rf_bias` alone) scales or adjusts the written weights while leaving the rest of the distribution intact.
+- An optimisation warm-starts from the weights already in the model file, not from a default.
+- Setting only a subset of the parameters (for example calibrating `rf_bias` alone) scales or adjusts the written weights and leaves the rest of the distribution intact.
 
-Weight vectors that the scheme cannot represent — any negative coefficient, or several stations whose coefficients sum to zero — fall back to an equal-weight distribution, with `rf_bias` still initialised to the coefficient sum.
+The scheme cannot represent a weight vector with any negative coefficient, or with several stations whose coefficients sum to zero. Such a vector falls back to an equal-weight distribution, with `rf_bias` still initialised to the coefficient sum.
 
 ### Version note
 
-This scheme was introduced in Kalix 0.4.0, replacing an earlier softmax-based parameterisation. Bounds written in existing `[parameters]` sections remain valid (`rf_d*` is still `[0, 1]`, `rf_bias` unchanged), but optimised `rf_d*` *values* from earlier versions do not mean the same thing under the new scheme and should not be carried over.
+This scheme was introduced in Kalix 0.4.0, replacing an earlier softmax-based parameterisation. Bounds written in existing `[parameters]` sections remain valid (`rf_d*` is still `[0, 1]`, `rf_bias` unchanged). Optimised `rf_d*` values from earlier versions do not mean the same thing under the new scheme and should not be carried over.

@@ -4,11 +4,11 @@ title: "Tutorial 1 — Your first model"
 
 # Tutorial 1 — Your first model
 
-**Tutorial 1 of the Kalix tutorial series.** You'll build a single-catchment rainfall-runoff model from scratch, run it, and look at the result. Expected time: about 20 minutes.
+This is Tutorial 1 of the Kalix tutorial series. You will build a single-catchment rainfall-runoff model from scratch, run it and plot the result. It takes about 20 minutes.
 
-## What you'll build
+## The model
 
-A daily rainfall-runoff model for the (fictional) Stringybark Creek catchment — a Sacramento catchment node feeding a downstream gauge node, driven by ~30 years of daily rainfall and PET data. By the end you'll have a working model file, a simulation, and a chart of simulated vs. observed streamflow.
+The model is a daily rainfall-runoff model of the fictional Stringybark Creek catchment. A Sacramento catchment node feeds a downstream gauge node. The inputs are 30 years of daily rainfall and potential evapotranspiration (PET). By the end you will have a working model file, a simulation and a chart of simulated against observed streamflow.
 
 <figure markdown>
 ![](../assets/tutorials-01-first-model/image.png)
@@ -17,11 +17,11 @@ A daily rainfall-runoff model for the (fictional) Stringybark Creek catchment �
 
 ## Prerequisites
 
-You need the **Kalix software** and the **tutorial files**:
+You need the Kalix software and the tutorial files.
 
-1. Download Kalix from the [Downloads](../downloads.md) page. Unzip the bundled software to a suitable place on your computer and double click “KalixIDE.exe” to launch it.
-2. You may want to check/set the kalix engine by following the instructions on this page: [Specifying the Kalix binary path in KalixIDE](../docs/kalix-binary-path.md).
-3. Next you will need the tutorial files. Go to the KalixTutorials repository on GitHub: <https://github.com/chasegan/KalixTutorials>. Click the green “Code” button and find the option that says “Download ZIP”. Unzip the tutorial material somewhere suitable. Open this folder in KalixIDE by clicking “File” > “Open Folder…”.
+1. Download Kalix from the [Downloads](../downloads.md) page. Unzip it to a suitable place on your computer and double-click “KalixIDE.exe” to launch it.
+2. If needed, check or set the Kalix engine path by following [Specifying the Kalix binary path in KalixIDE](../docs/kalix-binary-path.md).
+3. Get the tutorial files from the KalixTutorials repository on GitHub at <https://github.com/chasegan/KalixTutorials>. Click the green “Code” button and choose “Download ZIP”. Unzip the files somewhere suitable. Open the folder in Kalix IDE with “File” > “Open Folder…”.
 
 <figure markdown>
 ![](../assets/tutorials-01-first-model/image_1.png)
@@ -33,24 +33,24 @@ You need the **Kalix software** and the **tutorial files**:
 <figcaption>The tutorial folder open in Kalix IDE, with the file tree on the left.</figcaption>
 </figure>
 
-For this tutorial you will need the `001/` folder, which holds:
+This tutorial uses the `001/` folder, which holds two files:
 
-- `climate_data.csv` — daily rainfall and potential evaporation (mm/day)
-- `observed.csv` — observed streamflow at the gauge (ML/day)
+- `climate_data.csv` holds daily rainfall and PET (mm/day).
+- `observed.csv` holds observed streamflow at the gauge (ML/day).
 
-Put both CSVs in the same folder. We'll build the model file (`stringybark_sacramento.ini`) from scratch in that same folder.
+Put both CSVs in the same folder. We build the model file (`stringybark_sacramento.ini`) from scratch in that folder.
 
-## About the dataset
+## The dataset
 
-The dataset is a daily time series covering 1980-01-01 to 2009-12-31 (30 years) for a fictional catchment we'll call **Stringybark Creek**, with a contributing area of **228 km²**. Each CSV has a `Date` column plus one or more value columns. Here, `climate_data.csv` carries two value columns (`rain_mm` and `pet_mm`) while `observed.csv` carries one (`obs`).
+The dataset is a daily time series from 1980-01-01 to 2009-12-31 (30 years) for Stringybark Creek, which has a contributing area of 228 km². Each CSV has a `Date` column and one or more value columns. `climate_data.csv` has two value columns (`rain_mm` and `pet_mm`) and `observed.csv` has one (`obs`).
 
 ## Build the model
 
-We'll build `stringybark_sacramento.ini` one section at a time. Open Kalix IDE and create a new empty model file in the same folder as the two CSVs.
+We build `stringybark_sacramento.ini` one section at a time. Open Kalix IDE and create an empty model file in the same folder as the two CSVs.
 
 ### Step 1 — The `[kalix]` section
 
-The `[kalix]` section holds top-level model settings. We'll use it to lock the simulation period to the 30 years our data covers.
+The `[kalix]` section holds top-level model settings. We use it to fix the simulation period to the 30 years that the data covers.
 
 ```ini
 [kalix]
@@ -58,11 +58,11 @@ start = 1980-01-01
 end = 2009-12-31
 ```
 
-If you leave `start` and `end` out, Kalix will infer the simulation period from the available input data. Setting them explicitly is good practice — it documents your intent and lets you simulate a sub-period without touching the data files.
+If `start` and `end` are left out, Kalix infers the simulation period from the input data. Setting them records the intended period and lets you simulate a sub-period without changing the data files.
 
 ### Step 2 — The `[data]` section
 
-The `[data]` section lists the data files the model will load. Bare filenames are resolved relative to the model file's folder, which is what we want here.
+The `[data]` section lists the data files the model loads. A bare filename is resolved relative to the model file's folder.
 
 ```ini
 [data]
@@ -70,7 +70,7 @@ climate_data.csv
 observed.csv
 ```
 
-A single CSV can hold any number of value columns, so the count of files you list here doesn't dictate how many inputs your model can wire up. Here `climate_data.csv` carries both the rainfall and PET series; we'll wire each column up to the right input on the node in the next step.
+A single CSV can hold any number of value columns, so the number of files listed does not limit the number of inputs. `climate_data.csv` holds both the rainfall and the PET series. The next step connects each column to its input on the node.
 
 <figure markdown>
 ![](../assets/tutorials-01-first-model/image_3.png)
@@ -79,7 +79,7 @@ A single CSV can hold any number of value columns, so the count of files you lis
 
 ### Step 3 — A Sacramento catchment node
 
-Now the heart of the model: a Sacramento rainfall-runoff node. The Sacramento Soil Moisture Accounting model takes daily rainfall and potential evaporation and produces a streamflow time series at the catchment outlet.
+This step adds a Sacramento rainfall-runoff node. The Sacramento Soil Moisture Accounting model takes daily rainfall and PET and produces a streamflow time series at the catchment outlet.
 
 ```ini
 [node.0001_sc_stringybark]
@@ -96,32 +96,32 @@ params = 0.0004142901304779964, 295.1180252604823, 64.22582096576602, 0.01194391
 ds_1 = 0002_ga_widebridge
 ```
 
-Line by line:
+Each line does the following:
 
-- `[node.0001_sc_stringybark]` — declares a node with the name `0001_sc_stringybark`. The name is yours to choose; it's how you'll refer to this node elsewhere in the model.
+- `[node.0001_sc_stringybark]` declares a node named `0001_sc_stringybark`. The name is yours to choose, and the rest of the model refers to the node by it.
 
-- `type = sacramento` — picks the node type. Sacramento is one of several rainfall-runoff models Kalix supports.
+- `type = sacramento` sets the node type. Sacramento is one of several rainfall-runoff models in Kalix.
 
-- `loc = 0, 0` — the x,y position of this node on the IDE's network canvas. Only the IDE uses it; the simulation doesn't care.
+- `loc = 0, 0` is the x, y position of the node on the IDE's network canvas. Only the IDE uses it.
 
-- `area = 228` — catchment area in km². Sacramento outputs are scaled by area to give volumetric flow.
+- `area = 228` is the catchment area in km². Sacramento outputs are scaled by area to give volumetric flow.
 
-- `rain = data.climate_data_csv.by_name.rain_mm` — wires the `rain` input of the node to the `rain_mm` column of `climate_data.csv`. The `data.<file>_csv.by_name.<column>` syntax is how Kalix references a named column inside a loaded CSV — note how the `.csv` extension becomes `_csv` in the reference.
+- `rain = data.climate_data_csv.by_name.rain_mm` connects the `rain` input of the node to the `rain_mm` column of `climate_data.csv`. Kalix references a named column of a loaded CSV as `data.<file>_csv.by_name.<column>`. The `.csv` extension becomes `_csv` in the reference.
 
-- `evap = data.climate_data_csv.by_name.pet_mm` — same idea, this time pulling the `pet_mm` column from the same file.
+- `evap = data.climate_data_csv.by_name.pet_mm` connects the `evap` input to the `pet_mm` column of the same file.
 
-- `params = ...` — the 17 Sacramento parameters. These were pre-calibrated for the tutorial dataset; we'll cover where they come from in the calibration tutorials.
+- `params = ...` gives the 17 Sacramento parameters. They were calibrated for the tutorial dataset. The optimisation tutorials cover calibration.
 
-- `ds_1 = 0002_ga_widebridge` — connects this node's first downstream link to a node called `0002_ga_widebridge`. We'll define that node in the next step; flow leaving the Sacramento node travels down this link to feed it.
+- `ds_1 = 0002_ga_widebridge` connects the node's first downstream link to the node `0002_ga_widebridge`, which the next step defines. Flow leaving the Sacramento node travels down this link to that node.
 
-As of kalix v0.3.1, input file aliases have been added, e.g.
+Since Kalix v0.3.1 an input file can be given an alias:
 
 ```ini
 [data]
 climate_alias = climate_data.csv
 ```
 
-Call on this alias by replacing the name of the file (`climate_data_csv`) with the alias, e.g.
+A reference then uses the alias in place of the file name (`climate_data_csv`):
 
 ```ini
 [node.0001_sc_stringybark]
@@ -131,7 +131,7 @@ rain = data.climate_alias.by_name.rain_mm
 
 ### Step 4 — A downstream gauge node
 
-A `gauge` node is a passive node: it doesn't modify the flow passing through, it just gives you a named point in the network where the streamflow can be inspected and recorded. Real-world gauges are physical streamflow measurement stations; gauge nodes are the modelling equivalent.
+A `gauge` node does not change the flow passing through it. It gives a named point in the network where streamflow can be inspected and recorded. A real gauge is a physical streamflow measurement station, and a gauge node is its equivalent in the model.
 
 ```ini
 [node.0002_ga_widebridge]
@@ -139,13 +139,13 @@ type = gauge
 loc = 0, 40
 ```
 
-Line by line:
+Each line does the following:
 
-- `[node.0002_ga_widebridge]` — declares the gauge node. This is the node referenced by `ds_1` on the Sacramento node above.
+- `[node.0002_ga_widebridge]` declares the gauge node. The `ds_1` property of the Sacramento node refers to this node.
 
-- `type = gauge` — picks the node type. Flow passes through unchanged.
+- `type = gauge` sets the node type. Flow passes through unchanged.
 
-- `loc = 0, 40` — positions the node below the Sacramento node on the IDE's canvas.
+- `loc = 0, 40` places the node below the Sacramento node on the IDE's canvas.
 
 <figure markdown>
 ![](../assets/tutorials-01-first-model/image_4.png)
@@ -154,7 +154,7 @@ Line by line:
 
 ### Step 5 — The `[outputs]` section
 
-The `[outputs]` section lists the model results we want to record. We'll record flow at both nodes plus the three Sacramento runoff components.
+The `[outputs]` section lists the model results to record. We record flow at both nodes and the three Sacramento runoff components.
 
 ```ini
 [outputs]
@@ -166,25 +166,25 @@ node.0001_sc_stringybark.floin
 node.0002_ga_widebridge.dsflow
 ```
 
-These are:
+The entries are:
 
-- `node.0001_sc_stringybark.dsflow` — total downstream flow leaving the Sacramento node (ML/day).
+- `node.0001_sc_stringybark.dsflow` is the total downstream flow leaving the Sacramento node (ML/day).
 
-- `node.0001_sc_stringybark.ds_1` — the flow going down the first downstream link, i.e. the link feeding the gauge. With only one downstream connection here, this matches `dsflow`.
+- `node.0001_sc_stringybark.ds_1` is the flow down the first downstream link, which feeds the gauge. The node has one downstream link, so this equals `dsflow`.
 
-- `node.0001_sc_stringybark.flosf` — surface runoff component (overland flow).
+- `node.0001_sc_stringybark.flosf` is the surface runoff component (overland flow).
 
-- `node.0001_sc_stringybark.flobf` — baseflow component (slow-release groundwater).
+- `node.0001_sc_stringybark.flobf` is the baseflow component (slow-release groundwater).
 
-- `node.0001_sc_stringybark.floin` — interflow component (shallow subsurface flow).
+- `node.0001_sc_stringybark.floin` is the interflow component (shallow subsurface flow).
 
-- `node.0002_ga_widebridge.dsflow` — flow leaving the gauge node. Since gauges don't modify flow, this should equal the inflow it receives from upstream.
+- `node.0002_ga_widebridge.dsflow` is the flow leaving the gauge node. A gauge does not change flow, so this equals the inflow it receives from upstream.
 
 The Sacramento `dsflow` is the sum of the three runoff components (`flosf` + `flobf` + `floin`).
 
 ### The finished model file
 
-Putting it all together, `stringybark_sacramento.ini` should look like this:
+The complete `stringybark_sacramento.ini` should look like this:
 
 ```ini title="stringybark_sacramento.ini"
 [kalix]
@@ -221,9 +221,9 @@ node.0001_sc_stringybark.floin
 node.0002_ga_widebridge.dsflow
 ```
 
-## Run it
+## Run the model
 
-Save the file. Hit the **Run** button in Kalix IDE (or use the Run menu).
+Save the file. Click the **Run** button in Kalix IDE, or use the Run menu.
 
 <figure markdown class="kx-figure--plain">
 ![](../assets/tutorials-01-first-model/image_5.png)
@@ -234,66 +234,66 @@ The simulation should finish in a fraction of a second.
 
 ## Look at the output
 
-The Run Manager window should open to a blank chart view. In order to plot `node.0002_ga_widebridge.dsflow` against the `obs` column of `observed.csv`, we must first load the data into the Run Manager. To load `observed.csv`, click and drag it from either your system file explorer or the KalixIDE file tree into the run manager window:
+The Run Manager window opens with a blank chart. To plot `node.0002_ga_widebridge.dsflow` against the `obs` column of `observed.csv`, first load the observed data into the Run Manager. Drag `observed.csv` from your system file explorer or the Kalix IDE file tree into the Run Manager window.
 
 <figure markdown class="kx-figure--plain">
 ![](../assets/tutorials-01-first-model/image_6.png)
 <figcaption>Dragging observed.csv from the file tree into the Run Manager.</figcaption>
 </figure>
 
-Once loaded, verify that it appears in the “Loaded datasets” dropdown menu. Next, click the “Last” run icon, hold Ctrl/Cmd to select multiple data sources, and then click `observed.csv` under “Loaded datasets”. Your Kalix and Timeseries panes should look like this:
+Check that the file appears in the “Loaded datasets” dropdown menu. Then click the “Last” run icon, hold Ctrl/Cmd to select several data sources, and click `observed.csv` under “Loaded datasets”. Your Kalix and Timeseries panes should look like the figure below.
 
 <figure markdown class="kx-figure--plain">
 ![](../assets/tutorials-01-first-model/image_7.png)
 <figcaption>The last run and observed.csv selected, with their time series listed below.</figcaption>
 </figure>
 
-You can now click the outputs (hold Ctrl/Cmd to select multiple timeseries) to plot `node.0002_ga_widebridge.dsflow` against the `obs` column of `observed.csv`. The Widebridge gauge sits at the catchment outlet, so its flow record is what you'd compare against the observed gauge data.
+Now click the outputs, holding Ctrl/Cmd to select several time series, to plot `node.0002_ga_widebridge.dsflow` against the `obs` column of `observed.csv`. The Widebridge gauge sits at the catchment outlet, so its flow is the series to compare with the observed gauge data.
 
 <figure markdown>
 ![](../assets/tutorials-01-first-model/image_8.png)
 <figcaption>Simulated flow at the Widebridge gauge (blue) against the observed record (orange), 1980 to 2009.</figcaption>
 </figure>
 
-Try zooming and manipulating the plot window. A few specific interactions to try:
+Try zooming and moving the plot window:
 
-- Hold shift and drag to zoom in on a window.
+- Hold Shift and drag to zoom in on a window.
 
-- Double click to reset the zoom window.
+- Double-click to reset the zoom.
 
 - Try the controls along the top of the graph, particularly the three buttons on the right.
 
-Try also plotting the three Sacramento flow components (`flosf`, `flobf`, `floin`) together. You'll see that:
+Plot the three Sacramento flow components (`flosf`, `flobf`, `floin`) together:
 
-- baseflow (`flobf`) is the steady background contribution
+- Baseflow (`flobf`) is the steady background contribution.
 
-- surface flow (`flosf`) is the spiky response to storms
+- Surface flow (`flosf`) is the spiky response to storms.
 
-- interflow (`floin`) sits in between, draining off after wet periods
+- Interflow (`floin`) sits in between and drains off after wet periods.
 
 <figure markdown>
 ![](../assets/tutorials-01-first-model/image_9.png)
 <figcaption>The Sacramento node's outflow and its baseflow, interflow and surface-flow components, early 1999.</figcaption>
 </figure>
 
-## What to try next
+## Experiments
 
-Small experiments to build intuition. Change one thing at a time and re-run.
+Change one thing at a time and re-run.
 
-1. **Change the catchment area** — set `area = 114` (half of the original value) and observe how `node.0001_sc_stringybark.dsflow` scales. Note: You can click multiple runs to compare the flow volumes on the same plot.
+1. **Change the catchment area.** Set `area = 114`, half the original value, and observe how `node.0001_sc_stringybark.dsflow` scales. Click several runs to compare their flows on the same plot.
 
-2. **Change the simulation period** — set `start = 2000-01-01` to run only the last 10 years. Useful when you're iterating on parameters and want fast feedback.
+2. **Change the simulation period.** Set `start = 2000-01-01` to run only the last 10 years. A shorter period gives faster feedback when you are iterating on parameters.
 
-3. **Tweak a parameter** — the 6th parameter (`80.1146…`) is Sacramento's lower-zone tension water capacity. Halve it and re-run; the catchment should saturate more easily and respond faster to rainfall.
+3. **Change a parameter.** The 6th parameter (`80.1146…`) is Sacramento's lower-zone tension water capacity. Halve it and re-run. The catchment should saturate more easily and respond faster to rainfall.
 
-4. **Inspect the link** — add `node.0002_ga_widebridge.usflow` to the outputs to record the flow arriving at the gauge from upstream. Plot it alongside `node.0001_sc_stringybark.dsflow` — the two series should overlay exactly, since the link between them doesn't modify flow.
+4. **Inspect the link.** Add `node.0002_ga_widebridge.usflow` to the outputs to record the flow arriving at the gauge from upstream. Plot it with `node.0001_sc_stringybark.dsflow`. The two series should coincide, since the link between them does not change flow.
 
-## Where to go from here
+## Next tutorials
 
-Once you're comfortable with this two-node setup, the next tutorials cover the rest of the foundations before we tackle bigger models:
+The next tutorials cover the rest of the foundations:
 
-- **[Tutorial 2 — Expressions](02-expressions.md)** — apply mathematical expressions to your inputs (using rainfall as the example) and compare runs with the Run Manager's plotting tools.
+- **[Tutorial 2 — Expressions](02-expressions.md)** covers mathematical expressions on inputs, with rainfall as the example, and compares runs with the Run Manager's plotting tools.
 
-- **Tutorial 3 — Relative paths and trailhead paths** — organise input data with portable path references that survive moving the model around.
+- **Tutorial 3 — Relative paths and trailhead paths** covers portable path references to input data, which survive moving the model.
 
-- **Tutorial 4 — Running Kalix from the commandline** — drive Kalix from the CLI instead of the IDE.
+- **Tutorial 4 — Running Kalix from the commandline** covers running Kalix from the CLI instead of the IDE.

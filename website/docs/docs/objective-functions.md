@@ -4,111 +4,106 @@ title: "Objective functions"
 
 # Objective functions
 
-Objective functions available in Kalix for hydrological model calibration. All objective functions are configured for minimisation during optimisation.
+Kalix provides the objective functions below for hydrological model calibration. Each is minimised during optimisation.
 
 ---
 
-### NSE - Nash-Sutcliffe Efficiency
+### NSE - Nash-Sutcliffe efficiency
 
 #### Description
 
-The Nash-Sutcliffe Efficiency (NSE) is one of the most widely used statistics for assessing the goodness-of-fit of hydrological models. It compares the performance of the model against a simple baseline (the mean of observed values).
+The Nash-Sutcliffe efficiency (NSE) is a widely used goodness-of-fit statistic for hydrological models. It compares the model with a baseline, the mean of observed values.
 
 #### Formula
 
 `NSE=1−∑i=1n(Qo[i]−Qo)2∑i=1n(Qo[i]−Qm[i])2`
 
-Where:
-- *Qo*[*i*] = observed value at timestep *i*
-- *Qm*[*i*] = modeled/simulated value at timestep *i*
-- $\overline{Q\_o}$ = mean of observed values
-- *n* = number of timesteps
+The symbols are:
+
+- *Qo*[*i*] is the observed value at timestep *i*.
+- *Qm*[*i*] is the simulated value at timestep *i*.
+- $\overline{Q\_o}$ is the mean of observed values.
+- *n* is the number of timesteps.
 
 #### Optimisation
 
-- **Original range**: (−∞, 1] where 1 = perfect fit
+- The original range is (−∞, 1], where 1 is a perfect fit.
 
-- **Minimisation**: NSE is **negated** so objective = −NSE
+- NSE is negated, so the objective is −NSE.
 
-- **Optimal value**: -1.0 (corresponds to NSE = 1.0)
+- The optimal value is -1.0, where NSE = 1.0.
 
-#### When to Use
+#### Uses
 
-- General-purpose calibration metric
+- NSE is a general-purpose calibration metric.
 
-- Emphasizes high flows (squared errors give more weight to large deviations)
+- It emphasises high flows, because squared errors give more weight to large deviations.
 
-- NSE = 1: perfect fit
+- NSE = 0 means the model performs as well as the mean.
 
-- NSE = 0: model performs as well as using the mean
-
-- NSE < 0: model performs worse than using the mean
+- NSE < 0 means it performs worse.
 
 ---
 
-### LNSE - Log Nash-Sutcliffe Efficiency
+### LNSE - Log Nash-Sutcliffe efficiency
 
 #### Description
 
-Log-transformed version of NSE that applies logarithmic transformation to flows before calculating the Nash-Sutcliffe metric. This gives more weight to low flows compared to standard NSE.
+LNSE applies a logarithmic transformation to flows before calculating the Nash-Sutcliffe metric. This gives more weight to low flows than NSE.
 
 #### Formula
 
 `LNSE=1−∑i=1n(ln(Qo[i]+ϵ)−ln(Qo+ϵ))2∑i=1n(ln(Qo[i]+ϵ)−ln(Qm[i]+ϵ))2`
 
-Where *ϵ* = 0.01 is a small constant added to avoid ln (0)
+The constant *ϵ* = 0.01 is added to avoid ln (0).
 
 #### Optimisation
 
-- **Original range**: (−∞, 1] where 1 = perfect fit
+- The original range is (−∞, 1], where 1 is a perfect fit.
 
-- **Minimization**: LNSE is **negated** so objective = −LNSE
+- LNSE is negated, so the objective is −LNSE.
 
-- **Optimal value**: -1.0 (corresponds to LNSE = 1.0)
+- The optimal value is -1.0, where LNSE = 1.0.
 
-#### When to Use
+#### Uses
 
-- When accurate simulation of low flows is important
+- LNSE suits studies that need accurate low flows.
 
-- Baseflow-dominated catchments
+- It suits baseflow-dominated catchments, and water quality or ecological flow studies.
 
-- Water quality or ecological flow studies
-
-- Reduces influence of extreme high flows
+- It reduces the influence of extreme high flows.
 
 ---
 
-### RMSE - Root Mean Square Error
+### RMSE - Root mean square error
 
 #### Description
 
-RMSE measures the average magnitude of errors between observed and simulated values. It gives more weight to larger errors due to squaring.
+RMSE measures the average magnitude of errors between observed and simulated values. Squaring gives more weight to larger errors.
 
 #### Formula
 
 `RMSE=n1∑i=1n(Qo[i]−Qm[i])2`
 
-#### Optimization
+#### Optimisation
 
-- **Range**: [0, ∞) where 0 = perfect fit
+- The range is [0, ∞).
 
-- **Minimization**: Already a minimization metric (lower is better)
+- RMSE is already a minimisation metric.
 
-- **Optimal value**: 0.0
+- The optimal value is 0.0, a perfect fit.
 
-#### When to Use
+#### Uses
 
-- When you want errors in the same units as your data
+- RMSE gives errors in the units of the data.
 
-- Penalizes large errors more heavily than MAE
+- It penalises large errors more than MAE and is more sensitive to outliers.
 
-- Standard error metric across many fields
-
-- More sensitive to outliers than MAE
+- It is a standard error metric in many fields.
 
 ---
 
-### MAE - Mean Absolute Error
+### MAE - Mean absolute error
 
 #### Description
 
@@ -118,196 +113,194 @@ MAE measures the average absolute difference between observed and simulated valu
 
 `MAE=n1∑i=1n∣Qo[i]−Qm[i]∣`
 
-#### Optimization
+#### Optimisation
 
-- **Range**: [0, ∞) where 0 = perfect fit
+- The range is [0, ∞).
 
-- **Minimization**: Already a minimization metric (lower is better)
+- MAE is already a minimisation metric.
 
-- **Optimal value**: 0.0
+- The optimal value is 0.0, a perfect fit.
 
-#### When to Use
+#### Uses
 
-- When outliers should not dominate the error metric
+- MAE suits data where outliers should not dominate and all errors should be weighted equally.
 
-- More robust to extreme values than RMSE
+- It is more robust to extreme values than RMSE.
 
-- Easier to interpret (average error magnitude)
-
-- When all errors should be weighted equally
+- It is easier to interpret, as the average error magnitude.
 
 ---
 
-### KGE - Kling-Gupta Efficiency
+### KGE - Kling-Gupta efficiency
 
 #### Description
 
-The Kling-Gupta Efficiency provides a decomposed analysis of model performance by separately evaluating correlation, variability bias, and mean bias. It was developed to address limitations in NSE.
+The Kling-Gupta efficiency (KGE) evaluates correlation, variability bias and mean bias separately. It was developed to address limitations in NSE.
 
 #### Formula
 
 `KGE=1−(r−1)2+(α−1)2+(β−1)2`
 
-Where:
-- *r* = Pearson correlation coefficient between observed and simulated
-- `α=σoσm` = ratio of simulated to observed standard deviations
-- `β=μoμm` = ratio of simulated to observed means
+The symbols are:
 
-#### Optimization
+- *r* is the Pearson correlation coefficient between observed and simulated values.
+- `α=σoσm` is the ratio of simulated to observed standard deviations.
+- `β=μoμm` is the ratio of simulated to observed means.
 
-- **Original range**: (−∞, 1] where 1 = perfect fit
+#### Optimisation
 
-- **Minimization**: KGE is **negated** so objective = −KGE
+- The original range is (−∞, 1], where 1 is a perfect fit.
 
-- **Optimal value**: -1.0 (corresponds to KGE = 1.0)
+- KGE is negated, so the objective is −KGE.
 
-#### When to Use
+- The optimal value is -1.0, where KGE = 1.0.
 
-- Provides balanced assessment of three model aspects:
+#### Uses
+
+- KGE gives a balanced assessment of three model aspects:
     - **Correlation** (timing and dynamics)
     - **Variability** (capturing the spread)
     - **Bias** (volume errors)
 
-- Preferred over NSE in many recent hydrological studies
+- Many recent hydrological studies prefer it to NSE.
 
-- Less sensitive to systematic bias than NSE
+- It is less sensitive to systematic bias than NSE.
 
-- Good for diagnosing specific model deficiencies
+- It helps diagnose specific model deficiencies.
 
 ---
 
-### PBIAS - Percent Bias
+### PBIAS - Percent bias
 
 #### Description
 
-Percent Bias measures the average tendency of simulated values to be larger or smaller than observed values. Positive values indicate model overestimation, negative values indicate underestimation.
+Percent bias (PBIAS) measures the average tendency of simulated values to be larger or smaller than observed values. Positive values indicate overestimation, and negative values underestimation.
 
 #### Formula
 
 `PBIAS=100×∑i=1nQo[i]∑i=1n(Qm[i]−Qo[i])`
 
-#### Optimization
+#### Optimisation
 
-- **Range**: (−∞, ∞) where 0 = no bias
+- The range is (−∞, ∞), where 0 is no bias.
 
-- **Minimization**: Absolute value is taken, so objective = |PBIAS|
+- The absolute value is taken, so the objective is |PBIAS|.
 
-- **Optimal value**: 0.0
+- The optimal value is 0.0.
 
-#### When to Use
+#### Uses
 
-- Simple measure of volume balance
+- PBIAS is a simple measure of volume balance.
 
-- Easy to interpret (percentage over/under prediction)
+- It is easy to interpret, as the percentage over- or under-prediction.
 
-- Often used in conjunction with other metrics
+- It is often used with other metrics.
 
-- **Important**: PBIAS alone doesn’t assess timing or variability
+- PBIAS alone does not assess timing or variability.
 
 ---
 
-### SDEB - Sorted Data Error with Bias
+### SDEB - Sorted data error with bias
 
 #### Description
 
-SDEB is a specialized objective function that combines temporal error (SD), distributional error (SE), and volume bias (B). It uses square-root transformation to balance emphasis between high and low flows and compares both chronological sequences and flow duration curves.
+SDEB combines temporal error (SD), distributional error (SE) and volume bias (B). It applies a square-root transformation to balance emphasis between high and low flows. It compares chronological sequences and flow duration curves.
 
 #### Formula
 
 `SDEB = (0.1 × SD + 0.9 × SE) × B`
 
-Where:
+The terms are:
 
-**Temporal Error (SD)**:
+**Temporal error (SD)**:
 `SD=∑i=1n(Qo[i]−Qm[i])2`
 
-**Distributional Error (SE)**:
+**Distributional error (SE)**:
 `SE=∑i=1n(Ro[i]−Rm[i])2`
 
-Where *Ro* and *Rm* are observed and simulated values sorted in ascending order (exceedance).
+*Ro* and *Rm* are observed and simulated values sorted in ascending order (exceedance).
 
-**Bias Penalty (B)**:
+**Bias penalty (B)**:
 `B=1+∑i=1nQo[i]∣∑i=1nQo[i]−∑i=1nQm[i]∣`
 
-#### Optimization
+#### Optimisation
 
-- **Range**: [0, ∞) where 0 = perfect fit
+- The range is [0, ∞).
 
-- **Minimization**: Already a minimization metric (lower is better)
+- SDEB is already a minimisation metric.
 
-- **Optimal value**: 0.0
+- The optimal value is 0.0, a perfect fit.
 
-#### When to Use
+#### Uses
 
-- Balanced emphasis on flow distribution (90%) and timing (10%)
+- SDEB weights flow distribution at 90% and timing at 10%.
 
-- Square-root transformation reduces dominance of high flows
+- The square-root transformation reduces the dominance of high flows.
 
-- Better for matching flow duration curves
+- It suits matching flow duration curves.
 
-- Includes volume balance through bias penalty
+- The bias penalty brings volume balance into the objective.
 
-- Good for applications where flow distribution matters (e.g., hydropower, ecology)
+- It suits applications where flow distribution matters, such as hydropower and ecology.
 
-#### Special Features
+#### Special features
 
-- Uses lazy caching for efficiency
+- SDEB uses lazy caching for efficiency.
 
-- Penalizes volume errors through multiplicative bias term
+- The multiplicative bias term penalises volume errors.
 
 ---
 
-### PEARS\_R - Pearson’s Correlation Coefficient
+### PEARS\_R - Pearson’s correlation coefficient
 
 #### Description
 
 Pearson’s R measures the linear correlation between observed and simulated values. It assesses how well the model captures the dynamics and timing of the observed data, independent of bias or scale.
 
-#### Formula `r=∑i=1n(Qo[i]−Qo)2×∑i=1n(Qm[i]−Qm)2∑i=1n(Qo[i]−Qo)(Qm[i]−Qm)`
+#### Formula
 
-Where:
-- $\overline{Q\_o}$ = mean of observed values
-- $\overline{Q\_m}$ = mean of simulated values
+`r=∑i=1n(Qo[i]−Qo)2×∑i=1n(Qm[i]−Qm)2∑i=1n(Qo[i]−Qo)(Qm[i]−Qm)`
 
-#### Optimization
+The symbols are:
 
-- **Original range**: [−1, 1] where 1 = perfect positive correlation
+- $\overline{Q\_o}$ is the mean of observed values.
+- $\overline{Q\_m}$ is the mean of simulated values.
 
-- **Minimization**: R is **negated** so objective = −*r*
+#### Optimisation
 
-- **Optimal value**: -1.0 (corresponds to R = 1.0)
+- The original range is [−1, 1], where 1 is a perfect positive correlation.
 
-#### When to Use
+- R is negated, so the objective is −*r*.
 
-- Focus on timing and dynamics rather than volume
+- The optimal value is -1.0, where R = 1.0.
 
-- Insensitive to systematic bias (can have high R but large bias)
+#### Uses
 
-- Insensitive to scale differences
+- Pearson’s R focuses on timing and dynamics, not volume.
 
-- **Best used with other metrics** (e.g., PBIAS for volume balance)
+- It is insensitive to systematic bias, so a high R can accompany a large bias.
 
-- Good for pattern matching
+- It is insensitive to differences in scale.
 
-- R > 0.9: very high correlation
+- It is best used with other metrics, such as PBIAS for volume balance.
 
-- R > 0.7: high correlation
+- It suits pattern matching.
 
-- R > 0.5: moderate correlation
+- R > 0.9 is a very high correlation.
+
+- R > 0.7 is a high correlation.
+
+- R > 0.5 is a moderate correlation.
 
 #### Limitations
 
-- Does not penalize bias or variability differences
-
-- Can give high scores even with systematic over/under prediction
-
-- Should be combined with bias metrics for comprehensive assessment
+- Pearson’s R does not penalise differences in bias or variability.
 
 ---
 
-### Summary Table
+### Summary table
 
-| Objective | Config Name | Optimal | Emphasizes |
+| Objective | Config name | Optimal | Emphasises |
 | --- | --- | --- | --- |
 | NSE | `NSE` | -1.0 | High flows |
 | LNSE | `LNSE` | -1.0 | Low flows |
@@ -320,44 +313,44 @@ Where:
 
 ---
 
-### Configuration Example
+### Configuration example
 
-To use an objective function in your calibration INI file:
+Name the objective function in the calibration INI file:
 
 ```
 objective_function = KGE
 ```
 
-Valid options: `NSE`, `LNSE`, `RMSE`, `MAE`, `KGE`, `PBIAS`, `SDEB`, `PEARS_R`
+Valid options are `NSE`, `LNSE`, `RMSE`, `MAE`, `KGE`, `PBIAS`, `SDEB` and `PEARS_R`.
 
 ---
 
 ### Recommendations
 
-#### For General Hydrological Calibration
+#### For general hydrological calibration
 
-- **First choice**: `SDEB` - provides balanced assessment
+- `SDEB` is the first choice because it gives a balanced assessment.
 
-- **Alternative:** `KGE` - provides balanced assessment
+- `KGE` is an alternative that gives a balanced assessment.
 
-- **Alternative**: `NSE` - widely used
+- `NSE` is a widely used alternative.
 
-#### For Low-Flow Focused Applications
+#### For low-flow focused applications
 
-- **First choice**: `LNSE` - emphasizes baseflow
+- `LNSE` is the first choice because it emphasises baseflow.
 
-- **Alternative**: `SDEB` - balanced high/low flows
+- `SDEB` is an alternative that balances high and low flows.
 
-#### For Volume Balance
+#### For volume balance
 
-- Use `PBIAS` in combination with other metrics
+- Use `PBIAS` with other metrics.
 
-#### For Timing Matching
+#### For timing matching
 
-- **First choice**: `PEARS_R` - focuses on timing
+- `PEARS_R` is the first choice because it focuses on timing.
 
-#### For Error Measurement
+#### For error measurement
 
-- `MAE` - less sensitive to outliers
+- `MAE` is less sensitive to outliers.
 
-- `RMSE` - more sensitive to large errors
+- `RMSE` is more sensitive to large errors.

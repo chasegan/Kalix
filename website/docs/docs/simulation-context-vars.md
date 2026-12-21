@@ -2,13 +2,13 @@
 title: "Simulation Context Vars"
 ---
 
-# Simulation Context Vars
+# Simulation context variables
 
-The `sim.*` namespace provides access to the current simulation date and timestep. These variables are useful for building time-dependent logic into your model.
+The `sim.*` namespace gives the current simulation date and timestep. These variables build time-dependent logic into a model.
 
-### Available Variables
+### Available variables
 
-| Variable | Description | Example Value |
+| Variable | Description | Example value |
 | --- | --- | --- |
 | `sim.year` | Current calendar year | `2020` |
 | `sim.month` | Current month (1-12) | `6` |
@@ -38,10 +38,11 @@ irrigation_active= if(sim.month >= 10 || sim.month <= 4, 1, 0)
 ### Calendar boundary flags
 
 The `sim.new_*` flags are 1.0 on the first simulation step of each calendar
-day, month, or year (and on the first step of the run), and 0.0 otherwise.
-They exist because the obvious spelling is a trap at sub-daily timesteps:
-`sim.month == 7 && sim.day == 1` is true for *every hourly step* of 1 July,
-so anything it resets would reset all day long. The flag fires exactly once.
+day, month or year, and on the first step of the run. They are 0.0 otherwise.
+They exist because the obvious condition is true too often at sub-daily timesteps.
+`sim.month == 7 && sim.day == 1` is true for every hourly step of 1 July,
+so anything it resets would reset on every step of that day. The flag is 1.0 on the
+first of those steps only.
 
 Their main use is as reset conditions for the
 [temporal functions](dynamic-expressions.md#temporal-functions):
@@ -51,9 +52,9 @@ Their main use is as reset conditions for the
 used_wy = sum_since(node.town.diversion, sim.new_month && sim.month == 7)
 ```
 
-There is deliberately no water-year variable in Kalix — the start month
-varies from valley to valley, so the boundary is written where it's used, or
-named once per model as a [user-defined function](fn.md) like
+Kalix deliberately has no water-year variable, because the start month
+varies from valley to valley. The boundary is thus written where it is used, or
+named once per model as a [user-defined function](fn.md) such as
 `new_wy() = sim.new_month && sim.month == 7`.
 
-**Note:** Offset syntax is not supported for `sim.*` variables.
+The `sim.*` variables do not support offset syntax.

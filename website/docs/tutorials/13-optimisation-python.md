@@ -4,31 +4,31 @@ title: "Tutorial 13 — Optimisation from Python"
 
 # Tutorial 13 — Optimisation from Python
 
-**Tutorial 13 of the Kalix tutorial series.** You'll run the same Stringybark Creek calibration as Tutorial 12 — but driven from Python with `kalix.optimise()`, reading the result back as a dictionary, then simulating and plotting the calibrated model in a notebook. Expected time: about 20 minutes.
+This is Tutorial 13 of the Kalix tutorial series. You will run the same Stringybark Creek calibration as Tutorial 12, but from Python with `kalix.optimise()`. You read the result back as a dictionary, then simulate and plot the calibrated model in a notebook. It takes about 20 minutes.
 
-## What you'll build
+## The model
 
-A Jupyter notebook that calibrates the Stringybark catchment model in one call, inspects the optimised parameters as a pandas object, and overlays the calibrated simulation against the observed record. This is the analysis-friendly counterpart to Tutorial 12's command-line workflow — same optimisation, same config file, driven from Python.
+You will build a Jupyter notebook that calibrates the Stringybark catchment model in one call, shows the optimised parameters as a pandas object, and plots the calibrated simulation over the observed record. It is the Python counterpart to Tutorial 12's command-line workflow, suited to analysis, with the same optimisation and the same config file.
 
 <figure markdown>
 ![](../assets/tutorials-13-optimisation-python/image.png)
-<figcaption>The notebook: import kalix, then one call to kalix.optimise().</figcaption>
+<figcaption>The notebook imports kalix, then makes one call to kalix.optimise().</figcaption>
 </figure>
 
 <figure markdown>
 ![](../assets/tutorials-13-optimisation-python/image_1.png)
-<figcaption>The result: the calibrated model against the observed record.</figcaption>
+<figcaption>The result shows the calibrated model against the observed record.</figcaption>
 </figure>
 
 ## Prerequisites
 
-- **Tutorial 12 complete** — see [Tutorial 12 — Optimisation from the commandline](01-first-model.md). We reuse its exact optimisation config and model, so the concepts (terms, statistics, parameter ranges, algorithms) carry straight over. This tutorial only changes *how* you launch the run.
+- Complete [Tutorial 12 — Optimisation from the commandline](01-first-model.md) first. We reuse its optimisation config and model, so its concepts (terms, statistics, parameter ranges, algorithms) apply here. This tutorial changes only how you launch the run.
 
-- **Tutorial 5 complete** — see [Tutorial 5 — Running Kalix from Python](05-python.md). We build on the same `pip install kalix` package and the `simulate()` / pandas / matplotlib pattern you learned there.
+- Complete [Tutorial 5 — Running Kalix from Python](05-python.md). We build on its `pip install kalix` package and its `simulate()` / pandas / matplotlib pattern.
 
-- **Python 3.11 or newer** with Jupyter installed.
+- You need Python 3.11 or newer with Jupyter installed.
 
-- **Tutorial files** — download the `013/` folder from the [KalixTutorials repository](https://github.com/chasegan/KalixTutorials/tree/main/013). It also ships a fully-worked `analysis.ipynb` if you'd rather skim than type along.
+- Download the `013/` folder of tutorial files from the [KalixTutorials repository](https://github.com/chasegan/KalixTutorials/tree/main/013). It includes a completed `analysis.ipynb` if you would rather skim than type along.
 
 ## Project layout
 
@@ -43,17 +43,17 @@ A Jupyter notebook that calibrates the Stringybark catchment model in one call, 
     └── analysis.ipynb               # the notebook we'll write
 ```
 
-The notebook sits **next to the model and config files**, so the relative paths inside the config (`../data/observed.csv`) and the notebook resolve cleanly. Launch Jupyter from `013/models/`.
+The notebook sits next to the model and config files, so the relative paths in the config (`../data/observed.csv`) and in the notebook resolve. Launch Jupyter from `013/models/`.
 
-## The CLI and Python, side by side
+## The CLI command and the Python call
 
-The `kalix` Python package mirrors the CLI. Tutorial 12's command:
+The `kalix` Python package mirrors the CLI. Tutorial 12 used this command:
 
 ```bash
 kalix optimise optimisation_config.ini stringybark.ini -s stringybark_calibrated.ini
 ```
 
-becomes, in Python:
+In Python it becomes this call:
 
 ```python
 result = kalix.optimise(
@@ -63,13 +63,13 @@ result = kalix.optimise(
 )
 ```
 
-Same three pieces — the config, the model, and where to save the calibrated model. The difference: the CLI prints a summary to the terminal, while Python **returns the results to you as a dictionary** you can work with directly.
+Both take the same three pieces: the config, the model, and where to save the calibrated model. The CLI prints a summary to the terminal, while Python returns the results as a dictionary you can work with directly.
 
-Everything from [Tutorial 12 — Optimisation from the commandline](01-first-model.md) still applies — the `[optimisation]`, `[term.*]`, and `[parameters]` sections of the config are read exactly the same way. If you want to change the algorithm, statistic, or parameter ranges, you edit `optimisation_config.ini`, not the Python.
+Everything from [Tutorial 12 — Optimisation from the commandline](01-first-model.md) still applies. The `[optimisation]`, `[term.*]`, and `[parameters]` sections of the config are read the same way. To change the algorithm, statistic, or parameter ranges, edit `optimisation_config.ini`, not the Python.
 
 ## Step 1 — Open a notebook in the model folder
 
-Open the `013/models` folder inside your favourite Jupyter Notebook editor (e.g. VSCode or Jupyter Lab). Create a new notebook called `analysis.ipynb`.
+Open the `013/models` folder in a Jupyter Notebook editor (e.g. VSCode or Jupyter Lab). Create a new notebook called `analysis.ipynb`.
 
 ## Step 2 — Import Kalix and check the version
 
@@ -80,7 +80,7 @@ import pandas as pd
 print(f"kalix version: {kalix.__version__}")
 ```
 
-The optimiser runs in-process from the `kalix` package — **you don't need the Kalix CLI installed separately** for this tutorial.
+The optimiser runs in-process from the `kalix` package. You do not need the Kalix CLI installed separately for this tutorial.
 
 ## Step 3 — Run the optimisation
 
@@ -94,24 +94,24 @@ result = kalix.optimise(
 
 The arguments mirror the CLI:
 
-- The first positional argument is the **config file**.
+- The first positional argument is the config file.
 
-- `model_file=` is the **model to calibrate** (overrides any `model_file` set inside the config).
+- `model_file=` is the model to calibrate. It overrides any `model_file` set inside the config.
 
-- `save_model=` writes the **calibrated model** to disk. It's optional — the calibrated model also comes back inside the returned dictionary either way.
+- `save_model=` writes the calibrated model to disk. It is optional, and the returned dictionary holds the calibrated model either way.
 
-By default, `kalix.optimise()` prints a progress line while it runs — in a notebook it updates a single line in place (evaluations, best objective, elapsed time). The 60,000-evaluation run takes roughly **30 seconds**.
+By default, `kalix.optimise()` prints a progress line while it runs. In a notebook it updates a single line in place (evaluations, best objective, elapsed time). The 60,000-evaluation run takes roughly 30 seconds.
 
 <figure markdown>
 ![](../assets/tutorials-13-optimisation-python/image_2.png)
-<figcaption>The progress line under the cell: evaluations, best objective and elapsed time.</figcaption>
+<figcaption>The progress line under the cell shows evaluations, best objective and elapsed time.</figcaption>
 </figure>
 
-If you want to handle progress callbacks yourself, pass `progress=<callable>` into the function. It is called once per generation with a dict (`n_evaluations`, `best_objective`, `elapsed_seconds`), and the built-in line is suppressed. Pass `progress=False` if you want to have no progress output.
+To handle progress callbacks yourself, pass `progress=<callable>` into the function. Kalix calls it once per generation with a dict (`n_evaluations`, `best_objective`, `elapsed_seconds`) and suppresses the built-in line. Pass `progress=False` for no progress output.
 
 ## Step 4 — Inspect the result
 
-`kalix.optimise()` returns a dictionary summarising the run:
+`kalix.optimise()` returns a dictionary that summarises the run:
 
 ```python
 print(f"success:        {result['success']}")
@@ -127,29 +127,30 @@ evaluations:    60000
 best objective: 22498.867
 ```
 
-The full set of keys:
+The table lists every key in the dictionary:
 
-| Key | What it holds |
+| Key | Contents |
 | --- | --- |
 | `best_objective` | The best objective value found (float, lower is better). |
 | `n_evaluations` | Number of model runs performed (int). |
 | `success` | Whether the optimiser terminated successfully (bool). |
 | `message` | The optimiser's termination message (str). |
 | `parameters` | The optimised parameters as a `{target: physical_value}` dict. |
+| `parameters_from_ratios` | The parameters that mapped ratios set, as an `{address: value}` dict. It is empty when no ratio is mapped. |
 | `optimised_model_ini` | The calibrated model serialised back to an INI string. |
 
-Differential Evolution is **stochastic**, so your `best_objective` and parameters will differ slightly from the values shown here. To make a run reproducible, add `random_seed = 42` to the `[optimisation]` section of the config.
+Differential Evolution is stochastic, so your `best_objective` and parameters will differ slightly from the values shown here. To make a run reproducible, add `random_seed = 42` to the `[optimisation]` section of the config.
 
 ## Step 5 — The parameters as a DataFrame
 
-Because `parameters` is a plain dict, it drops straight into pandas:
+`parameters` is a plain dict, so pandas reads it directly:
 
 ```python
 params = pd.Series(result["parameters"], name="value").to_frame()
 params
 ```
 
-You'll get a tidy table of all 18 optimised values, indexed by target (e.g. `node.0001_sc_stringybark.lztwm`, `node.0001_sc_stringybark.rf_bias`). From here it's ordinary pandas — sort it, export it, or compare parameter sets across several calibrations.
+You get a table of all 18 optimised values, indexed by target (e.g. `node.0001_sc_stringybark.lztwm`, `node.0001_sc_stringybark.rf_bias`). From here you can use ordinary pandas to sort it, export it, or compare parameter sets across several calibrations.
 
 <figure markdown>
 ![](../assets/tutorials-13-optimisation-python/image_3.png)
@@ -158,7 +159,7 @@ You'll get a tidy table of all 18 optimised values, indexed by target (e.g. `nod
 
 ## Step 6 — Simulate and plot the calibrated model
 
-`save_model=` already wrote `stringybark_calibrated.ini`. It's an ordinary model file, so simulate it with `kalix.simulate()` exactly as in Tutorial 5, then overlay it against the observed record:
+`save_model=` has already written `stringybark_calibrated.ini`. It is an ordinary model file, so simulate it with `kalix.simulate()` as in Tutorial 5, then plot it over the observed record:
 
 ```python
 kalix.simulate("stringybark_calibrated.ini", output_file="calibrated_results.csv")
@@ -179,7 +180,7 @@ ax.set_title("Stringybark Creek — calibrated vs observed (1989–1990)")
 ax.legend();
 ```
 
-The calibrated simulation should track the observed hydrograph noticeably better than the starting model did.
+The calibrated simulation should track the observed hydrograph more closely than the starting model did.
 
 <figure markdown>
 ![](../assets/tutorials-13-optimisation-python/image_4.png)
@@ -188,24 +189,24 @@ The calibrated simulation should track the observed hydrograph noticeably better
 
 ## Step 7 (bonus) — The calibrated model as a string
 
-The returned dict also carries the calibrated model as INI text under `optimised_model_ini` — the same content `save_model=` wrote to disk:
+The returned dict also holds the calibrated model as INI text under `optimised_model_ini`. This is the same content that `save_model=` wrote to disk:
 
 ```python
 print(result["optimised_model_ini"])
 ```
 
-This is handy when you'd rather keep the calibrated model in memory — log it, diff it against the starting model, or feed it onward — without a round-trip through a file.
+Use it to keep the calibrated model in memory, without a round-trip through a file. You can log it, diff it against the starting model, or pass it on.
 
-## What to try next
+## Experiments
 
-- **Loop over scenarios** — wrap `kalix.optimise()` in a loop that varies something between runs (e.g. the objective `statistic`, or `termination_evaluations`), and stack each run's `parameters` into a single DataFrame for comparison.
+- **Loop over scenarios.** Wrap `kalix.optimise()` in a loop that varies something between runs (e.g. the objective `statistic`, or `termination_evaluations`), and stack each run's `parameters` into a single DataFrame for comparison.
 
-- **Compare statistics** — point the config's `statistic` at `ONE_MINUS_LNSE` instead of `SDEB`, re-run, and plot both calibrated hydrographs against observed to see how the low-flow fit changes.
+- **Compare statistics.** Point the config's `statistic` at `ONE_MINUS_LNSE` instead of `SDEB`, re-run, and plot both calibrated hydrographs against observed to see how the low-flow fit changes.
 
-- **Make it reproducible** — add `random_seed = 42` to the config's `[optimisation]` section and confirm two runs return identical `best_objective` values.
+- **Make runs reproducible.** Add `random_seed = 42` to the config's `[optimisation]` section and confirm that two runs return identical `best_objective` values.
 
-## Where to go from here
+## Next tutorials
 
-- [Tutorial 12 — Optimisation from the commandline](01-first-model.md) — the command-line counterpart to this tutorial. CLI for batch and automation; Python for analysis — the same split you saw between Tutorials 4 and 5.
+- [Tutorial 12 — Optimisation from the commandline](01-first-model.md) is the command-line counterpart to this tutorial. The CLI suits batch runs and automation, and Python suits analysis. Tutorials 4 and 5 show the same split.
 
-The `kalix` Python package lives on PyPI: [pypi.org/project/kalix](http://pypi.org/project/kalix). Current functionality and API are documented in the package README.
+The `kalix` Python package is on PyPI at [pypi.org/project/kalix](http://pypi.org/project/kalix). The package README documents its current features and API.

@@ -4,7 +4,7 @@ title: "[node.*]"
 
 # [node.*]
 
-Nodes are the active elements of a Kalix model — lumped river processes that modify flow. Links pass water between them.
+Nodes are the active elements of a Kalix model. Each is a lumped river process that modifies flow. Links pass water between them.
 
 | Node | |
 | --- | --- |

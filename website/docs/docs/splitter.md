@@ -4,9 +4,9 @@ title: "Splitter"
 
 # Splitter
 
-## At a glance…
+## Overview
 
-The splitter node splits upstream flows between its two outlets “ds\_1” (the primary outlet) and “ds\_2” (the secondary outlet, i.e. effluent outlet). The split follows a table of upstream flow against effluent flow. In a regulated zone the splitter also delivers orders placed on the effluent.
+The splitter node splits upstream flow between its two outlets. The primary outlet is ds\_1 and the secondary outlet, or effluent outlet, is ds\_2. The split follows a table of upstream flow against effluent flow. In a regulated zone the splitter also delivers orders placed on the effluent.
 
 ```ini
 [node.high_flow_breakout]
@@ -24,29 +24,29 @@ ds_2 = node_on_breakout
 
 | Property | Description |
 | --- | --- |
-| [node.?] (compulsory) | Start of node declaration. This says we are creating a node, and also defines the name of the node. Node naming conventions are discussed at . Example: `[node.high_flow_splitter]` |
-| type (compulsory) | The node type, which is “splitter” in this case. `type = splitter` |
-| loc (compulsory) | The location of the node in cartesian coordinates.  Example: `loc = 20, 30` |
-| table (optional) | Splitter table defines the relationship between the upstream flow and the flow sent to the secondary (effluent) outlet: a two-column table of upstream flow and effluent flow, laid out across lines however you like (see [Tables](conventions.md#tables)). If omitted, the splitter sends nothing down the effluent except what is ordered (see [A splitter with no table](#a-splitter-with-no-table)). Example: `table = 0, 0, 1000, 0, 2000, 500, 1e8, 1e7` |
+| [node.?] (compulsory) | Start of the node declaration. It creates a node and names it. See [Node names](conventions.md#node-names). Example: `[node.high_flow_splitter]` |
+| type (compulsory) | The node type, which is `splitter` for this node. Example: `type = splitter` |
+| loc (compulsory) | The location of the node in Cartesian coordinates. Example: `loc = 20, 30` |
+| table (optional) | The splitter table. It relates the upstream flow to the flow sent to the secondary (effluent) outlet, in two columns of upstream flow and effluent flow. You may lay the values out across lines as you like (see [Tables](conventions.md#tables)). If omitted, the splitter sends nothing down the effluent except what is ordered (see [A splitter with no table](#a-splitter-with-no-table)). Example: `table = 0, 0, 1000, 0, 2000, 500, 1e8, 1e7` |
 | ds\_1 (optional) | Name of the downstream node on the primary outlet (the main channel). Example: `ds_1 = next_river_node` |
 | ds\_2 (optional) | Name of the downstream node on the secondary outlet (the effluent). Without a link the splitter has no `ds_2`, and the effluent leaves the model at the splitter. Example: `ds_2 = node_on_breakout` |
 
-## Results associated with this node
+## Results
 
 | Result | Description |
 | --- | --- |
-| dsflow | Total downstream flow [ML]: `ds_1 + ds_2` where `ds_2` has a link, and `ds_1` where it has none |
+| dsflow | Total downstream flow [ML]. It is `ds_1 + ds_2` where `ds_2` has a link, and `ds_1` where it has none |
 | usflow | Upstream flow [ML] |
 | ds\_1 | Downstream flow on link ds\_1 [ML] |
 | ds\_1\_order | Order on link ds\_1 [ML] |
 | ds\_2 | Downstream flow on link ds\_2 [ML]. The `ds_2` results are recorded only where `ds_2` has a link |
 | effluent | The flow the splitter takes off the main channel [ML]. It is recorded with or without a link on `ds_2`, and equals `ds_2` where there is one |
 | ds\_2\_order | Order on link ds\_2 [ML] |
-| ds\_2\_order\_due | The order previously placed on link ds\_2 which is due to be delivered today [ML] |
+| ds\_2\_order\_due | The order placed earlier on link ds\_2 that falls due today [ML] |
 
 ## How the node works
 
-The flow on the secondary link is determined by interpolating the provided splitter table against the upstream flow. Above the last row of the table, the last segment is extended. This volume is the effluent. It is sent to ds\_2 where ds\_2 has a link, and the remainder of the flow is sent to ds\_1.
+The splitter finds the flow for the secondary outlet by interpolating the splitter table against the upstream flow. Above the last row of the table it extends the last segment. This volume is the effluent. The splitter sends it to ds\_2 where ds\_2 has a link, and sends the remainder of the flow to ds\_1.
 
 `effluent=f(usflow)`
 
@@ -68,7 +68,7 @@ The optimiser can tune the slope of each segment of the table. See [Optimisable 
 
 ### Orders on the effluent
 
-In a regulated zone (see [Ordering](ordering.md)) nodes on either outlet may place orders. The splitter sends upstream the smallest order that meets both of them once its table has taken its share, as described under [The order sent upstream](#the-order-sent-upstream) below.
+In a regulated zone (see [Ordering](ordering.md)) nodes on either outlet may place orders. The splitter sends upstream the smallest order that meets both of them once its table has taken its share. See [The order sent upstream](#the-order-sent-upstream).
 
 Ordered water takes time to arrive from the supply storage. The splitter holds each effluent order for that travel time, and reports the order that falls due today as `ds_2_order_due`. When the water arrives, the effluent receives the table flow or the order due, whichever is larger, up to the upstream flow:
 
@@ -76,15 +76,15 @@ Ordered water takes time to arrive from the supply storage. The splitter holds e
 
 `ds1=usflow−ds2`
 
-- The table flow counts toward the order, in the same way that a storage's spill counts toward an order on its ds\_1 link.
+- The table flow counts towards the order, in the same way that a storage's spill counts towards an order on its ds\_1 link.
 
 - If the upstream flow cannot meet the orders on both outlets, the effluent order is met first and the main channel takes the shortfall.
 
-- Outside a regulated zone there are no orders, and the split follows the table alone.
+- Outside a regulated zone there are no orders, so the split follows the table alone.
 
 ### A splitter with no table
 
-The table is optional. A splitter without one diverts nothing of its own accord, so the effluent receives exactly what is ordered down it and everything else stays in the main channel. This represents a regulated offtake, such as the head of an irrigation channel.
+The table is optional. A splitter without one diverts nothing itself, so the effluent receives only what is ordered down it. Everything else stays in the main channel. This represents a regulated offtake, such as the head of an irrigation channel.
 
 ```ini
 [node.channel_offtake]
@@ -98,11 +98,11 @@ Outside a regulated zone a splitter with no table sends all of the upstream flow
 
 ### The order sent upstream
 
-The table sends water down the effluent whether or not anyone ordered it, and that water does not reach the main channel. The splitter allows for this in the same way that a [loss node](loss.md) allows for its losses: it raises the order on ds\_1 to the upstream flow that leaves that much on ds\_1 after the table has taken its share. The order sent upstream is that flow, or the sum of the two orders, whichever is larger:
+The table sends water down the effluent whether or not anyone ordered it, and that water does not reach the main channel. The splitter allows for this in the same way that a [loss node](loss.md) allows for its losses. It raises the order on ds\_1 to the upstream flow that leaves that much on ds\_1 after the table has taken its share. The order sent upstream is that flow, or the sum of the two orders, whichever is larger:
 
 `upstream order=max(g(ds_1_order),ds_1_order+ds_2_order)`
 
-where `g(x)` is the smallest upstream flow for which `usflow−f(usflow)` reaches `x`.
+Here `g(x)` is the smallest upstream flow for which `usflow−f(usflow)` reaches `x`.
 
 Take a table that sends 10% of the upstream flow to ds\_2, and an order of 100 ML on ds\_1.
 

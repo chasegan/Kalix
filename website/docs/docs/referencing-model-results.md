@@ -2,13 +2,13 @@
 title: "Referencing Model Results"
 ---
 
-# Referencing Model Results
+# Referencing model results
 
 ### Overview
 
-Model results (reflecting the system state) can be referenced within dynamic expressions in other parts of the model using the `node.*` namespace.
+Dynamic expressions in other parts of the model can reference model results, which reflect the system state, through the `node.*` namespace.
 
-### Reference Syntax
+### Reference syntax
 
 Node outputs follow this pattern:
 
@@ -16,38 +16,38 @@ Node outputs follow this pattern:
 node.<node_name>.<output_variable>
 ```
 
-**Example:** A node named `catchment` with output `dsflow`:
+For example, this references the `dsflow` output of node `catchment`:
 
 ```
 node.catchment.dsflow
 ```
 
-### ‘This’ Syntax
+### ‘This’ syntax
 
-When referring to outputs of the current node, the ‘this’ syntax offers can be more convenient than giving the fully qualified name every time:
+The ‘this’ syntax refers to outputs of the current node. It can be more convenient than the fully qualified name.
 
-**Example:** An unregulated user may have a pump-capacity which is a function of its own upstream flow, `this.uflow`:
+For example, an unregulated user may have a pump capacity that is a function of its own upstream flow, `this.uflow`:
 
 ```
 pump = if(this.usflow > 100, 10, 0)
 ```
 
-### Common Output Variables
+### Common output variables
 
-All node outputs are accessible in this way. Some common ones are:
+All node outputs can be referenced in this way. This table lists some common outputs.
 
 | Variable | Description |
 | --- | --- |
 | `usflow` | Upstream flow (flow entering the node) |
-| `dsflow` | Downstream flow: the total down the node's outlets. See [Outlets](conventions.md#outlets) |
+| `dsflow` | Downstream flow. It is the total down the node's outlets. See [Outlets](conventions.md#outlets) |
 | `ds_1` | Downstream flow on link 1. On a node with one outlet this equals `dsflow` |
 | `inflow` | Inflow to the node |
 | `volume` | Storage volume |
-| `loss` | Losses (e.g., seepage, evaporation) |
+| `loss` | Losses, such as seepage and evaporation |
 
-### Using Node References
+### Using node references
 
-Reference another node’s output in any dynamic expression:
+Any dynamic expression can reference another node’s output:
 
 ```
 [node.catchment]
@@ -67,17 +67,17 @@ type = user
 demand = 0.1 * node.other_catchment.inflow
 ```
 
-### Temporal Offset for Node Outputs
+### Temporal offset for node outputs
 
-You can access previous timestep values using offset syntax:
+The offset syntax reads a value from a previous timestep:
 
 ```
 node.<name>.<output>[offset, default_value]
 ```
 
-**Important:** Only **negative offsets** (past values) are supported for node references. Forward lookups are not allowed because future values haven’t been computed yet. The same holds for everything else the run computes: `var.*`, `acc.*` and `ras.*` references.
+Node references support only negative offsets (past values). Forward lookups are not allowed because future values have not been computed yet. The same holds for everything else the run computes, namely `var.*`, `acc.*` and `ras.*` references.
 
-**Examples:**
+Some examples follow:
 
 ```
 # Yesterday's downstream flow (default to 0 if at simulation start)
@@ -93,10 +93,10 @@ node.reservoir.volume - node.reservoir.volume[-1, 0.0]
 if(node.catchment.dsflow > node.catchment.dsflow[-1, 0.0], 1, 0)
 ```
 
-### Static Node Properties
+### Static node properties
 
-A handful of node properties are fixed for the whole simulation — the value
-declared in the `[node.*]` section itself, not something computed at each
+Some node properties are fixed for the whole simulation. Each holds the value
+declared in the `[node.*]` section, not one computed at each
 timestep. They read the same way, as `node.<name>.<property>`:
 
 | Property | Node types | Description |
@@ -105,9 +105,9 @@ timestep. They read the same way, as `node.<name>.<property>`:
 | `x` | Routing | Inflow bias used by the storage routing solver |
 | `typical_regulated_flow` | Routing | Representative regulated flow [ML] used to estimate travel time through the reach for order propagation (see [Ordering](ordering.md)) |
 | `initial_volume` | Storage | Initial storage volume [ML] |
-| `order_factor` | Regulated user | Factor applied to the node's order as it is sent upstream — the declared value |
-| `area` | Field | Field area [km2] — the declared value, read by irrigation rules as `this.area` |
-| `efficiency` | Field | Share of supplied water that reaches the soil — the declared value, read as `this.efficiency` |
+| `order_factor` | Regulated user | Declared factor applied to the node's order as it is sent upstream |
+| `area` | Field | Declared field area [km2], which irrigation rules read as `this.area` |
+| `efficiency` | Field | Declared share of supplied water that reaches the soil, read as `this.efficiency` |
 
 ```
 [node.my_catchment]
@@ -121,16 +121,16 @@ type = unregulated_user
 demand = 0.05 * node.my_catchment.area
 ```
 
-Because the value never changes during a run, these don't support the
-[offset syntax](#temporal-offset-for-node-outputs) above — there is no history
-to look back into, the same restriction as [`const.*`](constants.md). They can
-be listed directly in [`[outputs]`](model-outputs.md) like any other result;
-the recorded series simply repeats the declared value at every timestep.
+The value never changes during a run, so there is no history to look back
+into. These do not support the [offset syntax](#temporal-offset-for-node-outputs)
+above, and neither does [`const.*`](constants.md). They can
+be listed directly in [`[outputs]`](model-outputs.md) like any other result.
+The recorded series repeats the declared value at every timestep.
 
-### Name Handling
+### Name handling
 
-Node references are **case-insensitive**: `node.My_Catchment.dsflow` and `node.my_catchment.dsflow` are equivalent.
+Node references are case-insensitive. `node.My_Catchment.dsflow` and `node.my_catchment.dsflow` are equivalent.
 
-Node names are not sanitised. A name may only contain letters, digits and underscores (see [Node Names](conventions.md#node-names)), so every node can be referenced as written.
+Node names are not sanitised. A name may contain only letters, digits and underscores (see [Node names](conventions.md#node-names)), so every node can be referenced as written.
 
-A reference to a node, output or var that doesn't exist is an error when the engine loads the model, with or without an offset. A typo such as `node.catchment.dsflw[-1, 0.0]` is refused, naming the reference, rather than reading the default value for the whole run.
+A reference to a node, output or var that does not exist is an error when the engine loads the model, with or without an offset. The engine refuses a typo such as `node.catchment.dsflw[-1, 0.0]` with an error that names the reference. The expression does not read the default value for the whole run.
