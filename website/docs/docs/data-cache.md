@@ -4,29 +4,29 @@ title: "Data cache"
 
 # Data cache
 
-The data cache is the central hub for timeseries data in Kalix. It houses input data, function results, and model results all in one place, and provides equal access to data from various parts of the model.
+The data cache is the central store for timeseries data in Kalix. It holds input data, function results and model results, and provides equal access to data from various parts of the model.
 
 ### How does data get into the data cache?
 
-- ***You can load data*** from csv files (and other types of files) by defining them as input data in your model. Input data can subsequently be used throughout your model.
+- You can load data from csv files and other file types by defining them as input data in your model. You can then use the input data throughout your model.
 
-- ***You can use functions*** inside your model to calculate values dynamically. The results of these live in the data cache.
+- You can use functions inside your model to calculate values dynamically. The data cache holds their results.
 
-- ***Any model results*** generated within the simulation are also available via the data cache. Model results are only tracked if they are being used in the model, or if they are identified as output to be written-out after the model run.
+- Model results generated within the simulation are also available from the data cache. Kalix tracks a model result only if the model uses it, or if it is identified as output to be written after the model run.
 
 ### How can I use the data in my model?
 
-- Every series in the model has a unique name, used to refer to the data within the model.
-    - For input data (i.e. data loaded from a file) each series has three names: one based on the series name within the data file (e.g. column header text), and one based on the series number within the data file (e.g. column number). Here are examples:
+- Every series in the model has a unique name, which the model uses to refer to the data.
+    - Input data is data loaded from a file. Each input series has three names. One is based on the series name within the data file, such as the column header text, and one on the series number, such as the column number. Examples are:
         - `data.input_rainfall_csv.by_name.35001_rain`
         - `data.input_rainfall_csv.by_index.1`
-    - For function results, the name is based on the function name. Example:
+    - For function results, the name is based on the function name. An example is:
         - `func.reach_01_inflow`
-    - For model results, the name is based on the node name. Example:
+    - For model results, the name is based on the node name. An example is:
         - `node.0031_hoover_dam.dsflow`
 
-- Units are implicit: volumes are in [ML], flows are in [ML/d], levels are in [m], rainfall evaporation and seepage rates are [mm/d].
+- Units are implicit. Volumes are in [ML], flows are in [ML/d], levels are in [m], and rainfall, evaporation and seepage rates are in [mm/d].
 
-- Alternative units are not supported.
+- Kalix does not support alternative units.
 
 - Names are not case sensitive.
