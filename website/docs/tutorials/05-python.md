@@ -4,36 +4,36 @@ title: "Tutorial 5 — Running Kalix from Python"
 
 # Tutorial 5 — Running Kalix from Python
 
-**Tutorial 5 of the Kalix tutorial series.** You'll drive a Kalix simulation directly from Python using the `kalix` package, read the outputs as pandas DataFrames, and plot them. Expected time: about 20 minutes.
+This is Tutorial 5 of the Kalix tutorial series. You will run a Kalix simulation from Python with the `kalix` package, read the outputs as pandas DataFrames and plot them. The tutorial takes about 20 minutes.
 
-## What you'll build
+## The model
 
-A Jupyter notebook that sits next to your model file and:
+We write a Jupyter notebook that sits next to the model file. It does four things:
 
-- Runs the simulation with one line: `kalix.simulate(...)`
+- It runs the simulation with one line, `kalix.simulate(...)`.
 
-- Reads the output into a pandas DataFrame
+- It reads the output into a pandas DataFrame.
 
-- Plots simulated vs observed flow
+- It plots simulated against observed flow.
 
-- (Bonus) Switches the output to Kalix's native Pixie format for faster, smaller files
+- As a bonus, it switches the output to Kalix's native Pixie format for faster, smaller files.
 
-This is the foundation for any analysis, scripting, or notebook-driven workflow built on top of Kalix.
+Analysis, scripting and notebook workflows built on Kalix start from these steps.
 
 <figure markdown>
 ![](../assets/tutorials-05-python/image.png)
-<figcaption>The tutorial notebook in JupyterLab: import kalix, run the model, read the results.</figcaption>
+<figcaption>The tutorial notebook in JupyterLab imports kalix, runs the model and reads the results.</figcaption>
 </figure>
 
 ## Prerequisites
 
-- **Kalix software** and the **Tutorial files** — refer to [Tutorial 1 — Your first model](01-first-model.md).
+- **Kalix software and the tutorial files.** See [Tutorial 1 — Your first model](01-first-model.md).
 
-- **Tutorial 3 complete** (or its concepts) — see [Tutorial 3 — Relative paths and trailhead paths](03-paths.md). We start from a project laid out the same way: shared `data/` with a model in `models/baseline/`.
+- **Tutorial 3 or its concepts.** See [Tutorial 3 — Relative paths and trailhead paths](03-paths.md). We start from a project laid out the same way, with a shared `data/` folder and a model in `models/baseline/`.
 
 - **Python 3.11 or newer** with Jupyter installed.
 
-- **Tutorial files** — download the `005/` folder from the [KalixTutorials repository](https://github.com/chasegan/KalixTutorials/tree/main/005). The repo also ships a fully-worked `analysis.ipynb` if you'd rather skim than type along.
+- **Tutorial files.** Download the `005/` folder from the [KalixTutorials repository](https://github.com/chasegan/KalixTutorials/tree/main/005). The repository also holds a completed `analysis.ipynb` if you would rather read than type along.
 
 ## Project layout
 
@@ -51,7 +51,7 @@ This is the foundation for any analysis, scripting, or notebook-driven workflow 
         └── analysis.ipynb      ← the notebook we'll write
 ```
 
-The notebook sits **next to the model file**. That's deliberate — keep your scripts and analysis alongside the artefact they operate on so relative paths stay simple.
+The notebook sits next to the model file on purpose. Keep your scripts and analysis beside the file they operate on so relative paths stay simple.
 
 ## Step 1 — Install the `kalix` package
 
@@ -59,9 +59,9 @@ The notebook sits **next to the model file**. That's deliberate — keep your sc
 pip install kalix
 ```
 
-This installs the kalix Python package, which bundles the Kalix simulation engine as a native extension. **You don't need to install the Kalix CLI separately** — the engine runs in-process from Python.
+This installs the kalix Python package, which bundles the Kalix simulation engine as a native extension. You do not need to install the Kalix CLI separately, because the engine runs in-process from Python.
 
-Verify it works:
+Check it works:
 
 ```python
 import kalix
@@ -75,13 +75,13 @@ cd models/baseline
 jupyter lab
 ```
 
-This launches Jupyter Lab with `models/baseline/` as its working directory — so any relative paths from the notebook resolve cleanly against the model.
+This launches JupyterLab with `models/baseline/` as its working directory, so relative paths in the notebook resolve against that folder.
 
 Create a new notebook and call it `analysis.ipynb`.
 
 ## Step 3 — Run the model from Python
 
-Imports and a single call:
+Import the packages and make a single call:
 
 ```python
 import kalix
@@ -90,20 +90,20 @@ import pandas as pd
 kalix.simulate("stringybark.ini", output_file="results.csv")
 ```
 
-That's it. `kalix.simulate()` runs the INI model in-process and writes the requested outputs to `results.csv`. The format is inferred from the file extension.
+`kalix.simulate()` runs the INI model in-process and writes the requested outputs to `results.csv`. It takes the format from the file extension.
 
 ## Step 4 — Read the output and plot it
 
-The CSV that Kalix writes is just a normal time-indexed file. Pandas reads it directly:
+Kalix writes an ordinary time-indexed CSV, which pandas reads directly:
 
 ```python
 sim = pd.read_csv("results.csv", parse_dates=[0], index_col=0)
 sim.head()
 ```
 
-You should see one column per output series declared in the model's `[outputs]` block — six columns in our case (the Sacramento total flow, its three runoff components, the link flow, and the gauge total flow).
+You should see one column for each output series declared in the model's `[outputs]` block. Our model has six: the Sacramento total flow, its three runoff components, the link flow and the gauge total flow.
 
-Now overlay simulated against observed:
+Now plot simulated against observed flow:
 
 ```python
 import matplotlib.pyplot as plt
@@ -126,9 +126,9 @@ ax.legend();
 
 ## Step 5 (bonus) — Pixie format
 
-Kalix's native output format is **Pixie**. It stores compressed timeseries in a single `.pxy` file. It's much smaller and faster to read than CSV for big runs (think: many nodes over multi-decade simulations). For this little 30-year, 6-output example the win isn't visible, but the syntax is identical and worth knowing.
+Kalix's native output format is Pixie. It stores compressed time series in a single `.pxy` file. It is much smaller and faster to read than CSV for large runs, such as many nodes over several decades. The difference is not visible in this 30-year, 6-output example, but the syntax is the same.
 
-Switch the output by giving the simulator a `.pxy` extension:
+To switch the output, give the output file a `.pxy` extension:
 
 ```python
 kalix.simulate("stringybark.ini", output_file="results.pxy")
@@ -141,23 +141,23 @@ sim_pxy = kalix.read_pixie("results.pxy")
 sim_pxy.head()
 ```
 
-The DataFrame has the same shape as the CSV version, but the index is now a **tz-aware UTC** `DatetimeIndex`, named `"date"` or `"datetime"` as the CSV column is. From there all the standard pandas + matplotlib tools work the same way.
+The DataFrame has the same shape as the CSV version, but the index is now a tz-aware UTC `DatetimeIndex`. It is named `"date"` or `"datetime"`, the same as the CSV column. The standard pandas and matplotlib tools then work the same way.
 
 <figure markdown>
 ![](../assets/tutorials-05-python/image_2.png)
 <figcaption>Results read from results.pxy, indexed by UTC timestamps.</figcaption>
 </figure>
 
-## What to try next
+## Experiments
 
-- **Add a mass-balance report** — pass `mass_balance="mbal.txt"` to `kalix.simulate(...)` to write a plain-text report of inflows, outflows, and storage changes alongside the timeseries output.
+- **Add a mass-balance report.** Pass `mass_balance="mbal.txt"` to `kalix.simulate(...)` to write a plain-text report of inflows, outflows and storage changes alongside the time series output.
 
-- **Loop over scenarios** — write a Python loop that varies a scale factor on the rainfall expression, runs each scenario, and stacks the resulting DataFrames into a single multi-column DataFrame for comparison.
+- **Loop over scenarios.** Write a Python loop that varies a scale factor on the rainfall expression, runs each scenario and stacks the resulting DataFrames into a single multi-column DataFrame for comparison.
 
-- **Round-trip your own data** — use `kalix.write_pixie(path, df)` to save any pandas DataFrame (with a UTC `DatetimeIndex`) into Pixie format. Useful for sharing pre-processed inputs across models.
+- **Round-trip your own data.** Use `kalix.write_pixie(path, df)` to save any pandas DataFrame with a UTC `DatetimeIndex` in Pixie format. This is useful for sharing pre-processed inputs between models.
 
-## Where to go from here
+## Next tutorials
 
-- **[Tutorial 4 — Running Kalix from the commandline](04-commandline.md)** — drive Kalix from a terminal instead of Python. Complementary skill for batch runs and CI pipelines.
+- [Tutorial 4 — Running Kalix from the commandline](04-commandline.md) covers driving Kalix from a terminal instead of Python. This is a complementary skill for batch runs and CI pipelines.
 
-The `kalix` Python package lives on PyPI: [pypi.org/project/kalix](http://pypi.org/project/kalix). Current functionality and API are documented in the package README.
+The `kalix` Python package is on PyPI at [pypi.org/project/kalix](http://pypi.org/project/kalix). The package README documents the current features and API.
