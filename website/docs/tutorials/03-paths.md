@@ -4,29 +4,29 @@ title: "Tutorial 3 — Relative paths and trailhead paths"
 
 # Tutorial 3 — Relative paths and trailhead paths
 
-**Tutorial 3 of the Kalix tutorial series.** You'll reorganise Tutorial 2's Stringybark model into a typical multi-folder project layout, add a wetter-climate scenario at a deeper folder, and switch from fragile relative paths to portable trailhead paths. Expected time: about 15 minutes.
+This is Tutorial 3 of the Kalix tutorial series. You will reorganise the Stringybark model of Tutorial 2 into a typical multi-folder project layout, add a wetter-climate scenario in a deeper folder, and replace fragile relative paths with portable trailhead paths. It takes about 15 minutes.
 
-## What you'll build
+## The model
 
-A small project with shared input data in one place and two model variants — a `baseline` and a `wetter` scenario — at different depths under a `models/` folder. Along the way you'll experience how relative paths break, and you’ll fix it once-and-for-all using Kalix's trailhead paths.
+You will build a small project with shared input data in one place and two model variants. The variants are a `baseline` and a `wetter` scenario, at different depths under a `models/` folder. You will see how relative paths break, then fix them with Kalix's trailhead paths.
 
 <figure markdown>
 ![](../assets/tutorials-03-paths/image.png)
-<figcaption>The 003 project: shared data at the top, a baseline model and two scenarios under models/.</figcaption>
+<figcaption>The 003 project has shared data at the top, and a baseline model and two scenarios under models/.</figcaption>
 </figure>
 
 <figure markdown>
 ![](../assets/tutorials-03-paths/image_1.png)
-<figcaption>The finished input list: every path starts with the ^/ trailhead.</figcaption>
+<figcaption>In the finished input list every path starts with the ^/ trailhead.</figcaption>
 </figure>
 
 ## Prerequisites
 
-- **Kalix software** and the **Tutorial files** — refer to [Tutorial 1 — Your first model](01-first-model.md).
+- **Kalix software** and the **Tutorial files** are covered in [Tutorial 1 — Your first model](01-first-model.md).
 
-- **Tutorials 1 & 2 complete** — see [Tutorial 1 — Your first model](01-first-model.md) and [Tutorial 2 — Expressions](02-expressions.md). We'll build on Tutorial 2's model.
+- **Tutorials 1 and 2** should be complete. See [Tutorial 1 — Your first model](01-first-model.md) and [Tutorial 2 — Expressions](02-expressions.md). We build on the model of Tutorial 2.
 
-- **Tutorial files** — download the `003/` folder from the [KalixTutorials repository](https://github.com/chasegan/KalixTutorials/tree/main/003). It ships with this layout:
+- **Tutorial files.** Download the `003/` folder from the [KalixTutorials repository](https://github.com/chasegan/KalixTutorials/tree/main/003). It has this layout:
 
 ```
 003/
@@ -47,15 +47,15 @@ Kalix accepts three styles of path in `[data]`:
 
 | Style | Example | How it resolves |
 | --- | --- | --- |
-| **Absolute** | `/Users/chas/data/climate.csv` `C:/data/climate.csv` | Resolved exactly as written. Always points to the same place on this machine; never travels. |
-| **Relative** | `../data/climate.csv` | Resolved against the folder the model file lives in. Travels as long as the folder structure around the model stays the same. |
-| **Trailhead** | `^/data/climate.csv` | Starts at the model's folder and searches *upward* through parent folders until the target is found. Travels gracefully when models move to different depths. |
+| **Absolute** | `/Users/chas/data/climate.csv` `C:/data/climate.csv` | Kalix resolves it as written. It always points to the same place on this machine and never travels. |
+| **Relative** | `../data/climate.csv` | Kalix resolves it against the folder that holds the model file. It travels while the folder structure around the model stays the same. |
+| **Trailhead** | `^/data/climate.csv` | Kalix starts at the model's folder and searches upward through parent folders until it finds the target. It travels when models move to different depths. |
 
-For the full reference on path syntax and resolution, see [Declaring Input Data](../docs/input-data.md).
+[Declaring Input Data](../docs/input-data.md) is the full reference on path syntax and resolution.
 
 ## Step 1 — Run the baseline
 
-Open `models/baseline/stringybark.ini` in Kalix IDE. The `[data]` section uses **relative paths** — each one starts with `../../` to step up out of `baseline/` and `models/`, then into `data/`:
+Open `models/baseline/stringybark.ini` in Kalix IDE. The `[data]` section uses relative paths. Each one starts with `../../` to step up out of `baseline/` and `models/`, then goes into `data/`:
 
 ```ini
 [data]
@@ -66,18 +66,18 @@ Open `models/baseline/stringybark.ini` in Kalix IDE. The `[data]` section uses *
 ../../data/rain_south.csv
 ```
 
-Run the model. It works — the relative paths resolve correctly because `../../data/...` does in fact point at the data folder from where this model sits.
+Run the model. It works because `../../data/...` points at the data folder from where this model sits.
 
 <figure markdown>
 ![](../assets/tutorials-03-paths/image_2.png)
-<figcaption>The baseline model with ../../data/ paths, and its run in the Run Manager.</figcaption>
+<figcaption>The baseline model uses ../../data/ paths. Its run appears in the Run Manager.</figcaption>
 </figure>
 
 ## Step 2 — Add a wetter-climate scenario
 
-Now imagine you want to explore what happens if rainfall is 20% higher. The clean way to manage variants is to put each scenario in its own folder so files don't collide.
+Suppose you want to see what happens if rainfall is 20% higher. Put each scenario in its own folder, so that the files of the variants do not collide.
 
-Create a new folder `models/scenarios/wetter/`, then copy `baseline/stringybark.ini` into it. Your tree should now look like:
+Create a new folder `models/scenarios/wetter/`, then copy `baseline/stringybark.ini` into it. Your tree should now look like this:
 
 ```
 003/
@@ -91,7 +91,7 @@ Create a new folder `models/scenarios/wetter/`, then copy `baseline/stringybark.
             └── stringybark.ini   ← new copy
 ```
 
-Open the new `models/scenarios/wetter/stringybark.ini` and change the rain line to scale the existing weighted sum by `1.2` (using the parentheses pattern from Tutorial 2's experiment #4):
+Open the new `models/scenarios/wetter/stringybark.ini`. Change the rain line to scale the existing weighted sum by `1.2`, using the parentheses pattern from experiment #4 of Tutorial 2:
 
 ```ini
 rain = 1.2 * (0.14 * data.rain_north_csv.by_name.rain_mm +
@@ -99,22 +99,22 @@ rain = 1.2 * (0.14 * data.rain_north_csv.by_name.rain_mm +
               0.60 * data.rain_south_csv.by_name.rain_mm)
 ```
 
-## Step 3 — Watch the paths break
+## Step 3 — Run the wetter model
 
 Try to run the wetter model.
 
-It fails. Kalix tells you it can't find the input files. Why? The new file lives at `models/scenarios/wetter/`, which is *three* levels above `data/`, not two. The relative paths still say `../../data/...`, which from this deeper location now points to `models/data/` — a folder that doesn't exist.
+It fails, and Kalix reports that it cannot find the input files. The new file is at `models/scenarios/wetter/`. From there the path to `data/` climbs three levels, not two. The relative paths still say `../../data/...`, which from this deeper folder points to `models/data/`. That folder does not exist.
 
 <figure markdown>
 ![](../assets/tutorials-03-paths/image_3.png)
-<figcaption>The wetter model: all five ../../data/ paths flagged "Input file does not exist".</figcaption>
+<figcaption>In the wetter model all five ../../data/ paths are flagged "Input file does not exist".</figcaption>
 </figure>
 
-## Step 4 — Two ways to fix it
+## Step 4 — Two fixes
 
 ### Option A — Patch the relative paths
 
-You could change the wetter model's `[data]` from `../../data/...` to `../../../data/...` (one more `../` to climb the extra level):
+You could change the wetter model's `[data]` from `../../data/...` to `../../../data/...`. The added `../` climbs the extra level:
 
 ```ini
 [data]
@@ -125,11 +125,11 @@ You could change the wetter model's `[data]` from `../../data/...` to `../../../
 ../../../data/rain_south.csv
 ```
 
-This works. But every time you add a deeper scenario folder, or move a model around, you have to re-count `../` segments and edit every line in `[data]`. The number of `../` segments depends on *where each model lives*, which is fragile.
+This works. However, every time you add a deeper scenario folder or move a model, you have to count the `../` segments again and edit every line in `[data]`. The number of `../` segments depends on where each model lives, which makes relative paths fragile.
 
 ### Option B — Switch to trailhead paths
 
-The `^/` prefix turns the path into a **trailhead path** — Kalix starts at the model's folder and searches *upward* through parent folders until it finds the target. This means the same line works regardless of how deeply the model is nested.
+The `^/` prefix makes the path a **trailhead path**. Kalix starts at the model's folder and searches upward through parent folders until it finds the target. The same line therefore works however deeply the model is nested.
 
 Replace `../../` (or `../../../`) with `^/`:
 
@@ -142,35 +142,35 @@ Replace `../../` (or `../../../`) with `^/`:
 ^/data/rain_south.csv
 ```
 
-Whether your model is at `models/baseline/` or `models/scenarios/wetter/sensitivity/`, the trailhead expression resolves to the same `data/` folder. You write it once and forget it.
+Whether your model is at `models/baseline/` or `models/scenarios/wetter/sensitivity/`, the trailhead path resolves to the same `data/` folder. You write the line once and do not edit it again.
 
 ## Step 5 — Apply trailhead paths to both models
 
-Update the `[data]` section in **both** `models/baseline/stringybark.ini` *and* `models/scenarios/wetter/stringybark.ini` to use the trailhead form shown above. Save both files. Now both models share the same `[data]` block — literally the same five lines — even though they live at different depths.
+Update the `[data]` section in both `models/baseline/stringybark.ini` and `models/scenarios/wetter/stringybark.ini` to use the trailhead form shown above. Save both files. Both models now have the same five lines in `[data]`, although they are at different depths.
 
-## Run both and compare
+## Run and compare both models
 
-Run the baseline. Run the wetter scenario. Both work, from any depth.
+Run the baseline, then the wetter scenario. Both work, whatever their depth.
 
-Open the **Run Manager** and overlay `node.0001_sc_stringybark.ds_1` from each run. You should see the wetter scenario's simulated flow sitting noticeably above the baseline's — the 1.2× rainfall multiplier you wrote into the wetter rain expression flows straight through to streamflow.
+Open the **Run Manager** and overlay `node.0001_sc_stringybark.ds_1` from each run. The simulated flow of the wetter scenario should sit above the baseline's. The 1.2× rainfall multiplier in the wetter rain expression carries through to streamflow.
 
 <figure markdown>
 ![](../assets/tutorials-03-paths/image_4.png)
-<figcaption>Catchment outflow, baseline (Run_2, orange) and wetter scenario (Run_4, green), December 1990 to June 1991: the wetter peaks run higher.</figcaption>
+<figcaption>Catchment outflow for the baseline (Run_2, orange) and the wetter scenario (Run_4, green), December 1990 to June 1991. The wetter peaks are higher.</figcaption>
 </figure>
 
-## What to try next
+## Experiments
 
-1. **Go deeper** — create `models/scenarios/wetter/sensitivity/stringybark.ini` (another copy of wetter). Same trailhead paths; same result. The deeper the nesting, the bigger the win over relative paths.
+1. **Go deeper.** Create `models/scenarios/wetter/sensitivity/stringybark.ini` as another copy of the wetter model. The same trailhead paths give the same result. Each deeper level would add another `../` to every relative path.
 
-2. **Move the whole project up a level** — rename `003/` to something else, or move it under a different parent folder. Both models still run. Trailhead paths don't care where the project itself lives.
+2. **Move the whole project.** Rename `003/` to something else, or move it under a different parent folder. Both models still run, because trailhead paths do not depend on where the project lives.
 
-3. **Move the** `data/` **folder** — try moving `data/` from `003/data/` to `003/raw/data/`. Now the trailhead paths break. Update them to `^/raw/data/...` in one model and confirm it works.
+3. **Move the** `data/` **folder.** Move `data/` from `003/data/` to `003/raw/data/`. The trailhead paths now break. Update them to `^/raw/data/...` in one model and confirm that it runs.
 
-4. **Mix and match** — leave one input as an absolute path, the rest as trailhead. Kalix happily mixes styles within a single `[data]` block.
+4. **Mix path styles.** Leave one input as an absolute path and the rest as trailhead paths. Kalix accepts mixed styles within a single `[data]` block.
 
-## Where to go from here
+## Next tutorials
 
-- **[Tutorial 4 — Running Kalix from the commandline](04-commandline.md)** — drive Kalix from a terminal instead of the IDE. Foundation for scripting and batch runs.
+- **[Tutorial 4 — Running Kalix from the commandline](04-commandline.md)** covers running Kalix from a terminal instead of the IDE. This is the foundation for scripting and batch runs.
 
-- **[Tutorial 5 — Running Kalix from Python](05-python.md)** — wire Kalix into data-science notebooks for analysis and post-processing.
+- **[Tutorial 5 — Running Kalix from Python](05-python.md)** covers using Kalix in data-science notebooks for analysis and post-processing.
