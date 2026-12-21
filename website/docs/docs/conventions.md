@@ -6,19 +6,19 @@ title: "Conventions"
 
 ## Sections
 
-Each section header may appear only once in a model, and each key only once in its section, in any case. A repeated header, such as two `[node.dam]` sections, a repeated key, such as two `inflow =` lines in one node, or the same entry listed twice in `[data]`, is refused when the engine loads the model, with an error naming both lines. A result listed twice in `[outputs]` is recorded once.
+Each section header may appear only once in a model, and each key only once in its section, in any case. The engine refuses a repeated header, key or `[data]` entry when it loads the model, with an error naming both lines. Examples are two `[node.dam]` sections, two `inflow =` lines in one node, and the same entry listed twice in `[data]`. A result listed twice in `[outputs]` is recorded once.
 
 ## Case
 
-Kalix reads its own words in any case. Section headers such as `[Kalix]` or `[NODE.dam]`, keys such as `Type =` and keywords such as `Every_Step` or `BY_SIZE` all work. Spaces between a header's brackets and its name are ignored, so `[ node.dam ]` is `[node.dam]`.
+Kalix reads its own words in any case. Section headers such as `[Kalix]` or `[NODE.dam]`, keys such as `Type =` and keywords such as `Every_Step` or `BY_SIZE` all work. Kalix ignores spaces between a header's brackets and its name, so `[ node.dam ]` is `[node.dam]`.
 
-Names you define are also matched in any case, so `Dam` and `dam` name the same node, and `const.TV` and `const.tv` the same constant. Two definitions whose names differ only in case are refused. Kalix stores every name in lowercase. A standard save leaves the sections you did not change as you wrote them. A canonical save writes Kalix's own words and every name in lowercase, so `[node.Weir]` is saved as `[node.weir]`. It writes expressions and `[fn]` bodies in lowercase too, as they read the same in any case. `[outputs]` entries keep the text you typed, because each one heads a column in the output file.
+Kalix also matches the names you define in any case, so `Dam` and `dam` name the same node, and `const.TV` and `const.tv` the same constant. It refuses two definitions whose names differ only in case, and it stores every name in lowercase. A standard save leaves the sections you did not change as you wrote them. A canonical save writes Kalix's own words and every name in lowercase, so `[node.Weir]` is saved as `[node.weir]`. It writes expressions and `[fn]` bodies in lowercase too, as they read the same in any case. `[outputs]` entries keep the text you typed, because each one heads a column in the output file.
 
-Values that are not names keep their case. A file path in `[data]` is passed to the file system as written, so whether `Rain.csv` and `rain.csv` name one file depends on the system. Listing both as bare paths is refused, because each bare line in `[data]` is a key and keys are matched in any case.
+Values that are not names keep their case. Kalix passes a file path in `[data]` to the file system as written, so whether `Rain.csv` and `rain.csv` name one file depends on the system. Kalix refuses a model that lists both as bare paths, because each bare line in `[data]` is a key and keys are matched in any case.
 
-## Node Names
+## Node names
 
-Node names are defined as part of the node declaration. Node naming follows the conventions below:
+The node declaration defines the node name. Node names follow these rules:
 
 - Node names are not case sensitive, so `Dam` and `dam` are the same node and cannot both be declared.
 - They may only contain:
@@ -32,7 +32,7 @@ Node names are defined as part of the node declaration. Node naming follows the 
     - mathematical symbols `+`, `-`, `*`, `^`, `=` and `/`
     - brackets
 
-A model with a node name that breaks these rules is refused when the engine loads it, with an error naming the line.
+When the engine loads a model with a node name that breaks these rules, it refuses the model with an error naming the line.
 
 ## Outlets
 
@@ -45,7 +45,7 @@ A node sends water down its outlets, `ds_1` to `ds_4`. A line such as `ds_2 = so
 
 For example, a [splitter](splitter.md) with no link on `ds_2` still takes its effluent off the main channel. That water leaves the model at the splitter, and the splitter's `dsflow` equals its `ds_1`. To carry the water on, or to record it as `ds_2`, give the outlet a link, even if only to a [blackhole](blackhole.md).
 
-Which node types have outlets above `ds_1`, and what they send down them:
+The table below lists the node types with outlets above `ds_1` and the water each outlet carries.
 
 | Node | Outlet | Water |
 | --- | --- | --- |
@@ -56,7 +56,7 @@ Which node types have outlets above `ds_1`, and what they send down them:
 
 ## Tables
 
-Tables in Kalix are typically embedded in the model file itself. Tables are represented by a list of elements, although you can format across multiple lines for readability. Here is a dimensions table for a simple 100ML waterhole:
+A table in Kalix typically sits in the model file. A table is a list of elements, which you can format across multiple lines for readability. Here is a dimensions table for a 100ML waterhole:
 
 ```ini
 dimensions = Level, Volume, Area, Spill,
@@ -66,25 +66,25 @@ dimensions = Level, Volume, Area, Spill,
              92,    102,    1,    1e8
 ```
 
-Notice the commas at the end of each row except for the last. It’s entirely up to you how you want to distribute the values across rows. Kalix pays no attention to the line-breaks. It knows how many columns to expect, given the context (where the table is being used) and simply interprets the values on that basis.
+In the example, each row except the last ends with a comma. You may distribute the values across rows as you like, because Kalix ignores the line breaks. The context (where the table is used) sets the number of columns, and Kalix interprets the values on that basis.
 
-The table below will be interpreted exactly the same as the one above (scroll left-right):
+Kalix interprets the table below the same as the one above (scroll left-right):
 
 ```ini
 dimensions = Level,Volume,Area,Spill,90,0,0,0,91,100,1,0,91.1,101,1,1e8,92,102,1,1e8
 ```
 
-The column headers are entirely optional. If the first value is text (e.g. above “Level”) then Kalix will expect a column name for each of the table columns. But you can launch straight into the values if you want:
+The column headers are optional. If the first value is text (e.g. “Level” above), Kalix expects a column name for each table column. You can also start with the values:
 
 ```ini
 dimensions = 90,0,0,0,91,100,1,0,91.1,101,1,1e8,92,102,1,1e8
 ```
 
-Kalix reads the first value as data if it is a number, such as `-2.5`, `.5` or `nan`. It also does so if the value starts with a digit, a sign or a decimal point. A mistyped number such as `9O` is therefore refused, and not read as a column name.
+Kalix reads the first value as data if it is a number, such as `-2.5`, `.5` or `nan`. It also does so if the value starts with a digit, a sign or a decimal point. Kalix therefore refuses a mistyped number such as `9O`, and does not read it as a column name.
 
 ## Comments
 
-A `#` starts a comment that runs to the end of the line. Comments are allowed on every kind of line — on a line of their own, after a section header, after a `key = value` pair, after a continuation line, and after a bare entry in `[data]` or `[outputs]`:
+A `#` starts a comment that runs to the end of the line. Every kind of line may carry a comment. A comment may sit on a line of its own, or after a section header, a `key = value` pair, a continuation line, or a bare entry in `[data]` or `[outputs]`:
 
 ```ini
 # A whole-line comment.
@@ -98,16 +98,16 @@ params = 350, 0.5,  # ... and each line of a multi-line value
 node.uaw.dsflow     # and so may a list entry
 ```
 
-Two things are *not* comments:
+Two things are not comments:
 
-- **`;` is not a comment character.** Some INI dialects use it, but in Kalix a semicolon is ordinary text. Inside a `{ ... }` expression block it terminates a statement (see [dynamic expressions](dynamic-expressions.md)), so `; note` at the start of a line is an error, not a comment, and KalixIDE's linter will say so.
-- **A `#` inside double quotes is text**, not a comment: `"weird # name.csv"` is a file name.
+- **`;` is not a comment character.** Some INI dialects use it, but in Kalix a semicolon is ordinary text. Inside a `{ ... }` expression block it terminates a statement (see [dynamic expressions](dynamic-expressions.md)), so `; note` at the start of a line is an error, not a comment. The Kalix IDE linter reports it.
+- **A `#` inside double quotes is text.** It does not start a comment, so `"weird # name.csv"` is a file name.
 
-Kalix keeps your comments when it rewrites a model — for example after a calibration, or a `kalix resave` with the standard save method — so they are a safe place for the notes that make a model legible to the next person.
+Kalix keeps your comments when it rewrites a model, for example after a calibration or a `kalix resave` with the standard save method. They are thus a safe place for the notes that make a model legible to the next person.
 
 ## Annotations
 
-An annotation is a comment that KalixIDE reads. The simulation never does: an annotation changes what the IDE shows, never what runs. It is a line that starts with `#@` in the first column, followed by `key = value`, placed directly above the section it describes:
+An annotation is a comment that Kalix IDE reads. The simulation never reads it, so an annotation changes what the IDE shows and never what runs. An annotation is a line that starts with `#@` in the first column, followed by `key = value`, placed directly above the section it describes:
 
 ```ini
 #@aka = Teemburra Dam (gauge 125001)
@@ -115,8 +115,8 @@ An annotation is a comment that KalixIDE reads. The simulation never does: an an
 type = storage
 ```
 
-- **`aka`** gives a node a readable name for the schematic. [Node names](#node-names) are restricted to letters, digits and underscores; an `aka` is any text. The map's node-label button cycles through names, akas only, and hidden, so a large model can label just the nodes that matter.
-- **`region`** titles a stretch of the file that the editor can fold away. A region runs from its line to the next `#@region` line or the end of the file, comments included, so regions do not nest, and it changes nothing about the model: node order is still execution order. The title is any text.
+- **`aka`** gives a node a readable name for the schematic. [Node names](#node-names) are restricted to letters, digits and underscores, but an `aka` is any text. The map's node-label button cycles through names, akas only, and hidden, so a large model can label just the nodes that matter.
+- **`region`** titles a stretch of the file that the editor can fold away. A region runs from its line to the next `#@region` line or the end of the file, comments included, so regions do not nest. A region changes nothing about the model, so node order is still execution order. The title is any text.
 
 ```ini
 #@region = Catchment
@@ -142,8 +142,8 @@ type = regulated_user
 ...
 ```
 
-Anything else in front of the `#@`, such as a second `#` or a space, makes the line an ordinary comment, which is how to switch an annotation off. The value runs to the end of the line and is kept as written, so `#` and `=` inside it are just text.
+Anything else in front of the `#@`, such as a second `#` or a space, makes the line an ordinary comment. This switches the annotation off. The value runs to the end of the line and is kept as written, so `#` and `=` inside it are text.
 
 ## Multi-line values
 
-Any line that begins with whitespace continues the value of the property above it. Kalix joins the pieces with a single space, so a long table or expression can be laid out for readability (see [Tables](#tables) above). A blank line, a section header, or a line that starts flush-left ends the value.
+Any line that begins with whitespace continues the value of the property above it. Kalix joins the pieces with a single space, so you can lay out a long table or expression for readability (see [Tables](#tables) above). A blank line, a section header, or a line that starts flush-left ends the value.
