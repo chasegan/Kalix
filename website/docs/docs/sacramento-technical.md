@@ -4,17 +4,17 @@ title: "Sacramento"
 
 # Sacramento
 
-This page is the technical reference for the Sacramento Soil Moisture Accounting (SAC-SMA) rainfall-runoff model used by the [Sacramento node](sacramento.md). For configuration syntax, properties, and result outputs, see the node page. This page covers the underlying model structure, equations, parameter behaviour, and calibration guidance.
+This page is the technical reference for the Sacramento Soil Moisture Accounting (SAC-SMA) rainfall-runoff model used by the [Sacramento node](sacramento.md). The node page gives the configuration syntax, properties and results. This page covers the model structure, equations, parameters and calibration.
 
 ## Model overview
 
-The Sacramento Soil Moisture Accounting model (SAC-SMA, or simply Sacramento) is a lumped, conceptual, continuous rainfall-runoff model developed by Burnash, Ferral, and McGuire at the US National Weather Service River Forecast Center in Sacramento, California (Burnash et al., 1973; Burnash, 1995). It is the operational rainfall-runoff model of the US NWS and one of the most widely used and studied models in operational hydrology.
+SAC-SMA, or Sacramento, is a lumped, conceptual, continuous rainfall-runoff model. Burnash, Ferral and McGuire developed it at the US National Weather Service River Forecast Center in Sacramento, California (Burnash et al., 1973; Burnash, 1995). It is the operational rainfall-runoff model of the US NWS and one of the most widely used and studied models in operational hydrology.
 
-Sacramento is more complex than parsimonious models like GR4J. It represents soil moisture through five conceptual stores split across two zones, plus impervious-area runoff and loss terms. The added complexity provides flexibility to fit a wide range of hydrological regimes, but at the cost of increased parameter identifiability challenges during calibration.
+Sacramento is more complex than parsimonious models such as GR4J. It represents soil moisture with five conceptual stores in two zones, and adds impervious-area runoff and loss terms. The added complexity lets it fit a wide range of hydrological regimes, but makes its parameters harder to identify during calibration.
 
 ## Conceptual structure
 
-Sacramento divides the catchment soil column into an **upper zone** and a **lower zone**, each with **tension water** (water held against gravity) and **free water** (water available for gravity drainage):
+Sacramento divides the catchment soil column into an **upper zone** and a **lower zone**. Each zone holds **tension water**, which is held against gravity, and **free water**, which is available for gravity drainage. The stores are:
 
 | Zone | Tension water | Free water |
 | --- | --- | --- |
@@ -23,55 +23,69 @@ Sacramento divides the catchment soil column into an **upper zone** and a **lowe
 
 The runoff-generation processes are:
 
-- **Direct runoff** from the fixed impervious fraction PCTIM.
+- **Direct runoff** comes from the fixed impervious fraction PCTIM.
 
-- **Variable impervious runoff** from the dynamic ADIMP area, which expands as upper-zone tension water fills.
+- **Variable impervious runoff** comes from the dynamic ADIMP area, which expands as upper-zone tension water fills.
 
-- **Surface runoff** when UZFW exceeds UZFWM.
+- **Surface runoff** occurs when UZFW exceeds UZFWM.
 
-- **Interflow** from UZFW at depletion rate UZK.
+- **Interflow** drains from UZFW at depletion rate UZK.
 
-- **Percolation** from UZFW to the lower zone, controlled by lower-zone deficit and upper-zone supply.
+- **Percolation** moves water from UZFW to the lower zone. The lower-zone deficit and the upper-zone supply control it.
 
-- **Primary baseflow** from LZFP at depletion rate LZPK (slow).
+- **Primary baseflow** drains from LZFP at depletion rate LZPK (slow).
 
-- **Supplemental baseflow** from LZFS at depletion rate LZSK (fast).
+- **Supplemental baseflow** drains from LZFS at depletion rate LZSK (fast).
 
-- **Losses** SIDE (the side loss: baseflow lost to groundwater before it reaches the channel) and SSOUT (taken from channel flow).
+- **Losses** are SIDE and SSOUT. SIDE is the side loss, which is baseflow lost to groundwater before it reaches the channel. SSOUT is taken from channel flow.
 
-- **Riparian ET** from the SARVA area.
+- **Riparian ET** comes from the SARVA area.
 
-Surface runoff, interflow and impervious-area runoff are routed through a unit hydrograph (parameterised in Kalix as LagUH — see [LagUH](sacramento.md#laguh) and the implementation notes below). Baseflow is added unrouted to give the final streamflow.
+Surface runoff, interflow and impervious-area runoff are routed through a unit hydrograph. Kalix parameterises it as LagUH (see [LagUH](sacramento.md#laguh) and the Implementation notes). Baseflow is added unrouted to give the final streamflow.
 
 ## Mathematical formulation
 
-This section gives the standard SAC-SMA equations. State variables are written in lower case (uztw, uzfw, lztw, lzfp, lzfs) and parameter capacities in upper case (UZTWM, UZFWM, etc.) for clarity, even though Kalix uses lower case for parameter names in the configuration file.
+This section gives the standard SAC-SMA equations. State variables are written in lower case (uztw, uzfw, lztw, lzfp, lzfs) and parameter capacities in upper case (UZTWM, UZFWM and so on). The two cases are used here for clarity. The configuration file, however, uses lower-case parameter names.
 
-Kalix runs the two lower-zone free water stores at enlarged capacities LZFPM′ = LZFPM · (1 + SIDE) and LZFSM′ = LZFSM · (1 + SIDE); the extra room holds the side loss, water that leaves as groundwater without reaching the channel. The contents of these effective stores are written lzfp′ and lzfs′ below. The stores the node reports are lzfp = lzfp′ / (1 + SIDE) and lzfs = lzfs′ / (1 + SIDE), which range from 0 to LZFPM and LZFSM. With SIDE = 0 the two forms are the same.
+Kalix runs the two lower-zone free water stores at enlarged capacities:
+
+```jsx
+LZFPM′ = LZFPM · (1 + SIDE)
+LZFSM′ = LZFSM · (1 + SIDE)
+```
+
+The extra room holds the side loss, which is water that leaves as groundwater without reaching the channel. The contents of these effective stores are written lzfp′ and lzfs′. The node reports these stores:
+
+```jsx
+lzfp = lzfp′ / (1 + SIDE)
+lzfs = lzfs′ / (1 + SIDE)
+```
+
+The reported stores range from 0 to LZFPM and LZFSM. With SIDE = 0 the two forms are the same.
 
 ### Tension-water filling order
 
-Within each zone, tension water fills before free water. After rainfall is applied to the upper zone:
+Within each zone, tension water fills before free water. Rainfall applied to the upper zone follows this order:
 
-- If uztw < UZTWM, fill uztw first.
+- If uztw < UZTWM, rainfall fills uztw first.
 
-- Excess flows to uzfw.
+- The excess flows to uzfw.
 
 - If uzfw exceeds UZFWM, the surplus becomes surface runoff.
 
-A similar ordering applies to the lower zone, with the additional split between LZFP and LZFS controlled by the relative storage levels.
+A similar order applies to the lower zone. The relative storage levels control the additional split between LZFP and LZFS.
 
 ### Evapotranspiration
 
-ET demand is drawn preferentially from upper-zone tension water:
+ET demand is drawn first from upper-zone tension water:
 
-- E1 = E · (uztw / UZTWM), drawn from uztw.
+- E1 = E · (uztw / UZTWM) is drawn from uztw.
 
-- Residual demand (E − E1) is drawn from uzfw if available.
+- The residual demand (E − E1) is drawn from uzfw if available.
 
-- Remaining demand draws from lower-zone tension water proportional to its fill ratio.
+- The remaining demand is drawn from lower-zone tension water in proportion to its fill ratio.
 
-Riparian-area ET is drawn additionally from the SARVA area.
+Riparian ET is also drawn from the SARVA area.
 
 ### Surface runoff
 
@@ -97,7 +111,7 @@ Percolation demand is set by the lower-zone deficit and grows non-linearly as th
 DEMAND = PBASE · [ 1 + ZPERC · (LZdef / LZmax)^REXP ]
 ```
 
-where:
+The terms are:
 
 - PBASE = LZFPM′ · LZPK + LZFSM′ · LZSK
 
@@ -111,7 +125,7 @@ Actual percolation is the least of demand, available supply and the room left in
 PERC = min( DEMAND · uzfw / UZFWM,  uzfw,  LZdef )
 ```
 
-A fraction PFREE goes directly to the lower-zone free-water stores; the remainder (1 − PFREE) goes to LZTW first, with overflow distributed to LZFP and LZFS.
+A fraction PFREE goes directly to the lower-zone free-water stores. The remainder (1 − PFREE) goes to LZTW first, and the overflow is distributed to LZFP and LZFS.
 
 ### Lower-zone baseflow
 
@@ -121,11 +135,17 @@ A fraction PFREE goes directly to the lower-zone free-water stores; the remainde
 
 - QB = QBp + QBs
 
-Of QB, the fraction 1 / (1 + SIDE) reaches the channel. The rest, SIDE / (1 + SIDE), is the side loss. In terms of the reported stores, the baseflow that reaches the channel is lzfp · LZPK + lzfs · LZSK in the model's equations; the engine drains the stores in sub-steps, so the recorded series reproduce this only approximately.
+Of QB, the fraction 1 / (1 + SIDE) reaches the channel. The rest, SIDE / (1 + SIDE), is the side loss. In terms of the reported stores, the model's equations give the baseflow that reaches the channel:
+
+```jsx
+lzfp · LZPK + lzfs · LZSK
+```
+
+The engine drains the stores in sub-steps, so the recorded series reproduce this only approximately.
 
 ### Losses
 
-SIDE is the ratio of baseflow that leaves the catchment as groundwater to baseflow that reaches the channel; this side loss is taken before the channel (see Lower-zone baseflow). SSOUT is a fixed depth in mm taken from channel flow each step, or all of the flow if there is less than that. Riparian ET, up to SARVA · E, is then taken from what remains. All three reduce the streamflow at the gauge.
+SIDE is the ratio of baseflow that leaves the catchment as groundwater to baseflow that reaches the channel. This side loss is taken before the channel (see Lower-zone baseflow). SSOUT is a fixed depth in mm taken from channel flow each step, or all of the flow if there is less than that. Riparian ET, up to SARVA · E, is then taken from what remains. All three reduce the streamflow at the gauge.
 
 ### Impervious-area runoff
 
@@ -135,7 +155,7 @@ SIDE is the ratio of baseflow that leaves the catchment as groundwater to basefl
 
 ### Routing and channel flow
 
-Surface runoff, interflow and baseflow are generated on the pervious area, so each is scaled by the pervious fraction 1 − PCTIM − ADIMP. Surface runoff, interflow and impervious-area runoff are routed through the unit hydrograph (UH, see Implementation notes); baseflow is not:
+Surface runoff, interflow and baseflow are generated on the pervious area, so each is scaled by the pervious fraction 1 − PCTIM − ADIMP. Surface runoff, interflow and impervious-area runoff, but not baseflow, are routed through the unit hydrograph (UH, see Implementation notes):
 
 ```jsx
 Qquick = UH[ (1 − PCTIM − ADIMP) · (ROsurf + QI) + ROimp + ROvar ]
@@ -143,11 +163,11 @@ Qbase  = (1 − PCTIM − ADIMP) · QB / (1 + SIDE)
 Qch    = max( 0,  Qquick + Qbase − SSOUT )
 ```
 
-Riparian ET, up to SARVA · E, is then taken from Qch. What remains is `runoff_depth` [mm], converted to `runoff_volume` [ML] using the catchment area.
+Riparian ET, up to SARVA · E, is then taken from Qch. What remains is `runoff_depth` [mm]. It is converted to `runoff_volume` [ML] using the catchment area.
 
 ## Parameters
 
-Sacramento has 17 parameters in Kalix (16 SAC-SMA parameters plus the LagUH routing parameter). They are passed to the node in alphabetical order:
+Sacramento has 17 parameters in Kalix: 16 SAC-SMA parameters and the LagUH routing parameter. The 16 SAC-SMA parameters are passed to the node in alphabetical order, followed by LagUH:
 
 ```ini
 params = adimp, lzfpm, lzfsm, lzpk, lzsk, lztwm, pctim, pfree, rexp, sarva, side, ssout, uzfwm, uzk, uztwm, zperc, laguh
@@ -163,7 +183,7 @@ params = adimp, lzfpm, lzfsm, lzpk, lzsk, lztwm, pctim, pfree, rexp, sarva, side
 | LZFSM | Lower zone supplemental free water max | 1 – 1000 | mm |
 | LZFPM | Lower zone primary free water max | 1 – 1000 | mm |
 
-With SIDE > 0 the engine runs the lower-zone free water stores at (1 + SIDE) times LZFPM and LZFSM but reports them divided by the same factor, so `lzfp` and `lzfs` fill to LZFPM and LZFSM; see Mathematical formulation.
+With SIDE > 0 the engine runs the lower-zone free water stores at (1 + SIDE) times LZFPM and LZFSM. The node reports them divided by the same factor, so `lzfp` and `lzfs` fill to LZFPM and LZFSM. See Mathematical formulation.
 
 ### Depletion rates
 
@@ -173,7 +193,7 @@ With SIDE > 0 the engine runs the lower-zone free water stores at (1 + SIDE) tim
 | LZSK | Lower zone supplemental depletion | 0.01 – 0.25 | day⁻¹ |
 | LZPK | Lower zone primary depletion | 0.0001 – 0.025 | day⁻¹ |
 
-LZSK > LZPK by convention: the supplemental store is the one that drains faster. The engine does not enforce the ordering; calibrating `lzpkonlzsk` with an upper bound of 1 keeps it (see [optimisable parameters](optimisable-parameters.md#the-ratios-lzpkonlzsk-and-sarvaonpctim)).
+By convention LZSK > LZPK, so the supplemental store drains faster. The engine does not enforce the ordering. Calibrating `lzpkonlzsk` with an upper bound of 1 keeps it (see [optimisable parameters](optimisable-parameters.md#the-ratios-lzpkonlzsk-and-sarvaonpctim)).
 
 ### Percolation
 
@@ -204,11 +224,11 @@ LZSK > LZPK by convention: the supplemental store is the one that drains faster.
 | --- | --- | --- | --- |
 | LagUH | Reparameterised unit-hydrograph shape | 0 – 5 | days |
 
-LagUH replaces the five original UH1–UH5 unit-hydrograph ordinates with a single shape-controlling parameter. See [LagUH](sacramento.md#laguh) for the mapping. The reparameterisation reduces dimensionality during calibration and constrains the unit hydrograph to physically plausible shapes.
+LagUH replaces the five original unit-hydrograph ordinates UH1–UH5 with one parameter that controls the shape. See [LagUH](sacramento.md#laguh) for the mapping. The reparameterisation leaves fewer parameters to calibrate and constrains the unit hydrograph to physically plausible shapes.
 
 ## Internal flux outputs
 
-The Sacramento node exposes the internal flux components separately from total runoff. These are useful for diagnostic plotting and for understanding model behaviour during calibration:
+The Sacramento node reports the internal flux components separately from total runoff. They are useful for diagnostic plots and understanding model behaviour during calibration:
 
 | Output | Component |
 | --- | --- |
@@ -219,7 +239,7 @@ The Sacramento node exposes the internal flux components separately from total r
 
 ## Soil moisture store outputs
 
-The node reports the contents of each of the five soil moisture stores at the end of every step:
+The node reports the contents of the five soil moisture stores at the end of every step:
 
 | Output | Store | Capacity |
 | --- | --- | --- |
@@ -229,11 +249,11 @@ The node reports the contents of each of the five soil moisture stores at the en
 | lzfp | Lower zone primary free water | LZFPM |
 | lzfs | Lower zone supplemental free water | LZFSM |
 
-Things to keep in mind when using them:
+Four points apply to these outputs:
 
 - **Depths over the pervious area.** Each output is a depth in mm over the pervious part of the catchment, which is the fraction 1 − PCTIM − ADIMP. Multiply by that fraction for a depth over the whole catchment, and by the catchment area for a volume in ML.
 
-- **Lower-zone free water has the side loss divided out.** `lzfp` and `lzfs` are the effective stores defined under Mathematical formulation divided by (1 + SIDE), so they fill to LZFPM and LZFSM. A water balance over the five reported stores does not close on its own when SIDE > 0: the side loss is removed from `lzfp` and `lzfs` as water enters them, and returned when free water resupplies lower-zone tension water. To close a balance, use the effective stores: the change in uztw + uzfw + lztw + (1 + SIDE) · (lzfp + lzfs), scaled by the pervious fraction and the catchment area, accounts for `flosf`, `floin` and `flobf` exactly, where `flobf` is baseflow before the side loss.
+- **Lower-zone free water has the side loss divided out.** `lzfp` and `lzfs` are the effective stores defined under Mathematical formulation divided by (1 + SIDE), so they fill to LZFPM and LZFSM. A water balance over the five reported stores does not close on its own when SIDE > 0. The side loss is removed from `lzfp` and `lzfs` as water enters them, and returned when free water resupplies lower-zone tension water. To close a balance, use the effective stores. The change in uztw + uzfw + lztw + (1 + SIDE) · (lzfp + lzfs), scaled by the pervious fraction and the catchment area, accounts for `flosf`, `floin` and `flobf` exactly. Here `flobf` is baseflow before the side loss.
 
 - **The impervious areas are not included.** The fixed impervious area (PCTIM) holds no water. The variable impervious area (ADIMP) holds tension water of its own, which is not reported.
 
@@ -241,17 +261,17 @@ Things to keep in mind when using them:
 
 ## Calibration guidance
 
-- **Warm-up.** Sacramento has substantial soil-moisture memory; use a warm-up of at least 2 years (5+ for arid catchments) to remove the influence of initial states.
+- **Warm-up.** Sacramento has substantial soil-moisture memory. Use a warm-up of at least 2 years (5+ for arid catchments) to remove the influence of initial states.
 
-- **Identifiability.** With 17 parameters Sacramento can be over-parameterised relative to short streamflow data records.
+- **Identifiability.** With 17 parameters, Sacramento can be over-parameterised for a short streamflow record.
 
-- **Multi-objective.** Calibration to compound objective functions (e.g. SDEB) helps distinguish between high-flow and low-flow process parameters.
+- **Multi-objective calibration.** Calibration to a compound objective function such as SDEB helps distinguish the high-flow process parameters from the low-flow ones.
 
-- **Sensitivity ordering.** UZTWM, LZTWM, UZK, LZSK, LZPK, ZPERC, and REXP are typically the most sensitive parameters; SARVA, SIDE, SSOUT, and PFREE are usually low-sensitivity.
+- **Sensitivity.** UZTWM, LZTWM, UZK, LZSK, LZPK, ZPERC and REXP are typically the most sensitive parameters. SARVA, SIDE, SSOUT and PFREE usually have low sensitivity.
 
-- **Constraint between LZSK and LZPK.** Keep LZPK at or below LZSK during calibration, so that the two stores keep their roles. Searching the ratio `lzpkonlzsk` with an upper bound of 1 does this for you.
+- **LZSK and LZPK.** Keep LZPK at or below LZSK during calibration, so the two stores keep their roles. Searching the ratio `lzpkonlzsk` with an upper bound of 1 does this.
 
-- **Constraint between LZFSM and LZFPM.** No fixed ordering, but extreme differences between the two are physically unusual.
+- **LZFSM and LZFPM.** These have no fixed ordering, but extreme differences between them are physically unusual.
 
 ## Strengths and limitations
 
@@ -259,9 +279,9 @@ Things to keep in mind when using them:
 
 - Detailed soil-moisture accounting captures a wide range of hydrological behaviours.
 
-- Operational pedigree — the model of choice for the US NWS for decades.
+- The model has been the operational choice of the US NWS for decades.
 
-- Separates fast and slow baseflow, useful in catchments with stratified groundwater contributions.
+- The model separates fast and slow baseflow, which is useful in catchments with stratified groundwater contributions.
 
 - Internal flux outputs aid diagnostic analysis.
 
@@ -269,19 +289,17 @@ Things to keep in mind when using them:
 
 - Many parameters are weakly identifiable without auxiliary data or strong priors.
 
-- Lumped — no spatial representation.
+- The model is lumped and has no spatial representation.
 
-- No explicit snow processes; couple with a snow model upstream of inputs for snow-affected catchments.
+- The model has no explicit snow processes. For snow-affected catchments, couple it with a snow model upstream of the inputs.
 
 - A poorly calibrated Sacramento can perform substantially worse than a well-calibrated parsimonious model.
 
 ## Implementation notes
 
-- The Kalix Sacramento node uses 17 parameters in alphabetical order (see Parameters above).
+- LagUH is a single-parameter reparameterisation of the original 5-ordinate unit hydrograph. See [LagUH](sacramento.md#laguh).
 
-- LagUH is a single-parameter reparameterisation of the original 5-ordinate unit hydrograph; see [LagUH](sacramento.md#laguh).
-
-- All internal calculations are in mm; conversion to ML uses the configured catchment area.
+- All internal calculations are in mm. Conversion to ML uses the configured catchment area.
 
 - Model states are carried between timesteps and initialised at the start of the simulation.
 
