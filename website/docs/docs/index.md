@@ -4,7 +4,7 @@ title: Docs
 
 # Docs
 
-Model components, top to bottom.
+Model components follow, top to bottom.
 
 <div class="kx-docs-hub" markdown>
 
@@ -12,7 +12,7 @@ Model components, top to bottom.
 <div style="display: grid; grid-template-columns: 190px 1fr; gap: 14px 32px; align-items: center; border-left: 2px solid var(--kx-border); padding: 4px 0 34px 34px; margin-left: 6px; position: relative;">
 <span style="position: absolute; left: -8px; top: 6px; width: 14px; height: 14px; border-radius: 4px; background: var(--kx-accent-600); border: 3px solid var(--kx-bg);"></span>
 <a class="kx-section-chip" href="model-file-structure/" style="justify-self: start; font-family: var(--kx-font-mono); font-size: 14px; color: var(--kx-primary-700); text-decoration: none; background: var(--kx-primary-50); border: 1px solid var(--kx-primary-200); border-radius: var(--kx-radius-sm); padding: 8px 14px;">[kalix]</a>
-<span style="font-size: 14.5px; color: var(--kx-text-muted); line-height: 1.5;">Run settings — timestep, start and end dates, model version.</span>
+<span style="font-size: 14.5px; color: var(--kx-text-muted); line-height: 1.5;">Run settings: timestep, start and end dates, model version.</span>
 <a class="kx-section-chip" href="input-data/" style="justify-self: start; font-family: var(--kx-font-mono); font-size: 14px; color: var(--kx-primary-700); text-decoration: none; background: var(--kx-primary-50); border: 1px solid var(--kx-primary-200); border-radius: var(--kx-radius-sm); padding: 8px 14px;">[data]</a>
 <span style="font-size: 14.5px; color: var(--kx-text-muted); line-height: 1.5;">Input data series the model can reference.</span>
 <a class="kx-section-chip" href="constants/" style="justify-self: start; font-family: var(--kx-font-mono); font-size: 14px; color: var(--kx-primary-700); text-decoration: none; background: var(--kx-primary-50); border: 1px solid var(--kx-primary-200); border-radius: var(--kx-radius-sm); padding: 8px 14px;">[const]</a>
@@ -26,7 +26,7 @@ Model components, top to bottom.
 <span style="position: absolute; left: -8px; top: 6px; width: 14px; height: 14px; border-radius: 4px; background: var(--kx-primary-600); border: 3px solid var(--kx-bg);"></span>
 <div style="display: flex; flex-direction: column; gap: 10px;">
 <a class="kx-section-chip" href="nodes/" style="align-self: start; font-family: var(--kx-font-mono); font-size: 14px; color: var(--kx-primary-700); text-decoration: none; background: var(--kx-primary-50); border: 1px solid var(--kx-primary-200); border-radius: var(--kx-radius-sm); padding: 8px 14px;">[node.*]</a>
-<span style="font-size: 13px; color: var(--kx-text-subtle); line-height: 1.5; max-width: 150px;">The network — 17 node types.</span>
+<span style="font-size: 13px; color: var(--kx-text-subtle); line-height: 1.5; max-width: 150px;">The network of 17 node types.</span>
 </div>
 <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(205px, 1fr)); gap: 10px;" markdown="0">
 <a class="kx-hover-card" href="inflow/" style="display: flex; align-items: center; gap: 10px; text-decoration: none; border: 1px solid var(--kx-border); border-radius: var(--kx-radius-md); padding: 12px 14px;"><span style="width: 26px; height: 26px; border-radius: 6px; background: #4a9dae; color: #fff; font-family: var(--kx-font-mono); font-size: 11px; font-weight: 600; display: flex; align-items: center; justify-content: center; flex: none;">In</span><span><span style="font-size: 13.5px; font-weight: 600; color: var(--kx-text); display: block;">Inflow</span><span style="font-size: 11.5px; color: var(--kx-text-muted);">Flow into the network</span></span></a>
@@ -53,20 +53,20 @@ Model components, top to bottom.
 <div style="display: grid; grid-template-columns: 190px 1fr; gap: 14px 32px; align-items: center; border-left: 2px solid var(--kx-border); padding: 4px 0 34px 34px; margin-left: 6px; position: relative;">
 <span style="position: absolute; left: -8px; top: 6px; width: 14px; height: 14px; border-radius: 4px; background: var(--kx-accent-600); border: 3px solid var(--kx-bg);"></span>
 <a class="kx-section-chip" href="tables/" style="justify-self: start; font-family: var(--kx-font-mono); font-size: 14px; color: var(--kx-primary-700); text-decoration: none; background: var(--kx-primary-50); border: 1px solid var(--kx-primary-200); border-radius: var(--kx-radius-sm); padding: 8px 14px;">[table.*]</a>
-<span style="font-size: 14.5px; color: var(--kx-text-muted); line-height: 1.5;">Lookup tables — rating curves and relationships, callable from any expression.</span>
+<span style="font-size: 14.5px; color: var(--kx-text-muted); line-height: 1.5;">Lookup tables for rating curves and relationships, callable from any expression.</span>
 <a class="kx-section-chip" href="fn/" style="justify-self: start; font-family: var(--kx-font-mono); font-size: 14px; color: var(--kx-primary-700); text-decoration: none; background: var(--kx-primary-50); border: 1px solid var(--kx-primary-200); border-radius: var(--kx-radius-sm); padding: 8px 14px;">[fn]</a>
 <span style="font-size: 14.5px; color: var(--kx-text-muted); line-height: 1.5;">User-defined functions, written once and called from any expression.</span>
 <a class="kx-section-chip" href="accounts/" style="justify-self: start; font-family: var(--kx-font-mono); font-size: 14px; color: var(--kx-primary-700); text-decoration: none; background: var(--kx-primary-50); border: 1px solid var(--kx-primary-200); border-radius: var(--kx-radius-sm); padding: 8px 14px;">[acc.*]</a>
-<span style="font-size: 14.5px; color: var(--kx-text-muted); line-height: 1.5;">Water accounts — the ledgers an allocation system credits and debits.</span>
+<span style="font-size: 14.5px; color: var(--kx-text-muted); line-height: 1.5;">Water accounts are the ledgers an allocation system credits and debits.</span>
 <a class="kx-section-chip" href="ras/" style="justify-self: start; font-family: var(--kx-font-mono); font-size: 14px; color: var(--kx-primary-700); text-decoration: none; background: var(--kx-primary-50); border: 1px solid var(--kx-primary-200); border-radius: var(--kx-radius-sm); padding: 8px 14px;">[ras.*]</a>
-<span style="font-size: 14.5px; color: var(--kx-text-muted); line-height: 1.5;">Resource allocation systems — triggered rules that credit and debit accounts.</span>
+<span style="font-size: 14.5px; color: var(--kx-text-muted); line-height: 1.5;">Resource allocation systems are triggered rules that credit and debit accounts.</span>
 </div>
 
 <!-- SPINE: bottom zone -->
 <div style="display: grid; grid-template-columns: 190px 1fr; gap: 32px; align-items: center; border-left: 2px solid var(--kx-border); padding: 4px 0 6px 34px; margin-left: 6px; position: relative;">
 <span style="position: absolute; left: -8px; top: 6px; width: 14px; height: 14px; border-radius: 4px; background: var(--kx-accent-600); border: 3px solid var(--kx-bg);"></span>
 <a class="kx-section-chip" href="model-outputs/" style="justify-self: start; font-family: var(--kx-font-mono); font-size: 14px; color: var(--kx-primary-700); text-decoration: none; background: var(--kx-primary-50); border: 1px solid var(--kx-primary-200); border-radius: var(--kx-radius-sm); padding: 8px 14px;">[outputs]</a>
-<span style="font-size: 14.5px; color: var(--kx-text-muted); line-height: 1.5;">Results and series written out at the end of a run.</span>
+<span style="font-size: 14.5px; color: var(--kx-text-muted); line-height: 1.5;">Results and series written at the end of a run.</span>
 </div>
 
 <!-- USING KALIX -->
@@ -75,20 +75,20 @@ Model components, top to bottom.
 <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px;">
 <div style="background: var(--kx-surface); border: 1px solid var(--kx-border); border-radius: var(--kx-radius-lg); padding: 26px;">
 <div style="width: 38px; height: 38px; border-radius: var(--kx-radius-sm); background: var(--kx-primary-50); display: flex; align-items: center; justify-content: center; font-family: var(--kx-font-mono); font-size: 15px; color: var(--kx-primary-600); margin-bottom: 16px;">▦</div>
-<h3 style="margin: 0 0 6px; font-size: 18px; font-weight: 600;">KalixIDE</h3>
-<p style="margin: 0 0 16px; font-size: 13.5px; line-height: 1.55; color: var(--kx-text-muted);">The desktop modelling environment — editor, map, plots and runs.</p>
+<h3 style="margin: 0 0 6px; font-size: 18px; font-weight: 600;">Kalix IDE</h3>
+<p style="margin: 0 0 16px; font-size: 13.5px; line-height: 1.55; color: var(--kx-text-muted);">The desktop modelling environment: editor, map, plots and runs.</p>
 <span style="display: flex; flex-direction: column; gap: 8px; font-size: 13.5px;"><a href="ide/" style="color: var(--kx-primary-700); text-decoration: none;">Overview</a><a href="ide/" style="color: var(--kx-primary-700); text-decoration: none;">Editor &amp; linting</a><a href="ide/" style="color: var(--kx-primary-700); text-decoration: none;">Plotting &amp; stats</a><a href="run-manager/" style="color: var(--kx-primary-700); text-decoration: none;">Run Manager</a></span>
 </div>
 <div style="background: var(--kx-surface); border: 1px solid var(--kx-border); border-radius: var(--kx-radius-lg); padding: 26px;">
 <div style="width: 38px; height: 38px; border-radius: var(--kx-radius-sm); background: var(--kx-primary-50); display: flex; align-items: center; justify-content: center; font-family: var(--kx-font-mono); font-size: 15px; color: var(--kx-primary-600); margin-bottom: 16px;">›_</div>
 <h3 style="margin: 0 0 6px; font-size: 18px; font-weight: 600;">Kalix CLI</h3>
-<p style="margin: 0 0 16px; font-size: 13.5px; line-height: 1.55; color: var(--kx-text-muted);">Run models headless from the commandline — scriptable and CI-ready.</p>
+<p style="margin: 0 0 16px; font-size: 13.5px; line-height: 1.55; color: var(--kx-text-muted);">Run models headless from the command line, in scripts or in CI.</p>
 <span style="display: flex; flex-direction: column; gap: 8px; font-size: 13.5px;"><a href="cli/" style="color: var(--kx-primary-700); text-decoration: none;">Overview</a><a href="cli/" style="color: var(--kx-primary-700); text-decoration: none;">Running models</a><a href="cli/" style="color: var(--kx-primary-700); text-decoration: none;">Benchmarking</a><a href="optimisation/" style="color: var(--kx-primary-700); text-decoration: none;">Optimisation</a></span>
 </div>
 <div style="background: var(--kx-surface); border: 1px solid var(--kx-border); border-radius: var(--kx-radius-lg); padding: 26px;">
 <div style="width: 38px; height: 38px; border-radius: var(--kx-radius-sm); background: var(--kx-accent-50); display: flex; align-items: center; justify-content: center; font-family: var(--kx-font-mono); font-size: 15px; color: var(--kx-accent-600); margin-bottom: 16px;">py</div>
 <h3 style="margin: 0 0 6px; font-size: 18px; font-weight: 600;">Kalix in Python</h3>
-<p style="margin: 0 0 16px; font-size: 13.5px; line-height: 1.55; color: var(--kx-text-muted);">Drive Kalix from a notebook or script via the Python package.</p>
+<p style="margin: 0 0 16px; font-size: 13.5px; line-height: 1.55; color: var(--kx-text-muted);">Drive Kalix from a notebook or script with the Python package.</p>
 <span style="display: flex; flex-direction: column; gap: 8px; font-size: 13.5px;"><a href="python/" style="color: var(--kx-primary-700); text-decoration: none;">Overview</a><a href="python/" style="color: var(--kx-primary-700); text-decoration: none;">Loading &amp; running</a><a href="optimisation/" style="color: var(--kx-primary-700); text-decoration: none;">Optimisation</a><a href="python/" style="color: var(--kx-primary-700); text-decoration: none;">Pixie datasets</a></span>
 </div>
 </div>
@@ -97,7 +97,7 @@ Model components, top to bottom.
 <!-- DEEP TOPICS -->
 <div style="margin-top: 52px; border-top: 1px solid var(--kx-border); padding-top: 40px;">
 <h2 style="margin: 0 0 6px; font-size: 24px; font-weight: 600; letter-spacing: -0.01em;">Deep topics</h2>
-<p style="margin: 0 0 24px; font-size: 15px; color: var(--kx-text-muted);">Concepts, optimisation, reference and developer material.</p>
+<p style="margin: 0 0 24px; font-size: 15px; color: var(--kx-text-muted);">Concepts, optimisation, reference and developer material follow.</p>
 <div class="kx-tree" style="background: var(--kx-neutral-900); border-radius: var(--kx-radius-md); padding: 24px 28px; font-family: var(--kx-font-mono); font-size: 13.5px; color: var(--kx-neutral-300); line-height: 2.05; overflow-x: auto;">
 <div style="color: var(--kx-accent-300);">docs/</div>
 <div><span style="color: var(--kx-neutral-500);">├─ </span><span style="color: #fff;">concepts/</span></div>
