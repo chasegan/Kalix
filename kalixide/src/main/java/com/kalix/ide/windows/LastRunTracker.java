@@ -306,7 +306,7 @@ class LastRunTracker {
      * Called by {@link #updateLastRun} when a run completes. This method:
      * <ol>
      *   <li>Clears the {@link TimeSeriesRequestManager} cache for this session -
-     *       CRITICAL because cache is keyed by kalixcliUid which persists across runs</li>
+     *       CRITICAL because cache is keyed by sessionKey which persists across runs</li>
      *   <li>For each {@link LastSeries} ref selected across all
      *       tabs, requests fresh data from the new run (sync if cached, async otherwise)
      *       and writes it into the shared pool.</li>

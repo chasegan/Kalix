@@ -443,12 +443,7 @@ class RunTreeController {
         // runIds are never reused, so no tab should try to restore this source again.
         window.purgeSeries(refs, new RunSource(runId));
 
-        // Clear by UID, not session key: the session has already left the session
-        // manager, so key-based lookup cannot reach these entries any more.
-        String kalixcliUid = runInfo.getSession().getKalixcliUid();
-        if (kalixcliUid != null) {
-            timeSeriesRequestManager.clearCacheForKalixcliUid(kalixcliUid);
-        }
+        timeSeriesRequestManager.clearCacheForSession(runInfo.getSession().getSessionKey());
         return runInfo;
     }
 }

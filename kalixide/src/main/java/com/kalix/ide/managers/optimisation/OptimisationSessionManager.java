@@ -2,6 +2,7 @@ package com.kalix.ide.managers.optimisation;
 
 import com.kalix.ide.cli.OptimisationProgram;
 import com.kalix.ide.cli.SessionManager;
+import com.kalix.ide.cli.SessionUid;
 import com.kalix.ide.cli.ProgressParser;
 import com.kalix.ide.document.OpenModel;
 import com.kalix.ide.managers.SessionTreeBookkeeping;
@@ -188,12 +189,11 @@ public class OptimisationSessionManager {
         Path cliPath = cliLocationOpt.get().getPath();
 
         try {
-            // Configure session - use "new-session" subcommand for JSON communication
-            SessionManager.SessionConfig config = new SessionManager.SessionConfig("new-session");
+            SessionManager.SessionConfig config = new SessionManager.SessionConfig();
             config.workingDirectory(target.getWorkingDirectory().toPath());
 
             // Start session
-            stdioTaskManager.getSessionManager().startSession(cliPath, config)
+            stdioTaskManager.getSessionManager().startSession(SessionUid.generate(), cliPath, config)
                 .thenAccept(sessionKey -> {
                     // Create optimisation program with wrapped callbacks that include sessionKey
                     OptimisationProgram program = new OptimisationProgram(

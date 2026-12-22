@@ -97,7 +97,7 @@ import java.util.function.Consumer;
  *   <li>User checks source(s) in data source tree → {@link #onSourceTreeCheckedChanged}</li>
  *   <li>Timeseries tree is rebuilt with available outputs → {@link OutputsTreeBuilder#updateTree}</li>
  *   <li>User checks series in timeseries tree → {@link SeriesFetchCoordinator#onOutputsTreeCheckedChanged}</li>
- *   <li>Data is fetched via {@link TimeSeriesRequestManager} (cached by kalixcliUid:seriesName)</li>
+ *   <li>Data is fetched via {@link TimeSeriesRequestManager} (cached by sessionKey:seriesName)</li>
  *   <li>Data is added to shared {@link DataSet} pool → {@link #publishSeries}</li>
  *   <li>All plot tabs are updated → {@link VisualizationTabManager#updateAllTabs}</li>
  * </ol>
@@ -351,8 +351,7 @@ public class RunManager extends JFrame {
                     Object userObject = node.getUserObject();
 
                     if (userObject instanceof RunContextMenuManager.RunInfo runInfo) {
-                        String uid = runInfo.getSession().getKalixcliUid();
-                        return uid;
+                        return runInfo.getSession().getSessionKey();
                     } else if (userObject instanceof DatasetLoaderManager.LoadedDatasetInfo datasetInfo) {
                         return datasetInfo.file.getAbsolutePath();
                     } else if (userObject instanceof DerivedSeriesInfo derived) {

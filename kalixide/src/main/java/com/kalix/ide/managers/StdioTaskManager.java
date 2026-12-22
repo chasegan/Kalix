@@ -5,6 +5,7 @@ import com.kalix.ide.cli.ProcessExecutor;
 import com.kalix.ide.cli.ProgressParser;
 import com.kalix.ide.cli.RunModelProgram;
 import com.kalix.ide.cli.SessionManager;
+import com.kalix.ide.cli.SessionUid;
 import com.kalix.ide.components.StatusProgressBar;
 import com.kalix.ide.utils.DialogUtils;
 import com.kalix.ide.utils.StatusReporter;
@@ -112,8 +113,8 @@ public class StdioTaskManager {
             }
 
             try {
-                // Configure session for model run (let SessionManager auto-generate unique ID)
-                SessionManager.SessionConfig config = new SessionManager.SessionConfig("new-session");
+                // Configure session for model run
+                SessionManager.SessionConfig config = new SessionManager.SessionConfig();
 
                 // Set working directory to current file's directory if available
                 if (workingDir != null) {
@@ -121,7 +122,8 @@ public class StdioTaskManager {
                 }
 
                 // Start session and wait for it to be ready
-                CompletableFuture<String> sessionFuture = sessionManager.startSession(cliLocation.get().getPath(), config);
+                CompletableFuture<String> sessionFuture = sessionManager.startSession(
+                    SessionUid.generate(), cliLocation.get().getPath(), config);
                 String sessionKey = sessionFuture.get(); // Wait for session to start
                 
                 // Now set up the Run Model program. No startup delay is needed: the

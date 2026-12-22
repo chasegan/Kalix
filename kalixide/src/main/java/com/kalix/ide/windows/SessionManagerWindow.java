@@ -71,7 +71,6 @@ public class SessionManagerWindow extends JFrame {
     private DefaultMutableTreeNode foreignProcessesNode;
 
     // Details panel components
-    private JLabel kalixcliUidLabel;
     private JLabel sessionKeyLabel;
     private JLabel sessionStateLabel;
     private JLabel programTypeLabel;
@@ -184,7 +183,6 @@ public class SessionManagerWindow extends JFrame {
         });
 
         // Initialize details panel labels
-        kalixcliUidLabel = new JLabel("-");
         sessionKeyLabel = new JLabel("-");
         sessionStateLabel = new JLabel("-");
         programTypeLabel = new JLabel("-");
@@ -272,16 +270,9 @@ public class SessionManagerWindow extends JFrame {
 
         int row = 0;
 
-        // Kalixcli UID
+        // Session uid: the IDE's key for the session and the engine's uid are one string
         gbc.gridx = 0; gbc.gridy = row; gbc.weightx = 0.0;
-        detailsPanel.add(new JLabel("Kalixcli UID:"), gbc);
-        gbc.gridx = 1; gbc.weightx = 1.0;
-        detailsPanel.add(kalixcliUidLabel, gbc);
-        row++;
-
-        // Session Key
-        gbc.gridx = 0; gbc.gridy = row; gbc.weightx = 0.0;
-        detailsPanel.add(new JLabel("Session Key:"), gbc);
+        detailsPanel.add(new JLabel("Session uid:"), gbc);
         gbc.gridx = 1; gbc.weightx = 1.0;
         detailsPanel.add(sessionKeyLabel, gbc);
         row++;
@@ -528,9 +519,6 @@ public class SessionManagerWindow extends JFrame {
             return;
         }
 
-        String uid = session.getKalixcliUid() != null ? session.getKalixcliUid() : "unknown";
-        kalixcliUidLabel.setText(uid);
-
         sessionKeyLabel.setText(session.getSessionKey());
 
         sessionStateLabel.setText(session.getState() != null ? session.getState().toString() : "Unknown");
@@ -551,7 +539,6 @@ public class SessionManagerWindow extends JFrame {
      * Clears the details panel.
      */
     private void clearDetailsPanel() {
-        kalixcliUidLabel.setText("-");
         sessionKeyLabel.setText("-");
         sessionStateLabel.setText("-");
         programTypeLabel.setText("-");
@@ -566,8 +553,7 @@ public class SessionManagerWindow extends JFrame {
      * Updates the details panel for a foreign process.
      */
     private void updateDetailsForForeign(StdioTaskManager.ForeignProcess foreign) {
-        kalixcliUidLabel.setText("N/A (foreign)");
-        sessionKeyLabel.setText("PID " + foreign.getPid());
+        sessionKeyLabel.setText("PID " + foreign.getPid() + " (foreign)");
         sessionStateLabel.setText("Foreign");
         programTypeLabel.setText("External Process");
         programStateLabel.setText("Running");
@@ -875,10 +861,7 @@ public class SessionManagerWindow extends JFrame {
         }
 
         String getDisplayName() {
-            String uid = session.getKalixcliUid() != null
-                ? session.getKalixcliUid()
-                : session.getSessionKey().substring(0, 8);
-            return uid + " [" + getProgramType(session.getActiveProgram()) + "]";
+            return session.getSessionKey() + " [" + getProgramType(session.getActiveProgram()) + "]";
         }
 
         @Override

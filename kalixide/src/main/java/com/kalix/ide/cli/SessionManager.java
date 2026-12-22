@@ -14,7 +14,6 @@ import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 
 /**
@@ -23,8 +22,6 @@ import java.util.function.Consumer;
  */
 public class SessionManager {
     private static final Logger logger = LoggerFactory.getLogger(SessionManager.class);
-    
-    private static final AtomicLong SESSION_COUNTER = new AtomicLong(0);
     
     private final ProcessExecutor processExecutor;
     private final Map<String, KalixSession> activeSessions = new ConcurrentHashMap<>();
@@ -81,7 +78,9 @@ public class SessionManager {
      * Represents an active kalixcli session.
      */
     public static class KalixSession {
-        private final String sessionKey; // Internal IDE identifier
+        // The session's uid: supplied to the engine at start-up, so it is the same
+        // string on the wire and in the log (ADR-0037 §2).
+        private final String sessionKey;
         private final KalixStdioSession process;
         private final LocalDateTime startTime;
         private final SessionCommunicationLog communicationLog;
@@ -89,7 +88,6 @@ public class SessionManager {
         private volatile String lastMessage;
         private volatile LocalDateTime lastActivity;
         private volatile AbstractSessionProgram activeProgram;
-        private volatile String kalixcliUid;
         
         public KalixSession(String sessionKey, KalixStdioSession process) {
             this.sessionKey = sessionKey;
@@ -100,15 +98,13 @@ public class SessionManager {
             this.lastActivity = LocalDateTime.now();
         }
 
-        public String getSessionKey() { return sessionKey; } // Internal IDE identifier
+        public String getSessionKey() { return sessionKey; }
         public KalixStdioSession getProcess() { return process; }
         public LocalDateTime getStartTime() { return startTime; }
         public SessionCommunicationLog getCommunicationLog() { return communicationLog; }
         public SessionState getState() { return state; }
         public String getLastMessage() { return lastMessage; }
         public LocalDateTime getLastActivity() { return lastActivity; }
-        public String getKalixcliUid() { return kalixcliUid; }
-        public void setKalixcliUid(String kalixcliUid) { this.kalixcliUid = kalixcliUid; }
         
         public void setState(SessionState newState, String message) {
             this.state = newState;
@@ -137,12 +133,7 @@ public class SessionManager {
      * Configuration for starting a new session.
      */
     public static class SessionConfig {
-        private final String[] args;
         private Path workingDirectory;
-
-        public SessionConfig(String... args) {
-            this.args = args;
-        }
 
         /**
          * Sets the working directory for the session.
@@ -156,7 +147,6 @@ public class SessionManager {
         }
 
         // Getters
-        public String[] getArgs() { return args; }
         public Path getWorkingDirectory() { return workingDirectory; }
     }
     
@@ -211,20 +201,25 @@ public class SessionManager {
     }
     
     /**
-     * Starts a new kalixcli session.
+     * Starts a new kalixcli session under the uid the caller supplies. The uid is the
+     * session's key here and the engine's own uid for the session (ADR-0037 §2).
      *
+     * @param sessionKey the session's uid, from {@link SessionUid#generate()}
      * @param cliPath path to kalixcli executable
      * @param config session configuration
-     * @return CompletableFuture with session key when session is started
+     * @return CompletableFuture with the session key when the session is started
+     * @throws IllegalArgumentException if {@code sessionKey} is not a uid
      */
-    public CompletableFuture<String> startSession(Path cliPath, SessionConfig config) {
+    public CompletableFuture<String> startSession(String sessionKey, Path cliPath, SessionConfig config) {
+        if (!SessionUid.isValid(sessionKey)) {
+            throw new IllegalArgumentException("Not a session uid: " + sessionKey);
+        }
         return CompletableFuture.supplyAsync(() -> {
             try {
-                String sessionKey = generateSessionKey();
-
                 // Start interactive process with working directory from config
                 KalixStdioSession process = KalixStdioSession.start(
-                    cliPath, processExecutor, config.getWorkingDirectory(), config.getArgs());
+                    cliPath, processExecutor, config.getWorkingDirectory(),
+                    "new-session", "--uid", sessionKey);
 
                 // Create session
                 KalixSession session = new KalixSession(sessionKey, process);
@@ -521,9 +516,14 @@ public class SessionManager {
     private void handleJsonProtocolMessage(KalixSession session, JsonMessage.SystemMessage message, SessionConfig config) {
         String sessionKey = session.getSessionKey();
 
-        // Store kalixcli_uid from the first message we receive
-        if (session.getKalixcliUid() == null && message.getSessionId() != null) {
-            session.setKalixcliUid(message.getSessionId());
+        // The engine answers under the uid it was started with. Replies are matched to
+        // requests by that uid, so an engine answering under another cannot be used.
+        if (message.getSessionId() != null && !message.getSessionId().equals(sessionKey)) {
+            handleSessionError(sessionKey,
+                new IllegalStateException("the engine answered as '" + message.getSessionId() + "'"),
+                "Session uid check");
+            session.getProcess().close(true);
+            return;
         }
 
         // Route get_result replies to TimeSeriesRequestManager, which matches each to its
@@ -698,13 +698,6 @@ public class SessionManager {
             throw new IllegalStateException("Send command failed. Session not active: " + sessionKey + " (state: " + session.getState() + ")");
         }
         return session;
-    }
-    
-    /**
-     * Generates a unique sessionKey.
-     */
-    private String generateSessionKey() {
-        return "session-" + SESSION_COUNTER.incrementAndGet();
     }
     
     /**

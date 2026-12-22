@@ -660,7 +660,6 @@ public class RunContextMenuManager {
         if (!(selectedNode.getUserObject() instanceof RunInfo runInfo)) return;
 
         String sessionKey = runInfo.getSession().getSessionKey();
-        String kalixcliUid = runInfo.getSession().getKalixcliUid();
 
         // Check if the run has completed successfully
         RunStatus status = runInfo.getRunStatus();
@@ -675,7 +674,7 @@ public class RunContextMenuManager {
 
         // Generate default filename: {run_name}_{uid}.csv (CSV is the default format)
         String safeRunName = runInfo.getRunName().replaceAll("[^a-zA-Z0-9_-]", "_");
-        String baseFilename = safeRunName + "_" + (kalixcliUid != null ? kalixcliUid : "unknown");
+        String baseFilename = safeRunName + "_" + sessionKey;
 
         // Show save dialog with all engine-supported formats. Matches the plot tab's
         // "Save Data" dialog: CSV (the suggested default) and Pixie (.pxy).
