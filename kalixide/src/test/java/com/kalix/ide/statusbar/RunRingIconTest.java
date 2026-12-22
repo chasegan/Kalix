@@ -13,9 +13,9 @@ import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.time.Clock;
-import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** The ring is painted to an image and read back: where it is filled, and in what colour. */
@@ -74,7 +74,10 @@ class RunRingIconTest {
         for (int[] point : new int[][] {{MID, NEAR}, {FAR, MID}, {MID, FAR}, {NEAR, MID}}) {
             assertTrue(is(done, point[0], point[1], green), "the ring is whole");
         }
-        assertTrue(markedInside(done, green), "the tick");
+        // The tick turns at (0.45, 0.66) of the icon; a cross would cross at its centre arms.
+        assertTrue(is(done, (int) Math.round(SIZE * 0.45), (int) Math.round(SIZE * 0.66) - 1, green), "the tick's corner");
+        assertTrue(!is(done, (int) Math.round(SIZE * 0.36), (int) Math.round(SIZE * 0.36), green),
+            "and no arm of a cross");
     }
 
     @Test
@@ -84,6 +87,8 @@ class RunRingIconTest {
 
         assertTrue(is(failed, NEAR, MID, red));
         assertTrue(is(failed, MID, MID, red), "the cross passes through the centre");
+        assertTrue(is(failed, (int) Math.round(SIZE * 0.36) + 1, (int) Math.round(SIZE * 0.36) + 1, red),
+            "and has an arm to the upper left, where a tick has nothing");
     }
 
     @Test
@@ -97,23 +102,8 @@ class RunRingIconTest {
     }
 
     @Test
-    void everyStateHasAColour() {
-        for (RunState state : RunState.values()) {
-            assertEquals(StatusColors.forRun(state), StatusColors.forRun(state), state.name());
-        }
-        assertEquals(List.of(StatusColors.forRun(RunState.LAUNCHING)),
-            List.of(StatusColors.forRun(RunState.LOADING)), "starting and loading read alike");
-    }
-
-    /** Whether anything in {@code colour} is painted well inside the ring. */
-    private static boolean markedInside(BufferedImage image, Color colour) {
-        for (int x = SIZE / 3; x < 2 * SIZE / 3; x++) {
-            for (int y = SIZE / 3; y < 2 * SIZE / 3; y++) {
-                if (is(image, x, y, colour)) {
-                    return true;
-                }
-            }
-        }
-        return false;
+    void startingAndLoadingReadAlikeAndUnlikeRunning() {
+        assertEquals(StatusColors.forRun(RunState.LAUNCHING), StatusColors.forRun(RunState.LOADING));
+        assertNotEquals(StatusColors.forRun(RunState.LOADING), StatusColors.forRun(RunState.RUNNING));
     }
 }

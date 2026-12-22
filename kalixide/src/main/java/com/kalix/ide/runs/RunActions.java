@@ -1,12 +1,8 @@
 package com.kalix.ide.runs;
 
-import com.kalix.ide.utils.DialogUtils;
 import com.kalix.ide.utils.StatusReporter;
 
-import javax.swing.SwingUtilities;
 import java.awt.Component;
-import java.awt.Toolkit;
-import java.awt.datatransfer.StringSelection;
 import java.util.Collection;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
@@ -20,16 +16,20 @@ public final class RunActions {
 
     private final RunRegistry registry;
     private final StatusReporter status;
+    private final RunPrompts prompts;
     private final Consumer<Run> reveal;
 
     /**
      * @param registry the runs
-     * @param status   where a removal is reported
+     * @param status   where a removal is reported, from any thread
+     * @param prompts  asks the modeller to confirm, and holds the clipboard
      * @param reveal   brings the Run Manager forward with a run selected
      */
-    public RunActions(RunRegistry registry, StatusReporter status, Consumer<Run> reveal) {
+    public RunActions(RunRegistry registry, StatusReporter status, RunPrompts prompts,
+                      Consumer<Run> reveal) {
         this.registry = registry;
         this.status = status;
+        this.prompts = prompts;
         this.reveal = reveal;
     }
 
@@ -53,7 +53,7 @@ public final class RunActions {
         // Says what is lost: removing a run is how its engine's memory is given back.
         String message = (going ? "Stop and remove " : "Remove ") + run.name() + "?\n\n"
             + "Its results are discarded and its engine is closed.";
-        if (DialogUtils.showConfirmation(parent, message, "Remove Run")) {
+        if (prompts.confirm(parent, message, "Remove Run")) {
             report(parent, registry.remove(run),
                 (going ? "Stopped and removed run: " : "Removed run: ") + run.name());
         }
@@ -75,8 +75,7 @@ public final class RunActions {
     /** Puts the reason {@code run} failed on the clipboard. */
     public void copyFailure(Run run) {
         if (run.failure() != null) {
-            Toolkit.getDefaultToolkit().getSystemClipboard()
-                .setContents(new StringSelection(run.failure()), null);
+            prompts.copyToClipboard(run.failure());
             status.accept("Copied the error message of " + run.name());
         }
     }
@@ -88,13 +87,13 @@ public final class RunActions {
 
     /** Reports {@code done} in the status bar once {@code removal} completes, or its failure. */
     private void report(Component parent, CompletableFuture<Void> removal, String done) {
-        removal.whenComplete((ignored, throwable) -> SwingUtilities.invokeLater(() -> {
+        removal.whenComplete((ignored, throwable) -> {
             if (throwable == null) {
                 status.accept(done);
             } else {
-                DialogUtils.showError(parent,
+                prompts.showError(parent,
                     "Failed to remove run: " + throwable.getMessage(), "Remove Run Error");
             }
-        }));
+        });
     }
 }

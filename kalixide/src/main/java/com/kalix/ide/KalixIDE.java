@@ -61,6 +61,7 @@ import com.kalix.ide.workspace.DocumentTabPane;
 import com.kalix.ide.workspace.ProjectTreePanel;
 import com.kalix.ide.workspace.WorkspacePanel;
 import com.kalix.ide.workspace.tree.TreeHost;
+import com.kalix.ide.dialogs.SwingRunPrompts;
 import com.kalix.ide.document.ModelOrigin;
 import com.kalix.ide.runs.Run;
 import com.kalix.ide.runs.RunActions;
@@ -400,7 +401,7 @@ public class KalixIDE extends JFrame implements MenuBarBuilder.MenuBarCallbacks 
         // Manager is the active window, or the run list is open.
         runAttention = new RunAttention(runRegistry, () -> (runManager != null && runManager.isActive())
             || (runListButton != null && runListButton.isListOpen()));
-        runActions = new RunActions(runRegistry, statusReporter, this::revealRun);
+        runActions = new RunActions(runRegistry, statusReporter, new SwingRunPrompts(), this::revealRun);
 
         // In the status bar: a ring for each run that wants attention, and the list of all runs.
         Function<Run, String> modelLabel =

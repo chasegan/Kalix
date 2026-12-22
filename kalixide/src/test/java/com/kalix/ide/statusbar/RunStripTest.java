@@ -1,6 +1,7 @@
 package com.kalix.ide.statusbar;
 
 import com.kalix.ide.runs.FakeRunEngine;
+import com.kalix.ide.runs.FakeRunPrompts;
 import com.kalix.ide.runs.Run;
 import com.kalix.ide.runs.RunActions;
 import com.kalix.ide.runs.RunAttention;
@@ -22,7 +23,7 @@ class RunStripTest {
     private final RunRegistry registry = new RunRegistry(engine, Runnable::run, Clock.systemUTC());
     private final RunAttention attention = new RunAttention(registry, () -> false);
     private final RunActions actions =
-        new RunActions(registry, StatusReporter.statusOnly(s -> { }), run -> { });
+        new RunActions(registry, StatusReporter.statusOnly(s -> { }), new FakeRunPrompts(), run -> { });
     private final RunStrip strip = new RunStrip(attention, actions, run -> "model.ini", Clock.systemUTC());
 
     private Run launch() {

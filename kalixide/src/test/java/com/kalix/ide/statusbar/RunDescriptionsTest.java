@@ -48,4 +48,12 @@ class RunDescriptionsTest {
         assertTrue(tooltip.contains("it failed"));
         assertTrue(tooltip.contains(failed.id().uid()));
     }
+
+    @Test
+    void theSummaryGivesTheModelTheStateAndTheTimeTaken() {
+        Run done = TestRuns.inState(RunState.DONE);
+
+        assertEquals("model.ini  ·  Done  ·  0s",
+            RunDescriptions.summary(done, "model.ini", Instant.EPOCH.plusSeconds(90)));
+    }
 }

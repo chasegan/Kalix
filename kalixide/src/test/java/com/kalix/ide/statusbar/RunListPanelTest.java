@@ -1,6 +1,7 @@
 package com.kalix.ide.statusbar;
 
 import com.kalix.ide.runs.FakeRunEngine;
+import com.kalix.ide.runs.FakeRunPrompts;
 import com.kalix.ide.runs.Run;
 import com.kalix.ide.runs.RunActions;
 import com.kalix.ide.runs.RunRegistry;
@@ -24,7 +25,7 @@ class RunListPanelTest {
     private final FakeRunEngine engine = new FakeRunEngine();
     private final RunRegistry registry = new RunRegistry(engine, Runnable::run, Clock.systemUTC());
     private final RunActions actions =
-        new RunActions(registry, StatusReporter.statusOnly(s -> { }), run -> { });
+        new RunActions(registry, StatusReporter.statusOnly(s -> { }), new FakeRunPrompts(), run -> { });
     private final List<Run> revealed = new ArrayList<>();
     private final List<Run> removed = new ArrayList<>();
     private final RunListPanel panel = new RunListPanel(registry, actions, run -> "model.ini",
