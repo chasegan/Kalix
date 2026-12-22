@@ -35,7 +35,7 @@ class RunContextMenuManagerTest {
         JTree tree = new JTree(model);
         tree.setRootVisible(false);
         tree.setSize(400, 200);
-        new RunContextMenuManager(null, tree, null, model, null, null, null, null, null, null).setupRunTreeContextMenu();
+        new RunContextMenuManager(null, tree, null, model, null, null, null, null, null, null, null).setupRunTreeContextMenu();
         // Both rows selected: the menu's actions read one selection path, so a right-click
         // inside a multi-selection must still reduce it to the clicked row.
         tree.setSelectionRows(new int[] {0, 1});
@@ -55,7 +55,7 @@ class RunContextMenuManagerTest {
     }
 
     private static RunContextMenuManager managerFor(JTree tree, DefaultTreeModel model) {
-        return new RunContextMenuManager(null, tree, null, model, null, null, null, null, null, null);
+        return new RunContextMenuManager(null, tree, null, model, null, null, null, null, null, null, null);
     }
 
     @Test

@@ -8,6 +8,7 @@ import com.kalix.ide.filedialog.KalixFileDialog;
 import com.kalix.ide.io.CompressedCsvFormat;
 import com.kalix.ide.io.pixie.PixieFormat;
 import com.kalix.ide.runs.Run;
+import com.kalix.ide.runs.RunActions;
 import com.kalix.ide.runs.RunRegistry;
 import com.kalix.ide.runs.RunState;
 import com.kalix.ide.utils.DialogUtils;
@@ -24,7 +25,6 @@ import javax.swing.JOptionPane;
 import javax.swing.JPopupMenu;
 import javax.swing.JSeparator;
 import javax.swing.JTree;
-import javax.swing.SwingUtilities;
 import javax.swing.tree.DefaultMutableTreeNode;
 import javax.swing.tree.DefaultTreeModel;
 import javax.swing.tree.TreePath;
@@ -33,7 +33,6 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.concurrent.CompletableFuture;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -65,8 +64,10 @@ public class RunContextMenuManager {
     private final Supplier<File> baseDirectorySupplier;
     private final Supplier<String> editorTextSupplier;
 
-    // Owns the runs: rename, stop and remove go through it, and the tree follows its events.
+    // Owns the runs: a rename goes through it, and the tree follows its events.
     private final RunRegistry runRegistry;
+    // Stop and remove, shared with the status bar's views of the same runs.
+    private final RunActions runActions;
     // Removes a loaded dataset and cleans up the shared pool, slot assignment, and
     // every plot/stats tab that referenced its series.
     private final Consumer<DatasetLoaderManager.LoadedDatasetInfo> removeDatasetDelegate;
@@ -91,6 +92,7 @@ public class RunContextMenuManager {
      * @param baseDirectorySupplier Supplier for base directory (file save dialogs)
      * @param editorTextSupplier Supplier for editor text (diff operations)
      * @param runRegistry The owner of the runs
+     * @param runActions Stop and remove for a run
      * @param removeDatasetDelegate Delegate that removes a loaded dataset
      */
     public RunContextMenuManager(
@@ -103,6 +105,7 @@ public class RunContextMenuManager {
             Supplier<File> baseDirectorySupplier,
             Supplier<String> editorTextSupplier,
             RunRegistry runRegistry,
+            RunActions runActions,
             Consumer<DatasetLoaderManager.LoadedDatasetInfo> removeDatasetDelegate) {
         this.parentFrame = parentFrame;
         this.runTree = runTree;
@@ -113,6 +116,7 @@ public class RunContextMenuManager {
         this.baseDirectorySupplier = baseDirectorySupplier;
         this.editorTextSupplier = editorTextSupplier;
         this.runRegistry = runRegistry;
+        this.runActions = runActions;
         this.removeDatasetDelegate = removeDatasetDelegate;
     }
 
@@ -192,7 +196,7 @@ public class RunContextMenuManager {
         // alive. Greyed for a run that has ended (ADR-0002 §4).
         JMenuItem stopItem = new JMenuItem("Stop");
         stopItem.addActionListener(e -> stopRun());
-        stopItem.setEnabled(!run.state().isFinal());
+        stopItem.setEnabled(runActions.canStop(run));
         menu.add(stopItem);
 
         JMenuItem removeItem = new JMenuItem("Remove");
@@ -428,7 +432,7 @@ public class RunContextMenuManager {
         Run run = selectedRun();
         if (run == null) return;
 
-        runRegistry.stop(run);
+        runActions.stop(run);
     }
 
     /** Removes the selected run, after confirmation: its engine is ended if it is still up. */
@@ -436,29 +440,7 @@ public class RunContextMenuManager {
         Run run = selectedRun();
         if (run == null) return;
 
-        boolean running = !run.state().isFinal();
-        String message = running
-            ? "Are you sure you want to stop and remove " + run.name() + "?\n\nThis will end the run and remove it from the list."
-            : "Are you sure you want to remove " + run.name() + " from the list?";
-
-        if (DialogUtils.showConfirmation(parentFrame, message, "Remove Run")) {
-            reportRemoval(runRegistry.remove(run),
-                (running ? "Stopped and removed run: " : "Removed run: ") + run.name());
-        }
-    }
-
-    /** Reports {@code done} in the status bar once {@code removal} completes, or its failure. */
-    private void reportRemoval(CompletableFuture<Void> removal, String done) {
-        removal.whenComplete((ignored, throwable) -> SwingUtilities.invokeLater(() -> {
-            if (throwable == null) {
-                if (statusUpdater != null) {
-                    statusUpdater.accept(done);
-                }
-            } else {
-                DialogUtils.showError(parentFrame,
-                    "Failed to remove run: " + throwable.getMessage(), "Remove Run Error");
-            }
-        }));
+        runActions.remove(parentFrame, run);
     }
 
     /**
@@ -500,10 +482,7 @@ public class RunContextMenuManager {
             }
         }
 
-        if (!runs.isEmpty()) {
-            reportRemoval(runRegistry.removeAll(runs),
-                "Removed " + runs.size() + (runs.size() == 1 ? " run" : " runs"));
-        }
+        runActions.removeAll(parentFrame, runs);
     }
 
     /**

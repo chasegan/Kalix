@@ -28,6 +28,8 @@ import com.kalix.ide.flowviz.style.PaletteSeriesStyleResolver;
 import com.kalix.ide.flowviz.style.PlotPaletteManager;
 import com.kalix.ide.flowviz.style.SeriesSlotManager;
 import com.kalix.ide.runs.Run;
+import com.kalix.ide.runs.RunActions;
+import com.kalix.ide.runs.RunAttention;
 import com.kalix.ide.runs.RunId;
 import com.kalix.ide.runs.RunRegistry;
 import com.kalix.ide.utils.NaturalSortUtils;
@@ -55,6 +57,8 @@ import javax.swing.tree.TreeSelectionModel;
 import java.awt.BorderLayout;
 import java.awt.Point;
 import java.awt.event.MouseEvent;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -134,6 +138,7 @@ public class RunManager extends JFrame {
 
     private final StdioTaskManager stdioTaskManager;
     private final RunRegistry runRegistry;
+    private final RunActions runActions;
     private final StatusReporter statusUpdater;
     private final TimeSeriesRequestManager timeSeriesRequestManager;
     private static RunManager instance;
@@ -206,9 +211,17 @@ public class RunManager extends JFrame {
      * Private constructor for singleton pattern.
      */
     private RunManager(JFrame parentFrame, StdioTaskManager stdioTaskManager, RunRegistry runRegistry,
-                       StatusReporter statusUpdater) {
+                       RunActions runActions, RunAttention runAttention, StatusReporter statusUpdater) {
         this.stdioTaskManager = stdioTaskManager;
         this.runRegistry = runRegistry;
+        this.runActions = runActions;
+        // Bringing this window forward is looking at the runs (ADR-0037 §7).
+        addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowActivated(WindowEvent e) {
+                runAttention.markAllSeen();
+            }
+        });
         this.statusUpdater = statusUpdater;
         this.timeSeriesRequestManager = new TimeSeriesRequestManager(stdioTaskManager.getSessionManager());
 
@@ -229,14 +242,28 @@ public class RunManager extends JFrame {
      * Shows the Run Manager window using singleton pattern.
      */
     public static void showRunManager(JFrame parentFrame, StdioTaskManager stdioTaskManager,
-                                      RunRegistry runRegistry, StatusReporter statusUpdater) {
+                                      RunRegistry runRegistry, RunActions runActions,
+                                      RunAttention runAttention, StatusReporter statusUpdater) {
         if (instance == null) {
-            instance = new RunManager(parentFrame, stdioTaskManager, runRegistry, statusUpdater);
+            instance = new RunManager(parentFrame, stdioTaskManager, runRegistry, runActions,
+                runAttention, statusUpdater);
         }
 
         instance.setVisible(true);
         instance.toFront();
         instance.requestFocus();
+    }
+
+    /** Selects and checks {@code run} in the source tree, if the window has been built. */
+    public static void selectRun(Run run) {
+        if (instance != null) {
+            instance.runTreeController.selectRun(run);
+        }
+    }
+
+    /** Whether the Run Manager is the window the modeller is working in. */
+    public static boolean isWindowActive() {
+        return instance != null && instance.isActive();
     }
 
     /**
@@ -546,6 +573,7 @@ public class RunManager extends JFrame {
             () -> baseDirectorySupplier != null ? baseDirectorySupplier.get() : null,  // Base directory supplier
             () -> editorTextSupplier != null ? editorTextSupplier.get() : null,        // Editor text supplier
             runRegistry,                      // Owner of the runs
+            runActions,                       // Stop and remove
             this::removeLoadedDataset         // Remove-dataset delegate (pool/cache/tab cleanup)
         );
 

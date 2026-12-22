@@ -21,7 +21,6 @@ import com.kalix.ide.managers.optimisation.OptimisationConfigModel;
 import com.kalix.ide.managers.optimisation.OptimisationInfo;
 import com.kalix.ide.managers.optimisation.OptimisationStatus;
 import com.kalix.ide.windows.optimisation.ParametersConfigPanel;
-import com.kalix.ide.components.StatusProgressBar;
 import com.kalix.ide.components.TreeHoverHighlight;
 import com.kalix.ide.components.KalixIniTextArea;
 import com.kalix.ide.windows.optimisation.ModelSelectorPanel;
@@ -71,7 +70,6 @@ public class OptimisationWindow extends JFrame {
 
     private final StdioTaskManager stdioTaskManager;
     private final StatusReporter statusUpdater;
-    private final StatusProgressBar progressBar;
     private final Supplier<File> projectDirectorySupplier;
     private final WorkspaceView workspace;
     private final ModelWriteBack modelWriteBack;
@@ -124,13 +122,11 @@ public class OptimisationWindow extends JFrame {
     private OptimisationWindow(JFrame parentFrame,
                                StdioTaskManager stdioTaskManager,
                                StatusReporter statusUpdater,
-                               StatusProgressBar progressBar,
                                Supplier<File> projectDirectorySupplier,
                                WorkspaceView workspace,
                                ModelWriteBack modelWriteBack) {
         this.stdioTaskManager = stdioTaskManager;
         this.statusUpdater = statusUpdater;
-        this.progressBar = progressBar;
         this.projectDirectorySupplier = projectDirectorySupplier;
         this.workspace = workspace;
         this.modelWriteBack = modelWriteBack;
@@ -167,7 +163,7 @@ public class OptimisationWindow extends JFrame {
         // the other managers' file dialogs open at.
         this.treeManager = new OptimisationTreeManager(sessionBookkeeping);
         this.configManager = new OptimisationConfigManager(workspace);
-        this.progressManager = new OptimisationProgressManager(progressBar);
+        this.progressManager = new OptimisationProgressManager();
         this.resultsManager = new OptimisationResultsManager();
         this.plotManager = new OptimisationPlotManager();
         this.panelBuilder = new OptimisationPanelBuilder();
@@ -313,13 +309,12 @@ public class OptimisationWindow extends JFrame {
     public static void showOptimisationWindow(JFrame parentFrame,
                                               StdioTaskManager stdioTaskManager,
                                               StatusReporter statusUpdater,
-                                              StatusProgressBar progressBar,
                                               Supplier<File> projectDirectorySupplier,
                                               WorkspaceView workspace,
                                               ModelWriteBack modelWriteBack) {
         if (instance == null) {
             instance = new OptimisationWindow(parentFrame, stdioTaskManager,
-                    statusUpdater, progressBar, projectDirectorySupplier,
+                    statusUpdater, projectDirectorySupplier,
                     workspace, modelWriteBack);
         }
 

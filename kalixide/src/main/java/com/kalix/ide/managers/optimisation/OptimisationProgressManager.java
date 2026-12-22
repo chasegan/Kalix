@@ -1,6 +1,5 @@
 package com.kalix.ide.managers.optimisation;
 
-import com.kalix.ide.components.StatusProgressBar;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -25,7 +24,6 @@ public class OptimisationProgressManager {
     private static final DateTimeFormatter TIME_WITH_MILLIS = DateTimeFormatter.ofPattern("HH:mm:ss.SSS");
 
     // UI Components
-    private final StatusProgressBar progressBar;
     private final JLabel startTimeLabel;
     private final JLabel elapsedTimeLabel;
     private final JLabel evaluationProgressLabel;
@@ -40,12 +38,8 @@ public class OptimisationProgressManager {
 
     /**
      * Creates a new OptimisationProgressManager.
-     *
-     * @param progressBar The progress bar to manage (can be null)
      */
-    public OptimisationProgressManager(StatusProgressBar progressBar) {
-        this.progressBar = progressBar;
-
+    public OptimisationProgressManager() {
         // Create labels with consistent styling
         Font labelFont = new Font("SansSerif", Font.PLAIN, 13);
 
@@ -125,13 +119,6 @@ public class OptimisationProgressManager {
         // Start elapsed timer
         elapsedTimer.start();
 
-        // Update progress bar if available
-        if (progressBar != null) {
-            progressBar.setProgress(0);
-            progressBar.setProgressText("Starting optimisation...");
-            progressBar.setVisible(true);
-        }
-
         logger.info("Started progress tracking for optimisation: {}", info.getName());
     }
 
@@ -151,14 +138,6 @@ public class OptimisationProgressManager {
         // updated upstream; this method only touches shared UI.
         if (info != currentOptimisation) {
             return;
-        }
-
-        // Update progress bar
-        if (progressBar != null && result.getCurrentProgress() != null) {
-            progressBar.setProgress(result.getCurrentProgress());
-            String message = result.getProgressDescription() != null ?
-                result.getProgressDescription() : "Optimising...";
-            progressBar.setProgressText(message);
         }
 
         // Update labels
@@ -214,11 +193,6 @@ public class OptimisationProgressManager {
                     result.getEndTime().format(TIME_WITH_MILLIS),
                     duration.toMillis() / 1000.0));
             }
-        }
-
-        // Hide progress bar
-        if (progressBar != null) {
-            progressBar.setVisible(false);
         }
 
         // Clean up tracking

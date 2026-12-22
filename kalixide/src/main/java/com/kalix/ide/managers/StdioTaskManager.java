@@ -3,7 +3,6 @@ package com.kalix.ide.managers;
 import com.kalix.ide.cli.ProcessExecutor;
 import com.kalix.ide.cli.RunModelProgram;
 import com.kalix.ide.cli.SessionManager;
-import com.kalix.ide.components.StatusProgressBar;
 import com.kalix.ide.utils.StatusReporter;
 
 import javax.swing.SwingUtilities;
@@ -25,7 +24,6 @@ public class StdioTaskManager {
     // Constants for configuration
 
     private final StatusReporter statusUpdater;
-    private final StatusProgressBar progressBar;
     private final SessionManager sessionManager;
 
     /**
@@ -33,13 +31,10 @@ public class StdioTaskManager {
      *
      * @param processExecutor the process executor for running CLI commands
      * @param statusUpdater callback for status updates
-     * @param progressBar the progress bar component
      */
     public StdioTaskManager(ProcessExecutor processExecutor,
-                            StatusReporter statusUpdater,
-                            StatusProgressBar progressBar) {
+                            StatusReporter statusUpdater) {
         this.statusUpdater = statusUpdater;
-        this.progressBar = progressBar;
 
         // Initialize session manager
         this.sessionManager = new SessionManager(
@@ -254,37 +249,18 @@ public class StdioTaskManager {
     }
 
     /**
-     * Handles session events for UI updates.
+     * Reports a session that errors or ends in the status bar.
      */
     private void handleSessionEvent(SessionManager.SessionEvent event) {
         SwingUtilities.invokeLater(() -> {
             switch (event.getNewState()) {
-                case STARTING:
-                    progressBar.showProgress(0.0, "Starting...");
-                    break;
-                    
-                case RUNNING:
-                    // Progress updates handled by progress callback
-                    break;
-                    
-                case READY:
-                    // Session is ready but don't show this message in status bar as it's not useful to users
-                    // Progress bar already at 100% from CLI progress updates
-                    // AutoHidingProgressBar will automatically hide after delay
-                    break;
-                    
-                case ERROR:
-                    progressBar.hideProgress();
-                    reportSessionError(event);
-                    break;
-                    
-                case TERMINATED:
-                    statusUpdater.accept("Session ended: " + event.getSessionKey());
-                    break;
+                case ERROR -> reportSessionError(event);
+                case TERMINATED -> statusUpdater.accept("Session ended: " + event.getSessionKey());
+                default -> { }
             }
         });
     }
-    
+
     /**
      * A failed run is reported once, by the run's own listener, so a run's session
      * error is shown here without being logged a second time.

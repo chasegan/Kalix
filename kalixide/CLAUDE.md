@@ -149,8 +149,12 @@ Key files: `ProjectFolder.java`, `ProjectTreePanel.java`, `NoFolderPanel.java`
 - "Last run" is the done run launched most recently (`RunRegistry.lastDone`). The node under "Last run" holds a `LastRunAlias`; `LastRunAlias.runBehind` gives the run for either kind of node.
 - A test builds a run in a given state with `TestRuns.inState`, and ids with `TestRunIds.of`.
 - The Optimiser does not use the registry yet. It keeps `SessionTreeBookkeeping` until it does.
+- `runs/RunAttention` owns which ended runs the modeller has yet to look at. It is view state, so it is not on the run (ADR-0037 §7). It tells its listeners after every change to a run or to what is seen, so a view of the runs wanting attention listens to it alone and not to the registry as well.
+- `runs/RunActions` is the one implementation of stop, remove and reveal. The Run Manager's menu, the rings and the run list each build their own items over it.
+- `statusbar/StatusBar` is the main window's status bar. `RunStrip` holds a ring (`RunRingIcon`) for each run wanting attention, at most `MAX_RINGS`. `RunListButton` opens the list of every run. That list is a live view while open and not a context menu, so ADR-0025 does not apply to it. The rings take their colours from `StatusColors` each time they paint.
+- There is no shared progress bar. Optimisation progress is shown in the Optimiser window only, until optimisations join the registry.
 
-Key files: `runs/RunRegistry.java`, `runs/Run.java`, `runs/SessionRunEngine.java`, `cli/RunModelProgram.java`, `windows/RunTreeController.java`
+Key files: `runs/RunRegistry.java`, `runs/Run.java`, `runs/SessionRunEngine.java`, `cli/RunModelProgram.java`, `windows/RunTreeController.java`, `statusbar/RunStrip.java`, `statusbar/RunListButton.java`
 
 ### Manager Pattern Architecture
 Comprehensive refactoring using manager pattern:

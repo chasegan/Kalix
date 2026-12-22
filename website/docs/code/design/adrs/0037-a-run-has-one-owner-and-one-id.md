@@ -128,10 +128,13 @@ during loading. It is recorded as stopped, the simulation is never sent, and
   it. `RunRegistryTest` pins the transitions of §5, the names of §4 and the
   "Last" rule of §8. `RunModelProgramTest` pins that a stopped run is
   reported as stopped and that a stop during loading is honoured.
+- **Structural**: `RunAttention` is the one holder of what has been seen
+  (§7), and `Run` has no such field. The strip and the run list take it and
+  `RunActions` in their constructors. `RunAttentionTest` and `RunStripTest`
+  pin when a ring appears and leaves.
 - **Advisory**: §3 and §9 are held by review. The guard in `LastRunTracker`
-  that applies §8 as runs finish has no test of its own.
-- **Not yet built**: the status-bar strip and run list of §6, and the owner
-  of §7.
+  that applies §8 as runs finish has no test of its own. The Run Manager
+  window is still reached through static methods.
 
 ## Links and references
 

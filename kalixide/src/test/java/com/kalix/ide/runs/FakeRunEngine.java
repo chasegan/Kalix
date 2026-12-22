@@ -10,11 +10,11 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
 /** An engine that starts nothing: a test plays the engine's part through {@link #events}. */
-final class FakeRunEngine implements RunEngine {
+public final class FakeRunEngine implements RunEngine {
 
-    final List<RunId> started = new ArrayList<>();
-    final List<RunId> stopped = new ArrayList<>();
-    final List<RunId> disposed = new ArrayList<>();
+    public final List<RunId> started = new ArrayList<>();
+    public final List<RunId> stopped = new ArrayList<>();
+    public final List<RunId> disposed = new ArrayList<>();
     private final Map<RunId, RunProgramListener> listeners = new HashMap<>();
 
     @Override
@@ -35,7 +35,7 @@ final class FakeRunEngine implements RunEngine {
     }
 
     /** What the registry gave the engine to report {@code run}'s progress to. */
-    RunProgramListener events(Run run) {
+    public RunProgramListener events(Run run) {
         return listeners.get(run.id());
     }
 }
