@@ -11,7 +11,7 @@ import java.util.List;
  * attribute — plus the series' natural hierarchy {@code path} within that file.
  *
  * <p>The {@code name} here is file <em>content</em>, not a series identity. Importers
- * read it from the file; consumers ({@code DatasetLoaderManager}, {@code FlowVizDataManager})
+ * read it from the file; consumers such as {@code DatasetLoaderManager}
  * construct the actual {@link com.kalix.ide.flowviz.data.SeriesRef} identity from
  * {@code (sourceFile, name)}. This record exists so importers can hand back the column
  * name alongside the (nameless) data without baking identity into

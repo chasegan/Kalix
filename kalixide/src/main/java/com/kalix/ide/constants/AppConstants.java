@@ -94,7 +94,6 @@ public final class AppConstants {
     // Toolbar properties. Tooltips for shortcut-bearing actions are NOT declared here —
     // they derive from AppShortcut, the single source of truth for shortcuts.
     public static final int TOOLBAR_ICON_SIZE = 16;
-    public static final String TOOLBAR_FLOWVIZ_TOOLTIP = "Plotting Tool";
     public static final String TOOLBAR_SESSIONS_TOOLTIP = "Run Manager";
     public static final String TOOLBAR_OPTIMISER_TOOLTIP = "Optimiser";
     

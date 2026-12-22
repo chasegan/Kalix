@@ -15,7 +15,7 @@ import java.util.List;
  *       and react specially — a folder node moves/copies the files, the editor inserts their
  *       relative paths; and
  *   <li>{@link DataFlavor#javaFileListFlavor}, so the same drag is understood by generic file-drop
- *       targets (the Run Manager, FlowViz, the main window's open-model handler) and by other
+ *       targets (the Run Manager, the main window's open-model handler) and by other
  *       applications / the OS — e.g. dropping into Finder.
  * </ul>
  *
