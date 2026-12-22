@@ -383,3 +383,9 @@ this document.
   meet it yet and are brought to it when next touched: the Run Manager's
   source tree and the Optimiser's tree reduce a multi-selection to the
   clicked row, and only the data tables open their menu from the keyboard.
+- *2026-12-22* — §2.5 clarified for runs. Removing a run closes its engine
+  and discards its results, so "the source is untouched" is true of the
+  model file and not of the results. It stays **Remove**: nothing on disk is
+  lost, and running the model again brings the results back. The
+  confirmation says what is discarded. Harvested from the run list and the
+  rings of ADR-0037.
