@@ -78,7 +78,9 @@ class StatusBarTest {
             .filter(label -> longMessage.equals(label.getText())).findFirst().orElseThrow();
         Rectangle messageBounds = SwingUtilities.convertRectangle(message.getParent(), message.getBounds(), bar);
         assertTrue(messageBounds.x + messageBounds.width <= ringBounds.x, "the message stops short of it");
-        assertEquals(longMessage, message.getToolTipText(), "and is given in full by its tooltip");
+        String tooltip = message.getToolTipText();
+        assertTrue(tooltip.contains(longMessage), "and is given in full by its tooltip");
+        assertTrue(tooltip.startsWith("<html><div style='width:"), "which wraps a long message");
     }
 
     /** Sets the message from this thread, as the engine's threads do, and waits for it to show. */

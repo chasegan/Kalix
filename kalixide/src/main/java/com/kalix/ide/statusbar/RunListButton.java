@@ -65,6 +65,7 @@ public final class RunListButton extends JButton {
         this.modelLabel = modelLabel;
         this.clock = clock;
         setToolTipText("Runs");
+        getAccessibleContext().setAccessibleName("Runs");
         putClientProperty("JButton.buttonType", "toolBarButton"); // FlatLaf: hover/press highlight
         setFocusable(false);
         addActionListener(e -> toggleList());
@@ -145,6 +146,7 @@ public final class RunListButton extends JButton {
             } else if (event instanceof KeyEvent key && key.getID() == KeyEvent.KEY_PRESSED
                     && key.getKeyCode() == KeyEvent.VK_ESCAPE && closeList != null) {
                 closeList.run();
+                key.consume(); // Escape closed the list; the editor does not get it too
             }
         };
         WindowAdapter ownerLeft = new WindowAdapter() {
@@ -189,6 +191,11 @@ public final class RunListButton extends JButton {
         owner.addComponentListener(ownerMoved);
         window.setVisible(true);
         attention.markAllSeen();
+    }
+
+    /** Whether the list is open, and so the modeller is looking at the runs. */
+    public boolean isListOpen() {
+        return closeList != null;
     }
 
     private void closeIfOpen() {

@@ -85,7 +85,7 @@ public final class StatusBar extends JPanel {
 
     private void showMessage(String text) {
         message.setText(text);
-        message.setToolTipText(text == null || text.isBlank() ? null : text);
+        message.setToolTipText(TooltipText.of(text));
     }
 
     /** Shows the error-log button with {@code count} on it, or hides it when the log is empty. */

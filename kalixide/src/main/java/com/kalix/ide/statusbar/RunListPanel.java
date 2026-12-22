@@ -1,6 +1,7 @@
 package com.kalix.ide.statusbar;
 
 import com.kalix.ide.components.PopupTriggerListener;
+import com.kalix.ide.components.PrimaryClickListener;
 import com.kalix.ide.icons.ThemedIcon;
 import com.kalix.ide.runs.Run;
 import com.kalix.ide.runs.RunActions;
@@ -165,7 +166,9 @@ final class RunListPanel extends JPanel implements Scrollable {
             add(text, BorderLayout.CENTER);
 
             stop.addActionListener(e -> actions.stop(run));
+            stop.getAccessibleContext().setAccessibleName("Stop " + run.name());
             remove.addActionListener(e -> onRemove.accept(run));
+            remove.getAccessibleContext().setAccessibleName("Remove " + run.name());
             JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
             buttons.setOpaque(false);
             buttons.add(stop);
@@ -186,18 +189,15 @@ final class RunListPanel extends JPanel implements Scrollable {
                         e.getComponent(), e.getPoint(), Row.this)));
                 }
 
-                @Override
-                public void mouseClicked(MouseEvent e) {
-                    if (SwingUtilities.isLeftMouseButton(e)) {
-                        onReveal.accept(run);
-                    }
-                }
             };
+            // A Ctrl+click on macOS opens the menu and is not a click on the row.
+            PrimaryClickListener click = new PrimaryClickListener(e -> onReveal.accept(run));
             // The same menu as the run's ring, built when shown (ADR-0025 §1).
             PopupTriggerListener menu = new PopupTriggerListener(e -> RunMenu
                 .forRun(run, actions, RunListPanel.this).show(e.getComponent(), e.getX(), e.getY()));
             for (Component part : new Component[] {this, ring, text}) {
                 part.addMouseListener(mouse);
+                part.addMouseListener(click);
                 part.addMouseListener(menu);
             }
             update();

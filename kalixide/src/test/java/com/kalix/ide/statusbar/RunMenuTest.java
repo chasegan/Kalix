@@ -46,38 +46,44 @@ class RunMenuTest {
         return items.stream().filter(item -> text.equals(item.getText())).findFirst().orElseThrow();
     }
 
+    private List<String> labels(Run run) {
+        return items(run).stream().map(JMenuItem::getText).toList();
+    }
+
     @Test
-    void aRunThatIsGoingCanBeStoppedAndHasNoErrorToCopy() {
+    void aRunThatIsGoingCanBeStoppedAndRemoved() {
         Run run = launch();
-        List<JMenuItem> items = items(run);
 
-        assertEquals(List.of("Copy error message", "Stop", "Remove"),
-            items.stream().map(JMenuItem::getText).toList(), "Remove is last");
-        assertFalse(named(items, "Copy error message").isEnabled());
-        assertTrue(named(items, "Stop").isEnabled());
+        assertEquals(List.of("Stop", "Remove"), labels(run), "Remove is last, and no error to copy");
 
-        named(items, "Stop").doClick();
+        named(items(run), "Stop").doClick();
         assertEquals(List.of(run.id()), engine.stopped);
     }
 
     @Test
-    void aFailedRunHasAnErrorToCopyAndCannotBeStopped() {
+    void aFailedRunHasItsErrorToCopyAndNoStop() {
         Run run = launch();
         engine.events(run).failed("The model failed to load");
-        List<JMenuItem> items = items(run);
 
-        assertTrue(named(items, "Copy error message").isEnabled());
-        assertFalse(named(items, "Stop").isEnabled());
-        assertTrue(named(items, "Remove").isEnabled());
+        assertEquals(List.of("Copy error message", "Remove"), labels(run));
     }
 
     @Test
-    void aDoneRunHasNeither() {
+    void aDoneRunCanOnlyBeRemoved() {
         Run run = launch();
         engine.events(run).done(List.of());
-        List<JMenuItem> items = items(run);
 
-        assertFalse(named(items, "Copy error message").isEnabled());
-        assertFalse(named(items, "Stop").isEnabled());
+        assertEquals(List.of("Remove"), labels(run));
+    }
+
+    @Test
+    void removeIsAloneInTheLastBlock() {
+        Run run = launch();
+        JPopupMenu menu = RunMenu.forRun(run, actions, null);
+        Component[] components = menu.getComponents();
+
+        assertTrue(components[components.length - 2] instanceof JPopupMenu.Separator);
+        assertEquals("Remove", ((JMenuItem) components[components.length - 1]).getText());
+        assertFalse(components[0] instanceof JPopupMenu.Separator, "no block is empty");
     }
 }

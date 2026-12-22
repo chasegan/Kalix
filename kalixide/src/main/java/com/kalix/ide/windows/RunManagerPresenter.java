@@ -69,6 +69,9 @@ public final class RunManagerPresenter {
     public void reveal(Run run) {
         show();
         window.selectRun(run);
+        // The modeller asked to look. The window becoming active says the same, but a
+        // window manager may decline to activate a window that asks for the front.
+        runAttention.markAllSeen();
     }
 
     /** Whether the Run Manager is the window the modeller is working in. */

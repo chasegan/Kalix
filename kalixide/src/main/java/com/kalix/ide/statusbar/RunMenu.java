@@ -9,8 +9,10 @@ import java.awt.Component;
 
 /**
  * The right-click menu for a run in the status bar. It is built when it is shown
- * (ADR-0025 §1). An item that does not apply to the run stays, greyed, so the modeller
- * learns it exists (ADR-0002 §4), and Remove is last (ADR-0002 §1).
+ * (ADR-0025 §1). Its blocks are in the order of ADR-0002 §1: Stop, which is particular
+ * to a run; Copy error message, a clipboard item; and Remove, alone in the last block.
+ * An item that cannot apply to the run is left out (ADR-0002 §4): Stop for a run that has
+ * ended, and Copy error message for a run that has not failed.
  */
 final class RunMenu {
 
@@ -25,17 +27,19 @@ final class RunMenu {
     static JPopupMenu forRun(Run run, RunActions actions, Component parent) {
         JPopupMenu menu = new JPopupMenu();
 
-        JMenuItem copyFailure = new JMenuItem("Copy error message");
-        copyFailure.addActionListener(e -> actions.copyFailure(run));
-        copyFailure.setEnabled(actions.canCopyFailure(run));
-        menu.add(copyFailure);
+        if (actions.canStop(run)) {
+            JMenuItem stop = new JMenuItem("Stop");
+            stop.addActionListener(e -> actions.stop(run));
+            menu.add(stop);
+            menu.addSeparator();
+        }
 
-        menu.addSeparator();
-
-        JMenuItem stop = new JMenuItem("Stop");
-        stop.addActionListener(e -> actions.stop(run));
-        stop.setEnabled(actions.canStop(run));
-        menu.add(stop);
+        if (actions.canCopyFailure(run)) {
+            JMenuItem copyFailure = new JMenuItem("Copy error message");
+            copyFailure.addActionListener(e -> actions.copyFailure(run));
+            menu.add(copyFailure);
+            menu.addSeparator();
+        }
 
         JMenuItem remove = new JMenuItem("Remove");
         remove.addActionListener(e -> actions.remove(parent, run));

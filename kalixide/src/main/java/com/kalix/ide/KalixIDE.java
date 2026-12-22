@@ -167,6 +167,7 @@ public class KalixIDE extends JFrame implements MenuBarBuilder.MenuBarCallbacks 
     private RunAttention runAttention;
     private RunActions runActions;
     private RunManagerPresenter runManager;
+    private RunListButton runListButton;
     private JToolBar toolBar;
 
     // Errors shown to the user are also kept in a per-session log, opened from the status bar
@@ -393,16 +394,19 @@ public class KalixIDE extends JFrame implements MenuBarBuilder.MenuBarCallbacks 
             Clock.systemDefaultZone());
         runRegistry.addListener(new RunStatusMessages(statusReporter));
         // A run that ends while the Run Manager is the active window has been seen.
-        runAttention = new RunAttention(runRegistry, () -> runManager != null && runManager.isActive());
+        // A run that ends while the modeller is looking at the runs has been seen: the Run
+        // Manager is the active window, or the run list is open.
+        runAttention = new RunAttention(runRegistry, () -> (runManager != null && runManager.isActive())
+            || (runListButton != null && runListButton.isListOpen()));
         runActions = new RunActions(runRegistry, statusReporter, this::revealRun);
 
         // The status bar: a ring for each run that wants attention, and the list of all runs.
         Function<Run, String> modelLabel =
             run -> run.origin().label(workspace.openModels(), workspace.projectRoot());
         Clock clock = Clock.systemDefaultZone();
+        runListButton = new RunListButton(runRegistry, runAttention, runActions, modelLabel, clock);
         statusBar = new StatusBar(this::openErrorLog, this::clearErrorLog,
-            new RunStrip(runAttention, runActions, modelLabel, clock),
-            new RunListButton(runRegistry, runAttention, runActions, modelLabel, clock));
+            new RunStrip(runAttention, runActions, modelLabel, clock), runListButton);
 
         // Kill resident kalixcli sessions on ANY JVM exit - exitApplication is only one
         // exit path (clearAppData calls System.exit directly; the JVM can also be killed

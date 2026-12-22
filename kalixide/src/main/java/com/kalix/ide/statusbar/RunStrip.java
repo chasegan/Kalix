@@ -1,18 +1,17 @@
 package com.kalix.ide.statusbar;
 
 import com.kalix.ide.components.PopupTriggerListener;
+import com.kalix.ide.components.PrimaryClickListener;
 import com.kalix.ide.runs.Run;
 import com.kalix.ide.runs.RunActions;
 import com.kalix.ide.runs.RunAttention;
 
-import javax.swing.JComponent;
+import javax.swing.JLabel;
 import javax.swing.JPanel;
-import javax.swing.SwingUtilities;
 import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Graphics;
-import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.time.Clock;
 import java.util.ArrayList;
@@ -91,7 +90,7 @@ public final class RunStrip extends JPanel {
     }
 
     /** One run's ring. */
-    private final class Ring extends JComponent {
+    private final class Ring extends JLabel {
         private final Run run;
         private final RunRingIcon icon;
 
@@ -99,16 +98,11 @@ public final class RunStrip extends JPanel {
             this.run = run;
             this.icon = new RunRingIcon(run, RING_SIZE);
             setPreferredSize(new Dimension(RING_CELL, RING_CELL));
+            getAccessibleContext().setAccessibleName(run.name());
             setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
             setToolTipText(""); // registers for tooltips; the text is made when one is shown
-            addMouseListener(new MouseAdapter() {
-                @Override
-                public void mouseClicked(MouseEvent e) {
-                    if (SwingUtilities.isLeftMouseButton(e) && !e.isPopupTrigger()) {
-                        actions.reveal(run);
-                    }
-                }
-            });
+            // A Ctrl+click on macOS opens the menu and is not a click on the ring.
+            addMouseListener(new PrimaryClickListener(e -> actions.reveal(run)));
             // The menu leaves the ring where it is: only going to the run counts as
             // looking at it.
             addMouseListener(new PopupTriggerListener(

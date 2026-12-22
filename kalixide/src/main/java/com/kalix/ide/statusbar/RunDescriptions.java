@@ -43,13 +43,14 @@ final class RunDescriptions {
         html.append("<br>").append(escape(modelLabel));
         html.append("<br>").append(escape(state(run))).append(", ").append(elapsed(run.elapsed(now)));
         if (run.failure() != null) {
-            html.append("<br>").append(escape(run.failure()));
+            // An engine's message can be long, and can run over several lines.
+            html.append("<br>").append(TooltipText.block(run.failure()));
         }
         html.append("<br><span style='font-size:90%'>").append(escape(run.id().uid())).append("</span>");
         return html.append("</html>").toString();
     }
 
     private static String escape(String text) {
-        return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+        return TooltipText.escape(text);
     }
 }

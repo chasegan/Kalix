@@ -183,11 +183,12 @@ public class RunContextMenuManager {
         saveResultsItem.addActionListener(e -> saveResults());
         menu.add(saveResultsItem);
 
-        // Greyed unless the run failed (ADR-0002 §4).
-        JMenuItem copyFailureItem = new JMenuItem("Copy error message");
-        copyFailureItem.addActionListener(e -> runActions.copyFailure(run));
-        copyFailureItem.setEnabled(runActions.canCopyFailure(run));
-        menu.add(copyFailureItem);
+        // Left out unless the run failed (ADR-0002 §4).
+        if (runActions.canCopyFailure(run)) {
+            JMenuItem copyFailureItem = new JMenuItem("Copy error message");
+            copyFailureItem.addActionListener(e -> runActions.copyFailure(run));
+            menu.add(copyFailureItem);
+        }
 
         menu.addSeparator();
 
@@ -202,11 +203,15 @@ public class RunContextMenuManager {
         menu.add(renameItem);
 
         // Cooperative stop: the engine finishes its current timestep and the session stays
-        // alive. Greyed for a run that has ended (ADR-0002 §4).
-        JMenuItem stopItem = new JMenuItem("Stop");
-        stopItem.addActionListener(e -> stopRun());
-        stopItem.setEnabled(runActions.canStop(run));
-        menu.add(stopItem);
+        // alive. Left out for a run that has ended (ADR-0002 §4).
+        if (runActions.canStop(run)) {
+            JMenuItem stopItem = new JMenuItem("Stop");
+            stopItem.addActionListener(e -> stopRun());
+            menu.add(stopItem);
+        }
+
+        // Remove is alone in the last block (ADR-0002 §1).
+        menu.addSeparator();
 
         JMenuItem removeItem = new JMenuItem("Remove");
         removeItem.addActionListener(e -> removeRun());

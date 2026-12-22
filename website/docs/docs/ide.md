@@ -240,13 +240,13 @@ Each run you start gets a ring at the right-hand end of the main window's status
 
 Hover over a ring to see the run's name, model, state, elapsed time and id. A failed run's tooltip also gives the error. Click a ring to open the Run Manager with that run selected.
 
-Right-click a ring for its menu:
+Right-click a ring for its menu. The menu holds only the items that apply to the run:
 
+- **Stop** stops a run that is still going. The results up to that point stay available.
 - **Copy error message** copies a failed run's error to the clipboard.
-- **Stop** stops the run. The results up to that point stay available.
 - **Remove** closes the run's engine, discards its results and removes it from the Run Manager. Removing a run frees the memory its results held.
 
-The ring of a finished or failed run stays until you next look at the runs. Bringing the Run Manager forward or opening the run list counts as looking, and clears every such ring. Using a ring's menu does not count. A run you stop yourself leaves no ring.
+The ring of a finished or failed run stays until you next look at the runs. Bringing the Run Manager forward or opening the run list counts as looking, and clears every such ring. Using a ring's menu does not count. A run you stop yourself leaves no ring, and neither does a run that ends while the run list is open.
 
 A run that is still going always has its ring. Finished runs share the rest of six places, and the oldest finished ring goes first.
 
