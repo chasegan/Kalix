@@ -8,8 +8,10 @@ import java.util.function.BooleanSupplier;
 
 /**
  * Which runs the modeller has yet to look at (ADR-0037 §7). A run wants attention while
- * it is going, and after it ends until it has been seen. This is view state: it has this
- * one owner, which the status bar and the Run Manager share, and it is not on the run.
+ * it is going, and after it finishes or fails until the modeller next looks at the runs.
+ * A run the modeller stopped is their own doing and is never news. This is view state: it
+ * has this one owner, which the status bar and the Run Manager share, and it is not on
+ * the run.
  *
  * <p>Its listeners are told after every change to a run and to what has been seen, so a
  * view that shows the runs wanting attention listens here alone. Confined to the event
@@ -38,7 +40,8 @@ public final class RunAttention {
 
             @Override
             public void runChanged(Run run, RunState previous) {
-                if (run.state().isFinal() && !previous.isFinal() && !runsInView.getAsBoolean()) {
+                boolean endedByItself = run.state() == RunState.DONE || run.state() == RunState.FAILED;
+                if (endedByItself && !previous.isFinal() && !runsInView.getAsBoolean()) {
                     unseen.add(run.id());
                 }
                 changed();

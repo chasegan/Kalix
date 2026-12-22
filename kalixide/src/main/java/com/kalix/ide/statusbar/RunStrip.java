@@ -26,12 +26,12 @@ import java.util.function.Function;
  * oldest is on the left. Click a ring to go to its run in the Run Manager; right-click
  * for its menu.
  *
- * <p>The strip shows no more than {@link #MAX_RINGS}, the newest. The run list beside it
- * holds every run.</p>
+ * <p>A run that is going always has its ring. Ended runs take what is left of
+ * {@link #MAX_RINGS}, the newest first. The run list beside the strip holds every run.</p>
  */
 public final class RunStrip extends JPanel {
 
-    /** The most rings shown. */
+    /** The most rings shown, unless more runs than this are going. */
     static final int MAX_RINGS = 6;
     private static final int RING_SIZE = 14;
     private static final int RING_CELL = 20;
@@ -67,7 +67,17 @@ public final class RunStrip extends JPanel {
 
     private void refresh() {
         List<Run> newestFirst = attention.wantingAttention();
-        List<Run> wanted = new ArrayList<>(newestFirst.subList(0, Math.min(MAX_RINGS, newestFirst.size())));
+        long going = newestFirst.stream().filter(run -> !run.state().isFinal()).count();
+        long endedRoom = Math.max(0, MAX_RINGS - going);
+        List<Run> wanted = new ArrayList<>();
+        for (Run run : newestFirst) {
+            if (!run.state().isFinal()) {
+                wanted.add(run);
+            } else if (endedRoom > 0) {
+                wanted.add(run);
+                endedRoom--;
+            }
+        }
         Collections.reverse(wanted);
         if (!wanted.equals(shown)) {
             shown = List.copyOf(wanted);

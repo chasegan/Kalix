@@ -56,6 +56,7 @@ import javax.swing.tree.TreePath;
 import javax.swing.tree.TreeSelectionModel;
 import java.awt.BorderLayout;
 import java.awt.Point;
+import java.awt.Frame;
 import java.awt.event.MouseEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
@@ -250,6 +251,8 @@ public class RunManager extends JFrame {
         }
 
         instance.setVisible(true);
+        // A minimised window is visible but not on screen: toFront alone leaves it there.
+        instance.setExtendedState(instance.getExtendedState() & ~Frame.ICONIFIED);
         instance.toFront();
         instance.requestFocus();
     }
@@ -284,13 +287,6 @@ public class RunManager extends JFrame {
      */
     public static void setEditorTextSupplier(java.util.function.Supplier<String> supplier) {
         editorTextSupplier = supplier;
-    }
-
-    /**
-     * Checks if the Run Manager window is currently open.
-     */
-    public static boolean isWindowOpen() {
-        return instance != null && instance.isVisible();
     }
 
     private void setupWindow(JFrame parentFrame) {

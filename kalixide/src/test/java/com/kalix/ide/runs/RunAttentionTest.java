@@ -63,13 +63,23 @@ class RunAttentionTest {
     void markAllSeenClearsEveryEndedRunAndLeavesThoseGoing() {
         Run done = launch();
         engine.events(done).done(List.of());
-        Run stopped = launch();
-        engine.events(stopped).stopped();
+        Run failed = launch();
+        engine.events(failed).failed("it failed");
         Run going = launch();
+        assertEquals(List.of(going, failed, done), attention.wantingAttention());
 
         attention.markAllSeen();
 
         assertEquals(List.of(going), attention.wantingAttention());
+    }
+
+    @Test
+    void aRunTheModellerStoppedIsNotNews() {
+        Run run = launch();
+        engine.events(run).running();
+        engine.events(run).stopped();
+
+        assertFalse(attention.wantsAttention(run));
     }
 
     @Test

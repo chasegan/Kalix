@@ -55,12 +55,41 @@ class RunStripTest {
     }
 
     @Test
-    void theStripShowsOnlyTheNewestRuns() {
+    void endedRunsBeyondTheCapLoseTheirRingsOldestFirst() {
+        List<Run> launched = new ArrayList<>();
+        for (int i = 0; i < RunStrip.MAX_RINGS + 2; i++) {
+            Run run = launch();
+            engine.events(run).done(List.of());
+            launched.add(run);
+        }
+
+        assertEquals(launched.subList(2, launched.size()), strip.shownRuns());
+    }
+
+    @Test
+    void aRunThatIsGoingKeepsItsRingHoweverManyRunsEndAfterIt() {
+        Run longRun = launch();
+        List<Run> quick = new ArrayList<>();
+        for (int i = 0; i < RunStrip.MAX_RINGS + 2; i++) {
+            Run run = launch();
+            engine.events(run).done(List.of());
+            quick.add(run);
+        }
+
+        List<Run> shown = strip.shownRuns();
+        assertEquals(RunStrip.MAX_RINGS, shown.size());
+        assertEquals(longRun, shown.get(0), "the long run is still on the left");
+        assertEquals(quick.subList(quick.size() - (RunStrip.MAX_RINGS - 1), quick.size()),
+            shown.subList(1, shown.size()));
+    }
+
+    @Test
+    void everyRunThatIsGoingHasARingEvenPastTheCap() {
         List<Run> launched = new ArrayList<>();
         for (int i = 0; i < RunStrip.MAX_RINGS + 2; i++) {
             launched.add(launch());
         }
 
-        assertEquals(launched.subList(2, launched.size()), strip.shownRuns());
+        assertEquals(launched, strip.shownRuns());
     }
 }

@@ -1838,11 +1838,13 @@ public class KalixIDE extends JFrame implements MenuBarBuilder.MenuBarCallbacks 
             statusReporter);
     }
 
-    /** Brings the Run Manager forward with {@code run} selected. */
+    /**
+     * Brings the Run Manager forward with {@code run} selected. The window becoming active
+     * is what counts as looking at the runs, so nothing is marked here.
+     */
     private void revealRun(Run run) {
         showRunManager();
         RunManager.selectRun(run);
-        runAttention.markSeen(run);
     }
 
     @Override
@@ -1895,12 +1897,9 @@ public class KalixIDE extends JFrame implements MenuBarBuilder.MenuBarCallbacks 
         // Everything the run needs is captured now, so a later tab switch cannot change it.
         Run run = runRegistry.launch(new RunRequest(
             ModelOrigin.of(activeDoc), modelText, fileOperations.getCurrentWorkingDirectory()));
+        // Run starts a run and does nothing else: no window opens, comes forward or takes
+        // the keyboard. The run's ring in the status bar is the feedback and the way in.
         updateStatus("Started " + run.name());
-
-        // Automatically open Run Manager if not already open
-        if (!RunManager.isWindowOpen()) {
-            showRunManager();
-        }
     }
     
     @Override

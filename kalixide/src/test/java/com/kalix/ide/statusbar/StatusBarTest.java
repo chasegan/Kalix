@@ -48,11 +48,11 @@ class StatusBarTest {
     }
 
     @Test
-    void theMessageIsShownAndTheRightHandComponentsAreHeld() {
+    void theMessageIsShownAndTheRightHandComponentsAreHeld() throws Exception {
         JLabel ring = new JLabel("ring");
         StatusBar bar = new StatusBar(() -> { }, () -> { }, ring);
 
-        bar.setMessage("Started Run_1");
+        show(bar, "Started Run_1");
 
         List<JLabel> labels = all(bar, JLabel.class);
         assertTrue(labels.stream().anyMatch(label -> "Started Run_1".equals(label.getText())));
@@ -60,11 +60,11 @@ class StatusBarTest {
     }
 
     @Test
-    void aMessageTooLongForTheBarGivesWayToTheRightHandEnd() {
+    void aMessageTooLongForTheBarGivesWayToTheRightHandEnd() throws Exception {
         JLabel ring = new JLabel("ring");
         StatusBar bar = new StatusBar(() -> { }, () -> { }, ring);
         String longMessage = "Run_3 failed: " + "a very long reason ".repeat(40);
-        bar.setMessage(longMessage);
+        show(bar, longMessage);
         bar.setErrorCount(1);
 
         bar.setSize(500, 28);
@@ -79,6 +79,12 @@ class StatusBarTest {
         Rectangle messageBounds = SwingUtilities.convertRectangle(message.getParent(), message.getBounds(), bar);
         assertTrue(messageBounds.x + messageBounds.width <= ringBounds.x, "the message stops short of it");
         assertEquals(longMessage, message.getToolTipText(), "and is given in full by its tooltip");
+    }
+
+    /** Sets the message from this thread, as the engine's threads do, and waits for it to show. */
+    private static void show(StatusBar bar, String message) throws Exception {
+        bar.setMessage(message);
+        SwingUtilities.invokeAndWait(() -> { });
     }
 
     private static void layOut(Container container) {

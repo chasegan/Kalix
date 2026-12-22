@@ -231,7 +231,7 @@ The Run Manager lists runs and loaded datasets and plots their time series.
 
 ### Runs in the status bar
 
-Each run you start gets a ring at the right-hand end of the main window's status bar. You can start a second run while the first is still going, and each has its own ring.
+Each run you start gets a ring at the right-hand end of the main window's status bar. You can start a second run while the first is still going, and each has its own ring. Starting a run opens no window and leaves the keyboard in the editor.
 
 - The ring fills clockwise as the simulation progresses.
 - A finished run shows a full green ring with a tick.
@@ -246,7 +246,9 @@ Right-click a ring for its menu:
 - **Stop** stops the run. The results up to that point stay available.
 - **Remove** ends the run and removes it from the Run Manager.
 
-The ring of a finished run stays until you have looked at the run. Clicking the ring, opening the run list or bringing the Run Manager forward counts as looking. Using the ring's menu does not.
+The ring of a finished or failed run stays until you next look at the runs. Bringing the Run Manager forward or opening the run list counts as looking, and clears every such ring. Using a ring's menu does not count. A run you stop yourself leaves no ring.
+
+A run that is still going always has its ring. Finished runs share the rest of six places, and the oldest finished ring goes first.
 
 The button beside the rings opens the run list, which holds every run the Run Manager holds, newest first. The number on the button is the count of runs still going. Each row has **Stop** and **Remove** buttons, and clicking a row opens the Run Manager with that run selected. A long model name is cut short in the list.
 
