@@ -166,9 +166,7 @@ final class RunListPanel extends JPanel implements Scrollable {
             add(text, BorderLayout.CENTER);
 
             stop.addActionListener(e -> actions.stop(run));
-            stop.getAccessibleContext().setAccessibleName("Stop " + run.name());
             remove.addActionListener(e -> onRemove.accept(run));
-            remove.getAccessibleContext().setAccessibleName("Remove " + run.name());
             JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
             buttons.setOpaque(false);
             buttons.add(stop);
@@ -208,6 +206,9 @@ final class RunListPanel extends JPanel implements Scrollable {
             name.setText(run.name());
             summary.setText(RunDescriptions.summary(run, modelLabel.apply(run), clock.instant()));
             stop.setEnabled(actions.canStop(run)); // greyed for a run that has ended
+            // Named for the run, which may have been renamed since the row was made.
+            stop.getAccessibleContext().setAccessibleName("Stop " + run.name());
+            remove.getAccessibleContext().setAccessibleName("Remove " + run.name());
         }
 
         String summaryText() {

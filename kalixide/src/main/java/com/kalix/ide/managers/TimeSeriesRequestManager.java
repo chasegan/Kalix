@@ -41,7 +41,9 @@ import java.util.concurrent.LinkedBlockingQueue;
  * <h2>Cache Lifetime</h2>
  * A run has its own session and its results do not change (ADR-0037 §3), so an entry
  * stays good for as long as the run is held. {@link #clearCacheForSession} drops a
- * session's entries when its run is removed.
+ * session's entries when its run is removed. The one way round this is the Session
+ * Manager window, a developer tool, where a command typed to a run's session can change
+ * its results under the cache.
  *
  * <h2>Two-Level Cache</h2>
  * <ul>
@@ -54,7 +56,7 @@ import java.util.concurrent.LinkedBlockingQueue;
  *   <li>Call {@link #requestTimeSeries} - returns CompletableFuture</li>
  *   <li>On completion, callback receives TimeSeriesData</li>
  *   <li>Data is automatically cached for future requests</li>
- *   <li>Call {@link #clearCacheForSession} when run completes to invalidate</li>
+ *   <li>Call {@link #clearCacheForSession} when the run is removed</li>
  * </ol>
  *
  * @see com.kalix.ide.windows.LastRunTracker

@@ -1842,10 +1842,7 @@ public class KalixIDE extends JFrame implements MenuBarBuilder.MenuBarCallbacks 
         runManager.show();
     }
 
-    /**
-     * Brings the Run Manager forward with {@code run} selected. The window becoming active
-     * is what counts as looking at the runs, so nothing is marked here.
-     */
+    /** Brings the Run Manager forward with {@code run} selected, which is looking at the runs. */
     private void revealRun(Run run) {
         runManager.reveal(run);
     }

@@ -39,8 +39,9 @@ public class RunModelProgram extends AbstractSessionProgram {
     // no task is refused), so it is kept and honoured at the next point it can be.
     private boolean stopRequested;
     private boolean simulationBusy;
-    // A stp has been sent and the engine has not yet answered it.
-    private boolean stopUnanswered;
+    // A stp has been sent and the engine has not yet answered it. Volatile: isActive
+    // reads it from the session's reader threads without the monitor.
+    private volatile boolean stopUnanswered;
 
     /**
      * Creates a new Run Model program instance.
@@ -105,13 +106,19 @@ public class RunModelProgram extends AbstractSessionProgram {
         if (msgType == null) {
             return false;
         }
-        // A stp that crosses the simulation's own result finds no task and is refused
-        // with an err that names no command. It is this program's to take: the run has
-        // already ended as it should, and the refusal is not an error to show.
+        // The engine answers a stp it cannot act on with an err that names no command.
         if (stopUnanswered && msgType == JsonStdioTypes.SystemMessageType.ERROR
                 && message.getCommand() == null) {
             stopUnanswered = false;
-            return true;
+            if (isCompleted()) {
+                // The stp crossed the simulation's own result and found no task. The run
+                // has ended as it should, and the refusal is not an error to show.
+                return true;
+            }
+            // The engine could not stop a simulation that is still running. The modeller
+            // is shown why, and may ask again.
+            stopRequested = false;
+            return false;
         }
         if (answersAnotherCommand(message)) {
             return false;
@@ -372,9 +379,14 @@ public class RunModelProgram extends AbstractSessionProgram {
         return cleaned.isEmpty() ? errorMsg : cleaned;
     }
     
+    /**
+     * Whether the session manager should still offer this program the session's
+     * messages: until the run has ended, and after that until the engine has answered a
+     * stp that was on its way when the run ended.
+     */
     @Override
     public boolean isActive() {
-        return !isCompleted();
+        return !isCompleted() || stopUnanswered;
     }
 
     @Override

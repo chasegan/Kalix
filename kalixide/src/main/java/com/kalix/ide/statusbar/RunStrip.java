@@ -98,7 +98,6 @@ public final class RunStrip extends JPanel {
             this.run = run;
             this.icon = new RunRingIcon(run, RING_SIZE);
             setPreferredSize(new Dimension(RING_CELL, RING_CELL));
-            getAccessibleContext().setAccessibleName(run.name());
             setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
             setToolTipText(""); // registers for tooltips; the text is made when one is shown
             // A Ctrl+click on macOS opens the menu and is not a click on the ring.
@@ -116,6 +115,8 @@ public final class RunStrip extends JPanel {
 
         @Override
         protected void paintComponent(Graphics g) {
+            // Named for the run as it is now: a rename does not rebuild the rings.
+            getAccessibleContext().setAccessibleName(run.name() + ", " + RunDescriptions.state(run));
             icon.paintIcon(this, g, (getWidth() - RING_SIZE) / 2, (getHeight() - RING_SIZE) / 2);
         }
     }

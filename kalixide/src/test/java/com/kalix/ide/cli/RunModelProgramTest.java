@@ -110,22 +110,45 @@ class RunModelProgramTest {
         assertEquals(0, sessions.stopsSent);
     }
 
+    private boolean offer(String json) throws Exception {
+        // The session manager offers a message only to a program that is still active.
+        return program.isActive()
+            && program.handleMessage(MAPPER.readValue(json, JsonMessage.SystemMessage.class));
+    }
+
     @Test
     void aStopThatCrossesTheResultIsRefusedByTheEngineAndTakenHere() throws Exception {
         startAndLoad();
         receive(READY);
         receive(BUSY);
         program.requestStop();
-        // The simulation had already finished: its result arrives, then the refusal.
+        // The simulation had already finished: the engine sends its result, says it is
+        // ready, and only then reads the stp and refuses it.
         receive("{\"m\":\"res\",\"cmd\":\"run_simulation\",\"ok\":true,\"r\":{\"ts\":{\"outputs\":[]}}}");
-        boolean taken = program.handleMessage(
-            MAPPER.readValue("{\"m\":\"err\",\"msg\":\"No task is running\"}", JsonMessage.SystemMessage.class));
+        assertTrue(program.isCompleted());
+        assertFalse(offer(READY), "the ready is the session manager's");
 
-        assertTrue(taken, "so it is not shown as an error");
+        assertTrue(offer("{\"m\":\"err\",\"msg\":\"No task is running\"}"),
+            "the refusal still reaches the program, so it is not shown as an error");
+
         assertEquals("done []", listener.reports.get(listener.reports.size() - 1));
-        assertFalse(program.handleMessage(
-            MAPPER.readValue("{\"m\":\"err\",\"msg\":\"No task is running\"}", JsonMessage.SystemMessage.class)),
-            "one refusal for one stop");
+        assertFalse(program.isActive(), "and with the stop answered the program is finished with");
+        assertFalse(offer("{\"m\":\"err\",\"msg\":\"No task is running\"}"), "one refusal for one stop");
+    }
+
+    @Test
+    void aStopTheEngineCannotActOnIsShownAndCanBeAskedAgain() throws Exception {
+        startAndLoad();
+        receive(READY);
+        receive(BUSY);
+        program.requestStop();
+
+        assertFalse(offer("{\"m\":\"err\",\"msg\":\"Cannot stop: Task is not interruptible\"}"),
+            "the simulation is still running, so the modeller is shown why");
+        assertEquals(List.of("loading", "running"), listener.reports);
+
+        program.requestStop();
+        assertEquals(2, sessions.stopsSent, "a second Stop is sent");
     }
 
     @Test

@@ -97,7 +97,8 @@ public abstract class AbstractSessionProgram {
      * failing or rejecting, so a fetch ({@code get_result}) rejected while the run is
      * busy is the fetch's failure, and a Stop that lands while the engine is idle
      * ("No task is running", naming nothing) is nobody's; neither must fail the run.
-     * Such an error still falls through to the status bar.
+     * Such an error falls through to the status bar, unless the program takes it for
+     * another reason, as {@link RunModelProgram} takes the refusal of a stp it sent.
      */
     protected boolean answersAnotherCommand(JsonMessage.SystemMessage message) {
         String command = message.getCommand();
