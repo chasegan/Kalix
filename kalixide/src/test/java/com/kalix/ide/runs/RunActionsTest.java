@@ -33,8 +33,7 @@ class RunActionsTest {
 
         actions.remove(null, run);
 
-        assertEquals(List.of("Remove Run_1?\n\nIts results are discarded and its engine is closed."),
-            prompts.asked);
+        assertEquals(List.of("Remove Run_1 and discard its results?"), prompts.asked);
         assertTrue(registry.runs().isEmpty());
         assertEquals(List.of(run.id()), engine.disposed);
         assertEquals(List.of("Removed run: Run_1"), status);
@@ -46,7 +45,7 @@ class RunActionsTest {
 
         actions.remove(null, run);
 
-        assertTrue(prompts.asked.get(0).startsWith("Stop and remove Run_1?"), prompts.asked.get(0));
+        assertEquals(List.of("Stop and remove Run_1?"), prompts.asked);
         assertEquals(List.of("Stopped and removed run: Run_1"), status);
     }
 

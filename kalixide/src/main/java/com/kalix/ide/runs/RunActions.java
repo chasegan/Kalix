@@ -51,8 +51,9 @@ public final class RunActions {
     public void remove(Component parent, Run run) {
         boolean going = !run.state().isFinal();
         // Says what is lost: removing a run is how its engine's memory is given back.
-        String message = (going ? "Stop and remove " : "Remove ") + run.name() + "?\n\n"
-            + "Its results are discarded and its engine is closed.";
+        String message = going
+            ? "Stop and remove " + run.name() + "?"
+            : "Remove " + run.name() + " and discard its results?";
         if (prompts.confirm(parent, message, "Remove Run")) {
             report(parent, registry.remove(run),
                 (going ? "Stopped and removed run: " : "Removed run: ") + run.name());
