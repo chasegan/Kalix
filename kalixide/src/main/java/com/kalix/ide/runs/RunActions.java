@@ -43,13 +43,16 @@ public final class RunActions {
         registry.stop(run);
     }
 
-    /** Removes {@code run} once the modeller confirms. A run still going is ended first. */
+    /**
+     * Removes {@code run} once the modeller confirms. The run's engine process is ended,
+     * which frees its results, and the run leaves every view. A run still going is ended
+     * the same way.
+     */
     public void remove(Component parent, Run run) {
         boolean going = !run.state().isFinal();
-        String message = going
-            ? "Are you sure you want to stop and remove " + run.name() + "?\n\n"
-                + "This will end the run and remove it from the list."
-            : "Are you sure you want to remove " + run.name() + " from the list?";
+        // Says what is lost: removing a run is how its engine's memory is given back.
+        String message = (going ? "Stop and remove " : "Remove ") + run.name() + "?\n\n"
+            + "Its results are discarded and its engine is closed.";
         if (DialogUtils.showConfirmation(parent, message, "Remove Run")) {
             report(parent, registry.remove(run),
                 (going ? "Stopped and removed run: " : "Removed run: ") + run.name());

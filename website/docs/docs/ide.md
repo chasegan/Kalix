@@ -244,13 +244,13 @@ Right-click a ring for its menu:
 
 - **Copy error message** copies a failed run's error to the clipboard.
 - **Stop** stops the run. The results up to that point stay available.
-- **Remove** ends the run and removes it from the Run Manager.
+- **Remove** closes the run's engine, discards its results and removes it from the Run Manager. Removing a run frees the memory its results held.
 
 The ring of a finished or failed run stays until you next look at the runs. Bringing the Run Manager forward or opening the run list counts as looking, and clears every such ring. Using a ring's menu does not count. A run you stop yourself leaves no ring.
 
 A run that is still going always has its ring. Finished runs share the rest of six places, and the oldest finished ring goes first.
 
-The button beside the rings opens the run list, which holds every run the Run Manager holds, newest first. The number on the button is the count of runs still going. Each row has **Stop** and **Remove** buttons, and clicking a row opens the Run Manager with that run selected. A long model name is cut short in the list.
+The button beside the rings opens the run list, which holds every run the Run Manager holds, newest first. The number on the button is the count of runs still going. Each row has **Stop** and **Remove** buttons, and clicking a row opens the Run Manager with that run selected. Right-click a row for the same menu as its ring. A long model name is cut short in the list. Click the button again to close the list.
 
 A status message too long for the status bar is cut short so that the rings stay visible. Hover over the message to read all of it.
 
