@@ -35,6 +35,9 @@ public class OptimisationProgram extends AbstractSessionProgram {
     private volatile ProgramState currentState = ProgramState.WAITING_FOR_INITIAL_READY;
     private volatile String modelIni;
 
+    private final StatusReporter statusUpdater;
+    private final Consumer<ProgressParser.ProgressInfo> progressCallback;
+
     /**
      * Creates a new Optimisation program instance.
      *
@@ -50,7 +53,9 @@ public class OptimisationProgram extends AbstractSessionProgram {
                                Consumer<ProgressParser.ProgressInfo> progressCallback,
                                Consumer<java.util.List<String>> parametersCallback,
                                Consumer<String> resultCallback) {
-        super(sessionKey, sessionManager, statusUpdater, progressCallback);
+        super(sessionKey, sessionManager);
+        this.statusUpdater = statusUpdater;
+        this.progressCallback = progressCallback;
         this.parametersCallback = parametersCallback;
         this.resultCallback = resultCallback;
     }
@@ -414,6 +419,46 @@ public class OptimisationProgram extends AbstractSessionProgram {
 
             default:
                 return false;
+        }
+    }
+
+    /**
+     * Sends a command to the session, reporting the outcome of the send.
+     *
+     * @param commandName the command's name
+     * @param parameters the command's parameters
+     * @param successMessage message to show on successful send
+     * @param errorMessage message to show on error
+     */
+    private void sendCommand(String commandName, Map<String, Object> parameters,
+                             String successMessage, String errorMessage) {
+        send(commandName, parameters)
+            .thenRun(() -> {
+                if (successMessage != null) {
+                    statusUpdater.accept(successMessage);
+                }
+            })
+            .exceptionally(throwable -> {
+                if (errorMessage != null) {
+                    statusUpdater.error(errorMessage + ": " + throwable.getMessage());
+                }
+                return null;
+            });
+    }
+
+    /**
+     * Passes a progress message to the progress callback.
+     *
+     * @param message the progress message
+     * @param commandName the command name for context
+     */
+    private void handleProgressUpdate(JsonMessage.SystemMessage message, String commandName) {
+        if (message.getCurrent() != null && message.getTotal() != null && progressCallback != null) {
+            double percentage = JsonMessage.ProgressHelper.calculatePercentage(message);
+            String task = message.getTaskType() != null ? message.getTaskType() : "Processing";
+            ProgressParser.ProgressInfo progressInfo =
+                ProgressParser.createFromJson(percentage, task, commandName);
+            progressCallback.accept(progressInfo);
         }
     }
 }

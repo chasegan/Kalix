@@ -10,8 +10,9 @@ import java.util.Map;
  * Drives one model run on a session: waits for the engine's first {@code rdy}, sends
  * {@code load_model_string}, waits for its result and the next {@code rdy}, sends
  * {@code run_simulation}, and follows it to its result. Every transition is reported to
- * a {@link RunProgramListener} (ADR-0037 §5); nothing reads this program's state to learn
- * how the run is going.
+ * a {@link RunProgramListener} (ADR-0037 §5), and that is how a run's state is known.
+ * {@link #getStateDescription} is the step of the protocol this program is at, which the
+ * session window shows beside the session's own state; it is not the run's state.
  */
 public class RunModelProgram extends AbstractSessionProgram {
 
@@ -38,6 +39,8 @@ public class RunModelProgram extends AbstractSessionProgram {
     // no task is refused), so it is kept and honoured at the next point it can be.
     private boolean stopRequested;
     private boolean simulationBusy;
+    // A stp has been sent and the engine has not yet answered it.
+    private boolean stopUnanswered;
 
     /**
      * Creates a new Run Model program instance.
@@ -48,7 +51,7 @@ public class RunModelProgram extends AbstractSessionProgram {
      */
     public RunModelProgram(String sessionKey, SessionManager sessionManager,
                            RunProgramListener listener) {
-        super(sessionKey, sessionManager, null, null);
+        super(sessionKey, sessionManager);
         this.listener = listener;
     }
 
@@ -83,6 +86,7 @@ public class RunModelProgram extends AbstractSessionProgram {
     }
 
     private void sendStop() {
+        stopUnanswered = true;
         sessionManager.stopSession(sessionKey, "User requested stop")
             .exceptionally(throwable -> {
                 fail("Failed to stop the run: " + throwable.getMessage());
@@ -98,7 +102,18 @@ public class RunModelProgram extends AbstractSessionProgram {
     @Override
     public synchronized boolean handleMessage(JsonMessage.SystemMessage message) {
         JsonStdioTypes.SystemMessageType msgType = message.systemMessageType();
-        if (msgType == null || answersAnotherCommand(message)) {
+        if (msgType == null) {
+            return false;
+        }
+        // A stp that crosses the simulation's own result finds no task and is refused
+        // with an err that names no command. It is this program's to take: the run has
+        // already ended as it should, and the refusal is not an error to show.
+        if (stopUnanswered && msgType == JsonStdioTypes.SystemMessageType.ERROR
+                && message.getCommand() == null) {
+            stopUnanswered = false;
+            return true;
+        }
+        if (answersAnotherCommand(message)) {
             return false;
         }
 
@@ -203,7 +218,8 @@ public class RunModelProgram extends AbstractSessionProgram {
             case READY:
                 if (stopRequested) {
                     stop();
-                    return true;
+                    // Left for the session manager, which marks the session ready.
+                    return false;
                 }
                 currentState = ProgramState.SIMULATION_RUNNING;
                 listener.running();
@@ -255,6 +271,7 @@ public class RunModelProgram extends AbstractSessionProgram {
                 return true;
 
             case STOPPED:
+                stopUnanswered = false;
                 stop();
                 return true;
 

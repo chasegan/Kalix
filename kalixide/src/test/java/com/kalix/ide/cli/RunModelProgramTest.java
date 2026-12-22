@@ -109,4 +109,35 @@ class RunModelProgramTest {
         assertEquals("failed bad model", listener.reports.get(listener.reports.size() - 1));
         assertEquals(0, sessions.stopsSent);
     }
+
+    @Test
+    void aStopThatCrossesTheResultIsRefusedByTheEngineAndTakenHere() throws Exception {
+        startAndLoad();
+        receive(READY);
+        receive(BUSY);
+        program.requestStop();
+        // The simulation had already finished: its result arrives, then the refusal.
+        receive("{\"m\":\"res\",\"cmd\":\"run_simulation\",\"ok\":true,\"r\":{\"ts\":{\"outputs\":[]}}}");
+        boolean taken = program.handleMessage(
+            MAPPER.readValue("{\"m\":\"err\",\"msg\":\"No task is running\"}", JsonMessage.SystemMessage.class));
+
+        assertTrue(taken, "so it is not shown as an error");
+        assertEquals("done []", listener.reports.get(listener.reports.size() - 1));
+        assertFalse(program.handleMessage(
+            MAPPER.readValue("{\"m\":\"err\",\"msg\":\"No task is running\"}", JsonMessage.SystemMessage.class)),
+            "one refusal for one stop");
+    }
+
+    @Test
+    void theReadyThatEndsAStoppedLoadIsLeftForTheSession() throws Exception {
+        program.start("[model]");
+        program.onSessionReady();
+        program.requestStop();
+        receive(LOADED);
+
+        boolean taken = program.handleMessage(MAPPER.readValue(READY, JsonMessage.SystemMessage.class));
+
+        assertFalse(taken, "the session manager marks the session ready");
+        assertEquals(List.of("loading", "stopped"), listener.reports);
+    }
 }
