@@ -72,7 +72,7 @@ import com.kalix.ide.runs.SessionRunEngine;
 import com.kalix.ide.statusbar.RunListButton;
 import com.kalix.ide.statusbar.RunStrip;
 import com.kalix.ide.statusbar.StatusBar;
-import com.kalix.ide.windows.RunManager;
+import com.kalix.ide.windows.RunManagerPresenter;
 import com.kalix.ide.windows.OptimisationWindow;
 import com.kalix.ide.windows.SessionManagerWindow;
 import com.kalix.ide.windows.MinimalEditorWindow;
@@ -166,6 +166,7 @@ public class KalixIDE extends JFrame implements MenuBarBuilder.MenuBarCallbacks 
     private RunRegistry runRegistry;
     private RunAttention runAttention;
     private RunActions runActions;
+    private RunManagerPresenter runManager;
     private JToolBar toolBar;
 
     // Errors shown to the user are also kept in a per-session log, opened from the status bar
@@ -392,7 +393,7 @@ public class KalixIDE extends JFrame implements MenuBarBuilder.MenuBarCallbacks 
             Clock.systemDefaultZone());
         runRegistry.addListener(new RunStatusMessages(statusReporter));
         // A run that ends while the Run Manager is the active window has been seen.
-        runAttention = new RunAttention(runRegistry, RunManager::isWindowActive);
+        runAttention = new RunAttention(runRegistry, () -> runManager != null && runManager.isActive());
         runActions = new RunActions(runRegistry, statusReporter, this::revealRun);
 
         // The status bar: a ring for each run that wants attention, and the list of all runs.
@@ -413,12 +414,11 @@ public class KalixIDE extends JFrame implements MenuBarBuilder.MenuBarCallbacks 
             "kalixcli-session-shutdown"));
 
         // Suppliers for auxiliary windows always reflect the active document.
-        RunManager.setBaseDirectorySupplier(fileOperations::getCurrentWorkingDirectory);
-        RunManager.setEditorTextSupplier(() -> {
-            // Only model documents are runnable; a text tab supplies nothing.
-            KalixDocument doc = documentManager.getActiveDocument();
-            return doc != null && doc.isModel() ? doc.getText() : null;
-        });
+        runManager = new RunManagerPresenter(this, stdioTaskManager, runRegistry, runActions,
+            runAttention, statusReporter,
+            // Save dialogs start in the active document's folder.
+            fileOperations::getCurrentWorkingDirectory,
+            run -> run.origin().now(workspace.openModels(), workspace.projectRoot()));
         MinimalEditorWindow.setBaseDirectorySupplier(fileOperations::getCurrentWorkingDirectory);
 
         // React to active-document changes: re-point cached views, title, watcher, status.
@@ -1834,8 +1834,7 @@ public class KalixIDE extends JFrame implements MenuBarBuilder.MenuBarCallbacks 
 
     @Override
     public void showRunManager() {
-        RunManager.showRunManager(this, stdioTaskManager, runRegistry, runActions, runAttention,
-            statusReporter);
+        runManager.show();
     }
 
     /**
@@ -1843,8 +1842,7 @@ public class KalixIDE extends JFrame implements MenuBarBuilder.MenuBarCallbacks 
      * is what counts as looking at the runs, so nothing is marked here.
      */
     private void revealRun(Run run) {
-        showRunManager();
-        RunManager.selectRun(run);
+        runManager.reveal(run);
     }
 
     @Override

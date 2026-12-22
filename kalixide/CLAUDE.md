@@ -146,7 +146,9 @@ Key files: `ProjectFolder.java`, `ProjectTreePanel.java`, `NoFolderPanel.java`
 - Views are `RunListener`s on the registry, and its events arrive on the EDT. The Run Manager's tree (`RunTreeController`) is one. A view does not discover runs or keep a copy of a name or a state.
 - The registry is EDT-confined. Engine reports cross to it through the executor it was built with. A report for a run that has ended or been removed is dropped, so nothing else guards against a late one.
 - Rename, stop and remove go through the registry. Remove works in any state and ends the engine by `SessionManager.disposeSession`.
-- "Last run" is the done run launched most recently (`RunRegistry.lastDone`). The node under "Last run" holds a `LastRunAlias`; `LastRunAlias.runBehind` gives the run for either kind of node.
+- "Last run" is the done run launched most recently. `RunRegistry.lastDone` is the one place that rule is written, and `LastRunTracker` is told which run it is. The node under "Last run" holds a `LastRunAlias`; `LastRunAlias.runBehind` gives the run for either kind of node.
+- `windows/RunManagerPresenter` is the main window's handle on the Run Manager window. It builds the window when first asked and keeps it. The window has no static entry points; give it what it needs through the presenter's constructor.
+- A run records the model it came from as a `document/ModelOrigin`. `ModelOrigin.now` gives that model as it is now, which is what "Show model changes" compares a run with.
 - A test builds a run in a given state with `TestRuns.inState`, and ids with `TestRunIds.of`.
 - The Optimiser does not use the registry yet. It keeps `SessionTreeBookkeeping` until it does.
 - `runs/RunAttention` owns which ended runs the modeller has yet to look at. It is view state, so it is not on the run (ADR-0037 §7). It tells its listeners after every change to a run or to what is seen, so a view of the runs wanting attention listens to it alone and not to the registry as well.

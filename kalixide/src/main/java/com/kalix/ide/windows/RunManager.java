@@ -27,6 +27,7 @@ import com.kalix.ide.managers.TreeFilterManager;
 import com.kalix.ide.flowviz.style.PaletteSeriesStyleResolver;
 import com.kalix.ide.flowviz.style.PlotPaletteManager;
 import com.kalix.ide.flowviz.style.SeriesSlotManager;
+import com.kalix.ide.document.ModelSnapshot;
 import com.kalix.ide.runs.Run;
 import com.kalix.ide.runs.RunActions;
 import com.kalix.ide.runs.RunAttention;
@@ -56,11 +57,13 @@ import javax.swing.tree.TreePath;
 import javax.swing.tree.TreeSelectionModel;
 import java.awt.BorderLayout;
 import java.awt.Point;
-import java.awt.Frame;
 import java.awt.event.MouseEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.io.File;
+import java.util.Optional;
+import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -142,9 +145,8 @@ public class RunManager extends JFrame {
     private final RunActions runActions;
     private final StatusReporter statusUpdater;
     private final TimeSeriesRequestManager timeSeriesRequestManager;
-    private static RunManager instance;
-    private static java.util.function.Supplier<java.io.File> baseDirectorySupplier;
-    private static java.util.function.Supplier<String> editorTextSupplier;
+    private final Supplier<File> baseDirectorySupplier;
+    private final Function<Run, Optional<ModelSnapshot>> modelNow;
 
     // === DATA SOURCE TREE (left-top) ===
     // Shows: Last run, Current runs, Run library, Loaded datasets, Derived series
@@ -209,10 +211,13 @@ public class RunManager extends JFrame {
         new DefaultLabelResolver(this::runNameForId, this::derivedLabel);
 
     /**
-     * Private constructor for singleton pattern.
+     * Builds the window. {@link RunManagerPresenter} builds the one the application has.
      */
-    private RunManager(JFrame parentFrame, StdioTaskManager stdioTaskManager, RunRegistry runRegistry,
-                       RunActions runActions, RunAttention runAttention, StatusReporter statusUpdater) {
+    RunManager(JFrame parentFrame, StdioTaskManager stdioTaskManager, RunRegistry runRegistry,
+               RunActions runActions, RunAttention runAttention, StatusReporter statusUpdater,
+               Supplier<File> baseDirectorySupplier, Function<Run, Optional<ModelSnapshot>> modelNow) {
+        this.baseDirectorySupplier = baseDirectorySupplier;
+        this.modelNow = modelNow;
         this.stdioTaskManager = stdioTaskManager;
         this.runRegistry = runRegistry;
         this.runActions = runActions;
@@ -239,54 +244,9 @@ public class RunManager extends JFrame {
         datasetLoaderManager.setupDragAndDrop(this);
     }
 
-    /**
-     * Shows the Run Manager window using singleton pattern.
-     */
-    public static void showRunManager(JFrame parentFrame, StdioTaskManager stdioTaskManager,
-                                      RunRegistry runRegistry, RunActions runActions,
-                                      RunAttention runAttention, StatusReporter statusUpdater) {
-        if (instance == null) {
-            instance = new RunManager(parentFrame, stdioTaskManager, runRegistry, runActions,
-                runAttention, statusUpdater);
-        }
-
-        instance.setVisible(true);
-        // A minimised window is visible but not on screen: toFront alone leaves it there.
-        instance.setExtendedState(instance.getExtendedState() & ~Frame.ICONIFIED);
-        instance.toFront();
-        instance.requestFocus();
-    }
-
-    /** Selects and checks {@code run} in the source tree, if the window has been built. */
-    public static void selectRun(Run run) {
-        if (instance != null) {
-            instance.runTreeController.selectRun(run);
-        }
-    }
-
-    /** Whether the Run Manager is the window the modeller is working in. */
-    public static boolean isWindowActive() {
-        return instance != null && instance.isActive();
-    }
-
-    /**
-     * Sets the base directory supplier for file dialogs.
-     * This should be called to provide the model's directory for saving results.
-     *
-     * @param supplier Supplier that returns the base directory (null if no file is loaded)
-     */
-    public static void setBaseDirectorySupplier(java.util.function.Supplier<java.io.File> supplier) {
-        baseDirectorySupplier = supplier;
-    }
-
-    /**
-     * Sets the editor text supplier for diff operations.
-     * This should be called to provide access to the main editor's text.
-     *
-     * @param supplier Supplier that returns the current editor text (null if no text is loaded)
-     */
-    public static void setEditorTextSupplier(java.util.function.Supplier<String> supplier) {
-        editorTextSupplier = supplier;
+    /** Selects and checks {@code run} in the source tree, so its outputs are listed. */
+    void selectRun(Run run) {
+        runTreeController.selectRun(run);
     }
 
     private void setupWindow(JFrame parentFrame) {
@@ -420,7 +380,7 @@ public class RunManager extends JFrame {
 
             @Override
             public java.io.File baseDirectory() {
-                return baseDirectorySupplier != null ? baseDirectorySupplier.get() : null;
+                return baseDirectorySupplier.get();
             }
 
             @Override
@@ -566,8 +526,8 @@ public class RunManager extends JFrame {
             treeModel,                        // Tree model
             stdioTaskManager,                 // Task manager
             statusUpdater,                    // Status updater
-            () -> baseDirectorySupplier != null ? baseDirectorySupplier.get() : null,  // Base directory supplier
-            () -> editorTextSupplier != null ? editorTextSupplier.get() : null,        // Editor text supplier
+            baseDirectorySupplier,            // Base directory supplier
+            modelNow,                         // A run's model as it is now, for the diff
             runRegistry,                      // Owner of the runs
             runActions,                       // Stop and remove
             this::removeLoadedDataset         // Remove-dataset delegate (pool/cache/tab cleanup)
@@ -739,7 +699,7 @@ public class RunManager extends JFrame {
 
     /** The model's folder, where save dialogs start; {@code null} if no model is open. */
     File baseDirectory() {
-        return baseDirectorySupplier != null ? baseDirectorySupplier.get() : null;
+        return baseDirectorySupplier.get();
     }
 
     /**

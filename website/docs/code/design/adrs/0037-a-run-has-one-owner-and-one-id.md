@@ -132,9 +132,10 @@ during loading. It is recorded as stopped, the simulation is never sent, and
   (§7), and `Run` has no such field. The strip and the run list take it and
   `RunActions` in their constructors. `RunAttentionTest` and `RunStripTest`
   pin when a ring appears and leaves.
-- **Advisory**: §3 and §9 are held by review. The guard in `LastRunTracker`
-  that applies §8 as runs finish has no test of its own. The Run Manager
-  window is still reached through static methods.
+- **Structural**: the "Last" rule of §8 is written once, in
+  `RunRegistry.lastDone`, and the Run Manager asks it. The Run Manager window
+  has no static entry points; `RunManagerPresenter` builds it and holds it.
+- **Advisory**: §3 and §9 are held by review.
 
 ## Links and references
 

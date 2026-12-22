@@ -3,6 +3,7 @@ package com.kalix.ide.managers;
 import com.kalix.ide.components.JCheckboxTree;
 import com.kalix.ide.components.PopupTriggerListener;
 import com.kalix.ide.diff.DiffWindow;
+import com.kalix.ide.document.ModelSnapshot;
 import com.kalix.ide.filedialog.FileDialogFilter;
 import com.kalix.ide.filedialog.KalixFileDialog;
 import com.kalix.ide.io.CompressedCsvFormat;
@@ -32,6 +33,7 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -62,7 +64,8 @@ public class RunContextMenuManager {
     private final StdioTaskManager stdioTaskManager;
     private final StatusReporter statusUpdater;
     private final Supplier<File> baseDirectorySupplier;
-    private final Supplier<String> editorTextSupplier;
+    // A run's model as it is now; empty if it can no longer be read.
+    private final Function<Run, Optional<ModelSnapshot>> modelNow;
 
     // Owns the runs: a rename goes through it, and the tree follows its events.
     private final RunRegistry runRegistry;
@@ -90,7 +93,7 @@ public class RunContextMenuManager {
      * @param stdioTaskManager Task manager for session operations
      * @param statusUpdater Status bar updater
      * @param baseDirectorySupplier Supplier for base directory (file save dialogs)
-     * @param editorTextSupplier Supplier for editor text (diff operations)
+     * @param modelNow A run's model as it is now, for showing what has changed since the run
      * @param runRegistry The owner of the runs
      * @param runActions Stop and remove for a run
      * @param removeDatasetDelegate Delegate that removes a loaded dataset
@@ -103,7 +106,7 @@ public class RunContextMenuManager {
             StdioTaskManager stdioTaskManager,
             StatusReporter statusUpdater,
             Supplier<File> baseDirectorySupplier,
-            Supplier<String> editorTextSupplier,
+            Function<Run, Optional<ModelSnapshot>> modelNow,
             RunRegistry runRegistry,
             RunActions runActions,
             Consumer<DatasetLoaderManager.LoadedDatasetInfo> removeDatasetDelegate) {
@@ -114,7 +117,7 @@ public class RunContextMenuManager {
         this.stdioTaskManager = stdioTaskManager;
         this.statusUpdater = statusUpdater;
         this.baseDirectorySupplier = baseDirectorySupplier;
-        this.editorTextSupplier = editorTextSupplier;
+        this.modelNow = modelNow;
         this.runRegistry = runRegistry;
         this.runActions = runActions;
         this.removeDatasetDelegate = removeDatasetDelegate;
@@ -360,7 +363,7 @@ public class RunContextMenuManager {
         if (newName == null) return; // cancelled
         newName = newName.trim();
 
-        java.util.Optional<String> refusal = runRegistry.rename(run, newName);
+        Optional<String> refusal = runRegistry.rename(run, newName);
         if (refusal.isPresent()) {
             JOptionPane.showMessageDialog(parentFrame, refusal.get(), "Invalid Name",
                 JOptionPane.WARNING_MESSAGE);
@@ -397,37 +400,28 @@ public class RunContextMenuManager {
     }
 
     /**
-     * Opens a diff window comparing the run's model with the main editor's model.
+     * Opens a diff window comparing the run's model with the same model as it is now: the
+     * document the run was launched from, or its file once the document is closed.
      */
     public void diffModel() {
         Run run = selectedRun();
         if (run == null) return;
 
-        String runModelText = run.modelText();
-
-        // Get the reference model text from the main editor
-        if (editorTextSupplier == null) {
-            DialogUtils.showError(
-                parentFrame,
-                "Cannot access main editor text.",
-                "Editor Not Available");
-            return;
-        }
-
-        String referenceModelText = editorTextSupplier.get();
-        if (referenceModelText == null || referenceModelText.isEmpty()) {
+        Optional<ModelSnapshot> now = modelNow.apply(run);
+        if (now.isEmpty()) {
             JOptionPane.showMessageDialog(
                 parentFrame,
-                "No model is loaded in the main editor.",
-                "No Reference Model",
+                "The model " + run.name() + " was run from is closed and has no file to read.",
+                "Model Not Available",
                 JOptionPane.INFORMATION_MESSAGE
             );
             return;
         }
 
-        // Open diff window (run model vs reference model)
-        String title = "Changes: " + run.name() + " vs Reference Model";
-        new DiffWindow(runModelText, referenceModelText, title, "Reference Model", run.name());
+        // Open diff window (run model vs the model now)
+        String label = now.get().label();
+        String title = "Changes: " + run.name() + " vs " + label;
+        new DiffWindow(run.modelText(), now.get().text(), title, label, run.name());
     }
 
     /**
@@ -535,7 +529,7 @@ public class RunContextMenuManager {
 
         // Show save dialog with all engine-supported formats. Matches the plot tab's
         // "Save Data" dialog: CSV (the suggested default) and Pixie (.pxy).
-        java.util.Optional<File> chosen = KalixFileDialog.saveFile(parentFrame)
+        Optional<File> chosen = KalixFileDialog.saveFile(parentFrame)
             .title("Save Results")
             .startIn(baseDirectorySupplier != null ? baseDirectorySupplier.get() : null)
             .suggestedName(baseFilename + ".csv")

@@ -114,7 +114,11 @@ class RunTreeController implements RunListener {
             return; // progress alone
         }
         if (run.state() == RunState.DONE) {
-            lastRunTracker.onRunDone(run);
+            // The registry says which run is Last (ADR-0037 §8). A run that finishes after
+            // a newer one has is not it, and Last stays where it is.
+            runRegistry.lastDone()
+                .filter(last -> !lastRunTracker.isLast(last))
+                .ifPresent(lastRunTracker::rebindLast);
         }
         // A checked run's outputs appear when it finishes.
         if (timeseriesSourceTree.isPathChecked(new TreePath(node.getPath()))) {

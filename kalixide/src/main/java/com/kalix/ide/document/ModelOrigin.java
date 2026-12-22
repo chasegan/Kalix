@@ -1,7 +1,11 @@
 package com.kalix.ide.document;
 
 import java.io.File;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * The model a run was launched from: the open model itself, and the file it had at the
@@ -33,5 +37,30 @@ public record ModelOrigin(OpenModel model, File file) {
             }
         }
         return DocumentLabels.labelForClosed(file);
+    }
+
+    /**
+     * The model as it is now: the open document's text, edits included, or the file's
+     * text once the document is closed. Empty for a closed model that was never saved, or
+     * whose file cannot be read.
+     *
+     * @param open        the models open now
+     * @param projectRoot the open project folder, or {@code null}
+     */
+    public Optional<ModelSnapshot> now(List<? extends OpenModel> open, File projectRoot) {
+        String label = label(open, projectRoot);
+        for (OpenModel candidate : open) {
+            if (candidate == model) {
+                return Optional.of(new ModelSnapshot(label, model.getText()));
+            }
+        }
+        if (file == null) {
+            return Optional.empty();
+        }
+        try {
+            return Optional.of(new ModelSnapshot(label, Files.readString(file.toPath())));
+        } catch (IOException | UncheckedIOException e) {
+            return Optional.empty();
+        }
     }
 }

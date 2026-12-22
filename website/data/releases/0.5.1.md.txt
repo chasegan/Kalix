@@ -35,5 +35,6 @@ pip: "pip install kalix==0.5.1"
     - The model editor highlights both brackets of a pair when the caret is beside one of them. See [Interactions](https://kalix.org/docs/ide/#interactions).
 - Fixes:
     - A stopped run is shown as stopped and is no longer the last run, and a run whose engine exits is shown as failed.
+    - **Show model changes** in the Run Manager compares a run with the model it was run from, not with the active tab.
     - A canonical save no longer adds constants that the model does not declare.
     - An expression that uses `and`, `or` or `not` is refused with a message that gives the Kalix operator.

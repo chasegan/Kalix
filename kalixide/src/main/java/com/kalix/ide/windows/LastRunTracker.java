@@ -26,18 +26,18 @@ import java.util.Set;
  * tree category. Last is the done run that was launched most recently (ADR-0037 §8).
  *
  * <h2>"Last" Run Handling</h2>
- * When a run that takes Last finishes ({@link #onRunDone}):
+ * When Last moves to another run ({@link #rebindLast}):
  * <ol>
  *   <li>Cache is cleared for the session ({@link TimeSeriesRequestManager#clearCacheForSession})</li>
  *   <li>If "Last" was checked, timeseries tree is rebuilt to show new outputs</li>
  *   <li>Plotted "[Last]" series are refreshed with new data ({@link #refreshLastSeries})</li>
  * </ol>
  *
- * <p>{@link RunTreeController} drives this class from the registry's events: it calls
- * {@link #onRunDone} when a run finishes; when the run that IS Last is removed it calls
- * {@link #rebindLast} with the survivor the rule names (Last is a standing subscription
- * to "whichever done run is newest", so removal self-heals), or {@link #clearLast} when
- * no done run survives.</p>
+ * <p>{@link RunTreeController} drives this class from the registry's events. Which run
+ * is Last is the registry's to say ({@code RunRegistry.lastDone}); this class is told. It
+ * is given the new run by {@link #rebindLast} when a run finishes or the run that was
+ * Last is removed (Last is a standing subscription to "whichever done run is newest", so
+ * removal self-heals), and {@link #clearLast} when no done run is left.</p>
  */
 class LastRunTracker {
 
@@ -99,33 +99,20 @@ class LastRunTracker {
         return lastRunGeneration;
     }
 
-    /**
-     * Called by {@link RunTreeController} when a run finishes. The run takes Last only
-     * from a run launched before it, so a slow run that finishes late does not take Last
-     * back from a newer one (ADR-0037 §8).
-     */
-    void onRunDone(Run run) {
-        if (lastRun == null || run.launchNumber() > lastRun.launchNumber()) {
-            updateLastRun(run);
-        }
-    }
-
     /** Whether {@code run} is the run the Last alias currently points at. */
     boolean isLast(Run run) {
         return lastRun == run;
     }
 
     /**
-     * Re-points Last at {@code runnerUp} after the run it referenced was removed —
-     * the self-heal half of the "Last is whichever run is newest" contract. Goes
-     * straight to {@link #updateLastRun} (NOT {@link #onRunDone}, whose launch-order
-     * guard correctly rejects promotions backwards — which is exactly what
-     * healing is): the guarded replace-existing-child path swaps the node, honours
-     * the tab's recorded LastSource, rebuilds the outputs tree, reconciles, and
-     * {@code refreshLastSeries} silently re-points every plotted [Last] series.
+     * Points Last at {@code run}: a newer run that has finished, or, after the run it
+     * referenced was removed, the survivor the rule names. The guarded
+     * replace-existing-child path swaps the node, honours the tab's recorded LastSource,
+     * rebuilds the outputs tree, reconciles, and {@code refreshLastSeries} silently
+     * re-points every plotted [Last] series.
      */
-    void rebindLast(Run runnerUp) {
-        updateLastRun(runnerUp);
+    void rebindLast(Run run) {
+        updateLastRun(run);
     }
 
     /**
