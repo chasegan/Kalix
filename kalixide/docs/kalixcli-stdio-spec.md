@@ -17,8 +17,8 @@ This specification defines the JSON-based communication protocol over STDIO for 
 
 ### 2.2 Communication Flow
 1. Frontend spawns kalixcli process
-2. kalixcli generates a unique session UID and sends ready signal
-3. Frontend receives session UID for reference (logging/debugging)
+2. kalixcli takes the session UID given as `new-session --uid <UID>`, or generates one, and sends ready signal. A UID is 9 random bytes as unpadded base64url (12 characters); kalixcli exits with an error on a `--uid` of any other form
+3. Frontend receives the session UID on every message. KalixIDE supplies the UID, so it identifies a run before the process starts (ADR-0037 §2)
 4. Frontend sends command
 5. kalixcli sends busy signal indicating task has started
 6. kalixcli executes command, sending progress updates while listening for interrupts

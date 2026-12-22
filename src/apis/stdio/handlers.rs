@@ -43,10 +43,16 @@ struct BusyContext {
 /// long-running commands — that is the whole point of the interruptible
 /// protocol. The `Session` (model included) moves to the worker for the
 /// duration of the command and is handed back on completion.
-pub fn run_stdio_session() -> Result<(), StdioError> {
+///
+/// `uid` is the session id the caller supplies, or `None` to generate one.
+/// A uid of the wrong form is refused before anything is written to stdout.
+pub fn run_stdio_session(uid: Option<&str>) -> Result<(), StdioError> {
+    let session = match uid {
+        Some(uid) => Session::with_id(uid)?,
+        None => Session::new(),
+    };
     let transport = Transport::new();
     let registry = CommandRegistry::new();
-    let session = Session::new();
     let session_id = session.id.clone();
 
     // Send initial ready message with return code 0 (success)

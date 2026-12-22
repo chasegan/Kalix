@@ -24,8 +24,11 @@ Starts an interactive JSON-based STDIO session for IDE communication.
 
 **Usage:**
 ```bash
-kalixcli new-session
+kalixcli new-session [--uid <UID>]
 ```
+
+**Options:**
+- `--uid <UID>`: The session uid, in place of a generated one. It must be 12 characters from `A-Z`, `a-z`, `0-9`, `-` and `_`.
 
 **Behavior:**
 - Enters interactive mode using JSON messages over STDIN/STDOUT

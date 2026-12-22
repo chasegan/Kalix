@@ -17,6 +17,9 @@ pub enum SessionState {
     },
 }
 
+/// The length of a session id: 9 random bytes as unpadded base64url.
+pub const SESSION_ID_LENGTH: usize = 12;
+
 pub struct Session {
     pub id: String,
     pub state: Arc<Mutex<SessionState>>,
@@ -60,13 +63,34 @@ impl SessionControl {
 
 impl Session {
     pub fn new() -> Self {
+        Self::from_valid_id(Self::generate_session_id())
+    }
+
+    /// A session with an id the caller supplies (`kalix new-session --uid`),
+    /// so a client can name a session before the process exists. The id must
+    /// have the form of a generated one (per ADR-0037 §2).
+    pub fn with_id(id: &str) -> Result<Self, SessionError> {
+        if !Self::is_valid_session_id(id) {
+            return Err(SessionError::InvalidId(id.to_string()));
+        }
+        Ok(Self::from_valid_id(id.to_string()))
+    }
+
+    fn from_valid_id(id: String) -> Self {
         Self {
-            id: Self::generate_session_id(),
+            id,
             state: Arc::new(Mutex::new(SessionState::Ready)),
             interrupt_flag: Arc::new(AtomicBool::new(false)),
             model: None,
             results: HashMap::new(),
         }
+    }
+
+    /// Whether `id` has the form of a generated id: 12 characters of the
+    /// base64url alphabet, which is 9 bytes unpadded.
+    pub fn is_valid_session_id(id: &str) -> bool {
+        id.len() == SESSION_ID_LENGTH
+            && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
     }
 
     fn generate_session_id() -> String {
@@ -76,7 +100,7 @@ impl Session {
 
         // Encode to base64url and take first 12 characters
         let encoded = general_purpose::URL_SAFE_NO_PAD.encode(&bytes);
-        encoded[..12].to_string()
+        encoded[..SESSION_ID_LENGTH].to_string()
     }
 
     pub fn is_ready(&self) -> bool {
@@ -190,6 +214,9 @@ pub enum SessionError {
     
     #[error("Session lock error")]
     LockError,
+
+    #[error("Invalid session uid '{0}': a uid is 12 characters from A-Z, a-z, 0-9, '-' and '_'")]
+    InvalidId(String),
 }
 
 #[cfg(test)]
@@ -210,6 +237,27 @@ mod tests {
         assert_ne!(session.id, session2.id);
         assert_ne!(session.id, session3.id);
         assert_ne!(session2.id, session3.id);
+    }
+
+    #[test]
+    fn a_supplied_id_of_the_generated_form_is_kept() {
+        let generated = Session::new().id;
+        assert!(Session::is_valid_session_id(&generated));
+
+        let session = Session::with_id("q3Zx-8Lk_a2B").unwrap();
+        assert_eq!(session.id, "q3Zx-8Lk_a2B");
+        assert!(session.is_ready());
+    }
+
+    #[test]
+    fn a_supplied_id_of_another_form_is_refused() {
+        // The last is 12 characters but 13 bytes.
+        for bad in ["", "short", "q3Zx-8Lk_a2Bx", "q3Zx-8Lk_a2=", "q3Zx 8Lk_a2B", "q3Zx/8Lk+a2B", "q3Zx-8Lk_a2é"] {
+            match Session::with_id(bad) {
+                Err(SessionError::InvalidId(id)) => assert_eq!(id, bad),
+                _ => panic!("'{}' was accepted as a session id", bad),
+            }
+        }
     }
 
     #[test]

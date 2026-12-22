@@ -22,8 +22,12 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Commands {
+    /// Open an interactive session over STDIO
     NewSession {
-
+        /// The session uid, in place of a generated one: 12 characters from
+        /// A-Z, a-z, 0-9, '-' and '_'
+        #[arg(long)]
+        uid: Option<String>,
     },
     /// Run performance tests
     Test {
@@ -160,8 +164,8 @@ fn main() {
     let cli = Cli::parse();
 
     match cli.command {
-        Commands::NewSession { } => {
-            if let Err(e) = run_stdio_session() {
+        Commands::NewSession { uid } => {
+            if let Err(e) = run_stdio_session(uid.as_deref()) {
                 eprintln!("Session error: {}", e);
                 std::process::exit(1);
             }

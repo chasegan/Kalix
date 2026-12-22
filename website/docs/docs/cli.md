@@ -31,7 +31,7 @@ title: Commandline
 :   List the series in a Pixie file. See [`kalix list`](#kalix-list).
 
 `new-session`
-:   Open an interactive session, in which the engine communicates both ways over STDIO in a bespoke protocol. Kalix IDE uses these sessions internally.
+:   Open an interactive session, in which the engine communicates both ways over STDIO in a bespoke protocol. Kalix IDE uses these sessions internally. The engine generates a uid for the session. With `--uid <UID>` the session takes the given uid, which must be 12 characters from `A-Z`, `a-z`, `0-9`, `-` and `_`.
 
 `get-api`
 :   Print this commandline API specification as JSON.
@@ -50,6 +50,7 @@ title: Commandline
 $ kalix help
 $ kalix get-api
 $ kalix new-session
+$ kalix new-session --uid q3Zx-8Lk_a2B
 ```
 
 ## kalix simulate

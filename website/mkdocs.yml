@@ -244,6 +244,7 @@ nav:
               - "0034 Let each property accept or refuse nan and inf": code/design/adrs/0034-let-each-property-accept-or-refuse-nan-and-inf.md
               - "0035 A clean lint does not guarantee that the model runs": code/design/adrs/0035-a-clean-lint-does-not-guarantee-a-run.md
               - "0036 A function cannot read its caller's local variables": code/design/adrs/0036-a-function-cannot-read-its-callers-locals.md
+              - "0037 A run has one owner outside any window, and one id from launch": code/design/adrs/0037-a-run-has-one-owner-and-one-id.md
           - Website:
               - code/design/website/index.md
   # Contact (docs/contact.md) runs inside the Material theme but hides both
