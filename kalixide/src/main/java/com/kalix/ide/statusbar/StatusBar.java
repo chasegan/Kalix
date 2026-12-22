@@ -26,13 +26,13 @@ public final class StatusBar extends JPanel {
     private final JLabel message = new JLabel(AppConstants.STATUS_READY);
     // Its text is the error count. Null while the superclass constructor runs updateUI.
     private final JButton errorLogButton;
+    private final JPanel rightEnd = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
 
     /**
      * @param openErrorLog  opens the error log
      * @param clearErrorLog empties the error log
-     * @param right         the components at the right-hand end, left to right
      */
-    public StatusBar(Runnable openErrorLog, Runnable clearErrorLog, JComponent... right) {
+    public StatusBar(Runnable openErrorLog, Runnable clearErrorLog) {
         super(new BorderLayout());
         message.setBorder(BorderFactory.createEmptyBorder(
             AppConstants.STATUS_LABEL_BORDER_V, AppConstants.STATUS_LABEL_BORDER_H,
@@ -62,16 +62,23 @@ public final class StatusBar extends JPanel {
         left.add(message, BorderLayout.CENTER);
         add(left, BorderLayout.CENTER);
 
-        JPanel rightEnd = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
-        for (JComponent component : right) {
-            rightEnd.add(component);
-        }
         JPanel rightCentred = new JPanel(new BorderLayout());
         rightCentred.add(rightEnd, BorderLayout.CENTER);
         rightCentred.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 4));
         add(rightCentred, BorderLayout.EAST);
 
         setBorder(BorderFactory.createLoweredBevelBorder());
+    }
+
+    /**
+     * Adds {@code components} at the right-hand end, left to right. The bar is built
+     * first, so that there is somewhere to report to while the rest is built.
+     */
+    public void addToRight(JComponent... components) {
+        for (JComponent component : components) {
+            rightEnd.add(component);
+        }
+        revalidate();
     }
 
     /** Shows {@code text} as the status message. Safe from any thread. */

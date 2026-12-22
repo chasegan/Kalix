@@ -15,7 +15,6 @@ import com.kalix.ide.runs.RunState;
 import com.kalix.ide.utils.DialogUtils;
 import com.kalix.ide.utils.StatusReporter;
 import com.kalix.ide.utils.TreeRows;
-import com.kalix.ide.windows.LastRunAlias;
 import com.kalix.ide.windows.MinimalEditorWindow;
 import com.kalix.ide.windows.SessionManagerWindow;
 
@@ -345,9 +344,8 @@ public class RunContextMenuManager {
     }
 
     /**
-     * Shows a dialog to rename the selected run. Validation and propagation are owned by
-     * the rename delegate (RunManager); this method handles only the input dialog and
-     * displays any rejection message back to the user.
+     * Shows a dialog to rename the selected run. The registry validates the name and
+     * tells the views; this method handles only the input dialog and shows a refusal.
      */
     public void renameRun() {
         Run run = selectedRun();

@@ -6,6 +6,7 @@ import com.kalix.ide.flowviz.data.LastSeries;
 import com.kalix.ide.flowviz.data.LastSource;
 import com.kalix.ide.flowviz.data.SeriesRef;
 import com.kalix.ide.flowviz.data.TimeSeriesData;
+import com.kalix.ide.managers.LastRunAlias;
 import com.kalix.ide.managers.TimeSeriesRequestManager;
 import com.kalix.ide.runs.Run;
 
@@ -28,7 +29,6 @@ import java.util.Set;
  * <h2>"Last" Run Handling</h2>
  * When Last moves to another run ({@link #rebindLast}):
  * <ol>
- *   <li>Cache is cleared for the session ({@link TimeSeriesRequestManager#clearCacheForSession})</li>
  *   <li>If "Last" was checked, timeseries tree is rebuilt to show new outputs</li>
  *   <li>Plotted "[Last]" series are refreshed with new data ({@link #refreshLastSeries})</li>
  * </ol>
@@ -62,7 +62,7 @@ class LastRunTracker {
     // has changed, the response belongs to a previous Last run and is discarded — the newer
     // updateLastRun() has already issued (or will issue) a fetch for the correct data.
     //
-    // Mutated only on the EDT (updateLastRun is invoked from session-event handlers via
+    // Mutated only on the EDT (updateLastRun is invoked from the registry's events, via
     // SwingUtilities.invokeLater). Marked volatile so future cross-thread reads see the
     // current value; the increment is safe because it has a single writer thread.
     private volatile long lastRunGeneration = 0;
@@ -116,7 +116,7 @@ class LastRunTracker {
     }
 
     /**
-     * Clears the Last state when the removed session was Last and no completed run
+     * Clears the Last state when the removed run was Last and no done run
      * survives, restoring every tab to the default tab's birth state: LastSeries
      * selections and LastSource are deliberately KEPT everywhere (Last identity is
      * generational, not run-bound — the next completion re-lights them via
@@ -272,17 +272,11 @@ class LastRunTracker {
     /**
      * Fetches data for the new Last run into the pool, for every plotted "[Last]" series.
      *
-     * Called by {@link #updateLastRun} when a run completes. This method:
-     * <ol>
-     *   <li>Clears the {@link TimeSeriesRequestManager} cache for this session -
-     *       CRITICAL because cache is keyed by sessionKey which persists across runs</li>
-     *   <li>For each {@link LastSeries} ref selected across all
-     *       tabs, requests fresh data from the new run (sync if cached, async otherwise)
-     *       and writes it into the shared pool.</li>
-     * </ol>
-     *
-     * The cache clear happens unconditionally (even if no "[Last]" series are selected)
-     * so that future selections will fetch fresh data.
+     * Called by {@link #updateLastRun} when Last moves to another run. For each
+     * {@link LastSeries} ref selected across all tabs, it requests the new run's data
+     * (at once if cached, otherwise when the fetch lands) and writes it into the shared
+     * pool. The fetch cache is left alone: a run has its own session and its results do
+     * not change (ADR-0037 §3), so what is cached for it stays good.
      *
      * <h3>Why no stale-data handling is needed</h3>
      * The pool stores "Last" data under the underlying run's stable {@code RunSeries}
@@ -311,11 +305,6 @@ class LastRunTracker {
         final long capturedGeneration = lastRunGeneration;
 
         String newSessionKey = lastRun.id().uid();
-
-        // Clear stale cached data from the previous run on this session
-        // This MUST happen unconditionally so that future requests for [Last] data
-        // will fetch fresh data, even if no [Last] series are currently selected
-        timeSeriesRequestManager.clearCacheForSession(newSessionKey);
 
         // Find all LastSeries refs across all tabs. Identity is the typed ref now —
         // the obsolete `endsWith(" [Last]")` string matching has been deleted, which

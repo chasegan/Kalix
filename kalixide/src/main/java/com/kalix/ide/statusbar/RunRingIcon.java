@@ -19,8 +19,8 @@ import java.awt.geom.Rectangle2D;
 
 /**
  * A run as a ring. The ring fills clockwise from the top as the simulation progresses,
- * and its colour is the run's state, in the colours the Run Manager's tree uses
- * ({@link StatusColors}). A done run is a full ring with a tick, a failed run a full ring
+ * and its colour is the run's state, which is the colour the Run Manager's tree gives
+ * the run ({@link StatusColors#forRun}). A done run is a full ring with a tick, a failed run a full ring
  * with a cross, and a stopped run a ring left where it stopped, with a square.
  *
  * <p>The icon reads the run and the theme each time it paints, so one icon follows its
@@ -51,17 +51,6 @@ public final class RunRingIcon implements Icon {
         return size;
     }
 
-    /** The colour of a run in {@code state}. */
-    public static Color colorFor(RunState state) {
-        return switch (state) {
-            case LAUNCHING, LOADING -> StatusColors.yellow();
-            case RUNNING -> StatusColors.blue();
-            case DONE -> StatusColors.green();
-            case FAILED -> StatusColors.red();
-            case STOPPED -> StatusColors.muted();
-        };
-    }
-
     @Override
     public void paintIcon(Component c, Graphics g, int x, int y) {
         Graphics2D g2 = (Graphics2D) g.create();
@@ -75,7 +64,7 @@ public final class RunRingIcon implements Icon {
             double top = y + inset;
 
             RunState state = run.state();
-            Color color = colorFor(state);
+            Color color = StatusColors.forRun(state);
             g2.setStroke(new BasicStroke(stroke, BasicStroke.CAP_BUTT, BasicStroke.JOIN_ROUND));
 
             double filled = switch (state) {

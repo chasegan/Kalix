@@ -17,8 +17,9 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 
 /**
- * Manages kalixcli sessions with lifecycle tracking and state management.
- * Handles both long-running model sessions and short-lived command executions.
+ * Manages kalixcli sessions: starting an engine process under a uid, sending it
+ * commands, routing its messages to the session's program, and ending it. One session
+ * carries one run or one optimisation (ADR-0037 §3).
  */
 public class SessionManager {
     private static final Logger logger = LoggerFactory.getLogger(SessionManager.class);
@@ -37,8 +38,8 @@ public class SessionManager {
      */
     public enum SessionState {
         STARTING,       // Session process is starting up
-        RUNNING,        // Session is actively executing (e.g., running simulation)
-        READY,          // Session completed main task, ready for queries
+        RUNNING,        // A command has been sent and the engine has not said it is ready
+        READY,          // The engine has said it is ready for a command
         ERROR,          // Session encountered an error
         TERMINATED      // Session has ended
     }

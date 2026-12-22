@@ -74,7 +74,7 @@ public final class RunListButton extends JButton {
     }
 
     private void showCount() {
-        int going = attention.goingCount();
+        int going = registry.goingCount();
         setText(going > 0 ? Integer.toString(going) : "");
     }
 

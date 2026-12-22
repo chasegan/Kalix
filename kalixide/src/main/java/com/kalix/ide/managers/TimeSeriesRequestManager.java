@@ -38,11 +38,10 @@ import java.util.concurrent.LinkedBlockingQueue;
  *   <li>{@code seriesName} - Full series name (e.g., "node.mygr4j.ds_1")</li>
  * </ul>
  *
- * <h2>IMPORTANT: Cache Invalidation</h2>
- * A session's uid outlives any one simulation on it, so cached data becomes stale if a
- * session runs again. Callers MUST call {@link #clearCacheForSession}
- * when a run completes to invalidate stale data. {@link com.kalix.ide.windows.LastRunTracker}
- * does so when Last changes.
+ * <h2>Cache Lifetime</h2>
+ * A run has its own session and its results do not change (ADR-0037 §3), so an entry
+ * stays good for as long as the run is held. {@link #clearCacheForSession} drops a
+ * session's entries when its run is removed.
  *
  * <h2>Two-Level Cache</h2>
  * <ul>
@@ -80,8 +79,7 @@ public class TimeSeriesRequestManager {
     private final BlockingQueue<TimeSeriesRequest> requestQueue;
 
     // === TWO-LEVEL CACHE ===
-    // Keys are "sessionKey:seriesName" - NOTE: the key outlives a run on the session.
-    // Must call clearCacheForSession() when a run completes to invalidate stale data
+    // Keys are "sessionKey:seriesName". Cleared for a session when its run is removed.
     private final Map<String, CompletableFuture<TimeSeriesData>> cache;         // In-progress requests
     private final Map<String, TimeSeriesData> completedCache;                    // Completed data
 
@@ -212,8 +210,8 @@ public class TimeSeriesRequestManager {
 
     /**
      * Clears all cached timeseries data for a session, and cancels its requests in flight.
-     * The session need not still be known to the session manager, so this serves run
-     * removal as well as a session that has run again.
+     * The session need not still be known to the session manager: this is called when a
+     * run is removed, after its session has gone.
      *
      * @param sessionKey The session key
      */
@@ -372,9 +370,8 @@ public class TimeSeriesRequestManager {
         }
 
         // Only responses with a live request populate the cache. A response landing
-        // after clearCacheForSession (a new run just completed on the same session -
-        // the session key outlives a run) is the PREVIOUS run's data; caching it
-        // would serve stale results to the next fetch.
+        // after clearCacheForSession belongs to a run that has been removed; caching
+        // it would hold a removed run's data for good.
         String cacheKey = sessionKey + ":" + seriesName;
         CompletableFuture<TimeSeriesData> future = cache.remove(cacheKey);
         if (future == null || future.isCancelled()) {

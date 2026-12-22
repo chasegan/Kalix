@@ -15,7 +15,7 @@ package com.kalix.ide.flowviz.data;
  *
  * <p>All UI code that needs to display a series — legend, status bar, dialog text,
  * exported file headers — calls this resolver instead of constructing the string
- * itself. Renaming a run is a change in {@code RunInfoImpl} only; the same
+ * itself. Renaming a run changes the run's name and nothing else; the same
  * {@code RunSeries} ref then produces a different label here, and the UI repaint
  * picks it up.</p>
  */

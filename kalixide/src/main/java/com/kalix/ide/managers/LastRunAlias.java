@@ -1,4 +1,4 @@
-package com.kalix.ide.windows;
+package com.kalix.ide.managers;
 
 import com.kalix.ide.runs.Run;
 import com.kalix.ide.runs.RunRegistry;

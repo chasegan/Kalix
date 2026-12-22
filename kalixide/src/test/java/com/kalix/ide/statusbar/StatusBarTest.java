@@ -50,7 +50,8 @@ class StatusBarTest {
     @Test
     void theMessageIsShownAndTheRightHandComponentsAreHeld() throws Exception {
         JLabel ring = new JLabel("ring");
-        StatusBar bar = new StatusBar(() -> { }, () -> { }, ring);
+        StatusBar bar = new StatusBar(() -> { }, () -> { });
+        bar.addToRight(ring);
 
         show(bar, "Started Run_1");
 
@@ -62,7 +63,8 @@ class StatusBarTest {
     @Test
     void aMessageTooLongForTheBarGivesWayToTheRightHandEnd() throws Exception {
         JLabel ring = new JLabel("ring");
-        StatusBar bar = new StatusBar(() -> { }, () -> { }, ring);
+        StatusBar bar = new StatusBar(() -> { }, () -> { });
+        bar.addToRight(ring);
         String longMessage = "Run_3 failed: " + "a very long reason ".repeat(40);
         show(bar, longMessage);
         bar.setErrorCount(1);

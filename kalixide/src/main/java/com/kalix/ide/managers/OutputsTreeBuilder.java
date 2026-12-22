@@ -71,7 +71,7 @@ public class OutputsTreeBuilder {
     private final DefaultTreeModel timeseriesTreeModel;
 
     // Dependencies (callbacks to RunManager)
-    private final Function<Object, List<String>> getSeriesNamesCallback;  // Gets series from RunInfo or LoadedDatasetInfo
+    private final Function<Object, List<String>> getSeriesNamesCallback;  // Gets series from a Run, LastRunAlias or LoadedDatasetInfo
     private final BiFunction<String, String, Integer> naturalCompareCallback;  // Natural sorting function
     private final BiFunction<String, Object, SeriesRef> refForSource;  // (seriesName, source) → SeriesRef
     private final LabelResolver labelResolver;  // Projects refs to display labels
@@ -85,7 +85,7 @@ public class OutputsTreeBuilder {
      *
      * @param timeseriesTree The JTree to update
      * @param timeseriesTreeModel The tree's model
-     * @param getSeriesNamesCallback Function to get series names from a source (RunInfo or LoadedDatasetInfo)
+     * @param getSeriesNamesCallback Function to get series names from a source (Run, LastRunAlias or LoadedDatasetInfo)
      * @param naturalCompareCallback Function for natural string comparison
      */
     public OutputsTreeBuilder(
@@ -562,7 +562,7 @@ public class OutputsTreeBuilder {
      */
     public class SeriesLeafNode {
         public final String seriesName;
-        public final Object source;  // The source object (RunInfo, LoadedDatasetInfo, etc.)
+        public final Object source;  // The source object (Run, LastRunAlias, LoadedDatasetInfo, etc.)
         public final boolean showSeriesName;  // If true, show "ds_1 [Run_1]", else just "Run_1"
         public final SeriesRef ref;  // Stable identity; consumed by RunManager and the pool
 

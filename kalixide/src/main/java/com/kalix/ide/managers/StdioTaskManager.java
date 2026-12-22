@@ -1,11 +1,9 @@
 package com.kalix.ide.managers;
 
 import com.kalix.ide.cli.ProcessExecutor;
-import com.kalix.ide.cli.RunModelProgram;
 import com.kalix.ide.cli.SessionManager;
 import com.kalix.ide.utils.StatusReporter;
 
-import javax.swing.SwingUtilities;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -16,14 +14,12 @@ import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
 
 /**
- * Owns the IDE's {@link SessionManager} and the session-level operations on it. Model
- * runs are launched and owned by {@code RunRegistry}; this class knows sessions only.
+ * Owns the IDE's {@link SessionManager} and the session-level operations on it. It knows
+ * sessions only: model runs are launched, owned and reported by {@code RunRegistry}, and
+ * optimisations by the Optimiser.
  */
 public class StdioTaskManager {
 
-    // Constants for configuration
-
-    private final StatusReporter statusUpdater;
     private final SessionManager sessionManager;
 
     /**
@@ -34,14 +30,11 @@ public class StdioTaskManager {
      */
     public StdioTaskManager(ProcessExecutor processExecutor,
                             StatusReporter statusUpdater) {
-        this.statusUpdater = statusUpdater;
 
         // Initialize session manager
-        this.sessionManager = new SessionManager(
-            processExecutor,
-            statusUpdater,
-            this::handleSessionEvent
-        );
+        // What happens to a session is reported by whoever owns it: the run registry for
+        // a run's, the Optimiser for an optimisation's.
+        this.sessionManager = new SessionManager(processExecutor, statusUpdater, null);
     }
     
     /**
@@ -245,35 +238,6 @@ public class StdioTaskManager {
             } else {
                 return String.format("%ds", seconds);
             }
-        }
-    }
-
-    /**
-     * Reports a session that errors or ends in the status bar.
-     */
-    private void handleSessionEvent(SessionManager.SessionEvent event) {
-        SwingUtilities.invokeLater(() -> {
-            switch (event.getNewState()) {
-                case ERROR -> reportSessionError(event);
-                case TERMINATED -> statusUpdater.accept("Session ended: " + event.getSessionKey());
-                default -> { }
-            }
-        });
-    }
-
-    /**
-     * A failed run is reported once, by the run's own listener, so a run's session
-     * error is shown here without being logged a second time.
-     */
-    private void reportSessionError(SessionManager.SessionEvent event) {
-        String message = "Session error: " + event.getMessage();
-        boolean isRun = sessionManager.getSession(event.getSessionKey())
-            .map(session -> session.getActiveProgram() instanceof RunModelProgram)
-            .orElse(false);
-        if (isRun) {
-            statusUpdater.accept(message);
-        } else {
-            statusUpdater.error(message);
         }
     }
 }

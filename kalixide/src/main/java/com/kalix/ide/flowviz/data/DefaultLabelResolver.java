@@ -2,6 +2,7 @@ package com.kalix.ide.flowviz.data;
 
 import java.io.File;
 import com.kalix.ide.runs.RunId;
+import com.kalix.ide.runs.RunRegistry;
 
 import java.util.function.Function;
 import java.util.function.LongFunction;
@@ -66,7 +67,7 @@ public final class DefaultLabelResolver implements LabelResolver {
     public String sourceLabel(SeriesRef ref) {
         return switch (ref) {
             case RunSeries r -> runLabel(r.runId());
-            case LastSeries l -> "Last";
+            case LastSeries l -> RunRegistry.RESERVED_NAME;
             case DatasetSeries d -> datasetLabel(d.datasetId());
             case DerivedSeries a -> {
                 DerivedSeriesLabel label = derivedLookup.apply(a.derivedId());
@@ -84,7 +85,7 @@ public final class DefaultLabelResolver implements LabelResolver {
     public String originLabel(SourceRef origin) {
         return switch (origin) {
             case RunSource r -> runLabel(r.runId());
-            case LastSource l -> "Last";
+            case LastSource l -> RunRegistry.RESERVED_NAME;
             case DatasetSource d -> datasetLabel(d.datasetId());
             // Creation never makes a derived series whose origin is a derived series.
             case DerivedSeriesSource s -> UNKNOWN;

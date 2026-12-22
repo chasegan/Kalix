@@ -54,10 +54,6 @@ public final class RunRegistry {
         listeners.add(listener);
     }
 
-    public void removeListener(RunListener listener) {
-        listeners.remove(listener);
-    }
-
     /**
      * Launches a run. The run exists, named and identified, when this returns; its engine
      * starts in the background. A launch that fails is reported as a failed run.
@@ -77,6 +73,11 @@ public final class RunRegistry {
         List<Run> newestFirst = new ArrayList<>(runs.values());
         Collections.reverse(newestFirst);
         return newestFirst;
+    }
+
+    /** The number of runs that have not ended. */
+    public int goingCount() {
+        return (int) runs.values().stream().filter(run -> !run.state().isFinal()).count();
     }
 
     public Optional<Run> find(RunId id) {

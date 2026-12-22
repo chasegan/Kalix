@@ -17,6 +17,7 @@ import com.kalix.ide.flowviz.data.RunSeries;
 import com.kalix.ide.flowviz.data.RunSource;
 import com.kalix.ide.flowviz.data.SeriesRef;
 import com.kalix.ide.flowviz.data.SourceRef;
+import com.kalix.ide.managers.LastRunAlias;
 import com.kalix.ide.managers.StdioTaskManager;
 import com.kalix.ide.managers.TimeSeriesRequestManager;
 import com.kalix.ide.managers.OutputsTreeBuilder;
@@ -555,7 +556,7 @@ public class RunManager extends JFrame {
     }
 
     /**
-     * Gets series names from a source (RunInfo, LoadedDatasetInfo, or DerivedSeriesInfo).
+     * Gets series names from a source (Run, LastRunAlias, LoadedDatasetInfo, or DerivedSeriesInfo).
      * Used by OutputsTreeBuilder.
      */
     private List<String> getSeriesNamesFromSource(Object source) {
@@ -785,7 +786,7 @@ public class RunManager extends JFrame {
     /**
      * Constructs the {@link SeriesRef} that identifies the
      * data behind a {@link OutputsTreeBuilder.SeriesLeafNode}. The leaf still carries
-     * the legacy {@code source} object (RunInfoImpl or LoadedDatasetInfo) plus
+     * the {@code source} object (Run, LastRunAlias or LoadedDatasetInfo) plus
      * {@code seriesName} — this helper produces the typed ref from that pair.
      * Will move onto the leaf itself when OutputsTreeBuilder is migrated.
      */
@@ -941,7 +942,7 @@ public class RunManager extends JFrame {
     }
 
     /**
-     * The RunInfo, DerivedSeriesInfo and LoadedDatasetInfo objects currently checked in the data
+     * The run, DerivedSeriesInfo and LoadedDatasetInfo objects currently checked in the data
      * source tree, datasets last. Category paths (auto-checked parents) are none, and are skipped.
      */
     private List<Object> checkedSources() {

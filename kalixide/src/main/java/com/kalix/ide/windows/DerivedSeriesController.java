@@ -19,6 +19,7 @@ import com.kalix.ide.icons.MenuIcons;
 import com.kalix.ide.io.PixieStore;
 import com.kalix.ide.io.SeriesFileWriter;
 import com.kalix.ide.linter.ui.HoverTipSupplier;
+import com.kalix.ide.managers.LastRunAlias;
 import com.kalix.ide.managers.DatasetLoaderManager;
 import com.kalix.ide.managers.DatasetSeriesSource;
 import com.kalix.ide.managers.OutputsTreeBuilder;

@@ -1,5 +1,6 @@
 package com.kalix.ide.themes;
 
+import com.kalix.ide.runs.RunState;
 import com.kalix.ide.utils.ThemeUtils;
 
 import javax.swing.UIManager;
@@ -51,6 +52,20 @@ public final class StatusColors {
     public static Color plain() {
         Color c = UIManager.getColor("Tree.foreground");
         return c != null ? c : Color.BLACK;
+    }
+
+    /**
+     * The colour of a run in {@code state}, for every view of a run: the Run Manager's
+     * tree and the status bar's rings.
+     */
+    public static Color forRun(RunState state) {
+        return switch (state) {
+            case LAUNCHING, LOADING -> yellow();
+            case RUNNING -> blue();
+            case DONE -> green();
+            case FAILED -> red();
+            case STOPPED -> muted();
+        };
     }
 
     /** {@code light} on light trees, {@code dark} on dark ones. */

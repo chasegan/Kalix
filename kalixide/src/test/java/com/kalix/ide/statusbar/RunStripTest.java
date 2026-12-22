@@ -41,7 +41,7 @@ class RunStripTest {
         engine.events(first).done(List.of());
         assertEquals(List.of(first, second), strip.shownRuns(), "ended, not yet seen");
 
-        attention.markSeen(first);
+        attention.markAllSeen();
         assertEquals(List.of(second), strip.shownRuns());
         assertEquals(1, strip.getComponentCount());
     }

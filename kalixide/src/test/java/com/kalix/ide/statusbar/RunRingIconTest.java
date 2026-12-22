@@ -6,6 +6,7 @@ import com.kalix.ide.runs.RunRegistry;
 import com.kalix.ide.runs.RunRequest;
 import com.kalix.ide.runs.RunState;
 import com.kalix.ide.runs.TestRuns;
+import com.kalix.ide.themes.StatusColors;
 import org.junit.jupiter.api.Test;
 
 import java.awt.Color;
@@ -56,7 +57,7 @@ class RunRingIconTest {
     @Test
     void aRunningRingIsFilledClockwiseFromTheTopAsFarAsItsProgress() {
         BufferedImage half = paint(runningAt(0.5));
-        Color blue = RunRingIcon.colorFor(RunState.RUNNING);
+        Color blue = StatusColors.forRun(RunState.RUNNING);
 
         assertTrue(is(half, FAR, MID, blue), "three o'clock is filled at 50%");
         assertTrue(!is(half, NEAR, MID, blue), "nine o'clock is not");
@@ -68,7 +69,7 @@ class RunRingIconTest {
     @Test
     void aDoneRingIsWholeAndGreenWithATickInside() {
         BufferedImage done = paint(TestRuns.inState(RunState.DONE));
-        Color green = RunRingIcon.colorFor(RunState.DONE);
+        Color green = StatusColors.forRun(RunState.DONE);
 
         for (int[] point : new int[][] {{MID, NEAR}, {FAR, MID}, {MID, FAR}, {NEAR, MID}}) {
             assertTrue(is(done, point[0], point[1], green), "the ring is whole");
@@ -79,7 +80,7 @@ class RunRingIconTest {
     @Test
     void aFailedRingIsWholeAndRedWithACrossInside() {
         BufferedImage failed = paint(TestRuns.inState(RunState.FAILED));
-        Color red = RunRingIcon.colorFor(RunState.FAILED);
+        Color red = StatusColors.forRun(RunState.FAILED);
 
         assertTrue(is(failed, NEAR, MID, red));
         assertTrue(is(failed, MID, MID, red), "the cross passes through the centre");
@@ -88,20 +89,20 @@ class RunRingIconTest {
     @Test
     void aStoppedRingHasASquareInside() {
         BufferedImage stopped = paint(TestRuns.inState(RunState.STOPPED));
-        Color muted = RunRingIcon.colorFor(RunState.STOPPED);
+        Color muted = StatusColors.forRun(RunState.STOPPED);
 
         assertTrue(is(stopped, MID, MID, muted));
-        assertTrue(!is(paint(runningAt(0.5)), MID, MID, RunRingIcon.colorFor(RunState.RUNNING)),
+        assertTrue(!is(paint(runningAt(0.5)), MID, MID, StatusColors.forRun(RunState.RUNNING)),
             "a running ring is empty inside");
     }
 
     @Test
     void everyStateHasAColour() {
         for (RunState state : RunState.values()) {
-            assertEquals(RunRingIcon.colorFor(state), RunRingIcon.colorFor(state), state.name());
+            assertEquals(StatusColors.forRun(state), StatusColors.forRun(state), state.name());
         }
-        assertEquals(List.of(RunRingIcon.colorFor(RunState.LAUNCHING)),
-            List.of(RunRingIcon.colorFor(RunState.LOADING)), "starting and loading read alike");
+        assertEquals(List.of(StatusColors.forRun(RunState.LAUNCHING)),
+            List.of(StatusColors.forRun(RunState.LOADING)), "starting and loading read alike");
     }
 
     /** Whether anything in {@code colour} is painted well inside the ring. */

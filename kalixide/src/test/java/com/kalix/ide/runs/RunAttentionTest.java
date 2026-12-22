@@ -30,13 +30,13 @@ class RunAttentionTest {
     void aRunWantsAttentionUntilItHasEndedAndBeenSeen() {
         Run run = launch();
         assertTrue(attention.wantsAttention(run));
-        assertEquals(1, attention.goingCount());
+        assertEquals(1, registry.goingCount());
 
         engine.events(run).done(List.of());
         assertTrue(attention.wantsAttention(run), "ended, not yet seen");
-        assertEquals(0, attention.goingCount());
+        assertEquals(0, registry.goingCount());
 
-        attention.markSeen(run);
+        attention.markAllSeen();
         assertFalse(attention.wantsAttention(run));
         assertTrue(attention.wantingAttention().isEmpty());
     }
@@ -45,7 +45,6 @@ class RunAttentionTest {
     void aRunThatIsStillGoingCannotBeSeenAway() {
         Run run = launch();
         attention.markAllSeen();
-        attention.markSeen(run);
 
         assertTrue(attention.wantsAttention(run));
     }
@@ -90,9 +89,9 @@ class RunAttentionTest {
         assertEquals(2, changes);
         engine.events(run).done(List.of());
         assertEquals(3, changes);
-        attention.markSeen(run);
+        attention.markAllSeen();
         assertEquals(4, changes);
-        attention.markSeen(run);
+        attention.markAllSeen();
         assertEquals(4, changes, "nothing changed the second time");
         registry.remove(run);
         assertEquals(5, changes);

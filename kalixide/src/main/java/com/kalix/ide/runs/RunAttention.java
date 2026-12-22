@@ -79,18 +79,6 @@ public final class RunAttention {
         return registry.runs().stream().filter(this::wantsAttention).toList();
     }
 
-    /** The number of runs that have not ended. */
-    public int goingCount() {
-        return (int) registry.runs().stream().filter(run -> !run.state().isFinal()).count();
-    }
-
-    /** The modeller has looked at {@code run}. */
-    public void markSeen(Run run) {
-        if (unseen.remove(run.id())) {
-            changed();
-        }
-    }
-
     /** The modeller has looked at every run. */
     public void markAllSeen() {
         if (!unseen.isEmpty()) {

@@ -354,6 +354,8 @@ public class KalixIDE extends JFrame implements MenuBarBuilder.MenuBarCallbacks 
         // choose a target rather than silently assume the active tab (the Optimiser).
         workspace = new DocumentWorkspaceView(documentManager, projectFolder);
 
+        // Built before anything that reports to it.
+        statusBar = new StatusBar(this::openErrorLog, this::clearErrorLog);
         DialogUtils.setErrorSink(this::logError); // every error dialog is logged too
 
         // Model supplier reflects whichever document is currently active.
@@ -387,26 +389,24 @@ public class KalixIDE extends JFrame implements MenuBarBuilder.MenuBarCallbacks 
         stdioTaskManager = new StdioTaskManager(processExecutor, statusReporter);
 
         // The owner of model runs (ADR-0037 §1). Every view of runs listens to it.
+        Clock clock = Clock.systemDefaultZone();
         runRegistry = new RunRegistry(
             new SessionRunEngine(stdioTaskManager.getSessionManager(),
                 processExecutor.getExecutorService(), projectFolder::get),
             SwingUtilities::invokeLater,
-            Clock.systemDefaultZone());
+            clock);
         runRegistry.addListener(new RunStatusMessages(statusReporter));
-        // A run that ends while the Run Manager is the active window has been seen.
         // A run that ends while the modeller is looking at the runs has been seen: the Run
         // Manager is the active window, or the run list is open.
         runAttention = new RunAttention(runRegistry, () -> (runManager != null && runManager.isActive())
             || (runListButton != null && runListButton.isListOpen()));
         runActions = new RunActions(runRegistry, statusReporter, this::revealRun);
 
-        // The status bar: a ring for each run that wants attention, and the list of all runs.
+        // In the status bar: a ring for each run that wants attention, and the list of all runs.
         Function<Run, String> modelLabel =
             run -> run.origin().label(workspace.openModels(), workspace.projectRoot());
-        Clock clock = Clock.systemDefaultZone();
         runListButton = new RunListButton(runRegistry, runAttention, runActions, modelLabel, clock);
-        statusBar = new StatusBar(this::openErrorLog, this::clearErrorLog,
-            new RunStrip(runAttention, runActions, modelLabel, clock), runListButton);
+        statusBar.addToRight(new RunStrip(runAttention, runActions, modelLabel, clock), runListButton);
 
         // Kill resident kalixcli sessions on ANY JVM exit - exitApplication is only one
         // exit path (clearAppData calls System.exit directly; the JVM can also be killed

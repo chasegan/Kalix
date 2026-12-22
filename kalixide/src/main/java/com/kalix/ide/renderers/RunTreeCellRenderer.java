@@ -1,11 +1,11 @@
 package com.kalix.ide.renderers;
 
 import com.kalix.ide.icons.ThemedIcon;
+import com.kalix.ide.managers.LastRunAlias;
 import com.kalix.ide.managers.DatasetLoaderManager;
 import com.kalix.ide.runs.Run;
 import com.kalix.ide.runs.RunState;
 import com.kalix.ide.themes.StatusColors;
-import com.kalix.ide.windows.LastRunAlias;
 import org.kordamp.ikonli.fontawesome6.FontAwesomeSolid;
 
 import javax.swing.JTree;
@@ -50,7 +50,7 @@ public class RunTreeCellRenderer extends CheckboxTreeCellRenderer {
 
         // Color code by run state (only when not selected)
         if (!selected) {
-            setForeground(colorFor(run.state()));
+            setForeground(StatusColors.forRun(run.state()));
         }
 
         setIcon(ThemedIcon.forTreeRow(iconFor(run.state()), selected));
@@ -70,18 +70,6 @@ public class RunTreeCellRenderer extends CheckboxTreeCellRenderer {
         // Set layer-group icon for loaded datasets
         setIcon(ThemedIcon.forTreeRow(
                 ThemedIcon.of(FontAwesomeSolid.LAYER_GROUP, TREE_ICON_SIZE), selected));
-    }
-
-    /**
-     * The colour for a run state.
-     */
-    static Color colorFor(RunState state) {
-        return switch (state) {
-            case DONE -> StatusColors.green();
-            case LAUNCHING, LOADING, RUNNING -> StatusColors.blue();
-            case FAILED -> StatusColors.red();
-            case STOPPED -> StatusColors.muted();
-        };
     }
 
     /**

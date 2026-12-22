@@ -90,6 +90,10 @@ public class OptimisationSessionManager {
                 sessions.putStatus(sessionKey, OptimisationStatus.STOPPED);
             } else if (state == SessionManager.SessionState.ERROR) {
                 sessions.putStatus(sessionKey, OptimisationStatus.ERROR);
+                // The Optimiser owns this session, so it reports the failure.
+                if (statusUpdater != null) {
+                    statusUpdater.error("Session error: " + event.getMessage());
+                }
             } else {
                 return;
             }
