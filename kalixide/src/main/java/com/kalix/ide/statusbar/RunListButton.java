@@ -15,6 +15,8 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
 import javax.swing.JScrollPane;
+import javax.swing.ScrollPaneConstants;
+import javax.swing.Scrollable;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import javax.swing.UIManager;
@@ -27,6 +29,8 @@ import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.Graphics;
+import java.awt.GridLayout;
+import java.awt.Rectangle;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.time.Clock;
@@ -79,9 +83,12 @@ public final class RunListButton extends JButton {
     private void showList() {
         JPopupMenu popup = new JPopupMenu();
         popup.setLayout(new BorderLayout());
-        JPanel rows = new JPanel();
-        rows.setLayout(new BoxLayout(rows, BoxLayout.Y_AXIS));
-        JScrollPane scroll = new JScrollPane(rows);
+        JPanel rows = new Rows();
+        // The list scrolls down only. A row is as wide as the list: a long model name is
+        // cut short with an ellipsis, and Stop and Remove stay in view.
+        JScrollPane scroll = new JScrollPane(rows,
+            ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED,
+            ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
         scroll.setBorder(BorderFactory.createEmptyBorder());
         popup.add(scroll, BorderLayout.CENTER);
 
@@ -139,6 +146,38 @@ public final class RunListButton extends JButton {
         rows.repaint();
     }
 
+    /** The rows, one above another, each as wide as the list. */
+    private static final class Rows extends JPanel implements Scrollable {
+        Rows() {
+            setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
+        }
+
+        @Override
+        public Dimension getPreferredScrollableViewportSize() {
+            return getPreferredSize();
+        }
+
+        @Override
+        public int getScrollableUnitIncrement(Rectangle visible, int orientation, int direction) {
+            return 16;
+        }
+
+        @Override
+        public int getScrollableBlockIncrement(Rectangle visible, int orientation, int direction) {
+            return visible.height;
+        }
+
+        @Override
+        public boolean getScrollableTracksViewportWidth() {
+            return true;
+        }
+
+        @Override
+        public boolean getScrollableTracksViewportHeight() {
+            return false;
+        }
+    }
+
     /** One run in the list. */
     private final class Row extends JPanel {
         private final Run run;
@@ -151,18 +190,34 @@ public final class RunListButton extends JButton {
             setAlignmentX(Component.LEFT_ALIGNMENT);
             setBorder(BorderFactory.createEmptyBorder(5, 10, 5, 6));
 
-            JLabel ring = new JLabel(new RunRingIcon(run, RING_SIZE));
+            JLabel ring = new JLabel(new RunRingIcon(run, RING_SIZE)) {
+                @Override
+                public String getToolTipText(MouseEvent event) {
+                    return tip();
+                }
+            };
+            ring.setToolTipText("");
             add(ring, BorderLayout.WEST);
 
             JLabel name = new JLabel(run.name());
             name.setFont(name.getFont().deriveFont(Font.BOLD));
             summary.setEnabled(false); // the theme's muted text
-            JPanel text = new JPanel();
+            // A grid gives each label the width the row has left, so a label too long
+            // for it is cut short; the row's tooltip gives the words in full.
+            name.setMinimumSize(new Dimension(0, 0));
+            summary.setMinimumSize(new Dimension(0, 0));
+            JPanel text = new JPanel(new GridLayout(2, 1)) {
+                @Override
+                public String getToolTipText(MouseEvent event) {
+                    return tip();
+                }
+            };
+            text.setToolTipText("");
             text.setOpaque(false);
-            text.setLayout(new BoxLayout(text, BoxLayout.Y_AXIS));
             text.add(name);
             text.add(summary);
             add(text, BorderLayout.CENTER);
+            setToolTipText(""); // registers for tooltips; the text is made when one is shown
 
             JButton stop = rowButton(FontAwesomeSolid.STOP, "Stop");
             stop.setEnabled(actions.canStop(run)); // greyed for a run that has ended
@@ -221,6 +276,16 @@ public final class RunListButton extends JButton {
         @Override
         public Dimension getMaximumSize() {
             return new Dimension(Integer.MAX_VALUE, getPreferredSize().height);
+        }
+
+        @Override
+        public String getToolTipText(MouseEvent event) {
+            return tip();
+        }
+
+        /** The row's words in full, for when the row has cut them short. */
+        private String tip() {
+            return RunDescriptions.tooltip(run, modelLabel.apply(run), clock.instant());
         }
 
         @Override

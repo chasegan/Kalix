@@ -6,9 +6,7 @@ import com.kalix.ide.runs.RunActions;
 import com.kalix.ide.runs.RunAttention;
 
 import javax.swing.JComponent;
-import javax.swing.JMenuItem;
 import javax.swing.JPanel;
-import javax.swing.JPopupMenu;
 import javax.swing.SwingUtilities;
 import java.awt.Cursor;
 import java.awt.Dimension;
@@ -25,8 +23,8 @@ import java.util.function.Function;
 /**
  * The rings in the status bar: one for each run that wants attention, which is a run
  * still going or one that has ended and not been looked at (ADR-0037 §6 and §7). The
- * oldest is on the left. Click a ring to go to its run in the Run Manager; right-click to
- * stop it.
+ * oldest is on the left. Click a ring to go to its run in the Run Manager; right-click
+ * for its menu.
  *
  * <p>The strip shows no more than {@link #MAX_RINGS}, the newest. The run list beside it
  * holds every run.</p>
@@ -101,17 +99,10 @@ public final class RunStrip extends JPanel {
                     }
                 }
             });
-            // Built when shown (ADR-0025 §1).
-            addMouseListener(new PopupTriggerListener(e -> menu().show(this, e.getX(), e.getY())));
-        }
-
-        private JPopupMenu menu() {
-            JPopupMenu menu = new JPopupMenu();
-            JMenuItem stop = new JMenuItem("Stop");
-            stop.addActionListener(e -> actions.stop(run));
-            stop.setEnabled(actions.canStop(run)); // greyed, so it is seen to exist (ADR-0002 §4)
-            menu.add(stop);
-            return menu;
+            // The menu leaves the ring where it is: only going to the run counts as
+            // looking at it.
+            addMouseListener(new PopupTriggerListener(
+                e -> RunMenu.forRun(run, actions, RunStrip.this).show(this, e.getX(), e.getY())));
         }
 
         @Override

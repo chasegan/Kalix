@@ -14,6 +14,7 @@ import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
 import javax.swing.SwingUtilities;
 import java.awt.BorderLayout;
+import java.awt.Dimension;
 import java.awt.FlowLayout;
 
 /**
@@ -52,10 +53,14 @@ public final class StatusBar extends JPanel {
             menu.show(errorLogButton, e.getX(), e.getY());
         }));
 
+        // The message is in the centre, which takes what width the two ends leave. A
+        // message too long for it is cut short with an ellipsis, so it never covers the
+        // run rings; its tooltip gives it in full.
+        message.setMinimumSize(new Dimension(0, 0));
         JPanel left = new JPanel(new BorderLayout());
         left.add(errorLogButton, BorderLayout.WEST);
         left.add(message, BorderLayout.CENTER);
-        add(left, BorderLayout.WEST);
+        add(left, BorderLayout.CENTER);
 
         JPanel rightEnd = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
         for (JComponent component : right) {
@@ -72,10 +77,15 @@ public final class StatusBar extends JPanel {
     /** Shows {@code text} as the status message. Safe from any thread. */
     public void setMessage(String text) {
         if (SwingUtilities.isEventDispatchThread()) {
-            message.setText(text);
+            showMessage(text);
         } else {
-            SwingUtilities.invokeLater(() -> message.setText(text));
+            SwingUtilities.invokeLater(() -> showMessage(text));
         }
+    }
+
+    private void showMessage(String text) {
+        message.setText(text);
+        message.setToolTipText(text == null || text.isBlank() ? null : text);
     }
 
     /** Shows the error-log button with {@code count} on it, or hides it when the log is empty. */

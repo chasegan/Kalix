@@ -4,8 +4,10 @@ import org.junit.jupiter.api.Test;
 
 import javax.swing.JButton;
 import javax.swing.JLabel;
+import javax.swing.SwingUtilities;
 import java.awt.Component;
 import java.awt.Container;
+import java.awt.Rectangle;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -55,5 +57,36 @@ class StatusBarTest {
         List<JLabel> labels = all(bar, JLabel.class);
         assertTrue(labels.stream().anyMatch(label -> "Started Run_1".equals(label.getText())));
         assertTrue(labels.contains(ring));
+    }
+
+    @Test
+    void aMessageTooLongForTheBarGivesWayToTheRightHandEnd() {
+        JLabel ring = new JLabel("ring");
+        StatusBar bar = new StatusBar(() -> { }, () -> { }, ring);
+        String longMessage = "Run_3 failed: " + "a very long reason ".repeat(40);
+        bar.setMessage(longMessage);
+        bar.setErrorCount(1);
+
+        bar.setSize(500, 28);
+        layOut(bar);
+
+        Rectangle ringBounds = SwingUtilities.convertRectangle(ring.getParent(), ring.getBounds(), bar);
+        assertTrue(ringBounds.width >= ring.getPreferredSize().width, "the ring has its full width");
+        assertTrue(ringBounds.x + ringBounds.width <= bar.getWidth(), "and is inside the bar");
+
+        JLabel message = all(bar, JLabel.class).stream()
+            .filter(label -> longMessage.equals(label.getText())).findFirst().orElseThrow();
+        Rectangle messageBounds = SwingUtilities.convertRectangle(message.getParent(), message.getBounds(), bar);
+        assertTrue(messageBounds.x + messageBounds.width <= ringBounds.x, "the message stops short of it");
+        assertEquals(longMessage, message.getToolTipText(), "and is given in full by its tooltip");
+    }
+
+    private static void layOut(Container container) {
+        container.doLayout();
+        for (Component child : container.getComponents()) {
+            if (child instanceof Container inner) {
+                layOut(inner);
+            }
+        }
     }
 }

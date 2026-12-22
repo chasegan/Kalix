@@ -238,11 +238,19 @@ Each run you start gets a ring at the right-hand end of the main window's status
 - A failed run shows a red ring with a cross.
 - A stopped run shows a grey ring with a square.
 
-Hover over a ring to see the run's name, model, state, elapsed time and id. Click a ring to open the Run Manager with that run selected. Right-click a ring and choose **Stop** to stop the run. The results up to that point stay available.
+Hover over a ring to see the run's name, model, state, elapsed time and id. A failed run's tooltip also gives the error. Click a ring to open the Run Manager with that run selected.
 
-The ring of a finished run stays until you have looked at the run. Clicking the ring, opening the run list or bringing the Run Manager forward counts as looking.
+Right-click a ring for its menu:
 
-The button beside the rings opens the run list, which holds every run the Run Manager holds, newest first. The number on the button is the count of runs still going. Each row has **Stop** and **Remove** buttons, and clicking a row opens the Run Manager with that run selected.
+- **Copy error message** copies a failed run's error to the clipboard.
+- **Stop** stops the run. The results up to that point stay available.
+- **Remove** ends the run and removes it from the Run Manager.
+
+The ring of a finished run stays until you have looked at the run. Clicking the ring, opening the run list or bringing the Run Manager forward counts as looking. Using the ring's menu does not.
+
+The button beside the rings opens the run list, which holds every run the Run Manager holds, newest first. The number on the button is the count of runs still going. Each row has **Stop** and **Remove** buttons, and clicking a row opens the Run Manager with that run selected. A long model name is cut short in the list, and hovering over the row shows it in full.
+
+A status message too long for the status bar is cut short so that the rings stay visible. Hover over the message to read all of it.
 
 **Last run** in the Run Manager is the finished run that you started most recently. A stopped or failed run is never the last run.
 

@@ -5,6 +5,8 @@ import com.kalix.ide.utils.StatusReporter;
 
 import javax.swing.SwingUtilities;
 import java.awt.Component;
+import java.awt.Toolkit;
+import java.awt.datatransfer.StringSelection;
 import java.util.Collection;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
@@ -59,6 +61,20 @@ public final class RunActions {
         if (!runs.isEmpty()) {
             report(parent, registry.removeAll(runs),
                 "Removed " + runs.size() + (runs.size() == 1 ? " run" : " runs"));
+        }
+    }
+
+    /** Whether {@code run} failed, and so has a message for {@link #copyFailure}. */
+    public boolean canCopyFailure(Run run) {
+        return run.failure() != null;
+    }
+
+    /** Puts the reason {@code run} failed on the clipboard. */
+    public void copyFailure(Run run) {
+        if (run.failure() != null) {
+            Toolkit.getDefaultToolkit().getSystemClipboard()
+                .setContents(new StringSelection(run.failure()), null);
+            status.accept("Copied the error message of " + run.name());
         }
     }
 

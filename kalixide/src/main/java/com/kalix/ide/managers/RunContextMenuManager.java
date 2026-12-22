@@ -180,6 +180,12 @@ public class RunContextMenuManager {
         saveResultsItem.addActionListener(e -> saveResults());
         menu.add(saveResultsItem);
 
+        // Greyed unless the run failed (ADR-0002 §4).
+        JMenuItem copyFailureItem = new JMenuItem("Copy error message");
+        copyFailureItem.addActionListener(e -> runActions.copyFailure(run));
+        copyFailureItem.setEnabled(runActions.canCopyFailure(run));
+        menu.add(copyFailureItem);
+
         menu.addSeparator();
 
         JMenuItem sessionManagerItem = new JMenuItem("View in KalixCLI Session Manager");
