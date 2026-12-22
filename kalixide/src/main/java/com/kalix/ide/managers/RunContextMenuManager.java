@@ -1,17 +1,19 @@
 package com.kalix.ide.managers;
 
-import com.kalix.ide.cli.RunModelProgram;
 import com.kalix.ide.components.JCheckboxTree;
 import com.kalix.ide.components.PopupTriggerListener;
-import com.kalix.ide.cli.SessionManager;
 import com.kalix.ide.diff.DiffWindow;
 import com.kalix.ide.filedialog.FileDialogFilter;
 import com.kalix.ide.filedialog.KalixFileDialog;
 import com.kalix.ide.io.CompressedCsvFormat;
 import com.kalix.ide.io.pixie.PixieFormat;
+import com.kalix.ide.runs.Run;
+import com.kalix.ide.runs.RunRegistry;
+import com.kalix.ide.runs.RunState;
 import com.kalix.ide.utils.DialogUtils;
 import com.kalix.ide.utils.StatusReporter;
 import com.kalix.ide.utils.TreeRows;
+import com.kalix.ide.windows.LastRunAlias;
 import com.kalix.ide.windows.MinimalEditorWindow;
 import com.kalix.ide.windows.SessionManagerWindow;
 
@@ -30,10 +32,8 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
-import java.util.function.BiFunction;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -64,13 +64,9 @@ public class RunContextMenuManager {
     private final StatusReporter statusUpdater;
     private final Supplier<File> baseDirectorySupplier;
     private final Supplier<String> editorTextSupplier;
-    private final Map<String, String> sessionToRunName;
 
-    // Callbacks to RunManager
-    private final Runnable refreshRunsCallback;
-    // Rename delegate: applied with (runInfo, newName). Returns null on success, or a
-    // user-facing error string. Owns all validation and propagation.
-    private final BiFunction<RunInfo, String, String> renameRunDelegate;
+    // Owns the runs: rename, stop and remove go through it, and the tree follows its events.
+    private final RunRegistry runRegistry;
     // Removes a loaded dataset and cleans up the shared pool, slot assignment, and
     // every plot/stats tab that referenced its series.
     private final Consumer<DatasetLoaderManager.LoadedDatasetInfo> removeDatasetDelegate;
@@ -84,27 +80,6 @@ public class RunContextMenuManager {
     private Function<Object, JPopupMenu> nodeMenuProvider = userObject -> null;
 
     /**
-     * Represents run status for context menu decisions.
-     */
-    public enum RunStatus {
-        RUNNING,
-        DONE,
-        ERROR,
-        STOPPED
-    }
-
-    /**
-     * Interface for accessing run information. Implementations are immutable post-
-     * construction; renaming is performed via the owner (RunManager), which constructs
-     * a fresh instance and propagates the change to all dependent state.
-     */
-    public interface RunInfo {
-        String getRunName();
-        SessionManager.KalixSession getSession();
-        RunStatus getRunStatus();
-    }
-
-    /**
      * Creates a new RunContextMenuManager.
      *
      * @param parentFrame Parent frame for dialogs
@@ -115,9 +90,7 @@ public class RunContextMenuManager {
      * @param statusUpdater Status bar updater
      * @param baseDirectorySupplier Supplier for base directory (file save dialogs)
      * @param editorTextSupplier Supplier for editor text (diff operations)
-     * @param sessionToRunName Map of session keys to run names
-     * @param refreshRunsCallback Callback to refresh the runs list
-     * @param renameRunDelegate Delegate that validates and applies a run rename
+     * @param runRegistry The owner of the runs
      * @param removeDatasetDelegate Delegate that removes a loaded dataset
      */
     public RunContextMenuManager(
@@ -129,9 +102,7 @@ public class RunContextMenuManager {
             StatusReporter statusUpdater,
             Supplier<File> baseDirectorySupplier,
             Supplier<String> editorTextSupplier,
-            Map<String, String> sessionToRunName,
-            Runnable refreshRunsCallback,
-            BiFunction<RunInfo, String, String> renameRunDelegate,
+            RunRegistry runRegistry,
             Consumer<DatasetLoaderManager.LoadedDatasetInfo> removeDatasetDelegate) {
         this.parentFrame = parentFrame;
         this.runTree = runTree;
@@ -141,9 +112,7 @@ public class RunContextMenuManager {
         this.statusUpdater = statusUpdater;
         this.baseDirectorySupplier = baseDirectorySupplier;
         this.editorTextSupplier = editorTextSupplier;
-        this.sessionToRunName = sessionToRunName;
-        this.refreshRunsCallback = refreshRunsCallback;
-        this.renameRunDelegate = renameRunDelegate;
+        this.runRegistry = runRegistry;
         this.removeDatasetDelegate = removeDatasetDelegate;
     }
 
@@ -171,8 +140,9 @@ public class RunContextMenuManager {
      */
     JPopupMenu runTreeMenuFor(DefaultMutableTreeNode node) {
         Object userObject = node.getUserObject();
-        if (userObject instanceof RunInfo runInfo) {
-            return runMenu(runInfo);
+        Run run = LastRunAlias.runBehind(userObject);
+        if (run != null) {
+            return runMenu(run);
         }
         if (userObject instanceof DatasetLoaderManager.LoadedDatasetInfo) {
             return datasetMenu();
@@ -191,7 +161,7 @@ public class RunContextMenuManager {
      * modify + the destructive "Remove" last. "Remove" unlists the run (it is not "Delete"),
      * so it takes no trash icon (§2.5).
      */
-    private JPopupMenu runMenu(RunInfo runInfo) {
+    private JPopupMenu runMenu(Run run) {
         JPopupMenu menu = new JPopupMenu();
 
         JMenuItem showModelItem = new JMenuItem("Show model");
@@ -218,11 +188,11 @@ public class RunContextMenuManager {
         renameItem.addActionListener(e -> renameRun());
         menu.add(renameItem);
 
-        // Cooperative stop of a running simulation (protocol stp): the engine finishes
-        // its current timestep and the session stays alive. Enabled only while running.
+        // Cooperative stop: the engine finishes its current timestep and the session stays
+        // alive. Greyed for a run that has ended (ADR-0002 §4).
         JMenuItem stopItem = new JMenuItem("Stop");
         stopItem.addActionListener(e -> stopRun());
-        stopItem.setEnabled(runInfo.getSession().getState() == SessionManager.SessionState.RUNNING);
+        stopItem.setEnabled(!run.state().isFinal());
         menu.add(stopItem);
 
         JMenuItem removeItem = new JMenuItem("Remove");
@@ -293,7 +263,7 @@ public class RunContextMenuManager {
         int count = 0;
         for (int i = 0; i < category.getChildCount(); i++) {
             Object child = ((DefaultMutableTreeNode) category.getChildAt(i)).getUserObject();
-            if (child instanceof RunInfo || child instanceof DatasetLoaderManager.LoadedDatasetInfo) {
+            if (LastRunAlias.runBehind(child) != null || child instanceof DatasetLoaderManager.LoadedDatasetInfo) {
                 count++;
             }
         }
@@ -346,19 +316,26 @@ public class RunContextMenuManager {
 
     // ========== Context Menu Actions ==========
 
+    /** The run on the selected row of the source tree, or {@code null} if the row is not a run. */
+    private Run selectedRun() {
+        TreePath selectedPath = runTree.getSelectionPath();
+        if (selectedPath == null) {
+            return null;
+        }
+        return LastRunAlias.runBehind(
+            ((DefaultMutableTreeNode) selectedPath.getLastPathComponent()).getUserObject());
+    }
+
     /**
      * Shows a dialog to rename the selected run. Validation and propagation are owned by
      * the rename delegate (RunManager); this method handles only the input dialog and
      * displays any rejection message back to the user.
      */
     public void renameRun() {
-        TreePath selectedPath = runTree.getSelectionPath();
-        if (selectedPath == null) return;
+        Run run = selectedRun();
+        if (run == null) return;
 
-        DefaultMutableTreeNode selectedNode = (DefaultMutableTreeNode) selectedPath.getLastPathComponent();
-        if (!(selectedNode.getUserObject() instanceof RunInfo runInfo)) return;
-
-        String currentName = runInfo.getRunName();
+        String currentName = run.name();
 
         String newName = (String) JOptionPane.showInputDialog(
             parentFrame,
@@ -373,9 +350,9 @@ public class RunContextMenuManager {
         if (newName == null) return; // cancelled
         newName = newName.trim();
 
-        String error = renameRunDelegate.apply(runInfo, newName);
-        if (error != null) {
-            JOptionPane.showMessageDialog(parentFrame, error, "Invalid Name",
+        java.util.Optional<String> refusal = runRegistry.rename(run, newName);
+        if (refusal.isPresent()) {
+            JOptionPane.showMessageDialog(parentFrame, refusal.get(), "Invalid Name",
                 JOptionPane.WARNING_MESSAGE);
             return;
         }
@@ -389,13 +366,10 @@ public class RunContextMenuManager {
      * Opens the KalixCLI Session Manager window with the selected run's session.
      */
     public void showInSessionManager() {
-        TreePath selectedPath = runTree.getSelectionPath();
-        if (selectedPath == null) return;
+        Run run = selectedRun();
+        if (run == null) return;
 
-        DefaultMutableTreeNode selectedNode = (DefaultMutableTreeNode) selectedPath.getLastPathComponent();
-        if (!(selectedNode.getUserObject() instanceof RunInfo runInfo)) return;
-
-        String sessionKey = runInfo.getSession().getSessionKey();
+        String sessionKey = run.id().uid();
         SessionManagerWindow.showSessionManagerWindow(parentFrame, stdioTaskManager, statusUpdater, sessionKey);
     }
 
@@ -403,184 +377,94 @@ public class RunContextMenuManager {
      * Shows the model INI string for the selected run in a MinimalEditorWindow.
      */
     public void showModel() {
-        TreePath selectedPath = runTree.getSelectionPath();
-        if (selectedPath == null) return;
+        Run run = selectedRun();
+        if (run == null) return;
 
-        DefaultMutableTreeNode selectedNode = (DefaultMutableTreeNode) selectedPath.getLastPathComponent();
-        if (!(selectedNode.getUserObject() instanceof RunInfo runInfo)) return;
-
-        // Get the model text from the RunModelProgram
-        if (runInfo.getSession().getActiveProgram() instanceof RunModelProgram program) {
-            String modelText = program.getModelText();
-
-            if (modelText != null && !modelText.isEmpty()) {
-                // Create and show MinimalEditorWindow with the model text in INI mode
-                MinimalEditorWindow editorWindow = new MinimalEditorWindow(modelText, true);
-                editorWindow.setTitle(runInfo.getRunName());
-                editorWindow.setVisible(true);
-            } else {
-                JOptionPane.showMessageDialog(
-                    parentFrame,
-                    "Model text is not available for this run.",
-                    "Model Not Available",
-                    JOptionPane.INFORMATION_MESSAGE
-                );
-            }
-        } else {
-            JOptionPane.showMessageDialog(
-                parentFrame,
-                "This run does not contain model information.",
-                "Not a Model Run",
-                JOptionPane.INFORMATION_MESSAGE
-            );
-        }
+        // Create and show MinimalEditorWindow with the model text in INI mode
+        MinimalEditorWindow editorWindow = new MinimalEditorWindow(run.modelText(), true);
+        editorWindow.setTitle(run.name());
+        editorWindow.setVisible(true);
     }
 
     /**
      * Opens a diff window comparing the run's model with the main editor's model.
      */
     public void diffModel() {
-        TreePath selectedPath = runTree.getSelectionPath();
-        if (selectedPath == null) return;
+        Run run = selectedRun();
+        if (run == null) return;
 
-        DefaultMutableTreeNode selectedNode = (DefaultMutableTreeNode) selectedPath.getLastPathComponent();
-        if (!(selectedNode.getUserObject() instanceof RunInfo runInfo)) return;
+        String runModelText = run.modelText();
 
-        // Get the model text from the RunModelProgram
-        if (runInfo.getSession().getActiveProgram() instanceof RunModelProgram program) {
-            String runModelText = program.getModelText();
+        // Get the reference model text from the main editor
+        if (editorTextSupplier == null) {
+            DialogUtils.showError(
+                parentFrame,
+                "Cannot access main editor text.",
+                "Editor Not Available");
+            return;
+        }
 
-            if (runModelText == null || runModelText.isEmpty()) {
-                JOptionPane.showMessageDialog(
-                    parentFrame,
-                    "Model text is not available for this run.",
-                    "Model Not Available",
-                    JOptionPane.INFORMATION_MESSAGE
-                );
-                return;
-            }
-
-            // Get the reference model text from the main editor
-            if (editorTextSupplier == null) {
-                DialogUtils.showError(
-                    parentFrame,
-                    "Cannot access main editor text.",
-                    "Editor Not Available");
-                return;
-            }
-
-            String referenceModelText = editorTextSupplier.get();
-            if (referenceModelText == null || referenceModelText.isEmpty()) {
-                JOptionPane.showMessageDialog(
-                    parentFrame,
-                    "No model is loaded in the main editor.",
-                    "No Reference Model",
-                    JOptionPane.INFORMATION_MESSAGE
-                );
-                return;
-            }
-
-            // Open diff window (run model vs reference model)
-            String title = "Changes: " + runInfo.getRunName() + " vs Reference Model";
-            new DiffWindow(runModelText, referenceModelText, title, "Reference Model", runInfo.getRunName());
-
-        } else {
+        String referenceModelText = editorTextSupplier.get();
+        if (referenceModelText == null || referenceModelText.isEmpty()) {
             JOptionPane.showMessageDialog(
                 parentFrame,
-                "This run does not contain model information.",
-                "Not a Model Run",
+                "No model is loaded in the main editor.",
+                "No Reference Model",
                 JOptionPane.INFORMATION_MESSAGE
             );
+            return;
         }
+
+        // Open diff window (run model vs reference model)
+        String title = "Changes: " + run.name() + " vs Reference Model";
+        new DiffWindow(runModelText, referenceModelText, title, "Reference Model", run.name());
     }
 
     /**
-     * Removes a run from the context menu - terminates if active and removes from list.
-     */
-    /**
-     * Sends a cooperative stop (protocol stp) to the selected run's session. The run
-     * transitions to stopped when the engine acknowledges at its next timestep; the
-     * session itself stays alive.
+     * Asks the selected run to stop. The run becomes stopped when the engine acknowledges
+     * at its next timestep; the session itself stays alive.
      */
     private void stopRun() {
-        TreePath selectedPath = runTree.getSelectionPath();
-        if (selectedPath == null) return;
+        Run run = selectedRun();
+        if (run == null) return;
 
-        DefaultMutableTreeNode selectedNode = (DefaultMutableTreeNode) selectedPath.getLastPathComponent();
-        if (!(selectedNode.getUserObject() instanceof RunInfo runInfo)) return;
-
-        String sessionKey = runInfo.getSession().getSessionKey();
-        stdioTaskManager.stopSession(sessionKey).exceptionally(throwable -> {
-            SwingUtilities.invokeLater(() -> {
-                if (statusUpdater != null) {
-                    statusUpdater.error("Failed to stop run: " + throwable.getMessage());
-                }
-            });
-            return null;
-        });
+        runRegistry.stop(run);
     }
 
+    /** Removes the selected run, after confirmation: its engine is ended if it is still up. */
     public void removeRun() {
-        TreePath selectedPath = runTree.getSelectionPath();
-        if (selectedPath == null) return;
+        Run run = selectedRun();
+        if (run == null) return;
 
-        DefaultMutableTreeNode selectedNode = (DefaultMutableTreeNode) selectedPath.getLastPathComponent();
-        if (!(selectedNode.getUserObject() instanceof RunInfo runInfo)) return;
-
-        String sessionKey = runInfo.getSession().getSessionKey();
-        boolean isActive = runInfo.getSession().isActive();
-
-        String message = isActive
-            ? "Are you sure you want to stop and remove " + runInfo.getRunName() + "?\n\nThis will terminate the running session and remove it from the list."
-            : "Are you sure you want to remove " + runInfo.getRunName() + " from the list?";
+        boolean running = !run.state().isFinal();
+        String message = running
+            ? "Are you sure you want to stop and remove " + run.name() + "?\n\nThis will end the run and remove it from the list."
+            : "Are you sure you want to remove " + run.name() + " from the list?";
 
         if (DialogUtils.showConfirmation(parentFrame, message, "Remove Run")) {
-            removeRunInfoAsync(runInfo).thenRun(() -> SwingUtilities.invokeLater(() -> {
-                if (refreshRunsCallback != null) {
-                    refreshRunsCallback.run();
-                }
-            }));
+            reportRemoval(runRegistry.remove(run),
+                (running ? "Stopped and removed run: " : "Removed run: ") + run.name());
         }
     }
 
-    /**
-     * Removes a single run without confirmation — terminating its session first if active —
-     * and returns a future that completes once the removal finishes. The owning tree is not
-     * refreshed here; the caller refreshes (once) after the returned future(s) complete. Shared
-     * by single-run removal and the category "Remove all".
-     */
-    private CompletableFuture<Void> removeRunInfoAsync(RunInfo runInfo) {
-        String sessionKey = runInfo.getSession().getSessionKey();
-        boolean isActive = runInfo.getSession().isActive();
-
-        CompletableFuture<?> removal = isActive
-            ? stdioTaskManager.terminateSession(sessionKey)
-                .thenCompose(v -> stdioTaskManager.removeSession(sessionKey))
-            : stdioTaskManager.removeSession(sessionKey);
-
-        return removal.thenRun(() -> SwingUtilities.invokeLater(() -> {
-            if (statusUpdater != null) {
-                statusUpdater.accept((isActive ? "Stopped and removed run: " : "Removed run: ")
-                    + runInfo.getRunName());
-            }
-            sessionToRunName.remove(sessionKey);
-        })).exceptionally(throwable -> {
-            SwingUtilities.invokeLater(() -> {
+    /** Reports {@code done} in the status bar once {@code removal} completes, or its failure. */
+    private void reportRemoval(CompletableFuture<Void> removal, String done) {
+        removal.whenComplete((ignored, throwable) -> SwingUtilities.invokeLater(() -> {
+            if (throwable == null) {
                 if (statusUpdater != null) {
-                    statusUpdater.accept("Failed to remove run: " + throwable.getMessage());
+                    statusUpdater.accept(done);
                 }
+            } else {
                 DialogUtils.showError(parentFrame,
-                    "Failed to remove run: " + throwable.getMessage(),
-                    "Remove Run Error");
-            });
-            return null;
-        });
+                    "Failed to remove run: " + throwable.getMessage(), "Remove Run Error");
+            }
+        }));
     }
 
     /**
      * Removes every removable child of the right-clicked top-level category, after a single
      * confirmation. Runs and loaded datasets are handled by their respective paths; the tree
-     * is refreshed once the run removals complete.
+     * follows the registry's events.
      */
     public void removeAllInSelectedCategory() {
         TreePath selectedPath = runTree.getSelectionPath();
@@ -589,12 +473,13 @@ public class RunContextMenuManager {
         DefaultMutableTreeNode category = (DefaultMutableTreeNode) selectedPath.getLastPathComponent();
         if (!removableCategories.contains(category)) return;
 
-        List<RunInfo> runs = new ArrayList<>();
+        List<Run> runs = new ArrayList<>();
         List<DatasetLoaderManager.LoadedDatasetInfo> datasets = new ArrayList<>();
         for (int i = 0; i < category.getChildCount(); i++) {
             Object child = ((DefaultMutableTreeNode) category.getChildAt(i)).getUserObject();
-            if (child instanceof RunInfo runInfo) {
-                runs.add(runInfo);
+            Run childRun = LastRunAlias.runBehind(child);
+            if (childRun != null) {
+                runs.add(childRun);
             } else if (child instanceof DatasetLoaderManager.LoadedDatasetInfo datasetInfo) {
                 datasets.add(datasetInfo);
             }
@@ -615,18 +500,10 @@ public class RunContextMenuManager {
             }
         }
 
-        // Runs remove asynchronously; refresh the tree once after all have completed.
-        if (runs.isEmpty()) return;
-        List<CompletableFuture<Void>> futures = new ArrayList<>();
-        for (RunInfo runInfo : runs) {
-            futures.add(removeRunInfoAsync(runInfo));
+        if (!runs.isEmpty()) {
+            reportRemoval(runRegistry.removeAll(runs),
+                "Removed " + runs.size() + (runs.size() == 1 ? " run" : " runs"));
         }
-        CompletableFuture.allOf(futures.toArray(new CompletableFuture[0]))
-            .thenRun(() -> SwingUtilities.invokeLater(() -> {
-                if (refreshRunsCallback != null) {
-                    refreshRunsCallback.run();
-                }
-            }));
     }
 
     /**
@@ -653,27 +530,22 @@ public class RunContextMenuManager {
      * Handles save results action from context menu.
      */
     public void saveResults() {
-        TreePath selectedPath = runTree.getSelectionPath();
-        if (selectedPath == null) return;
+        Run run = selectedRun();
+        if (run == null) return;
 
-        DefaultMutableTreeNode selectedNode = (DefaultMutableTreeNode) selectedPath.getLastPathComponent();
-        if (!(selectedNode.getUserObject() instanceof RunInfo runInfo)) return;
+        String sessionKey = run.id().uid();
 
-        String sessionKey = runInfo.getSession().getSessionKey();
-
-        // Check if the run has completed successfully
-        RunStatus status = runInfo.getRunStatus();
-        if (status != RunStatus.DONE) {
-            String statusText = status == RunStatus.ERROR ? "failed" :
-                              status == RunStatus.RUNNING ? "still running" : "not completed";
+        // Only a done run has results to save
+        if (run.state() != RunState.DONE) {
             if (statusUpdater != null) {
-                statusUpdater.error("Cannot save results: run " + runInfo.getRunName() + " has " + statusText);
+                statusUpdater.error("Cannot save results: " + run.name() + " is "
+                    + run.state().displayName().toLowerCase());
             }
             return;
         }
 
         // Generate default filename: {run_name}_{uid}.csv (CSV is the default format)
-        String safeRunName = runInfo.getRunName().replaceAll("[^a-zA-Z0-9_-]", "_");
+        String safeRunName = run.name().replaceAll("[^a-zA-Z0-9_-]", "_");
         String baseFilename = safeRunName + "_" + sessionKey;
 
         // Show save dialog with all engine-supported formats. Matches the plot tab's

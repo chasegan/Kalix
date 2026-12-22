@@ -1,5 +1,8 @@
 package com.kalix.ide.flowviz.data;
 
+import com.kalix.ide.runs.RunId;
+import com.kalix.ide.runs.TestRunIds;
+
 import org.junit.jupiter.api.Test;
 
 import java.io.File;
@@ -11,15 +14,15 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 
 class DefaultLabelResolverTest {
 
-    private final Map<Long, String> runNames = new HashMap<>();
+    private final Map<RunId, String> runNames = new HashMap<>();
     private final Map<Long, DerivedSeriesLabel> derivedSeries = new HashMap<>();
     private final DefaultLabelResolver resolver =
         new DefaultLabelResolver(runNames::get, derivedSeries::get);
 
     @Test
     void existingVariantsKeepTheirBaseNameAsName() {
-        runNames.put(3L, "Run_3");
-        assertEquals("node.x.ds_1 [Run_3]", resolver.labelFor(new RunSeries(3, "node.x.ds_1")));
+        runNames.put(TestRunIds.of(3), "Run_3");
+        assertEquals("node.x.ds_1 [Run_3]", resolver.labelFor(new RunSeries(TestRunIds.of(3), "node.x.ds_1")));
         assertEquals("node.x.ds_1 [Last]", resolver.labelFor(new LastSeries("node.x.ds_1")));
         String path = new File("data", "flows.csv").getAbsolutePath();
         assertEquals("flow [flows.csv]", resolver.labelFor(new DatasetSeries(path, "flow")));
@@ -27,8 +30,8 @@ class DefaultLabelResolverTest {
 
     @Test
     void derivedSeriesNameIsProjectedNotTakenFromBaseName() {
-        runNames.put(1L, "Run_1");
-        derivedSeries.put(7L, new DerivedSeriesLabel("sum_1", new RunSource(1)));
+        runNames.put(TestRunIds.of(1), "Run_1");
+        derivedSeries.put(7L, new DerivedSeriesLabel("sum_1", new RunSource(TestRunIds.of(1))));
         DerivedSeries ref = new DerivedSeries(7);
 
         assertEquals("derived.sum_1", resolver.nameFor(ref));
@@ -50,9 +53,9 @@ class DefaultLabelResolverTest {
 
     @Test
     void liveOriginFollowsRunRename() {
-        runNames.put(1L, "Run_1");
-        derivedSeries.put(7L, new DerivedSeriesLabel("sum_1", new RunSource(1)));
-        runNames.put(1L, "baseline");
+        runNames.put(TestRunIds.of(1), "Run_1");
+        derivedSeries.put(7L, new DerivedSeriesLabel("sum_1", new RunSource(TestRunIds.of(1))));
+        runNames.put(TestRunIds.of(1), "baseline");
         assertEquals("baseline", resolver.sourceLabel(new DerivedSeries(7)));
     }
 

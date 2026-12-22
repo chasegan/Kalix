@@ -120,15 +120,18 @@ during loading. It is recorded as stopped, the simulation is never sent, and
 
 ## Enforcement
 
-The code is not yet written. This section is updated as it lands on
-`feat/multi-run-progress`.
-
-- **Structural, planned**: the engine tests the form of `--uid` and refuses
-  any other. A run's constructor is reachable only from the owner. The views
-  take the owner in their constructors, and the Run Manager's statics and its
-  session comparison are deleted. Tests pin the state transitions of §5 and
-  the "Last" rule of §8.
-- **Advisory**: §3 and §9 are held by review.
+- **Structural**: the engine checks the form of `--uid` and refuses any
+  other (`Session::with_id`, with tests on both sides of the pipe). A `Run`
+  has a package-private constructor and setters, so only `RunRegistry` makes
+  or changes one. `RunModelProgram` exposes no outputs or model text, and the
+  Run Manager's tree is a `RunListener` with no session comparison left in
+  it. `RunRegistryTest` pins the transitions of §5, the names of §4 and the
+  "Last" rule of §8. `RunModelProgramTest` pins that a stopped run is
+  reported as stopped and that a stop during loading is honoured.
+- **Advisory**: §3 and §9 are held by review. The guard in `LastRunTracker`
+  that applies §8 as runs finish has no test of its own.
+- **Not yet built**: the status-bar strip and run list of §6, and the owner
+  of §7.
 
 ## Links and references
 

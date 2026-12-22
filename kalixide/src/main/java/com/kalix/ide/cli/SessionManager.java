@@ -219,7 +219,9 @@ public class SessionManager {
                 // Start interactive process with working directory from config
                 KalixStdioSession process = KalixStdioSession.start(
                     cliPath, processExecutor, config.getWorkingDirectory(),
-                    "new-session", "--uid", sessionKey);
+                    // One argument: a uid may start with '-', which as an argument of its
+                    // own an engine could read as a flag.
+                    "new-session", "--uid=" + sessionKey);
 
                 // Create session
                 KalixSession session = new KalixSession(sessionKey, process);
@@ -325,6 +327,42 @@ public class SessionManager {
         }, processExecutor.getExecutorService());
     }
     
+    /**
+     * Lets go of a session in whatever state it is in: asks a live engine to exit, kills
+     * it if it has not within {@link #TERMINATE_GRACE_MILLIS}, releases its streams and
+     * forgets it. A session that is unknown, or already gone, is left alone, so this may
+     * be called more than once.
+     *
+     * @param sessionKey the session to dispose of
+     * @return CompletableFuture that completes when the engine process has ended
+     */
+    public CompletableFuture<Void> disposeSession(String sessionKey) {
+        return CompletableFuture.runAsync(() -> {
+            KalixSession session = activeSessions.remove(sessionKey);
+            if (session == null) {
+                return;
+            }
+            SessionState oldState = session.getState();
+            session.setState(SessionState.TERMINATED, "Session disposed");
+
+            boolean exited = false;
+            if (session.getProcess().isRunning()) {
+                try {
+                    String termMessage = JsonStdioProtocol.createTerminateMessage();
+                    session.getCommunicationLog().logIdeToCli(termMessage);
+                    session.getProcess().sendCommand(termMessage);
+                    exited = session.getProcess().waitForExit(TERMINATE_GRACE_MILLIS);
+                } catch (IOException e) {
+                    // Pipe already broken - fall through to force kill.
+                }
+            }
+            session.getProcess().close(!exited);
+            if (oldState != SessionState.TERMINATED) {
+                fireSessionEvent(sessionKey, oldState, SessionState.TERMINATED, "Session disposed");
+            }
+        }, processExecutor.getExecutorService());
+    }
+
     /**
      * Gets information about an active session.
      * 

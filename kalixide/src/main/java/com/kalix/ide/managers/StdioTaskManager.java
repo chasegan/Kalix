@@ -1,19 +1,12 @@
 package com.kalix.ide.managers;
 
-import com.kalix.ide.cli.KalixCliLocator;
 import com.kalix.ide.cli.ProcessExecutor;
-import com.kalix.ide.cli.ProgressParser;
 import com.kalix.ide.cli.RunModelProgram;
 import com.kalix.ide.cli.SessionManager;
-import com.kalix.ide.cli.SessionUid;
 import com.kalix.ide.components.StatusProgressBar;
-import com.kalix.ide.utils.DialogUtils;
 import com.kalix.ide.utils.StatusReporter;
-import com.kalix.ide.windows.RunManager;
 
-import javax.swing.JFrame;
 import javax.swing.SwingUtilities;
-import java.io.File;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -21,14 +14,11 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ExecutionException;
-import java.util.function.Consumer;
-import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 /**
- * Manager class for handling STDIO session execution with progress monitoring.
- * Manages persistent kalix sessions for model execution and result querying.
+ * Owns the IDE's {@link SessionManager} and the session-level operations on it. Model
+ * runs are launched and owned by {@code RunRegistry}; this class knows sessions only.
  */
 public class StdioTaskManager {
 
@@ -36,11 +26,7 @@ public class StdioTaskManager {
 
     private final StatusReporter statusUpdater;
     private final StatusProgressBar progressBar;
-    private final JFrame parentFrame;
-    private final ProcessExecutor processExecutor;
     private final SessionManager sessionManager;
-    private final Supplier<File> workingDirectorySupplier;
-    private final Supplier<File> projectDirectorySupplier;
 
     /**
      * Creates a new StdioTaskManager.
@@ -48,22 +34,12 @@ public class StdioTaskManager {
      * @param processExecutor the process executor for running CLI commands
      * @param statusUpdater callback for status updates
      * @param progressBar the progress bar component
-     * @param parentFrame parent frame for dialogs
-     * @param workingDirectorySupplier supplier for getting the current working directory
      */
     public StdioTaskManager(ProcessExecutor processExecutor,
                             StatusReporter statusUpdater,
-                            StatusProgressBar progressBar,
-                            JFrame parentFrame,
-                            Supplier<File> workingDirectorySupplier,
-                            Supplier<File> projectDirectorySupplier) {
+                            StatusProgressBar progressBar) {
         this.statusUpdater = statusUpdater;
         this.progressBar = progressBar;
-        this.parentFrame = parentFrame;
-        this.processExecutor = processExecutor;
-        this.workingDirectorySupplier = workingDirectorySupplier;
-        this.projectDirectorySupplier = projectDirectorySupplier;
-
 
         // Initialize session manager
         this.sessionManager = new SessionManager(
@@ -73,89 +49,6 @@ public class StdioTaskManager {
         );
     }
     
-    /**
-     * Handles CLI not found error.
-     */
-    private void handleCliNotFound() {
-        SwingUtilities.invokeLater(() -> {
-            statusUpdater.accept("Error: kalix not found");
-            DialogUtils.showError(parentFrame,
-                "Kalix not found. Please fix this in File > Preferences > Kalix.",
-                "Kalix Not Found");
-        });
-    }
-    
-    /**
-     * Runs a model from the text editor without saving to disk.
-     * This creates a persistent session and starts the Run Model program.
-     * 
-     * @param modelText the model definition from the editor
-     * @return CompletableFuture with the session key; a failure has already been reported
-     *         to the user by the time it completes
-     */
-    public CompletableFuture<String> runModelFromMemory(String modelText) {
-        // Dedicated thread pool instead of the common ForkJoinPool: this lambda blocks
-        // on sessionFuture.get(), and blocking common-pool workers starves every other
-        // common-pool user in the JVM.
-        return CompletableFuture.supplyAsync(() -> {
-            // Get current working directory if available
-            File workingDir = workingDirectorySupplier.get();
-            String currentFolder = workingDir != null ? workingDir.getAbsolutePath() : null;
-
-            File projectDir = projectDirectorySupplier != null ? projectDirectorySupplier.get() : null;
-            String projectFolder = projectDir != null ? projectDir.getAbsolutePath() : null;
-
-            // Locate kalix using preferences, checking current folder first
-            Optional<KalixCliLocator.CliLocation> cliLocation = KalixCliLocator.findKalixCliWithPreferences(currentFolder, projectFolder);
-            if (cliLocation.isEmpty()) {
-                handleCliNotFound(); // reports it: status line and a logged dialog
-                throw new IllegalStateException("kalix not found");
-            }
-
-            try {
-                // Configure session for model run
-                SessionManager.SessionConfig config = new SessionManager.SessionConfig();
-
-                // Set working directory to current file's directory if available
-                if (workingDir != null) {
-                    config.workingDirectory(workingDir.toPath());
-                }
-
-                // Start session and wait for it to be ready
-                CompletableFuture<String> sessionFuture = sessionManager.startSession(
-                    SessionUid.generate(), cliLocation.get().getPath(), config);
-                String sessionKey = sessionFuture.get(); // Wait for session to start
-                
-                // Now set up the Run Model program. No startup delay is needed: the
-                // program waits for the CLI's initial rdy itself, and installProgram
-                // replays that signal if it already arrived.
-                try {
-                    RunModelProgram runModelProgram = new RunModelProgram(
-                        sessionKey,
-                        sessionManager,
-                        statusUpdater,
-                        this::updateProgressFromSession
-                    );
-                    runModelProgram.start(modelText);
-                    sessionManager.installProgram(sessionKey, runModelProgram);
-                } catch (Exception e) {
-                    // Clean up session if RunModelProgram setup fails
-                    sessionManager.terminateSession(sessionKey);
-                    throw new RuntimeException("Error starting Run Model program: " + e.getMessage(), e);
-                }
-                
-                return sessionKey;
-                
-            } catch (Exception e) {
-                // ExecutionException's own message is its cause's class name; the cause says why
-                Throwable why = e instanceof ExecutionException && e.getCause() != null ? e.getCause() : e;
-                statusUpdater.error("Error starting model session: " + why.getMessage());
-                throw new RuntimeException("Failed to run model from memory", e);
-            }
-        }, processExecutor.getExecutorService());
-    }
-
-
     /**
      * Gets all active sessions.
      * 
@@ -382,29 +275,29 @@ public class StdioTaskManager {
                     
                 case ERROR:
                     progressBar.hideProgress();
-                    statusUpdater.error("Session error: " + event.getMessage());
+                    reportSessionError(event);
                     break;
                     
                 case TERMINATED:
                     statusUpdater.accept("Session ended: " + event.getSessionKey());
                     break;
             }
-
-            // Refresh Run Manager if it's open
-            RunManager.refreshRunManagerIfOpen();
         });
     }
     
     /**
-     * Updates progress bar from session progress callbacks.
+     * A failed run is reported once, by the run's own listener, so a run's session
+     * error is shown here without being logged a second time.
      */
-    private void updateProgressFromSession(ProgressParser.ProgressInfo progressInfo) {
-        SwingUtilities.invokeLater(() -> {
-            progressBar.showProgress(
-                progressInfo.getPercentage() / 100.0,
-                String.format("%.0f%%", progressInfo.getPercentage())
-            );
-            statusUpdater.accept(progressInfo.getDescription());
-        });
+    private void reportSessionError(SessionManager.SessionEvent event) {
+        String message = "Session error: " + event.getMessage();
+        boolean isRun = sessionManager.getSession(event.getSessionKey())
+            .map(session -> session.getActiveProgram() instanceof RunModelProgram)
+            .orElse(false);
+        if (isRun) {
+            statusUpdater.accept(message);
+        } else {
+            statusUpdater.error(message);
+        }
     }
 }

@@ -1,6 +1,9 @@
 package com.kalix.ide.flowviz.data;
 
 import java.io.File;
+import com.kalix.ide.runs.RunId;
+
+import java.util.function.Function;
 import java.util.function.LongFunction;
 
 /**
@@ -27,15 +30,15 @@ public final class DefaultLabelResolver implements LabelResolver {
 
     /** Appended to a derived series' origin label once that origin has been removed. */
 
-    private final LongFunction<String> runNameLookup;
+    private final Function<RunId, String> runNameLookup;
     private final LongFunction<DerivedSeriesLabel> derivedLookup;
 
     /** A resolver for contexts that hold no derived series. */
-    public DefaultLabelResolver(LongFunction<String> runNameLookup) {
+    public DefaultLabelResolver(Function<RunId, String> runNameLookup) {
         this(runNameLookup, id -> null);
     }
 
-    public DefaultLabelResolver(LongFunction<String> runNameLookup,
+    public DefaultLabelResolver(Function<RunId, String> runNameLookup,
                                 LongFunction<DerivedSeriesLabel> derivedLookup) {
         this.runNameLookup = runNameLookup;
         this.derivedLookup = derivedLookup;
@@ -88,7 +91,7 @@ public final class DefaultLabelResolver implements LabelResolver {
         };
     }
 
-    private String runLabel(long runId) {
+    private String runLabel(RunId runId) {
         String runName = runNameLookup.apply(runId);
         return runName != null ? runName : UNKNOWN;
     }

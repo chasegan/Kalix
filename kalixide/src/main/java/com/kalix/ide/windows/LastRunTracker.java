@@ -7,6 +7,7 @@ import com.kalix.ide.flowviz.data.LastSource;
 import com.kalix.ide.flowviz.data.SeriesRef;
 import com.kalix.ide.flowviz.data.TimeSeriesData;
 import com.kalix.ide.managers.TimeSeriesRequestManager;
+import com.kalix.ide.runs.Run;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -20,24 +21,23 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Tracks the "Last run" alias for {@link RunManager}: which run most recently
- * completed, the generation counter that guards async "[Last]" fetches, and the
- * child node under the "Last run" tree category.
+ * Tracks the "Last run" alias for {@link RunManager}: which run is Last, the generation
+ * counter that guards async "[Last]" fetches, and the child node under the "Last run"
+ * tree category. Last is the done run that was launched most recently (ADR-0037 §8).
  *
  * <h2>"Last" Run Handling</h2>
- * When a run completes ({@link #onRunCompleted}):
+ * When a run that takes Last finishes ({@link #onRunDone}):
  * <ol>
  *   <li>Cache is cleared for the session ({@link TimeSeriesRequestManager#clearCacheForSession})</li>
  *   <li>If "Last" was checked, timeseries tree is rebuilt to show new outputs</li>
  *   <li>Plotted "[Last]" series are refreshed with new data ({@link #refreshLastSeries})</li>
  * </ol>
  *
- * <p>{@link RunTreeController} drives this class: it calls {@link #onRunCompleted}
- * when it detects a completion; when the session that IS Last leaves the tree it
- * calls {@link #rebindLast} with the most recently completed survivor (Last is a
- * standing subscription to "whichever run is newest", so removal self-heals), or
- * {@link #clearLast} when no completed run survives; and {@link #onRunRenamed}
- * when a run's display name changes.</p>
+ * <p>{@link RunTreeController} drives this class from the registry's events: it calls
+ * {@link #onRunDone} when a run finishes; when the run that IS Last is removed it calls
+ * {@link #rebindLast} with the survivor the rule names (Last is a standing subscription
+ * to "whichever done run is newest", so removal self-heals), or {@link #clearLast} when
+ * no done run survives.</p>
  */
 class LastRunTracker {
 
@@ -54,9 +54,8 @@ class LastRunTracker {
     private final List<Runnable> lastChangeListeners = new ArrayList<>();
 
     // === LAST RUN TRACKING ===
-    // lastRunInfo points to the most recently completed run
-    // Used to resolve "[Last]" series to actual session data
-    private RunInfoImpl lastRunInfo = null;
+    // The run that is Last. Used to resolve "[Last]" series to actual session data
+    private Run lastRun = null;
     // Generation counter for "Last" run identity. Incremented inside updateLastRun() each time
     // a new run becomes "Last". Async fetches for "[Last]" series capture this value at issue
     // time and verify it has not changed before applying the result on the EDT. If the value
@@ -68,7 +67,6 @@ class LastRunTracker {
     // current value; the increment is safe because it has a single writer thread.
     private volatile long lastRunGeneration = 0;
     private DefaultMutableTreeNode lastRunChildNode = null;
-    private long lastRunCompletionTime = 0L;
 
     LastRunTracker(RunManager window,
                    JCheckboxTree timeseriesSourceTree,
@@ -86,9 +84,9 @@ class LastRunTracker {
         this.fetchCoordinator = fetchCoordinator;
     }
 
-    /** The most recently completed run, or {@code null} if none. */
-    RunInfoImpl getLastRunInfo() {
-        return lastRunInfo;
+    /** The run that is Last, or {@code null} if none. */
+    Run getLastRun() {
+        return lastRun;
     }
 
     /** Registers {@code listener} to run whenever Last changes, including to no run. */
@@ -102,43 +100,32 @@ class LastRunTracker {
     }
 
     /**
-     * Listener called by {@link RunTreeController} when a run completes. Promotes the
-     * run to "Last" only if its completion is more recent than the current Last run's.
+     * Called by {@link RunTreeController} when a run finishes. The run takes Last only
+     * from a run launched before it, so a slow run that finishes late does not take Last
+     * back from a newer one (ADR-0037 §8).
      */
-    void onRunCompleted(RunInfoImpl runInfo, long completionTime) {
-        if (completionTime > lastRunCompletionTime) {
-            updateLastRun(runInfo, completionTime);
+    void onRunDone(Run run) {
+        if (lastRun == null || run.launchNumber() > lastRun.launchNumber()) {
+            updateLastRun(run);
         }
     }
 
-    /**
-     * Keeps {@code lastRunInfo} pointing at the live {@link RunInfoImpl} for a session
-     * across a rename — otherwise it would dangle to the now-orphan instance. The Last
-     * child node's wrapper (with name "Last") is untouched; {@link #refreshLastSeries}
-     * resolves Last via session.
-     */
-    void onRunRenamed(RunInfoImpl oldRunInfo, RunInfoImpl newRunInfo) {
-        if (lastRunInfo == oldRunInfo) {
-            lastRunInfo = newRunInfo;
-        }
-    }
-
-    /** Whether {@code sessionKey} is the session the Last alias currently points at. */
-    boolean isLastSession(String sessionKey) {
-        return lastRunInfo != null && lastRunInfo.getSession().getSessionKey().equals(sessionKey);
+    /** Whether {@code run} is the run the Last alias currently points at. */
+    boolean isLast(Run run) {
+        return lastRun == run;
     }
 
     /**
      * Re-points Last at {@code runnerUp} after the run it referenced was removed —
      * the self-heal half of the "Last is whichever run is newest" contract. Goes
-     * straight to {@link #updateLastRun} (NOT {@link #onRunCompleted}, whose recency
-     * guard correctly rejects promotions backwards in time — which is exactly what
+     * straight to {@link #updateLastRun} (NOT {@link #onRunDone}, whose launch-order
+     * guard correctly rejects promotions backwards — which is exactly what
      * healing is): the guarded replace-existing-child path swaps the node, honours
      * the tab's recorded LastSource, rebuilds the outputs tree, reconciles, and
      * {@code refreshLastSeries} silently re-points every plotted [Last] series.
      */
-    void rebindLast(RunInfoImpl runnerUp, long completionTime) {
-        updateLastRun(runnerUp, completionTime);
+    void rebindLast(Run runnerUp) {
+        updateLastRun(runnerUp);
     }
 
     /**
@@ -155,11 +142,10 @@ class LastRunTracker {
      * was the root cause of the one-tab-loses-its-lines asymmetry.</p>
      */
     void clearLast() {
-        if (lastRunInfo == null) {
+        if (lastRun == null) {
             return;
         }
-        lastRunInfo = null;
-        lastRunCompletionTime = 0L;
+        lastRun = null;
         // In-flight [Last] fetches must not repopulate the pool after removal: with
         // the resolver now null they would store under a raw LastSeries key. The
         // generation guard in refreshLastSeries' callbacks drops them.
@@ -195,8 +181,8 @@ class LastRunTracker {
      *
      * This is a critical method for the "[Last]" feature. When a run completes:
      * <ol>
-     *   <li>Updates {@code lastRunInfo} to point to the new run</li>
-     *   <li>Replaces the tree node under "Last run" with a new RunInfoImpl("Last", session)</li>
+     *   <li>Updates {@code lastRun} to point to the new run</li>
+     *   <li>Replaces the tree node under "Last run" with a new {@link LastRunAlias}</li>
      *   <li>If "Last" was selected in the data source tree:
      *     <ul>
      *       <li>Rebuilds timeseries tree to show outputs from new run (may have new/removed outputs)</li>
@@ -207,12 +193,11 @@ class LastRunTracker {
      *   <li>Calls {@link #refreshLastSeries} to update plotted "[Last]" data with new values</li>
      * </ol>
      *
-     * The RunInfoImpl for "Last" uses name="Last" so series display as "ds_1 [Last]" not "ds_1 [Run_3]".
+     * The alias shows as "Last", so series display as "ds_1 [Last]" not "ds_1 [Run_3]".
      */
-    private void updateLastRun(RunInfoImpl newLastRun, long completionTime) {
-        lastRunInfo = newLastRun;
+    private void updateLastRun(Run newLastRun) {
+        lastRun = newLastRun;
         lastRunGeneration++;
-        lastRunCompletionTime = completionTime;
 
         // Check if we're replacing an existing Last child or creating the first one
         DefaultMutableTreeNode oldChildNode = null;
@@ -239,12 +224,9 @@ class LastRunTracker {
             fetchCoordinator.beginProgrammaticUpdate();
         }
         try {
-            // Create new child node. The Last subtree's wrapper carries the structural
-            // "is last alias" marker via RunInfoImpl.lastAlias — seriesRefForLeaf consults
-            // that marker (not the runName string) to mint LastSeries refs.
-            lastRunChildNode = new DefaultMutableTreeNode(
-                RunInfoImpl.lastAlias(newLastRun.getSession())
-            );
+            // Create new child node. The alias is its own type, which is what
+            // sourceRefForNode consults (not a name) to mint LastSeries refs.
+            lastRunChildNode = new DefaultMutableTreeNode(new LastRunAlias(newLastRun));
 
             if (oldChildNode != null) {
                 // Old node is leaving the tree - forget its checked-state entry entirely (not
@@ -333,7 +315,7 @@ class LastRunTracker {
      * tells no tab model that the pool changed, so each holds its display set until then.
      */
     private void refreshLastSeries() {
-        if (lastRunInfo == null) {
+        if (lastRun == null) {
             return;
         }
 
@@ -341,7 +323,7 @@ class LastRunTracker {
         // that responses arriving after a newer updateLastRun() can be detected and dropped.
         final long capturedGeneration = lastRunGeneration;
 
-        String newSessionKey = lastRunInfo.getSession().getSessionKey();
+        String newSessionKey = lastRun.id().uid();
 
         // Clear stale cached data from the previous run on this session
         // This MUST happen unconditionally so that future requests for [Last] data

@@ -139,6 +139,19 @@ Key files: `KalixFileDialog.java`, `DirectoryLister.java`, `FileVisuals.java`
 
 Key files: `ProjectFolder.java`, `ProjectTreePanel.java`, `NoFolderPanel.java`
 
+### Runs (ADR-0037)
+- `runs/RunRegistry` owns every model run, and is built with the application in `KalixIDE`. A `Run` is created by `RunRegistry.launch` when the modeller presses Run, before any engine process exists. A launch that fails is a failed run.
+- A run's id is a `RunId`: the uid of its engine session, which the IDE generates (`cli/SessionUid`) and passes as `kalix new-session --uid=<uid>`. The session key, the result cache's key and `RunSeries.runId` are that one id. A run's name (`Run_N`, or what the modeller typed) is a label and is never a key.
+- A run's state is a `RunState`, stored on the run. `RunModelProgram` reports each transition to a `RunProgramListener`, and `SessionRunEngine` reports an engine that exits. Do not read a program or a session to learn how a run is going.
+- Views are `RunListener`s on the registry, and its events arrive on the EDT. The Run Manager's tree (`RunTreeController`) is one. A view does not discover runs or keep a copy of a name or a state.
+- The registry is EDT-confined. Engine reports cross to it through the executor it was built with. A report for a run that has ended or been removed is dropped, so nothing else guards against a late one.
+- Rename, stop and remove go through the registry. Remove works in any state and ends the engine by `SessionManager.disposeSession`.
+- "Last run" is the done run launched most recently (`RunRegistry.lastDone`). The node under "Last run" holds a `LastRunAlias`; `LastRunAlias.runBehind` gives the run for either kind of node.
+- A test builds a run in a given state with `TestRuns.inState`, and ids with `TestRunIds.of`.
+- The Optimiser does not use the registry yet. It keeps `SessionTreeBookkeeping` until it does.
+
+Key files: `runs/RunRegistry.java`, `runs/Run.java`, `runs/SessionRunEngine.java`, `cli/RunModelProgram.java`, `windows/RunTreeController.java`
+
 ### Manager Pattern Architecture
 Comprehensive refactoring using manager pattern:
 
@@ -427,7 +440,7 @@ JSON-based STDIO protocol for communicating with Rust backend. For detailed prot
 ### Key Components
 - `SessionManager.java` - Core session lifecycle management and JSON protocol
 - `ProcessExecutor.java` - Process spawning and management
-- `RunManager.java` - Multi-session IDE management
+- `runs/SessionRunEngine.java` - Starts a session for each run and drives it
 
 ## Custom Themes
 

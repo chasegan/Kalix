@@ -1,6 +1,7 @@
 package com.kalix.ide.managers;
 
-import com.kalix.ide.cli.SessionManager;
+import com.kalix.ide.runs.RunState;
+import com.kalix.ide.runs.TestRuns;
 import org.junit.jupiter.api.Test;
 
 import javax.swing.JMenuItem;
@@ -34,8 +35,7 @@ class RunContextMenuManagerTest {
         JTree tree = new JTree(model);
         tree.setRootVisible(false);
         tree.setSize(400, 200);
-        new RunContextMenuManager(null, tree, null, model, null, null, null, null, null, null,
-            null, null).setupRunTreeContextMenu();
+        new RunContextMenuManager(null, tree, null, model, null, null, null, null, null, null).setupRunTreeContextMenu();
         // Both rows selected: the menu's actions read one selection path, so a right-click
         // inside a multi-selection must still reduce it to the clicked row.
         tree.setSelectionRows(new int[] {0, 1});
@@ -55,8 +55,7 @@ class RunContextMenuManagerTest {
     }
 
     private static RunContextMenuManager managerFor(JTree tree, DefaultTreeModel model) {
-        return new RunContextMenuManager(null, tree, null, model, null, null, null, null, null, null,
-            null, null);
+        return new RunContextMenuManager(null, tree, null, model, null, null, null, null, null, null);
     }
 
     @Test
@@ -73,22 +72,7 @@ class RunContextMenuManagerTest {
         assertEquals("Remove all", removeAll.getText());
         assertFalse(removeAll.isEnabled());
 
-        category.add(new DefaultMutableTreeNode(new RunContextMenuManager.RunInfo() {
-            @Override
-            public String getRunName() {
-                return "run";
-            }
-
-            @Override
-            public SessionManager.KalixSession getSession() {
-                return null;
-            }
-
-            @Override
-            public RunContextMenuManager.RunStatus getRunStatus() {
-                return RunContextMenuManager.RunStatus.DONE;
-            }
-        }));
+        category.add(new DefaultMutableTreeNode(TestRuns.inState(RunState.DONE)));
         JPopupMenu withARun = manager.runTreeMenuFor(category);
         assertNotSame(empty, withARun, "a new menu each time, so it is in the current theme");
         assertTrue(((JMenuItem) withARun.getComponent(0)).isEnabled());

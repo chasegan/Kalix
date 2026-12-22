@@ -1,12 +1,7 @@
 package com.kalix.ide.cli;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.kalix.ide.utils.StatusReporter;
 import org.junit.jupiter.api.Test;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.concurrent.CompletableFuture;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -21,29 +16,13 @@ class SessionProgramErrorOwnershipTest {
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
-    /** A session manager whose sends succeed without a process, recording what was sent. */
-    private static final class StubSessionManager extends SessionManager {
-        final List<String> sent = new ArrayList<>();
-
-        StubSessionManager() {
-            super(new ProcessExecutor(), StatusReporter.of(s -> { }, s -> { }), null);
-        }
-
-        @Override
-        public CompletableFuture<Void> sendCommand(String sessionKey, String command) {
-            sent.add(command);
-            return CompletableFuture.completedFuture(null);
-        }
-    }
-
     private static JsonMessage.SystemMessage parse(String json) throws Exception {
         return MAPPER.readValue(json, JsonMessage.SystemMessage.class);
     }
 
     /** Drives a RunModelProgram to the point where run_simulation has been sent. */
     private static RunModelProgram runningProgram(StubSessionManager sessions) throws Exception {
-        RunModelProgram program = new RunModelProgram("s1", sessions,
-            StatusReporter.of(s -> { }, s -> { }), null);
+        RunModelProgram program = new RunModelProgram("s1", sessions, new RecordingRunListener());
         program.start("[model]");
         program.onSessionReady();
         program.handleMessage(parse("{\"m\":\"res\",\"cmd\":\"load_model_string\",\"ok\":true,\"r\":{}}"));

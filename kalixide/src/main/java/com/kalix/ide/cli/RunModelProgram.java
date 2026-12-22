@@ -1,19 +1,17 @@
 package com.kalix.ide.cli;
 
-import com.kalix.ide.utils.StatusReporter;
-import com.kalix.ide.windows.RunManager;
 import com.fasterxml.jackson.databind.JsonNode;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Consumer;
 
 /**
- * Handles the complete "Run Model" program flow:
- * 1. Send load_model_string command
- * 2. Wait for ready response
- * 3. Send run_simulation command
- * 4. Monitor progress and handle completion/errors
+ * Drives one model run on a session: waits for the engine's first {@code rdy}, sends
+ * {@code load_model_string}, waits for its result and the next {@code rdy}, sends
+ * {@code run_simulation}, and follows it to its result. Every transition is reported to
+ * a {@link RunProgramListener} (ADR-0037 §5); nothing reads this program's state to learn
+ * how the run is going.
  */
 public class RunModelProgram extends AbstractSessionProgram {
 
@@ -22,43 +20,74 @@ public class RunModelProgram extends AbstractSessionProgram {
         MODEL_LOADING,             // Sent load_model_string, waiting for its RESULT
         AWAITING_RUN_READY,        // Model loaded, waiting for "rdy" before run_simulation
         SIMULATION_RUNNING,        // Sent run_simulation, waiting for its RESULT
-        COMPLETED,                 // Program completed successfully
+        COMPLETED,                 // The simulation finished
+        STOPPED,                   // Stopped at the modeller's request
         FAILED                     // Program failed with error
     }
 
-    // Written on monitor threads (handleMessage) and the installer thread
-    // (onSessionReady); read from the EDT (state descriptions, isActive).
-    // Transitions are guarded by synchronized methods; volatile covers the reads.
+    // Written on monitor threads (handleMessage), the installer thread (onSessionReady),
+    // send-failure callbacks and the thread that asks for a stop; read from the EDT
+    // (the session window). Every transition is made in a synchronized method; volatile
+    // covers the reads.
     private volatile ProgramState currentState = ProgramState.WAITING_FOR_INITIAL_READY;
-    private volatile String modelText; //Keeping this here in case I later want to save the model back out.
-    private volatile List<String> outputsGenerated;
+    private volatile String modelText;
+
+    private final RunProgramListener listener;
+    // Guarded by this. A stop asked for before the engine has started the simulation
+    // cannot be sent yet (load_model_string is not interruptible, and an stp that finds
+    // no task is refused), so it is kept and honoured at the next point it can be.
+    private boolean stopRequested;
+    private boolean simulationBusy;
 
     /**
      * Creates a new Run Model program instance.
      *
      * @param sessionKey the session key
      * @param sessionManager the session manager to use for sending commands
-     * @param statusUpdater callback for status updates
-     * @param progressCallback callback for progress updates
+     * @param listener told of each transition of the run
      */
     public RunModelProgram(String sessionKey, SessionManager sessionManager,
-                          StatusReporter statusUpdater,
-                          Consumer<ProgressParser.ProgressInfo> progressCallback) {
-        super(sessionKey, sessionManager, statusUpdater, progressCallback);
+                           RunProgramListener listener) {
+        super(sessionKey, sessionManager, null, null);
+        this.listener = listener;
     }
-    
+
     /**
-     * Starts the Run Model program with the given model text. No command is sent yet:
-     * the program waits for the CLI's initial {@code rdy} (delivered either as a live
-     * message or via {@link #onSessionReady()} when the rdy arrived before installation),
-     * then drives load -> ready -> run, matching each RESULT to its command. Treating
-     * just any rdy/res as the awaited one used to mis-fire on slow starts: the run was
-     * marked complete with the load result and the real outputs were dropped.
+     * Gives the program the model to run. No command is sent yet: the program waits for
+     * the CLI's initial {@code rdy} (delivered either as a live message or via
+     * {@link #onSessionReady()} when the rdy arrived before installation), then drives
+     * load -> ready -> run, matching each RESULT to its command. Treating just any
+     * rdy/res as the awaited one used to mis-fire on slow starts: the run was marked
+     * complete with the load result and the real outputs were dropped.
      *
      * @param modelText the model definition to load and run
      */
     public void start(String modelText) {
         this.modelText = modelText;
+    }
+
+    /**
+     * Asks the run to stop. During the simulation this sends the protocol's {@code stp}
+     * and the engine stops at its next timestep. Before the simulation has started the
+     * request is kept: the simulation is then never sent, or is stopped as soon as the
+     * engine reports it busy. A run that has ended ignores this.
+     */
+    public synchronized void requestStop() {
+        if (isCompleted() || stopRequested) {
+            return;
+        }
+        stopRequested = true;
+        if (simulationBusy) {
+            sendStop();
+        }
+    }
+
+    private void sendStop() {
+        sessionManager.stopSession(sessionKey, "User requested stop")
+            .exceptionally(throwable -> {
+                fail("Failed to stop the run: " + throwable.getMessage());
+                return null;
+            });
     }
 
     @Override
@@ -78,8 +107,26 @@ public class RunModelProgram extends AbstractSessionProgram {
             case MODEL_LOADING -> handleModelLoadingState(msgType, message);
             case AWAITING_RUN_READY -> handleAwaitingRunReadyState(msgType, message);
             case SIMULATION_RUNNING -> handleSimulationRunningState(msgType, message);
-            case COMPLETED, FAILED -> false; // Don't handle messages in these states
+            case COMPLETED, STOPPED, FAILED -> false; // The run has ended
         };
+    }
+
+    /** Ends the run as failed, unless it has already ended. */
+    private synchronized void fail(String message) {
+        if (isCompleted()) {
+            return;
+        }
+        currentState = ProgramState.FAILED;
+        listener.failed(message);
+    }
+
+    /** Ends the run as stopped, unless it has already ended. */
+    private synchronized void stop() {
+        if (isCompleted()) {
+            return;
+        }
+        currentState = ProgramState.STOPPED;
+        listener.stopped();
     }
 
     /**
@@ -91,11 +138,15 @@ public class RunModelProgram extends AbstractSessionProgram {
         if (currentState != ProgramState.WAITING_FOR_INITIAL_READY || modelText == null) {
             return;
         }
+        if (stopRequested) {
+            stop();
+            return;
+        }
         currentState = ProgramState.MODEL_LOADING;
+        listener.loading();
         send("load_model_string", Map.of("model_ini", modelText))
             .exceptionally(throwable -> {
-                currentState = ProgramState.FAILED;
-                statusUpdater.error("Failed to send model to " + getDisplayName() + ": " + throwable.getMessage());
+                fail("Failed to send the model to the engine: " + throwable.getMessage());
                 return null;
             });
     }
@@ -111,8 +162,7 @@ public class RunModelProgram extends AbstractSessionProgram {
                 return true;
 
             case ERROR:
-                currentState = ProgramState.FAILED;
-                statusUpdater.error("Failed to start " + getDisplayName() + ": " + extractErrorMessage(message));
+                fail("The engine failed to start: " + extractErrorMessage(message));
                 return true;
 
             default:
@@ -135,10 +185,7 @@ public class RunModelProgram extends AbstractSessionProgram {
                 return true;
 
             case ERROR:
-                // Model loading failed
-                currentState = ProgramState.FAILED;
-                String errorMsg = extractErrorMessage(message);
-                statusUpdater.error("Model loading failed in " + getDisplayName() + ": " + errorMsg);
+                fail("The model failed to load: " + extractErrorMessage(message));
                 return true;
 
             default:
@@ -154,18 +201,21 @@ public class RunModelProgram extends AbstractSessionProgram {
                                                 JsonMessage.SystemMessage message) {
         switch (msgType) {
             case READY:
+                if (stopRequested) {
+                    stop();
+                    return true;
+                }
                 currentState = ProgramState.SIMULATION_RUNNING;
+                listener.running();
                 send("run_simulation", Map.of())
                     .exceptionally(throwable -> {
-                        currentState = ProgramState.FAILED;
-                        statusUpdater.error("Failed to start simulation in " + getDisplayName() + ": " + throwable.getMessage());
+                        fail("Failed to start the simulation: " + throwable.getMessage());
                         return null;
                     });
                 return true;
 
             case ERROR:
-                currentState = ProgramState.FAILED;
-                statusUpdater.error("Error before simulation start in " + getDisplayName() + ": " + extractErrorMessage(message));
+                fail(extractErrorMessage(message));
                 return true;
 
             default:
@@ -180,102 +230,62 @@ public class RunModelProgram extends AbstractSessionProgram {
                                                 JsonMessage.SystemMessage message) {
         switch (msgType) {
             case BUSY:
-                // Simulation started - no status update needed
-                return true;
-                
-            case PROGRESS:
-                // Progress update during simulation - update progress bar only, not status bar
-                try {
-                    Integer current = message.getCurrent();
-                    Integer total = message.getTotal();
-                    String command = message.getCommand();
-
-                    if (current != null && total != null && total > 0 && progressCallback != null) {
-                        double percentComplete = (current.doubleValue() / total.doubleValue()) * 100.0;
-                        ProgressParser.ProgressInfo progressInfo = ProgressParser.createFromJson(
-                                percentComplete,
-                                "Processing",
-                                command != null ? command : "simulation"
-                        );
-                        progressCallback.accept(progressInfo);
-                    }
-                } catch (Exception e) {
-                    // Ignore progress parsing errors
+                // The engine has started the simulation, so a stop can now reach it.
+                simulationBusy = true;
+                if (stopRequested) {
+                    sendStop();
                 }
                 return true;
-                
+
+            case PROGRESS:
+                Integer current = message.getCurrent();
+                Integer total = message.getTotal();
+                if (current != null && total != null && total > 0) {
+                    listener.progress(Math.max(0.0, Math.min(1.0, current.doubleValue() / total)));
+                }
+                return true;
+
             case RESULT:
                 // Only run_simulation's own result completes the run.
                 if (!"run_simulation".equals(message.getCommand())) {
                     return false;
                 }
                 currentState = ProgramState.COMPLETED;
-
-                // Extract outputs from compact protocol result message
-                try {
-                    JsonNode resultNode = message.getResult();
-                    if (resultNode != null) {
-                        // Try compact protocol format first: result.ts.outputs
-                        if (resultNode.has("ts")) {
-                            JsonNode tsNode = resultNode.get("ts");
-                            if (tsNode.has("outputs")) {
-                                JsonNode outputsNode = tsNode.get("outputs");
-                                if (outputsNode.isArray()) {
-                                    outputsGenerated = new ArrayList<>();
-                                    for (JsonNode output : outputsNode) {
-                                        if (output.isTextual()) {
-                                            outputsGenerated.add(output.asText());
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        // Fallback to legacy format: result.outputs_generated
-                        else if (resultNode.has("outputs_generated")) {
-                            JsonNode outputsNode = resultNode.get("outputs_generated");
-                            if (outputsNode.isArray()) {
-                                outputsGenerated = new ArrayList<>();
-                                for (JsonNode output : outputsNode) {
-                                    if (output.isTextual()) {
-                                        outputsGenerated.add(output.asText());
-                                    }
-                                }
-                            }
-                        }
-                    }
-                } catch (Exception e) {
-                    // If we can't parse the result data, notify user but continue
-                    statusUpdater.accept("Warning: Could not parse outputs from result: " + e.getMessage());
-                }
-
-                statusUpdater.accept("Model run completed successfully in " + getDisplayName());
+                listener.done(outputsOf(message.getResult()));
                 return true;
-                
+
             case STOPPED:
-                // Simulation was interrupted
-                currentState = ProgramState.COMPLETED; // Still considered completed, just stopped early
-                statusUpdater.accept("Model run stopped in " + getDisplayName());
+                stop();
                 return true;
-                
+
             case ERROR:
-                // Simulation failed
-                currentState = ProgramState.FAILED;
-                String errorMsg = extractErrorMessage(message);
-                statusUpdater.error("Simulation failed in " + getDisplayName() + ": " + errorMsg);
+                fail(extractErrorMessage(message));
                 return true;
-                
+
             default:
                 // Other message types not relevant during simulation (including READY, which is handled by SessionManager)
                 return false;
         }
     }
-    
+
     /**
-     * Gets the display name for this run (run name if available, otherwise session key).
+     * The output series named in a run_simulation result: {@code r.ts.outputs}, or the
+     * older {@code r.outputs_generated}. A result that names none gives an empty list.
      */
-    private String getDisplayName() {
-        String runName = RunManager.getRunNameForSession(sessionKey);
-        return runName != null ? runName : sessionKey;
+    private static List<String> outputsOf(JsonNode result) {
+        List<String> outputs = new ArrayList<>();
+        if (result == null) {
+            return outputs;
+        }
+        JsonNode names = result.has("ts") ? result.get("ts").get("outputs") : result.get("outputs_generated");
+        if (names != null && names.isArray()) {
+            for (JsonNode name : names) {
+                if (name.isTextual()) {
+                    outputs.add(name.asText());
+                }
+            }
+        }
+        return outputs;
     }
 
     /**
@@ -345,17 +355,16 @@ public class RunModelProgram extends AbstractSessionProgram {
         return cleaned.isEmpty() ? errorMsg : cleaned;
     }
     
-    /**
-     * Gets the current state of the program.
-     */
     @Override
     public boolean isActive() {
-        return currentState != ProgramState.COMPLETED && currentState != ProgramState.FAILED;
+        return !isCompleted();
     }
 
     @Override
     public boolean isCompleted() {
-        return currentState == ProgramState.COMPLETED || currentState == ProgramState.FAILED;
+        ProgramState state = currentState;
+        return state == ProgramState.COMPLETED || state == ProgramState.STOPPED
+            || state == ProgramState.FAILED;
     }
 
     @Override
@@ -371,23 +380,8 @@ public class RunModelProgram extends AbstractSessionProgram {
             case AWAITING_RUN_READY -> "Loading Model";
             case SIMULATION_RUNNING -> "Running Simulation";
             case COMPLETED -> "Completed";
+            case STOPPED -> "Stopped";
             case FAILED -> "Failed";
         };
-    }
-
-    /**
-     * Gets the outputs generated by the simulation.
-     * @return the list of output names, or null if no outputs available
-     */
-    public List<String> getOutputsGenerated() {
-        return outputsGenerated;
-    }
-
-    /**
-     * Gets the model text (INI string) that was loaded for this run.
-     * @return the model text, or null if not available
-     */
-    public String getModelText() {
-        return modelText;
     }
 }

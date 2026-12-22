@@ -65,6 +65,14 @@ import com.kalix.ide.workspace.DocumentTabPane;
 import com.kalix.ide.workspace.ProjectTreePanel;
 import com.kalix.ide.workspace.WorkspacePanel;
 import com.kalix.ide.workspace.tree.TreeHost;
+import com.kalix.ide.document.ModelOrigin;
+import com.kalix.ide.runs.Run;
+import com.kalix.ide.runs.RunListener;
+import com.kalix.ide.runs.RunRegistry;
+import com.kalix.ide.runs.RunRequest;
+import com.kalix.ide.runs.RunState;
+import com.kalix.ide.runs.RunStatusMessages;
+import com.kalix.ide.runs.SessionRunEngine;
 import com.kalix.ide.windows.RunManager;
 import com.kalix.ide.windows.OptimisationWindow;
 import com.kalix.ide.windows.SessionManagerWindow;
@@ -112,6 +120,7 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -159,6 +168,7 @@ public class KalixIDE extends JFrame implements MenuBarBuilder.MenuBarCallbacks 
     private DocumentTabPane documentTabPane;
     private JLabel statusLabel;
     private AutoHidingProgressBar progressBar;
+    private RunRegistry runRegistry;
     private JToolBar toolBar;
 
     // Errors shown to the user are also kept in a per-session log, opened from the status bar
@@ -398,11 +408,26 @@ public class KalixIDE extends JFrame implements MenuBarBuilder.MenuBarCallbacks 
         stdioTaskManager = new StdioTaskManager(
             processExecutor,
             statusReporter,
-            progressBar,
-            this,
-            fileOperations::getCurrentWorkingDirectory,
-            projectFolder::get
+            progressBar
         );
+
+        // The owner of model runs (ADR-0037 §1). Every view of runs listens to it.
+        runRegistry = new RunRegistry(
+            new SessionRunEngine(stdioTaskManager.getSessionManager(),
+                processExecutor.getExecutorService(), projectFolder::get),
+            SwingUtilities::invokeLater,
+            Clock.systemDefaultZone());
+        runRegistry.addListener(new RunStatusMessages(statusReporter));
+        runRegistry.addListener(new RunListener() {
+            // Until the status bar shows a ring for each run, the newest report wins the bar.
+            @Override
+            public void runChanged(Run run, RunState previous) {
+                if (run.state() == RunState.RUNNING || run.state() == RunState.DONE) {
+                    progressBar.showProgress(run.progress(),
+                        String.format("%.0f%%", run.progress() * 100));
+                }
+            }
+        });
 
         // Kill resident kalixcli sessions on ANY JVM exit - exitApplication is only one
         // exit path (clearAppData calls System.exit directly; the JVM can also be killed
@@ -1853,7 +1878,7 @@ public class KalixIDE extends JFrame implements MenuBarBuilder.MenuBarCallbacks 
 
     @Override
     public void showRunManager() {
-        RunManager.showRunManager(this, stdioTaskManager, statusReporter);
+        RunManager.showRunManager(this, stdioTaskManager, runRegistry, statusReporter);
     }
 
     @Override
@@ -1904,20 +1929,15 @@ public class KalixIDE extends JFrame implements MenuBarBuilder.MenuBarCallbacks 
             return;
         }
         
-        updateStatus("Starting model run...");
-        
-        // Run model from memory and handle the session
-        stdioTaskManager.runModelFromMemory(modelText)
-            .thenAccept(sessionKey -> {
-                SwingUtilities.invokeLater(() -> {
-                    updateStatus("Model session started: " + sessionKey);
+        // Everything the run needs is captured now, so a later tab switch cannot change it.
+        Run run = runRegistry.launch(new RunRequest(
+            ModelOrigin.of(activeDoc), modelText, fileOperations.getCurrentWorkingDirectory()));
+        updateStatus("Started " + run.name());
 
-                    // Automatically open Run Manager if not already open
-                    if (!RunManager.isWindowOpen()) {
-                        RunManager.showRunManager(this, stdioTaskManager, statusReporter);
-                    }
-                });
-            }); // a failure is reported by StdioTaskManager before the future completes
+        // Automatically open Run Manager if not already open
+        if (!RunManager.isWindowOpen()) {
+            RunManager.showRunManager(this, stdioTaskManager, runRegistry, statusReporter);
+        }
     }
     
     @Override

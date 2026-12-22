@@ -1,5 +1,7 @@
 package com.kalix.ide.managers;
 
+import com.kalix.ide.runs.TestRunIds;
+
 import com.kalix.ide.flowviz.data.LabelResolver;
 import com.kalix.ide.flowviz.data.RunSeries;
 import com.kalix.ide.flowviz.data.SeriesRef;
@@ -42,10 +44,12 @@ class OutputsTreeBuilderTest {
         // Immutable, as RunManager returns for a derived series: the builder must not sort in place.
         source -> OUTPUTS.getOrDefault(source, List.of()),
         String::compareTo,
-        (seriesName, source) -> new RunSeries((Long) source, seriesName),
+        (seriesName, source) -> new RunSeries(TestRunIds.of(((Long) source).intValue()), seriesName),
         new LabelResolver() {
             @Override public String labelFor(SeriesRef ref) { return ref.toString(); }
-            @Override public String sourceLabel(SeriesRef ref) { return "Run_" + ((RunSeries) ref).runId(); }
+            @Override public String sourceLabel(SeriesRef ref) {
+                return "Run_" + TestRunIds.numberOf(((RunSeries) ref).runId());
+            }
         });
 
     private void filter(String text) throws SeriesFilter.SyntaxException {
@@ -74,8 +78,8 @@ class OutputsTreeBuilderTest {
         builder.updateTree(List.of(1L, 2L));
 
         assertEquals(
-            Set.of(new RunSeries(1L, "node.a.ds_1"), new RunSeries(1L, "node.b.ds_1"),
-                   new RunSeries(2L, "node.a.ds_1")),
+            Set.of(new RunSeries(TestRunIds.of(1), "node.a.ds_1"), new RunSeries(TestRunIds.of(1), "node.b.ds_1"),
+                   new RunSeries(TestRunIds.of(2), "node.a.ds_1")),
             builder.availableRefs(List.of(1L, 2L)));
         assertEquals(refsInTree(), builder.availableRefs(List.of(1L, 2L)));
     }
@@ -94,7 +98,7 @@ class OutputsTreeBuilderTest {
 
         filter("node.b");  // matches across tree levels
         builder.updateTree(List.of(1L, 2L));
-        assertEquals(Set.of(new RunSeries(1L, "node.b.ds_1")), refsInTree());
+        assertEquals(Set.of(new RunSeries(TestRunIds.of(1), "node.b.ds_1")), refsInTree());
 
         // Hidden series are still offered — this is what keeps them plotted.
         assertEquals(3, builder.availableRefs(List.of(1L, 2L)).size());
@@ -104,16 +108,16 @@ class OutputsTreeBuilderTest {
     void filterMatchesSourceLabelsAndExcludes() throws Exception {
         filter("Run_2");
         builder.updateTree(List.of(1L, 2L));
-        assertEquals(Set.of(new RunSeries(2L, "node.a.ds_1")), refsInTree());
+        assertEquals(Set.of(new RunSeries(TestRunIds.of(2), "node.a.ds_1")), refsInTree());
 
         filter("!Run_2");
         builder.updateTree(List.of(1L, 2L));
-        assertEquals(Set.of(new RunSeries(1L, "node.a.ds_1"), new RunSeries(1L, "node.b.ds_1")),
+        assertEquals(Set.of(new RunSeries(TestRunIds.of(1), "node.a.ds_1"), new RunSeries(TestRunIds.of(1), "node.b.ds_1")),
                      refsInTree());
 
         filter("node.*.ds_1 !a");
         builder.updateTree(List.of(1L, 2L));
-        assertEquals(Set.of(new RunSeries(1L, "node.b.ds_1")), refsInTree());
+        assertEquals(Set.of(new RunSeries(TestRunIds.of(1), "node.b.ds_1")), refsInTree());
 
         builder.setFilter(SeriesFilter.NONE);
         builder.updateTree(List.of(1L, 2L));
@@ -122,7 +126,7 @@ class OutputsTreeBuilderTest {
 
     @Test
     void uncheckedSourcesOfferNothing() {
-        assertEquals(Set.of(new RunSeries(2L, "node.a.ds_1")), builder.availableRefs(List.of(2L)));
+        assertEquals(Set.of(new RunSeries(TestRunIds.of(2), "node.a.ds_1")), builder.availableRefs(List.of(2L)));
         assertTrue(builder.availableRefs(List.of()).isEmpty());
     }
 
@@ -141,7 +145,7 @@ class OutputsTreeBuilderTest {
     @Test
     void singleSourceWithImmutableNamesBuilds() {
         builder.updateTree(List.of(1L));
-        assertEquals(Set.of(new RunSeries(1L, "node.a.ds_1"), new RunSeries(1L, "node.b.ds_1")),
+        assertEquals(Set.of(new RunSeries(TestRunIds.of(1), "node.a.ds_1"), new RunSeries(TestRunIds.of(1), "node.b.ds_1")),
             refsInTree());
     }
 
@@ -171,10 +175,12 @@ class OutputsTreeBuilderTest {
         OutputsTreeBuilder caseBuilder = new OutputsTreeBuilder(new JTree(caseModel), caseModel,
             source -> outputs.getOrDefault(source, List.of()),
             String::compareTo,
-            (seriesName, source) -> new RunSeries((Long) source, seriesName),
+            (seriesName, source) -> new RunSeries(TestRunIds.of(((Long) source).intValue()), seriesName),
             new LabelResolver() {
                 @Override public String labelFor(SeriesRef ref) { return ref.toString(); }
-                @Override public String sourceLabel(SeriesRef ref) { return "Run_" + ((RunSeries) ref).runId(); }
+                @Override public String sourceLabel(SeriesRef ref) {
+                return "Run_" + TestRunIds.numberOf(((RunSeries) ref).runId());
+            }
             });
 
         caseBuilder.updateTree(List.of(1L, 2L));
@@ -191,7 +197,7 @@ class OutputsTreeBuilderTest {
             Object leaf = ((DefaultMutableTreeNode) parent.getChildAt(i)).getUserObject();
             children.add(((OutputsTreeBuilder.SeriesLeafNode) leaf).ref);
         }
-        assertEquals(Set.of(new RunSeries(1L, "node.a.ds_1"), new RunSeries(2L, "Node.A.ds_1")), children,
+        assertEquals(Set.of(new RunSeries(TestRunIds.of(1), "node.a.ds_1"), new RunSeries(TestRunIds.of(2), "Node.A.ds_1")), children,
             "each run's series is fetched as that run names it");
     }
 
@@ -203,10 +209,12 @@ class OutputsTreeBuilderTest {
         OutputsTreeBuilder caseBuilder = new OutputsTreeBuilder(new JTree(caseModel), caseModel,
             source -> outputs.getOrDefault(source, List.of()),
             String::compareTo,
-            (seriesName, source) -> new RunSeries((Long) source, seriesName),
+            (seriesName, source) -> new RunSeries(TestRunIds.of(((Long) source).intValue()), seriesName),
             new LabelResolver() {
                 @Override public String labelFor(SeriesRef ref) { return ref.toString(); }
-                @Override public String sourceLabel(SeriesRef ref) { return "Run_" + ((RunSeries) ref).runId(); }
+                @Override public String sourceLabel(SeriesRef ref) {
+                return "Run_" + TestRunIds.numberOf(((RunSeries) ref).runId());
+            }
             });
 
         caseBuilder.updateTree(List.of(1L, 2L));
@@ -218,7 +226,7 @@ class OutputsTreeBuilderTest {
             assertTrue(leaf instanceof OutputsTreeBuilder.SeriesLeafNode, "a leaf, not a multi-source parent");
             leaves.add(((OutputsTreeBuilder.SeriesLeafNode) leaf).ref);
         }
-        assertEquals(Set.of(new RunSeries(1L, "flow"), new RunSeries(1L, "Flow")), leaves);
+        assertEquals(Set.of(new RunSeries(TestRunIds.of(1), "flow"), new RunSeries(TestRunIds.of(1), "Flow")), leaves);
         assertEquals(2, caseRoot.getChildCount());
     }
 }
