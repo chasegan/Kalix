@@ -190,34 +190,22 @@ public final class RunListButton extends JButton {
             setAlignmentX(Component.LEFT_ALIGNMENT);
             setBorder(BorderFactory.createEmptyBorder(5, 10, 5, 6));
 
-            JLabel ring = new JLabel(new RunRingIcon(run, RING_SIZE)) {
-                @Override
-                public String getToolTipText(MouseEvent event) {
-                    return tip();
-                }
-            };
-            ring.setToolTipText("");
+            JLabel ring = new JLabel(new RunRingIcon(run, RING_SIZE));
             add(ring, BorderLayout.WEST);
 
             JLabel name = new JLabel(run.name());
             name.setFont(name.getFont().deriveFont(Font.BOLD));
             summary.setEnabled(false); // the theme's muted text
             // A grid gives each label the width the row has left, so a label too long
-            // for it is cut short; the row's tooltip gives the words in full.
+            // for it is cut short. A row has no tooltip: one would sit over the rows
+            // the modeller is working down.
             name.setMinimumSize(new Dimension(0, 0));
             summary.setMinimumSize(new Dimension(0, 0));
-            JPanel text = new JPanel(new GridLayout(2, 1)) {
-                @Override
-                public String getToolTipText(MouseEvent event) {
-                    return tip();
-                }
-            };
-            text.setToolTipText("");
+            JPanel text = new JPanel(new GridLayout(2, 1));
             text.setOpaque(false);
             text.add(name);
             text.add(summary);
             add(text, BorderLayout.CENTER);
-            setToolTipText(""); // registers for tooltips; the text is made when one is shown
 
             JButton stop = rowButton(FontAwesomeSolid.STOP, "Stop");
             stop.setEnabled(actions.canStop(run)); // greyed for a run that has ended
@@ -276,16 +264,6 @@ public final class RunListButton extends JButton {
         @Override
         public Dimension getMaximumSize() {
             return new Dimension(Integer.MAX_VALUE, getPreferredSize().height);
-        }
-
-        @Override
-        public String getToolTipText(MouseEvent event) {
-            return tip();
-        }
-
-        /** The row's words in full, for when the row has cut them short. */
-        private String tip() {
-            return RunDescriptions.tooltip(run, modelLabel.apply(run), clock.instant());
         }
 
         @Override

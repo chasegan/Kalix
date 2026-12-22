@@ -248,7 +248,7 @@ Right-click a ring for its menu:
 
 The ring of a finished run stays until you have looked at the run. Clicking the ring, opening the run list or bringing the Run Manager forward counts as looking. Using the ring's menu does not.
 
-The button beside the rings opens the run list, which holds every run the Run Manager holds, newest first. The number on the button is the count of runs still going. Each row has **Stop** and **Remove** buttons, and clicking a row opens the Run Manager with that run selected. A long model name is cut short in the list, and hovering over the row shows it in full.
+The button beside the rings opens the run list, which holds every run the Run Manager holds, newest first. The number on the button is the count of runs still going. Each row has **Stop** and **Remove** buttons, and clicking a row opens the Run Manager with that run selected. A long model name is cut short in the list.
 
 A status message too long for the status bar is cut short so that the rings stay visible. Hover over the message to read all of it.
 
