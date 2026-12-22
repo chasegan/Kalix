@@ -6,6 +6,9 @@ import com.kalix.ide.cli.RunProgramListener;
 import com.kalix.ide.cli.SessionManager;
 
 import java.io.File;
+import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -25,17 +28,26 @@ import java.util.function.Supplier;
  */
 public final class SessionRunEngine implements RunEngine {
 
+    /** Finds the {@code kalix} binary for a run in the given working directory. */
+    interface EngineLocator {
+        Optional<Path> locate(File workingDirectory);
+    }
+
     private final SessionManager sessionManager;
     private final Executor executor;
-    private final Supplier<File> projectDirectory;
+    private final EngineLocator engineLocator;
 
     private final Map<String, RunProgramListener> listeners = new ConcurrentHashMap<>();
-    private final Map<String, RunModelProgram> programs = new ConcurrentHashMap<>();
-    // Runs asked to stop, or disposed of, while their launch was still in flight. The
-    // launch honours each as soon as there is something to stop or dispose of.
-    private final Set<String> launching = ConcurrentHashMap.newKeySet();
-    private final Set<String> stopBeforeLaunched = ConcurrentHashMap.newKeySet();
-    private final Set<String> disposedBeforeLaunched = ConcurrentHashMap.newKeySet();
+
+    // A launch runs on its own thread while stop and dispose arrive from the event
+    // dispatch thread. These four are read and written together, so one lock guards
+    // them: a stop or a dispose either finds the program, or is left for the launch to
+    // honour, and cannot fall between the two.
+    private final Object lock = new Object();
+    private final Map<String, RunModelProgram> programs = new HashMap<>();
+    private final Set<String> launching = new HashSet<>();
+    private final Set<String> stopWanted = new HashSet<>();
+    private final Set<String> disposedWhileLaunching = new HashSet<>();
 
     /**
      * @param sessionManager   starts and ends the engine sessions
@@ -44,9 +56,19 @@ public final class SessionRunEngine implements RunEngine {
      */
     public SessionRunEngine(SessionManager sessionManager, Executor executor,
                             Supplier<File> projectDirectory) {
+        this(sessionManager, executor, workingDirectory -> {
+            File projectFolder = projectDirectory.get();
+            return KalixCliLocator.findKalixCliWithPreferences(
+                    workingDirectory != null ? workingDirectory.getAbsolutePath() : null,
+                    projectFolder != null ? projectFolder.getAbsolutePath() : null)
+                .map(KalixCliLocator.CliLocation::getPath);
+        });
+    }
+
+    SessionRunEngine(SessionManager sessionManager, Executor executor, EngineLocator engineLocator) {
         this.sessionManager = sessionManager;
         this.executor = executor;
-        this.projectDirectory = projectDirectory;
+        this.engineLocator = engineLocator;
         sessionManager.addSessionEventListener(this::onSessionEvent);
     }
 
@@ -54,17 +76,16 @@ public final class SessionRunEngine implements RunEngine {
     public void start(RunId id, String modelText, File workingDirectory, RunProgramListener events) {
         String uid = id.uid();
         listeners.put(uid, events);
-        launching.add(uid);
+        synchronized (lock) {
+            launching.add(uid);
+        }
         CompletableFuture.runAsync(() -> launch(uid, modelText, workingDirectory, events), executor);
     }
 
     private void launch(String uid, String modelText, File workingDirectory, RunProgramListener events) {
         try {
-            File projectFolder = projectDirectory.get();
-            Optional<KalixCliLocator.CliLocation> cli = KalixCliLocator.findKalixCliWithPreferences(
-                workingDirectory != null ? workingDirectory.getAbsolutePath() : null,
-                projectFolder != null ? projectFolder.getAbsolutePath() : null);
-            if (cli.isEmpty()) {
+            Optional<Path> engine = engineLocator.locate(workingDirectory);
+            if (engine.isEmpty()) {
                 events.failed("Kalix was not found. Set its location in File > Preferences > Kalix.");
                 return;
             }
@@ -73,13 +94,21 @@ public final class SessionRunEngine implements RunEngine {
             if (workingDirectory != null) {
                 config.workingDirectory(workingDirectory.toPath());
             }
-            sessionManager.startSession(uid, cli.get().getPath(), config).get();
+            sessionManager.startSession(uid, engine.get(), config).get();
 
             // No startup delay is needed: the program waits for the CLI's initial rdy
             // itself, and installProgram replays that signal if it already arrived.
             RunModelProgram program = new RunModelProgram(uid, sessionManager, events);
             program.start(modelText);
-            programs.put(uid, program);
+            boolean stopNow;
+            synchronized (lock) {
+                programs.put(uid, program);
+                stopNow = stopWanted.remove(uid);
+            }
+            if (stopNow) {
+                // Kept by the program, which then never sends the model.
+                program.requestStop();
+            }
             sessionManager.installProgram(uid, program);
         } catch (Exception e) {
             // ExecutionException's own message is its cause's class name; the cause says why
@@ -91,12 +120,18 @@ public final class SessionRunEngine implements RunEngine {
             events.failed("The engine failed to start: " + why.getMessage());
             sessionManager.disposeSession(uid);
         } finally {
-            launching.remove(uid);
-            if (disposedBeforeLaunched.remove(uid)) {
-                forget(uid);
+            boolean disposed;
+            synchronized (lock) {
+                launching.remove(uid);
+                stopWanted.remove(uid);
+                disposed = disposedWhileLaunching.remove(uid);
+                if (disposed) {
+                    programs.remove(uid);
+                }
+            }
+            if (disposed) {
+                // The session did not exist when dispose asked for it to be ended.
                 sessionManager.disposeSession(uid);
-            } else if (stopBeforeLaunched.remove(uid)) {
-                stop(new RunId(uid));
             }
         }
     }
@@ -104,33 +139,31 @@ public final class SessionRunEngine implements RunEngine {
     @Override
     public void stop(RunId id) {
         String uid = id.uid();
-        RunModelProgram program = programs.get(uid);
-        if (program != null) {
-            program.requestStop();
-        } else if (launching.contains(uid)) {
-            stopBeforeLaunched.add(uid);
-            // The launch may have finished between the two lines above.
+        RunModelProgram program;
+        synchronized (lock) {
             program = programs.get(uid);
-            if (program != null && stopBeforeLaunched.remove(uid)) {
-                program.requestStop();
+            if (program == null) {
+                if (launching.contains(uid)) {
+                    stopWanted.add(uid);
+                }
+                return;
             }
         }
+        program.requestStop();
     }
 
     @Override
     public CompletableFuture<Void> dispose(RunId id) {
         String uid = id.uid();
-        if (launching.contains(uid)) {
-            disposedBeforeLaunched.add(uid);
-        }
-        forget(uid);
-        return sessionManager.disposeSession(uid);
-    }
-
-    private void forget(String uid) {
         listeners.remove(uid);
-        programs.remove(uid);
-        stopBeforeLaunched.remove(uid);
+        synchronized (lock) {
+            if (launching.contains(uid)) {
+                disposedWhileLaunching.add(uid);
+            }
+            programs.remove(uid);
+            stopWanted.remove(uid);
+        }
+        return sessionManager.disposeSession(uid);
     }
 
     /**

@@ -4,8 +4,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /** Records what a run program reports, in order. */
-final class RecordingRunListener implements RunProgramListener {
-    final List<String> reports = new ArrayList<>();
+public final class RecordingRunListener implements RunProgramListener {
+    public final List<String> reports = new ArrayList<>();
 
     @Override
     public void loading() {
