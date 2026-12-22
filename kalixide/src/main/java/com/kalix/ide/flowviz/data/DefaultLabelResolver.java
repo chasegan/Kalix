@@ -1,6 +1,10 @@
 package com.kalix.ide.flowviz.data;
 
 import java.io.File;
+import com.kalix.ide.runs.RunId;
+import com.kalix.ide.runs.RunRegistry;
+
+import java.util.function.Function;
 import java.util.function.LongFunction;
 
 /**
@@ -27,15 +31,15 @@ public final class DefaultLabelResolver implements LabelResolver {
 
     /** Appended to a derived series' origin label once that origin has been removed. */
 
-    private final LongFunction<String> runNameLookup;
+    private final Function<RunId, String> runNameLookup;
     private final LongFunction<DerivedSeriesLabel> derivedLookup;
 
     /** A resolver for contexts that hold no derived series. */
-    public DefaultLabelResolver(LongFunction<String> runNameLookup) {
+    public DefaultLabelResolver(Function<RunId, String> runNameLookup) {
         this(runNameLookup, id -> null);
     }
 
-    public DefaultLabelResolver(LongFunction<String> runNameLookup,
+    public DefaultLabelResolver(Function<RunId, String> runNameLookup,
                                 LongFunction<DerivedSeriesLabel> derivedLookup) {
         this.runNameLookup = runNameLookup;
         this.derivedLookup = derivedLookup;
@@ -63,7 +67,7 @@ public final class DefaultLabelResolver implements LabelResolver {
     public String sourceLabel(SeriesRef ref) {
         return switch (ref) {
             case RunSeries r -> runLabel(r.runId());
-            case LastSeries l -> "Last";
+            case LastSeries l -> RunRegistry.RESERVED_NAME;
             case DatasetSeries d -> datasetLabel(d.datasetId());
             case DerivedSeries a -> {
                 DerivedSeriesLabel label = derivedLookup.apply(a.derivedId());
@@ -81,14 +85,14 @@ public final class DefaultLabelResolver implements LabelResolver {
     public String originLabel(SourceRef origin) {
         return switch (origin) {
             case RunSource r -> runLabel(r.runId());
-            case LastSource l -> "Last";
+            case LastSource l -> RunRegistry.RESERVED_NAME;
             case DatasetSource d -> datasetLabel(d.datasetId());
             // Creation never makes a derived series whose origin is a derived series.
             case DerivedSeriesSource s -> UNKNOWN;
         };
     }
 
-    private String runLabel(long runId) {
+    private String runLabel(RunId runId) {
         String runName = runNameLookup.apply(runId);
         return runName != null ? runName : UNKNOWN;
     }

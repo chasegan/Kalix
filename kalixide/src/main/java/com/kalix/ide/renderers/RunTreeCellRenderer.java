@@ -1,8 +1,10 @@
 package com.kalix.ide.renderers;
 
 import com.kalix.ide.icons.ThemedIcon;
+import com.kalix.ide.managers.LastRunAlias;
 import com.kalix.ide.managers.DatasetLoaderManager;
-import com.kalix.ide.managers.RunContextMenuManager;
+import com.kalix.ide.runs.Run;
+import com.kalix.ide.runs.RunState;
 import com.kalix.ide.themes.StatusColors;
 import org.kordamp.ikonli.fontawesome6.FontAwesomeSolid;
 
@@ -28,8 +30,10 @@ public class RunTreeCellRenderer extends CheckboxTreeCellRenderer {
         if (value instanceof DefaultMutableTreeNode node) {
             Object userObject = node.getUserObject();
 
-            if (userObject instanceof RunContextMenuManager.RunInfo) {
-                renderRunInfo((RunContextMenuManager.RunInfo) userObject, sel);
+            Run run = LastRunAlias.runBehind(userObject);
+            if (run != null) {
+                // The alias reads "Last" and takes the state of the run behind it.
+                renderRun(run, userObject.toString(), sel);
             } else if (userObject instanceof DatasetLoaderManager.LoadedDatasetInfo) {
                 renderDatasetInfo((DatasetLoaderManager.LoadedDatasetInfo) userObject, sel);
             }
@@ -39,20 +43,17 @@ public class RunTreeCellRenderer extends CheckboxTreeCellRenderer {
     }
 
     /**
-     * Renders a run info node with appropriate color and icon.
+     * Renders a run node with the colour and icon of the run's state.
      */
-    private void renderRunInfo(RunContextMenuManager.RunInfo runInfo, boolean selected) {
-        setText(runInfo.getRunName());
+    private void renderRun(Run run, String text, boolean selected) {
+        setText(text);
 
-        RunContextMenuManager.RunStatus runStatus = runInfo.getRunStatus();
-
-        // Color code by run status (only when not selected)
+        // Color code by run state (only when not selected)
         if (!selected) {
-            setForeground(getColorForStatus(runStatus));
+            setForeground(StatusColors.forRun(run.state()));
         }
 
-        // Set appropriate FontAwesome icon based on run status
-        setIcon(ThemedIcon.forTreeRow(getIconForStatus(runStatus), selected));
+        setIcon(ThemedIcon.forTreeRow(iconFor(run.state()), selected));
     }
 
     /**
@@ -72,38 +73,14 @@ public class RunTreeCellRenderer extends CheckboxTreeCellRenderer {
     }
 
     /**
-     * Gets the color for a run status.
+     * The icon for a run state.
      */
-    private Color getColorForStatus(RunContextMenuManager.RunStatus status) {
-        switch (status) {
-            case DONE:
-                return StatusColors.green();
-            case RUNNING:
-                return StatusColors.blue();
-            case ERROR:
-                return StatusColors.red();
-            case STOPPED:
-                return StatusColors.muted();
-            default:
-                return StatusColors.yellow();
-        }
-    }
-
-    /**
-     * Gets the icon for a run status.
-     */
-    private ThemedIcon getIconForStatus(RunContextMenuManager.RunStatus status) {
-        switch (status) {
-            case DONE:
-                return ThemedIcon.of(FontAwesomeSolid.GRIP_HORIZONTAL, TREE_ICON_SIZE);
-            case RUNNING:
-                return ThemedIcon.of(FontAwesomeSolid.ROCKET, TREE_ICON_SIZE);
-            case ERROR:
-                return ThemedIcon.of(FontAwesomeSolid.BUG, TREE_ICON_SIZE);
-            case STOPPED:
-                return ThemedIcon.of(FontAwesomeSolid.STOP_CIRCLE, TREE_ICON_SIZE);
-            default: // a status added later, until it is given its own icon
-                return ThemedIcon.of(FontAwesomeSolid.SUN, TREE_ICON_SIZE);
-        }
+    private static ThemedIcon iconFor(RunState state) {
+        return switch (state) {
+            case DONE -> ThemedIcon.of(FontAwesomeSolid.GRIP_HORIZONTAL, TREE_ICON_SIZE);
+            case LAUNCHING, LOADING, RUNNING -> ThemedIcon.of(FontAwesomeSolid.ROCKET, TREE_ICON_SIZE);
+            case FAILED -> ThemedIcon.of(FontAwesomeSolid.BUG, TREE_ICON_SIZE);
+            case STOPPED -> ThemedIcon.of(FontAwesomeSolid.STOP_CIRCLE, TREE_ICON_SIZE);
+        };
     }
 }

@@ -1,5 +1,7 @@
 package com.kalix.ide.flowviz.data;
 
+import com.kalix.ide.runs.TestRunIds;
+
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -42,9 +44,9 @@ class DataSetRetainTest {
 
     @Test
     void aLastSelectionKeepsTheRunItIsStoredUnder() {
-        RunSeries run = new RunSeries(7, "flow");
+        RunSeries run = new RunSeries(TestRunIds.of(7), "flow");
         DataSet pool = new DataSet();
-        pool.setLastSeriesResolver(last -> new RunSeries(7, last.baseName()));
+        pool.setLastSeriesResolver(last -> new RunSeries(TestRunIds.of(7), last.baseName()));
         pool.addSeries(new LastSeries("flow"), series(1));
         pool.addSeries(A, series(2));
 

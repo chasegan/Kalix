@@ -18,7 +18,7 @@ This replaces the previous design in which the string `"node.x.ds_1 [Run_3]"` wa
 Refs are minted at the *producer* boundary:
 
 - `OutputsTreeBuilder` — refs are minted when the outputs tree is built: each `SeriesLeafNode` carries a `public final SeriesRef ref` computed at construction (`RunSeries` / `LastSeries` / `DatasetSeries`). `RunManager.seriesRefForLeaf(SeriesLeafNode)` is now a trivial accessor (`return leaf.ref`) used by `onOutputsTreeCheckedChanged` (through `SeriesFetchCoordinator`), `searchAndCollectPaths`, and `getVisibleSeriesKeys` so all read the one ref the leaf was built with.
-- `RunInfoImpl` carries a stable `runId` (final, `AtomicLong`-assigned at construction). `RunInfoImpl.withName` preserves the runId across rename — this is the load-bearing fact that makes the whole scheme work.
+- A `Run` (`runs/Run.java`) carries a `RunId`: the uid of its engine session, generated when the run is launched and never changed (ADR-0037 §2). A run's name is a separate field, so a rename does not touch the id — this is the load-bearing fact that makes the whole scheme work.
 - `OptimisationPlotManager` uses two static `DatasetSeries("(optimisation)", ...)` constants for its synthetic series.
 - `FlowVizDataManager` (the file-based viewer's loader) mints `DatasetSeries(file.absolutePath, "filename: column")` refs via `uniqueRefFor` when a CSV/Pixie file is loaded, and inserts them into the window's `DataSet` through the ref API. `FlowVizWindow` receives the refs via the `DataSetListener` callbacks — it never constructs refs itself.
 - File importers (`TimeSeriesCsvImporter`, `PixieReader`) return `NamedSeries(name, data)` pairs — the raw column/series name read from the file, plus nameless data. The name is file *content*, not identity; the consumer (`FlowVizDataManager`, `DatasetLoaderManager`) builds the `SeriesRef` from `(file, name)`.
@@ -53,13 +53,13 @@ A single resolver, constructed in `RunManager` (`new DefaultLabelResolver(this::
 
 `OptimisationPlotManager` and `FlowVizWindow` construct their `FlowVizPanel`s outside the `RunManager` → `VisualizationTabManager` wiring, so each installs its own small lambda resolver directly (both project `DatasetSeries` → `baseName`, since their synthetic/file series carry the display name in the baseName already). `DataVizView` (the data viewer's plot mount) hosts its own `VisualizationTabManager` and supplies `new DefaultLabelResolver(id -> null)` through its `VizHost` — dataset refs need no run lookup.
 
-All UI surfaces that need a string call `labelResolver.labelFor(ref)` at render time. Run name lookup is `O(runs)` linear over `sessionToTreeNode.values()`; the run count is small.
+All UI surfaces that need a string call `labelResolver.labelFor(ref)` at render time. Run name lookup is `RunRegistry.find(runId)`, a map lookup.
 
-Rename consequences: a run's `runId` is stable, so the resolver returns a new display string after `RunInfoImpl.withName` swaps the tree node's user object. No collection mutation required.
+Rename consequences: a run's `RunId` is stable, so the resolver returns a new display string once `RunRegistry.rename` has set the run's name. No collection mutation required.
 
 ## `[Last]` resolution
 
-`LastSeries(baseName)` is a *true alias*, not an identity. The pool (`DataSet`) **never stores data under a `LastSeries` key**: a `LastSeriesResolver` installed on `plotDataSet` (in `RunManager.initializeManagers`) redirects every `LastSeries` access — `addSeries`, `getSeries`, `hasSeries`, `removeSeries` — to `RunSeries(lastRunInfo.runId, baseName)`. So "Last" data lives under the underlying run's stable identity, indistinguishable from that run being selected directly.
+`LastSeries(baseName)` is a *true alias*, not an identity. The pool (`DataSet`) **never stores data under a `LastSeries` key**: a `LastSeriesResolver` installed on `plotDataSet` (in `RunManager.initializeManagers`) redirects every `LastSeries` access — `addSeries`, `getSeries`, `hasSeries`, `removeSeries` — to `RunSeries(lastRun.id(), baseName)`, where `lastRun` is the run `RunRegistry.lastDone` names. So "Last" data lives under the underlying run's stable identity, indistinguishable from that run being selected directly.
 
 Consequences:
 
@@ -76,14 +76,13 @@ When a new run becomes Last:
 
 ## Run rename — what now happens
 
-`RunManager.renameRun(RunInfo, String)`:
+`RunRegistry.rename(Run, String)`, then `RunTreeController.runRenamed(Run)`:
 
-1. Validate (non-empty, no duplicate; `"Last"` is no longer reserved — it's a typed variant and can't collide).
-2. `newRunInfo = oldRunInfo.withName(newName)` — same `runId`.
-3. Swap tree node user object, fire `treeModel.nodeChanged`.
-4. Update `sessionToRunName` and (if applicable) `lastRunInfo`.
-5. Rebuild outputs tree under `isUpdatingSelection` guard, restore selection.
-6. `tabManager.updateAllTabs(false)` for a repaint.
+1. The registry validates (non-empty, no duplicate, and not `"Last"`, which would read as the alias) and sets the run's name. The run object and its `RunId` are the same as before.
+2. The registry tells its listeners.
+3. The tree fires `treeModel.nodeChanged` for the run's node.
+4. Rebuild outputs tree, restore selection.
+5. `tabManager.updateAllTabs(false)` for a repaint.
 
 That's the whole operation. No propagation. The pool, color map, undo history, stats rows, and tab selections all key by ref — they don't change at all.
 
@@ -94,15 +93,15 @@ There is no longer any legacy string-keyed code path — the file-import bridge 
 - **`DataSet` is purely ref-keyed.** A single `Map<SeriesRef, TimeSeriesData> seriesByRef` is the only storage. There is no string-keyed API and no second list. `addSeries`/`getSeries`/`hasSeries`/`removeSeries` all take a `SeriesRef`.
 - **File-import boundary — `NamedSeries`.** Importers cannot know a series' `SeriesRef` (that depends on which file/run the consumer is loading into), so they return `NamedSeries(name, data)` — the raw file column name plus nameless data. This is a clean boundary, not a bridge: the name is genuine file content; the consumer constructs the ref. Likewise `PixieWriter.writeToFile` takes `List<NamedSeries>` because a Pixie file stores a name for each series.
 - **`DataSetListener` is ref-typed** — `onSeriesAdded(SeriesRef, TimeSeriesData)`, `onSeriesRemoved(SeriesRef)`, `onDataChanged()`. The ref-keyed `addSeries`/`removeSeries` fire it. Only `FlowVizWindow` subscribes.
-- **`OutputsTreeBuilder.SeriesLeafNode`** carries a `public final SeriesRef ref` computed at construction. It also keeps a `source` object (`RunInfoImpl | LoadedDatasetInfo`) for callers that need session lookup. `RunManager.seriesRefForLeaf` is `return leaf.ref`.
-- **`RunInfoImpl.withName`** is the only `withName` pattern in the codebase; it's load-bearing for rename semantics — it preserves `runId`.
+- **`OutputsTreeBuilder.SeriesLeafNode`** carries a `public final SeriesRef ref` computed at construction. It also keeps a `source` object (`Run | LastRunAlias | LoadedDatasetInfo`) for callers that need session lookup. `RunManager.seriesRefForLeaf` is `return leaf.ref`.
+- **A run is one object for its whole life.** A rename sets a field on it. There is no copy-with-a-new-name, so nothing can be left holding the old object.
 
 ## Invariants an audit should verify
 
 1. **No identity-as-string anywhere internal.** Any `Map<String, ...>` or `Set<String>` that holds series identity is a bug. (The `name` in `NamedSeries` is *not* identity — it is a raw file column header at the import boundary, consumed immediately to build a ref.)
 2. **No string parsing of series keys.** No `endsWith(" [Last]")`, no `lastIndexOf(" [")`, no `substring` to extract a suffix. None exist; none should be reintroduced.
 3. **Labels only come from `LabelResolver`.** UI string construction like `seriesName + " [" + runName + "]"` is a bug. Greps for `" [" +` are useful.
-4. **`runId` is preserved by rename.** `RunInfoImpl.withName` returns a new instance with the same `runId`. The constructor that accepts an explicit runId is `private`; the public `(String, KalixSession)` constructor allocates a fresh id.
+4. **`RunId` is preserved by rename.** `Run.id()` is final, and only `RunRegistry` constructs a `Run` or sets its name (the constructor and setters are package-private).
 5. **Pool reads and writes go through the ref API.** `DataSet` has no string-keyed API — `addSeries(ref, data)` / `getSeries(ref)` only.
 6. **`LastSeries` is a pool-level alias, never a stored key.** `DataSet`'s `LastSeriesResolver` must redirect every `LastSeries` access to the current `RunSeries`. Any code path that lets a `LastSeries` ref reach `seriesByRef` as a literal key is a bug — it reintroduces the stale-Last class of defect.
 
@@ -119,8 +118,8 @@ There is no longer any legacy string-keyed code path — the file-import bridge 
 |---|---|
 | Types | `flowviz/data/SeriesRef.java`, `RunSeries.java`, `LastSeries.java`, `DatasetSeries.java`, `LabelResolver.java`, `DefaultLabelResolver.java` |
 | Data | `flowviz/data/DataSet.java` (ref-keyed), `TimeSeriesData.java` (nameless) |
-| Identity | `models/RunInfoImpl.java` (runId, withName) |
-| Producer | `windows/RunManager.java` (onOutputsTreeCheckedChanged, seriesRefForLeaf), `windows/SeriesFetchCoordinator.java` (the fetches), `windows/LastRunTracker.java` (refreshLastSeries), `windows/RunContextMenuManager.java` (renameRun) |
+| Identity | `runs/RunId.java`, `runs/Run.java`, `runs/RunRegistry.java` (launch, rename) |
+| Producer | `windows/RunManager.java` (onOutputsTreeCheckedChanged, seriesRefForLeaf), `windows/SeriesFetchCoordinator.java` (the fetches), `windows/LastRunTracker.java` (refreshLastSeries), `windows/RunTreeController.java` (runRenamed) |
 | Tabs | `flowviz/VisualizationTabManager.java` (TabInfo, sharedColorMap wiring), `flowviz/FlowVizModel.java` (the tab's state and selection) |
 | Plot pipeline | `flowviz/FlowVizPanel.java`, `flowviz/rendering/TimeSeriesRenderer.java`, `LODManager.java` |
 | Legend | `flowviz/PlotLegendManager.java` (renders via LabelResolver) |

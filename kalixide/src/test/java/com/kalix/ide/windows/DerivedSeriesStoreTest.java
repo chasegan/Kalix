@@ -1,5 +1,7 @@
 package com.kalix.ide.windows;
 
+import com.kalix.ide.runs.TestRunIds;
+
 import com.kalix.ide.flowviz.data.DatasetSource;
 import com.kalix.ide.flowviz.data.LastSource;
 import com.kalix.ide.flowviz.data.RunSource;
@@ -18,8 +20,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /** Pins the rules the controller relies on, without a window. */
 class DerivedSeriesStoreTest {
 
-    private static final SourceRef RUN_1 = new RunSource(1);
-    private static final SourceRef RUN_2 = new RunSource(2);
+    private static final SourceRef RUN_1 = new RunSource(TestRunIds.of(1));
+    private static final SourceRef RUN_2 = new RunSource(TestRunIds.of(2));
     private static final SourceRef LAST = new LastSource();
 
     private final DerivedSeriesStore store = new DerivedSeriesStore();

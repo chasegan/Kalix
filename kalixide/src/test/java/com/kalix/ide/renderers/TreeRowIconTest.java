@@ -1,9 +1,9 @@
 package com.kalix.ide.renderers;
 
-import com.kalix.ide.cli.SessionManager;
 import com.kalix.ide.icons.ThemedIcon;
 import com.kalix.ide.managers.DatasetLoaderManager;
-import com.kalix.ide.managers.RunContextMenuManager;
+import com.kalix.ide.runs.RunState;
+import com.kalix.ide.runs.TestRuns;
 import com.kalix.ide.managers.optimisation.OptimisationInfo;
 import com.kalix.ide.managers.optimisation.OptimisationStatus;
 import org.junit.jupiter.api.AfterEach;
@@ -61,23 +61,8 @@ class TreeRowIconTest {
         return tree;
     }
 
-    private static DefaultMutableTreeNode run(RunContextMenuManager.RunStatus status) {
-        return new DefaultMutableTreeNode(new RunContextMenuManager.RunInfo() {
-            @Override
-            public String getRunName() {
-                return "Run";
-            }
-
-            @Override
-            public SessionManager.KalixSession getSession() {
-                return null;
-            }
-
-            @Override
-            public RunContextMenuManager.RunStatus getRunStatus() {
-                return status;
-            }
-        });
+    private static DefaultMutableTreeNode run(RunState state) {
+        return new DefaultMutableTreeNode(TestRuns.inState(state));
     }
 
     /** The row as the tree would paint it: the renderer's component, placed in the tree. */
@@ -147,7 +132,7 @@ class TreeRowIconTest {
     @Test
     void aRunsIconIsLightOnADarkTreeAndDarkOnALightOne() {
         RunTreeCellRenderer renderer = new RunTreeCellRenderer();
-        for (RunContextMenuManager.RunStatus status : RunContextMenuManager.RunStatus.values()) {
+        for (RunState status : RunState.values()) {
             JLabel onDark = row(tree(DARK), renderer, run(status), false);
             assertInstanceOf(ThemedIcon.class, onDark.getIcon(), status.name());
             assertGlyph(Color.LIGHT_GRAY, onDark, status.name());
@@ -160,7 +145,7 @@ class TreeRowIconTest {
     void aSelectedRunsIconIsInTheSelectionsTextColour() {
         RunTreeCellRenderer renderer = new RunTreeCellRenderer();
 
-        for (RunContextMenuManager.RunStatus status : RunContextMenuManager.RunStatus.values()) {
+        for (RunState status : RunState.values()) {
             assertGlyph(SELECTED_TEXT, row(tree(LIGHT), renderer, run(status), true), status.name());
         }
     }

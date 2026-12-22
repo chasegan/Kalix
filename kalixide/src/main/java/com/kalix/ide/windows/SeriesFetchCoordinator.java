@@ -1,6 +1,5 @@
 package com.kalix.ide.windows;
 
-import com.kalix.ide.cli.SessionManager;
 import com.kalix.ide.components.JCheckboxTree;
 import com.kalix.ide.flowviz.VisualizationTabManager;
 import com.kalix.ide.flowviz.FlowVizPanel;
@@ -11,10 +10,12 @@ import com.kalix.ide.flowviz.data.SeriesRef;
 import com.kalix.ide.flowviz.data.TimeSeriesData;
 import com.kalix.ide.flowviz.style.SeriesSlotManager;
 import com.kalix.ide.io.PixieStore;
+import com.kalix.ide.managers.LastRunAlias;
 import com.kalix.ide.managers.DatasetLoaderManager;
 import com.kalix.ide.managers.DatasetSeriesSource;
 import com.kalix.ide.managers.OutputsTreeBuilder;
 import com.kalix.ide.managers.TimeSeriesRequestManager;
+import com.kalix.ide.runs.Run;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -76,8 +77,8 @@ class SeriesFetchCoordinator {
      * async responses for "[Last]" series can be dropped when a newer run has become Last.
      */
     private final LongSupplier lastRunGeneration;
-    /** Defers to {@link LastRunTracker#getLastRunInfo()} for resolving the Last alias. */
-    private final Supplier<RunInfoImpl> lastRunInfoSupplier;
+    /** Defers to {@link LastRunTracker#getLastRun()} for resolving the Last alias. */
+    private final Supplier<Run> lastRunSupplier;
     /** Point counts of derived series made from Pixie data, which count towards the budget. */
     private final Supplier<Map<SeriesRef, Integer>> pixieDerivedPoints;
 
@@ -95,7 +96,7 @@ class SeriesFetchCoordinator {
                            TimeSeriesRequestManager timeSeriesRequestManager,
                            Map<DatasetSeries, DatasetSeriesSource> datasetSeriesSources,
                            LongSupplier lastRunGeneration,
-                           Supplier<RunInfoImpl> lastRunInfoSupplier,
+                           Supplier<Run> lastRunSupplier,
                            Supplier<Map<SeriesRef, Integer>> pixieDerivedPoints) {
         this.window = window;
         this.timeseriesTree = timeseriesTree;
@@ -107,7 +108,7 @@ class SeriesFetchCoordinator {
         this.timeSeriesRequestManager = timeSeriesRequestManager;
         this.datasetSeriesSources = datasetSeriesSources;
         this.lastRunGeneration = lastRunGeneration;
-        this.lastRunInfoSupplier = lastRunInfoSupplier;
+        this.lastRunSupplier = lastRunSupplier;
         this.pixieDerivedPoints = pixieDerivedPoints;
     }
 
@@ -252,11 +253,10 @@ class SeriesFetchCoordinator {
                     tabManager.seriesFailed(ref, derived.unavailableReason());
                 }
             } else {
-                RunInfoImpl runInfo = (RunInfoImpl) leaf.source;
-                SessionManager.KalixSession resolvedSession = resolveRunInfoSession(runInfo);
-                if (resolvedSession == null) continue;
+                Run run = resolveRun(leaf.source);
+                if (run == null) continue;
 
-                String sessionKey = resolvedSession.getSessionKey();
+                String sessionKey = run.id().uid();
                 String seriesName = leaf.seriesName;
                 String dataSourceKey = sessionKey + "|" + seriesName;
 
@@ -594,15 +594,16 @@ class SeriesFetchCoordinator {
     }
 
     /**
-     * Resolves a RunInfo to its actual session.
-     * If the run is "Last", returns the session of the actual last completed run.
+     * The run a leaf's source reads from, or {@code null} if the source is not a run. A
+     * Last alias is replaced when Last changes and the leaf may hold the old one, so the
+     * alias resolves to the run that is Last now.
      */
-    private SessionManager.KalixSession resolveRunInfoSession(RunInfoImpl runInfo) {
-        RunInfoImpl lastRunInfo = lastRunInfoSupplier.get();
-        if (runInfo.isLastAlias() && lastRunInfo != null) {
-            return lastRunInfo.getSession();
+    private Run resolveRun(Object source) {
+        if (source instanceof LastRunAlias alias) {
+            Run last = lastRunSupplier.get();
+            return last != null ? last : alias.run();
         }
-        return runInfo.getSession();
+        return source instanceof Run run ? run : null;
     }
 
     /**

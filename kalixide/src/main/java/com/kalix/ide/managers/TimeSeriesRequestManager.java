@@ -31,17 +31,19 @@ import java.util.concurrent.LinkedBlockingQueue;
  * Manages asynchronous fetching and caching of timeseries data from kalixcli sessions.
  *
  * <h2>Caching Strategy</h2>
- * Cache keys use format: {@code kalixcliUid:seriesName}
+ * Cache keys use format: {@code sessionKey:seriesName}
  * <ul>
- *   <li>{@code kalixcliUid} - Unique ID of the Kalix CLI process (persists across runs on same session)</li>
+ *   <li>{@code sessionKey} - the session's uid, which the engine stamps on every reply
+ *       (ADR-0037 §2)</li>
  *   <li>{@code seriesName} - Full series name (e.g., "node.mygr4j.ds_1")</li>
  * </ul>
  *
- * <h2>IMPORTANT: Cache Invalidation</h2>
- * Because {@code kalixcliUid} persists when a session runs multiple simulations, cached data
- * becomes stale when a new run completes. Callers MUST call {@link #clearCacheForSession}
- * when a run completes to invalidate stale data. {@link com.kalix.ide.windows.LastRunTracker}
- * does so when Last changes.
+ * <h2>Cache Lifetime</h2>
+ * A run has its own session and its results do not change (ADR-0037 §3), so an entry
+ * stays good for as long as the run is held. {@link #clearCacheForSession} drops a
+ * session's entries when its run is removed. The one way round this is the Session
+ * Manager window, a developer tool, where a command typed to a run's session can change
+ * its results under the cache.
  *
  * <h2>Two-Level Cache</h2>
  * <ul>
@@ -54,7 +56,7 @@ import java.util.concurrent.LinkedBlockingQueue;
  *   <li>Call {@link #requestTimeSeries} - returns CompletableFuture</li>
  *   <li>On completion, callback receives TimeSeriesData</li>
  *   <li>Data is automatically cached for future requests</li>
- *   <li>Call {@link #clearCacheForSession} when run completes to invalidate</li>
+ *   <li>Call {@link #clearCacheForSession} when the run is removed</li>
  * </ol>
  *
  * @see com.kalix.ide.windows.LastRunTracker
@@ -79,8 +81,7 @@ public class TimeSeriesRequestManager {
     private final BlockingQueue<TimeSeriesRequest> requestQueue;
 
     // === TWO-LEVEL CACHE ===
-    // Keys are "kalixcliUid:seriesName" - NOTE: kalixcliUid persists across runs!
-    // Must call clearCacheForSession() when a run completes to invalidate stale data
+    // Keys are "sessionKey:seriesName". Cleared for a session when its run is removed.
     private final Map<String, CompletableFuture<TimeSeriesData>> cache;         // In-progress requests
     private final Map<String, TimeSeriesData> completedCache;                    // Completed data
 
@@ -134,11 +135,7 @@ public class TimeSeriesRequestManager {
 
     /** Fails and removes every in-flight future belonging to the given session. */
     private void failPendingFuturesForSession(String sessionKey, String reason) {
-        String kalixcliUid = getKalixcliUid(sessionKey);
-        if (kalixcliUid == null) {
-            return;
-        }
-        String prefix = kalixcliUid + ":";
+        String prefix = sessionKey + ":";
         cache.entrySet().removeIf(entry -> {
             if (entry.getKey().startsWith(prefix)) {
                 entry.getValue().completeExceptionally(new RuntimeException(reason));
@@ -157,14 +154,11 @@ public class TimeSeriesRequestManager {
      * @return CompletableFuture that completes with TimeSeriesData or fails with exception
      */
     public CompletableFuture<TimeSeriesData> requestTimeSeries(String sessionKey, String seriesName) {
-        // Get the Kalixcli UID for consistent cache keys
-        String kalixcliUid = getKalixcliUid(sessionKey);
-        if (kalixcliUid == null) {
-            return CompletableFuture.failedFuture(new RuntimeException("Session not found or Kalixcli UID not available: " + sessionKey));
+        if (sessionManager.getSession(sessionKey).isEmpty()) {
+            return CompletableFuture.failedFuture(new RuntimeException("Session not found: " + sessionKey));
         }
 
-        // Create cache key using Kalixcli UID
-        String cacheKey = kalixcliUid + ":" + seriesName;
+        String cacheKey = sessionKey + ":" + seriesName;
 
         TimeSeriesData cachedData = completedCache.get(cacheKey);
         if (cachedData != null) {
@@ -202,49 +196,29 @@ public class TimeSeriesRequestManager {
      * not cached.
      */
     public void forgetCompleted(String sessionKey, String seriesName) {
-        String kalixcliUid = getKalixcliUid(sessionKey);
-        if (kalixcliUid != null) {
-            completedCache.remove(kalixcliUid + ":" + seriesName);
-        }
+        completedCache.remove(sessionKey + ":" + seriesName);
     }
 
     /**
      * Get timeseries data from cache if available
-     * @param sessionKey The session key (IDE identifier)
+     * @param sessionKey The session key
      * @param seriesName The series name
      * @return TimeSeriesData if cached, null otherwise
      */
     public TimeSeriesData getTimeSeriesFromCache(String sessionKey, String seriesName) {
-        String kalixcliUid = getKalixcliUid(sessionKey);
-        if (kalixcliUid == null) return null;
-
-        String cacheKey = kalixcliUid + ":" + seriesName;
-        return completedCache.get(cacheKey);
+        return completedCache.get(sessionKey + ":" + seriesName);
     }
 
 
     /**
-     * Clear all cached timeseries data for a session.
-     * Call this when a new run completes on the session to invalidate stale data.
-     * @param sessionKey The session key (IDE identifier)
+     * Clears all cached timeseries data for a session, and cancels its requests in flight.
+     * The session need not still be known to the session manager: this is called when a
+     * run is removed, after its session has gone.
+     *
+     * @param sessionKey The session key
      */
     public void clearCacheForSession(String sessionKey) {
-        String kalixcliUid = getKalixcliUid(sessionKey);
-        if (kalixcliUid == null) return;
-        clearCacheForKalixcliUid(kalixcliUid);
-        logger.debug("Cleared cache for session {} (kalixcliUid: {})", sessionKey, kalixcliUid);
-    }
-
-    /**
-     * Clears all cached data for a kalixcli UID directly. Use this when the session has
-     * already left the session manager (run removal) - {@link #clearCacheForSession}
-     * cannot resolve the UID for a removed session, and its cache entries would
-     * otherwise be unreachable forever.
-     *
-     * @param kalixcliUid the CLI-assigned session UID whose entries should be dropped
-     */
-    public void clearCacheForKalixcliUid(String kalixcliUid) {
-        String prefix = kalixcliUid + ":";
+        String prefix = sessionKey + ":";
 
         // Remove from completed cache
         completedCache.keySet().removeIf(key -> key.startsWith(prefix));
@@ -257,20 +231,6 @@ public class TimeSeriesRequestManager {
             }
             return false;
         });
-    }
-
-    /**
-     * Helper method to get Kalixcli UID from sessionKey
-     */
-    private String getKalixcliUid(String sessionKey) {
-        try {
-            return sessionManager.getSession(sessionKey)
-                    .map(SessionManager.KalixSession::getKalixcliUid)
-                    .orElse(null);
-        } catch (Exception e) {
-            logger.warn("Failed to get Kalixcli UID for session key: {}", sessionKey);
-            return null;
-        }
     }
 
     /**
@@ -296,14 +256,7 @@ public class TimeSeriesRequestManager {
      * Process a single timeseries request
      */
     private void processRequest(TimeSeriesRequest request) {
-        // Get Kalixcli UID for consistent cache key
-        String kalixcliUid = getKalixcliUid(request.sessionKey);
-        if (kalixcliUid == null) {
-            request.future.completeExceptionally(new RuntimeException("Kalixcli UID not available for: " + request.sessionKey));
-            return;
-        }
-
-        String cacheKey = kalixcliUid + ":" + request.seriesName;
+        String cacheKey = request.sessionKey + ":" + request.seriesName;
 
         try {
             // Wire format is user-configurable via Preferences > Data & Visualization.
@@ -341,7 +294,7 @@ public class TimeSeriesRequestManager {
         if (!"get_result".equals(message.getCommand())) {
             return;
         }
-        String kalixcliUid = message.getSessionId() != null ? message.getSessionId() : "";
+        String sessionKey = message.getSessionId() != null ? message.getSessionId() : "";
 
         if (message.systemMessageType() == JsonStdioTypes.SystemMessageType.ERROR) {
             JsonNode params = message.getParameters();
@@ -352,7 +305,7 @@ public class TimeSeriesRequestManager {
             // Without p (an engine predating the echo) the request cannot be identified;
             // its 60 s backstop still fails it.
             if (!seriesName.isEmpty()) {
-                failPendingFuture(kalixcliUid + ":" + seriesName,
+                failPendingFuture(sessionKey + ":" + seriesName,
                     new RuntimeException("get_result failed: " + errMsg));
             }
             return;
@@ -360,12 +313,12 @@ public class TimeSeriesRequestManager {
 
         JsonNode result = message.getResult();
         String seriesName = result != null ? result.path("series_name").asText() : "";
-        String cacheKey = kalixcliUid + ":" + seriesName;
+        String cacheKey = sessionKey + ":" + seriesName;
         String dataString = result != null ? result.path("data").asText() : "";
         // Format defaults to "pixie" if the field is absent (older responses or defensive fallback).
         String format = result != null ? result.path("format").asText("pixie") : "pixie";
         try {
-            handleTimeSeriesResult(seriesName, dataString, kalixcliUid, format, result);
+            handleTimeSeriesResult(seriesName, dataString, sessionKey, format, result);
         } catch (Exception e) {
             logger.error("Failed to process get_result for '{}'", seriesName, e);
             failPendingFuture(cacheKey, e);
@@ -386,7 +339,7 @@ public class TimeSeriesRequestManager {
     /**
      * Handle the actual timeseries result data (common logic for both protocols)
      */
-    private void handleTimeSeriesResult(String seriesName, String dataString, String kalixcliUid, String format,
+    private void handleTimeSeriesResult(String seriesName, String dataString, String sessionKey, String format,
                                         JsonNode result) throws java.io.IOException {
         // An empty series has an empty pixie payload, so only the CSV form needs its data.
         if (seriesName.isEmpty() || (dataString.isEmpty() && !"pixie".equals(format))) {
@@ -419,10 +372,9 @@ public class TimeSeriesRequestManager {
         }
 
         // Only responses with a live request populate the cache. A response landing
-        // after clearCacheForSession (a new run just completed on the same session -
-        // kalixcliUid persists across runs) is the PREVIOUS run's data; caching it
-        // would serve stale results to the next fetch.
-        String cacheKey = kalixcliUid + ":" + seriesName;
+        // after clearCacheForSession belongs to a run that has been removed; caching
+        // it would hold a removed run's data for good.
+        String cacheKey = sessionKey + ":" + seriesName;
         CompletableFuture<TimeSeriesData> future = cache.remove(cacheKey);
         if (future == null || future.isCancelled()) {
             logger.debug("Dropping get_result response with no live request: '{}'", cacheKey);

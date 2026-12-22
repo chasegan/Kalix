@@ -22,8 +22,13 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Commands {
+    /// Open an interactive session over STDIO
     NewSession {
-
+        /// The session uid, in place of a generated one: 12 characters from
+        /// A-Z, a-z, 0-9, '-' and '_'
+        // A uid may start with '-', as one in 64 generated uids does.
+        #[arg(long, allow_hyphen_values = true)]
+        uid: Option<String>,
     },
     /// Run performance tests
     Test {
@@ -160,8 +165,8 @@ fn main() {
     let cli = Cli::parse();
 
     match cli.command {
-        Commands::NewSession { } => {
-            if let Err(e) = run_stdio_session() {
+        Commands::NewSession { uid } => {
+            if let Err(e) = run_stdio_session(uid.as_deref()) {
                 eprintln!("Session error: {}", e);
                 std::process::exit(1);
             }
@@ -684,6 +689,17 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_session_uid_may_start_with_a_hyphen() {
+        for args in [["kalix", "new-session", "--uid", "-GlPstWQU4fr"].as_slice(),
+                     ["kalix", "new-session", "--uid=-GlPstWQU4fr"].as_slice()] {
+            let cli = Cli::try_parse_from(args).unwrap();
+            assert!(matches!(cli.command, Commands::NewSession { uid: Some(ref uid) } if uid == "-GlPstWQU4fr"));
+        }
+        let cli = Cli::try_parse_from(["kalix", "new-session"]).unwrap();
+        assert!(matches!(cli.command, Commands::NewSession { uid: None }));
+    }
 
     #[test]
     fn save_method_is_read_in_any_case() {

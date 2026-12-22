@@ -4,13 +4,10 @@ import com.kalix.ide.linter.parsing.INIModelParser;
 import com.kalix.ide.parametersheet.ParameterSheetWindow;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.kordamp.ikonli.fontawesome6.FontAwesomeSolid;
-import org.kordamp.ikonli.swing.FontIcon;
 
 import com.kalix.ide.builders.MenuBarBuilder;
 import com.kalix.ide.builders.ToolBarBuilder;
 import com.kalix.ide.cli.ProcessExecutor;
-import com.kalix.ide.components.AutoHidingProgressBar;
 import com.kalix.ide.constants.AppConstants;
 import com.kalix.ide.dialogs.PreferencesDialog;
 import com.kalix.ide.diff.DiffWindow;
@@ -58,30 +55,37 @@ import com.kalix.ide.utils.ErrorLog;
 import com.kalix.ide.utils.FileManagerLauncher;
 import com.kalix.ide.utils.StatusReporter;
 import com.kalix.ide.utils.TerminalActions;
-import com.kalix.ide.utils.ThemeUtils;
 import com.kalix.ide.utils.WindowsIntegration;
 import com.kalix.ide.workspace.ContextSplitCoordinator;
 import com.kalix.ide.workspace.DocumentTabPane;
 import com.kalix.ide.workspace.ProjectTreePanel;
 import com.kalix.ide.workspace.WorkspacePanel;
 import com.kalix.ide.workspace.tree.TreeHost;
-import com.kalix.ide.windows.RunManager;
+import com.kalix.ide.dialogs.SwingRunPrompts;
+import com.kalix.ide.document.ModelOrigin;
+import com.kalix.ide.runs.Run;
+import com.kalix.ide.runs.RunActions;
+import com.kalix.ide.runs.RunAttention;
+import com.kalix.ide.runs.RunRegistry;
+import com.kalix.ide.runs.RunRequest;
+import com.kalix.ide.runs.RunStatusMessages;
+import com.kalix.ide.runs.SessionRunEngine;
+import com.kalix.ide.statusbar.RunListButton;
+import com.kalix.ide.statusbar.RunStrip;
+import com.kalix.ide.statusbar.StatusBar;
+import com.kalix.ide.windows.RunManagerPresenter;
 import com.kalix.ide.windows.OptimisationWindow;
 import com.kalix.ide.windows.SessionManagerWindow;
 import com.kalix.ide.windows.MinimalEditorWindow;
 import com.kalix.ide.workspace.tree.TreeContextMenu;
 
-import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JDialog;
 import javax.swing.JEditorPane;
 import javax.swing.JFrame;
-import javax.swing.JLabel;
 import javax.swing.JMenuBar;
 import javax.swing.JOptionPane;
-import javax.swing.JPanel;
-import javax.swing.JPopupMenu;
 import javax.swing.JRootPane;
 import javax.swing.JToggleButton;
 import javax.swing.JToolBar;
@@ -112,11 +116,13 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.prefs.Preferences;
 
@@ -157,12 +163,15 @@ public class KalixIDE extends JFrame implements MenuBarBuilder.MenuBarCallbacks 
     private final ProjectFolder projectFolder = new ProjectFolder();
     private ProjectTreePanel projectTreePanel;
     private DocumentTabPane documentTabPane;
-    private JLabel statusLabel;
-    private AutoHidingProgressBar progressBar;
+    private StatusBar statusBar;
+    private RunRegistry runRegistry;
+    private RunAttention runAttention;
+    private RunActions runActions;
+    private RunManagerPresenter runManager;
+    private RunListButton runListButton;
     private JToolBar toolBar;
 
     // Errors shown to the user are also kept in a per-session log, opened from the status bar
-    private JButton errorLogButton;
     private final ErrorLog errorLog = new ErrorLog();
     /** Status-bar and error-log channels, handed to every component that reports to the user. */
     private final StatusReporter statusReporter = StatusReporter.of(this::updateStatus, this::updateStatusError);
@@ -346,26 +355,9 @@ public class KalixIDE extends JFrame implements MenuBarBuilder.MenuBarCallbacks 
         // choose a target rather than silently assume the active tab (the Optimiser).
         workspace = new DocumentWorkspaceView(documentManager, projectFolder);
 
-        statusLabel = new JLabel(AppConstants.STATUS_READY);
-        statusLabel.setBorder(BorderFactory.createEmptyBorder(
-            AppConstants.STATUS_LABEL_BORDER_V, AppConstants.STATUS_LABEL_BORDER_H,
-            AppConstants.STATUS_LABEL_BORDER_V, AppConstants.STATUS_LABEL_BORDER_H
-        ));
-
+        // Built before anything that reports to it.
+        statusBar = new StatusBar(this::openErrorLog, this::clearErrorLog);
         DialogUtils.setErrorSink(this::logError); // every error dialog is logged too
-        errorLogButton = new JButton(errorLogIcon()); // its text is the error count
-        errorLogButton.setToolTipText("Open the error log");
-        errorLogButton.putClientProperty("JButton.buttonType", "toolBarButton"); // FlatLaf: hover/press highlight
-        errorLogButton.setFocusable(false);
-        errorLogButton.setVisible(false); // shown once the first error is logged
-        errorLogButton.addActionListener(e -> openErrorLog());
-        JPopupMenu errorLogMenu = new JPopupMenu();
-        errorLogMenu.add("Open").addActionListener(e -> openErrorLog());
-        errorLogMenu.addSeparator();
-        errorLogMenu.add("Clear").addActionListener(e -> clearErrorLog());
-        errorLogButton.setComponentPopupMenu(errorLogMenu);
-
-        progressBar = new AutoHidingProgressBar();
 
         // Model supplier reflects whichever document is currently active.
         modelSupplier = () -> {
@@ -395,14 +387,27 @@ public class KalixIDE extends JFrame implements MenuBarBuilder.MenuBarCallbacks 
         versionChecker = new VersionChecker(statusReporter);
 
         // Initialize STDIO task manager
-        stdioTaskManager = new StdioTaskManager(
-            processExecutor,
-            statusReporter,
-            progressBar,
-            this,
-            fileOperations::getCurrentWorkingDirectory,
-            projectFolder::get
-        );
+        stdioTaskManager = new StdioTaskManager(processExecutor, statusReporter);
+
+        // The owner of model runs (ADR-0037 §1). Every view of runs listens to it.
+        Clock clock = Clock.systemDefaultZone();
+        runRegistry = new RunRegistry(
+            new SessionRunEngine(stdioTaskManager.getSessionManager(),
+                processExecutor.getExecutorService(), projectFolder::get),
+            SwingUtilities::invokeLater,
+            clock);
+        runRegistry.addListener(new RunStatusMessages(statusReporter));
+        // A run that ends while the modeller is looking at the runs has been seen: the Run
+        // Manager is the active window, or the run list is open.
+        runAttention = new RunAttention(runRegistry, () -> (runManager != null && runManager.isActive())
+            || (runListButton != null && runListButton.isListOpen()));
+        runActions = new RunActions(runRegistry, statusReporter, new SwingRunPrompts(), this::revealRun);
+
+        // In the status bar: a ring for each run that wants attention, and the list of all runs.
+        Function<Run, String> modelLabel =
+            run -> run.origin().label(workspace.openModels(), workspace.projectRoot());
+        runListButton = new RunListButton(runRegistry, runAttention, runActions, modelLabel, clock);
+        statusBar.addToRight(new RunStrip(runAttention, runActions, modelLabel, clock), runListButton);
 
         // Kill resident kalixcli sessions on ANY JVM exit - exitApplication is only one
         // exit path (clearAppData calls System.exit directly; the JVM can also be killed
@@ -414,12 +419,11 @@ public class KalixIDE extends JFrame implements MenuBarBuilder.MenuBarCallbacks 
             "kalixcli-session-shutdown"));
 
         // Suppliers for auxiliary windows always reflect the active document.
-        RunManager.setBaseDirectorySupplier(fileOperations::getCurrentWorkingDirectory);
-        RunManager.setEditorTextSupplier(() -> {
-            // Only model documents are runnable; a text tab supplies nothing.
-            KalixDocument doc = documentManager.getActiveDocument();
-            return doc != null && doc.isModel() ? doc.getText() : null;
-        });
+        runManager = new RunManagerPresenter(this, stdioTaskManager, runRegistry, runActions,
+            runAttention, statusReporter,
+            // Save dialogs start in the active document's folder.
+            fileOperations::getCurrentWorkingDirectory,
+            run -> run.origin().now(workspace.openModels(), workspace.projectRoot()));
         MinimalEditorWindow.setBaseDirectorySupplier(fileOperations::getCurrentWorkingDirectory);
 
         // React to active-document changes: re-point cached views, title, watcher, status.
@@ -802,14 +806,7 @@ public class KalixIDE extends JFrame implements MenuBarBuilder.MenuBarCallbacks 
         add(buildWorkspacePanel(), BorderLayout.CENTER);
 
         // Add status bar at bottom
-        JPanel statusPanel = new JPanel(new BorderLayout());
-        JPanel statusWest = new JPanel(new BorderLayout());
-        statusWest.add(errorLogButton, BorderLayout.WEST);
-        statusWest.add(statusLabel, BorderLayout.CENTER);
-        statusPanel.add(statusWest, BorderLayout.WEST);
-        statusPanel.add(progressBar, BorderLayout.EAST);
-        statusPanel.setBorder(BorderFactory.createLoweredBevelBorder());
-        add(statusPanel, BorderLayout.SOUTH);
+        add(statusBar, BorderLayout.SOUTH);
     }
 
     /**
@@ -1104,9 +1101,7 @@ public class KalixIDE extends JFrame implements MenuBarBuilder.MenuBarCallbacks 
      * it, callbacks can arrive out of order, and the log may have been cleared meanwhile.
      */
     private void refreshErrorLogView() {
-        int count = errorLog.count();
-        errorLogButton.setText(Integer.toString(count));
-        errorLogButton.setVisible(count > 0);
+        statusBar.setErrorCount(errorLog.count());
         errorLogDocument().ifPresent(document -> document.showLog(errorLog.text()));
     }
 
@@ -1116,11 +1111,6 @@ public class KalixIDE extends JFrame implements MenuBarBuilder.MenuBarCallbacks 
             .filter(ErrorLogDocument.class::isInstance)
             .map(ErrorLogDocument.class::cast)
             .findFirst();
-    }
-
-    /** The log button's icon, in the current theme's accent colour. */
-    private static FontIcon errorLogIcon() {
-        return FontIcon.of(FontAwesomeSolid.INFO_CIRCLE, AppConstants.TOOLBAR_ICON_SIZE, ThemeUtils.accentColor());
     }
 
     /** Opens the error log as a read-only tab, or brings the open one to the front. */
@@ -1142,11 +1132,7 @@ public class KalixIDE extends JFrame implements MenuBarBuilder.MenuBarCallbacks 
      * @param message The status message to display
      */
     public void updateStatus(String message) {
-        if (SwingUtilities.isEventDispatchThread()) {
-            statusLabel.setText(message);
-        } else {
-            SwingUtilities.invokeLater(() -> statusLabel.setText(message));
-        }
+        statusBar.setMessage(message);
     }
 
     /**
@@ -1853,13 +1839,17 @@ public class KalixIDE extends JFrame implements MenuBarBuilder.MenuBarCallbacks 
 
     @Override
     public void showRunManager() {
-        RunManager.showRunManager(this, stdioTaskManager, statusReporter);
+        runManager.show();
+    }
+
+    /** Brings the Run Manager forward with {@code run} selected, which is looking at the runs. */
+    private void revealRun(Run run) {
+        runManager.reveal(run);
     }
 
     @Override
     public void showOptimisation() {
         OptimisationWindow.showOptimisationWindow(this, stdioTaskManager, statusReporter,
-            progressBar,
             projectFolder::get,
             workspace,
             this::writeModelTextTo);
@@ -1904,20 +1894,12 @@ public class KalixIDE extends JFrame implements MenuBarBuilder.MenuBarCallbacks 
             return;
         }
         
-        updateStatus("Starting model run...");
-        
-        // Run model from memory and handle the session
-        stdioTaskManager.runModelFromMemory(modelText)
-            .thenAccept(sessionKey -> {
-                SwingUtilities.invokeLater(() -> {
-                    updateStatus("Model session started: " + sessionKey);
-
-                    // Automatically open Run Manager if not already open
-                    if (!RunManager.isWindowOpen()) {
-                        RunManager.showRunManager(this, stdioTaskManager, statusReporter);
-                    }
-                });
-            }); // a failure is reported by StdioTaskManager before the future completes
+        // Everything the run needs is captured now, so a later tab switch cannot change it.
+        Run run = runRegistry.launch(new RunRequest(
+            ModelOrigin.of(activeDoc), modelText, fileOperations.getCurrentWorkingDirectory()));
+        // Run starts a run and does nothing else: no window opens, comes forward or takes
+        // the keyboard. The run's ring in the status bar is the feedback and the way in.
+        updateStatus("Started " + run.name());
     }
     
     @Override
@@ -2187,13 +2169,12 @@ public class KalixIDE extends JFrame implements MenuBarBuilder.MenuBarCallbacks 
     }
 
     /**
-     * Rebuilds the toolbar for the new theme's logo, and gives the error-log button its
-     * icon in the new accent colour. Called when the theme changes. The toolbar's other
-     * icons need no rebuild: they take their colour when they paint ({@code ThemedIcon}).
+     * Rebuilds the toolbar for the new theme's logo. Called when the theme changes. The
+     * toolbar's other icons need no rebuild: they take their colour when they paint
+     * ({@code ThemedIcon}).
      */
     public void updateToolBar() {
         if (toolBar != null) {
-            errorLogButton.setIcon(errorLogIcon());
             // Remove the old toolbar
             remove(toolBar);
             

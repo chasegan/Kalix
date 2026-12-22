@@ -139,6 +139,29 @@ Key files: `KalixFileDialog.java`, `DirectoryLister.java`, `FileVisuals.java`
 
 Key files: `ProjectFolder.java`, `ProjectTreePanel.java`, `NoFolderPanel.java`
 
+### Runs (ADR-0037)
+- `runs/RunRegistry` owns every model run, and is built with the application in `KalixIDE`. A `Run` is created by `RunRegistry.launch` when the modeller presses Run, before any engine process exists. A launch that fails is a failed run.
+- A run's id is a `RunId`: the uid of its engine session, which the IDE generates (`cli/SessionUid`) and passes as `kalix new-session --uid=<uid>`. The session key, the result cache's key and `RunSeries.runId` are that one id. A run's name (`Run_N`, or what the modeller typed) is a label and is never a key.
+- A run's state is a `RunState`, stored on the run. `RunModelProgram` reports each transition to a `RunProgramListener`, and `SessionRunEngine` reports an engine that exits. Do not read a program or a session to learn how a run is going.
+- Views are `RunListener`s on the registry, and its events arrive on the EDT. The Run Manager's tree (`RunTreeController`) is one. A view does not discover runs or keep a copy of a name or a state.
+- The registry is EDT-confined. Engine reports cross to it through the executor it was built with. A report for a run that has ended or been removed is dropped, so nothing else guards against a late one.
+- Rename, stop and remove go through the registry. Remove works in any state and ends the engine by `SessionManager.disposeSession`.
+- "Last run" is the done run launched most recently. `RunRegistry.lastDone` is the one place that rule is written, and `LastRunTracker` is told which run it is. The node under "Last run" holds a `managers/LastRunAlias`; `LastRunAlias.runBehind` gives the run for either kind of node.
+- A run's cached results stay good while the run is held, since a session carries one run. Clear them only when the run is removed.
+- What happens to a session is reported by its owner: the registry for a run's (`RunStatusMessages`), the Optimiser for an optimisation's. `StdioTaskManager` reports nothing.
+- `windows/RunManagerPresenter` is the main window's handle on the Run Manager window. It builds the window when first asked and keeps it. The window has no static entry points; give it what it needs through the presenter's constructor.
+- A run records the model it came from as a `document/ModelOrigin`. `ModelOrigin.now` gives that model as it is now, which is what "Show model changes" compares a run with.
+- A test builds a run in a given state with `TestRuns.inState`, and ids with `TestRunIds.of`.
+- The Optimiser does not use the registry yet. It keeps `SessionTreeBookkeeping` until it does.
+- `runs/RunAttention` owns which ended runs the modeller has yet to look at. It is view state, so it is not on the run (ADR-0037 §7). It tells its listeners after every change to a run or to what is seen, so a view of the runs wanting attention listens to it alone and not to the registry as well.
+- `runs/RunActions` is the one implementation of stop, remove, copy error message and reveal. The Run Manager's menu, the rings and the run list each build their own items over it. It asks the modeller and reaches the clipboard through a `RunPrompts`, so a test drives it with `FakeRunPrompts`.
+- A run state has one colour, `StatusColors.forRun`, for the tree and the rings alike.
+- A component with both a click action and a context menu takes `components/PrimaryClickListener` beside `PopupTriggerListener`. On macOS a Ctrl+click is the primary button and the popup trigger, and `isPopupTrigger()` is never true on the click event itself.
+- `statusbar/StatusBar` is the main window's status bar. `RunStrip` holds a ring (`RunRingIcon`) for each run wanting attention: every run that is going, and ended runs in what is left of `MAX_RINGS`. `RunListButton` opens the list of every run in a window of its own, which the button toggles. The list is a live view while open and not a context menu, so ADR-0025 does not apply to it. Its rows are `RunListPanel`, which is built without a window and so is tested. It makes new rows only when the runs themselves change: a row rebuilt on a progress report would lose a press on its button.
+- There is no shared progress bar. Optimisation progress is shown in the Optimiser window only, until optimisations join the registry.
+
+Key files: `runs/RunRegistry.java`, `runs/Run.java`, `runs/SessionRunEngine.java`, `cli/RunModelProgram.java`, `windows/RunTreeController.java`, `statusbar/RunStrip.java`, `statusbar/RunListButton.java`
+
 ### Manager Pattern Architecture
 Comprehensive refactoring using manager pattern:
 
@@ -427,7 +450,7 @@ JSON-based STDIO protocol for communicating with Rust backend. For detailed prot
 ### Key Components
 - `SessionManager.java` - Core session lifecycle management and JSON protocol
 - `ProcessExecutor.java` - Process spawning and management
-- `RunManager.java` - Multi-session IDE management
+- `runs/SessionRunEngine.java` - Starts a session for each run and drives it
 
 ## Custom Themes
 

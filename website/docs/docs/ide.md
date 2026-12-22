@@ -229,6 +229,33 @@ The Run Manager lists runs and loaded datasets and plots their time series.
 
 **Load a data file** by dragging it into the Run Manager window, from the file tree or from your system's file explorer. It appears as a dataset beside the runs. A [Pixie file](input-data.md#pixie-binary-files-pxy) is read one series at a time, when each series is plotted, so a large results file opens quickly.
 
+### Runs in the status bar
+
+Each run you start gets a ring at the right-hand end of the main window's status bar. You can start a second run while the first is still going, and each has its own ring. Starting a run opens no window and leaves the keyboard in the editor.
+
+- The ring fills clockwise as the simulation progresses.
+- A finished run shows a full green ring with a tick.
+- A failed run shows a red ring with a cross.
+- A stopped run shows a grey ring with a square.
+
+Hover over a ring to see the run's name, model, state, elapsed time and id. A failed run's tooltip also gives the error. Click a ring to open the Run Manager with that run selected.
+
+Right-click a ring for its menu. The menu holds only the items that apply to the run:
+
+- **Stop** stops a run that is still going. The results up to that point stay available.
+- **Copy error message** copies a failed run's error to the clipboard.
+- **Remove** closes the run's engine, discards its results and removes it from the Run Manager. Removing a run frees the memory its results held.
+
+The ring of a finished or failed run stays until you next look at the runs. Bringing the Run Manager forward or opening the run list counts as looking, and clears every such ring. Using a ring's menu does not count. A run you stop yourself leaves no ring, and neither does a run that ends while the run list is open.
+
+A run that is still going always has its ring. Finished runs share the rest of six places, and the oldest finished ring goes first.
+
+The button beside the rings opens the run list, which holds every run the Run Manager holds, newest first. The number on the button is the count of runs still going. Each row has **Stop** and **Remove** buttons, and clicking a row opens the Run Manager with that run selected. Right-click a row for the same menu as its ring. A long model name is cut short in the list. Click the button again to close the list.
+
+A status message too long for the status bar is cut short so that the rings stay visible. Hover over the message to read all of it.
+
+**Last run** in the Run Manager is the finished run that you started most recently. A stopped or failed run is never the last run.
+
 ### Plot, Stats and Data views
 
 Each plot tab has three views. Switch between them with the toggles at the left of the tab's toolbar:

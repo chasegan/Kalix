@@ -1,6 +1,5 @@
 package com.kalix.ide.windows;
 
-import com.kalix.ide.cli.SessionManager;
 import com.kalix.ide.components.JCheckboxTree;
 import com.kalix.ide.flowviz.VisualizationTabManager;
 import com.kalix.ide.flowviz.data.DerivedSeriesLabel;
@@ -20,10 +19,12 @@ import com.kalix.ide.icons.MenuIcons;
 import com.kalix.ide.io.PixieStore;
 import com.kalix.ide.io.SeriesFileWriter;
 import com.kalix.ide.linter.ui.HoverTipSupplier;
+import com.kalix.ide.managers.LastRunAlias;
 import com.kalix.ide.managers.DatasetLoaderManager;
 import com.kalix.ide.managers.DatasetSeriesSource;
 import com.kalix.ide.managers.OutputsTreeBuilder;
 import com.kalix.ide.managers.TimeSeriesRequestManager;
+import com.kalix.ide.runs.Run;
 import com.kalix.ide.utils.DialogUtils;
 import com.kalix.ide.utils.StatusReporter;
 
@@ -339,15 +340,14 @@ class DerivedSeriesController {
     }
 
     private Read seriesRead(SourceRef origin, Object source, String name) throws CannotRead {
-        if (source instanceof RunInfoImpl run) {
-            // A Last alias is replaced when a run completes, and the leaf may hold the old
+        if (source instanceof Run || source instanceof LastRunAlias) {
+            // A Last alias is replaced when Last changes, and the leaf may hold the old
             // one, so Last is resolved through the tracker, as the fetch coordinator does.
-            RunInfoImpl current = run.isLastAlias() ? lastRunTracker.getLastRunInfo() : run;
-            SessionManager.KalixSession session = current == null ? null : current.getSession();
-            if (session == null) {
+            Run current = source instanceof Run run ? run : lastRunTracker.getLastRun();
+            if (current == null) {
                 throw new CannotRead(originLabel(origin) + " has no session to read from.");
             }
-            String sessionKey = session.getSessionKey();
+            String sessionKey = current.id().uid();
             // A run series fetched for the sum alone is dropped from the request cache once
             // added, or a total of hundreds of nodes would hold hundreds of series the user
             // never ticked for the life of the run. One already cached stays cached.
@@ -562,7 +562,7 @@ class DerivedSeriesController {
             recomputedGeneration = lastRunTracker.getGeneration();
             return;
         }
-        RunInfoImpl lastRun = lastRunTracker.getLastRunInfo();
+        Run lastRun = lastRunTracker.getLastRun();
         if (lastRun == null) {
             for (DerivedSeriesInfo target : targets) {
                 apply(target, null, "There is no last run.");
@@ -580,11 +580,11 @@ class DerivedSeriesController {
      */
     private final class Recompute {
         private final List<DerivedSeriesInfo> targets;
-        private final RunInfoImpl lastRun;
+        private final Run lastRun;
         private final long generation;
         private int index;
 
-        Recompute(List<DerivedSeriesInfo> targets, RunInfoImpl lastRun, long generation) {
+        Recompute(List<DerivedSeriesInfo> targets, Run lastRun, long generation) {
             this.targets = targets;
             this.lastRun = lastRun;
             this.generation = generation;

@@ -17,6 +17,7 @@ import com.kalix.ide.flowviz.data.RunSeries;
 import com.kalix.ide.flowviz.data.RunSource;
 import com.kalix.ide.flowviz.data.SeriesRef;
 import com.kalix.ide.flowviz.data.SourceRef;
+import com.kalix.ide.managers.LastRunAlias;
 import com.kalix.ide.managers.StdioTaskManager;
 import com.kalix.ide.managers.TimeSeriesRequestManager;
 import com.kalix.ide.managers.OutputsTreeBuilder;
@@ -27,8 +28,12 @@ import com.kalix.ide.managers.TreeFilterManager;
 import com.kalix.ide.flowviz.style.PaletteSeriesStyleResolver;
 import com.kalix.ide.flowviz.style.PlotPaletteManager;
 import com.kalix.ide.flowviz.style.SeriesSlotManager;
-import com.kalix.ide.cli.SessionManager;
-import com.kalix.ide.cli.RunModelProgram;
+import com.kalix.ide.document.ModelSnapshot;
+import com.kalix.ide.runs.Run;
+import com.kalix.ide.runs.RunActions;
+import com.kalix.ide.runs.RunAttention;
+import com.kalix.ide.runs.RunId;
+import com.kalix.ide.runs.RunRegistry;
 import com.kalix.ide.utils.NaturalSortUtils;
 import com.kalix.ide.flowviz.data.TimeSeriesData;
 import com.kalix.ide.flowviz.data.DataSet;
@@ -45,7 +50,6 @@ import javax.swing.JFrame;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
-import javax.swing.SwingUtilities;
 import javax.swing.ToolTipManager;
 import javax.swing.tree.DefaultMutableTreeNode;
 import javax.swing.tree.DefaultTreeModel;
@@ -58,6 +62,9 @@ import java.awt.event.MouseEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.io.File;
+import java.util.Optional;
+import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -67,7 +74,6 @@ import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
 
@@ -97,7 +103,7 @@ import java.util.function.Consumer;
  *   <li>User checks source(s) in data source tree → {@link #onSourceTreeCheckedChanged}</li>
  *   <li>Timeseries tree is rebuilt with available outputs → {@link OutputsTreeBuilder#updateTree}</li>
  *   <li>User checks series in timeseries tree → {@link SeriesFetchCoordinator#onOutputsTreeCheckedChanged}</li>
- *   <li>Data is fetched via {@link TimeSeriesRequestManager} (cached by kalixcliUid:seriesName)</li>
+ *   <li>Data is fetched via {@link TimeSeriesRequestManager} (cached by sessionKey:seriesName)</li>
  *   <li>Data is added to shared {@link DataSet} pool → {@link #publishSeries}</li>
  *   <li>All plot tabs are updated → {@link VisualizationTabManager#updateAllTabs}</li>
  * </ol>
@@ -136,11 +142,12 @@ public class RunManager extends JFrame {
     private static final Logger logger = LoggerFactory.getLogger(RunManager.class);
 
     private final StdioTaskManager stdioTaskManager;
+    private final RunRegistry runRegistry;
+    private final RunActions runActions;
     private final StatusReporter statusUpdater;
     private final TimeSeriesRequestManager timeSeriesRequestManager;
-    private static RunManager instance;
-    private static java.util.function.Supplier<java.io.File> baseDirectorySupplier;
-    private static java.util.function.Supplier<String> editorTextSupplier;
+    private final Supplier<File> baseDirectorySupplier;
+    private final Function<Run, Optional<ModelSnapshot>> modelNow;
 
     // === DATA SOURCE TREE (left-top) ===
     // Shows: Last run, Current runs, Run library, Loaded datasets, Derived series
@@ -183,7 +190,6 @@ public class RunManager extends JFrame {
     private RunContextMenuManager runContextMenuManager;
     private SeriesSlotManager seriesSlotManager;
     private TreeFilterManager treeFilterManager;
-    private java.util.function.Consumer<SessionManager.SessionEvent> sessionEventListener;
 
     // === SELECTION STATE ===
     // Per-tab selected series live in each tab's FlowVizModel, managed by VisualizationTabManager.
@@ -206,10 +212,23 @@ public class RunManager extends JFrame {
         new DefaultLabelResolver(this::runNameForId, this::derivedLabel);
 
     /**
-     * Private constructor for singleton pattern.
+     * Builds the window. {@link RunManagerPresenter} builds the one the application has.
      */
-    private RunManager(JFrame parentFrame, StdioTaskManager stdioTaskManager, StatusReporter statusUpdater) {
+    RunManager(JFrame parentFrame, StdioTaskManager stdioTaskManager, RunRegistry runRegistry,
+               RunActions runActions, RunAttention runAttention, StatusReporter statusUpdater,
+               Supplier<File> baseDirectorySupplier, Function<Run, Optional<ModelSnapshot>> modelNow) {
+        this.baseDirectorySupplier = baseDirectorySupplier;
+        this.modelNow = modelNow;
         this.stdioTaskManager = stdioTaskManager;
+        this.runRegistry = runRegistry;
+        this.runActions = runActions;
+        // Bringing this window forward is looking at the runs (ADR-0037 §7).
+        addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowActivated(WindowEvent e) {
+                runAttention.markAllSeen();
+            }
+        });
         this.statusUpdater = statusUpdater;
         this.timeSeriesRequestManager = new TimeSeriesRequestManager(stdioTaskManager.getSessionManager());
 
@@ -222,86 +241,13 @@ public class RunManager extends JFrame {
         initializeComponents();
         setupLayout();
         initializeManagers();
-        setupWindowListeners();
-        setupSessionEventListener();
+        runTreeController.attach();
         datasetLoaderManager.setupDragAndDrop(this);
     }
 
-    /**
-     * Shows the Run Manager window using singleton pattern.
-     */
-    public static void showRunManager(JFrame parentFrame, StdioTaskManager stdioTaskManager, StatusReporter statusUpdater) {
-        if (instance == null) {
-            instance = new RunManager(parentFrame, stdioTaskManager, statusUpdater);
-        }
-
-        instance.setVisible(true);
-        instance.toFront();
-        instance.requestFocus();
-        instance.refreshRuns();
-    }
-
-    /**
-     * Sets the base directory supplier for file dialogs.
-     * This should be called to provide the model's directory for saving results.
-     *
-     * @param supplier Supplier that returns the base directory (null if no file is loaded)
-     */
-    public static void setBaseDirectorySupplier(java.util.function.Supplier<java.io.File> supplier) {
-        baseDirectorySupplier = supplier;
-    }
-
-    /**
-     * Sets the editor text supplier for diff operations.
-     * This should be called to provide access to the main editor's text.
-     *
-     * @param supplier Supplier that returns the current editor text (null if no text is loaded)
-     */
-    public static void setEditorTextSupplier(java.util.function.Supplier<String> supplier) {
-        editorTextSupplier = supplier;
-    }
-
-    /**
-     * Checks if the Run Manager window is currently open.
-     */
-    public static boolean isWindowOpen() {
-        return instance != null && instance.isVisible();
-    }
-
-    /**
-     * Refreshes the Run Manager if it's open.
-     */
-    public static void refreshRunManagerIfOpen() {
-        if (instance != null) {
-            instance.refreshRuns();
-        }
-    }
-
-    /**
-     * Selects the run associated with the given session key if the Run Manager is open.
-     */
-    public static void selectRunIfOpen(String sessionKey) {
-        if (instance != null && instance.isVisible()) {
-            instance.runTreeController.selectRun(sessionKey);
-        }
-    }
-
-    /**
-     * Gets the Run Manager instance if it exists and is open.
-     * Used by ThemeManager for theme updates.
-     */
-    public static RunManager getOpenInstance() {
-        return (instance != null && instance.isVisible()) ? instance : null;
-    }
-
-    /**
-     * Gets the run name for a session key, if available.
-     */
-    public static String getRunNameForSession(String sessionKey) {
-        if (instance != null) {
-            return instance.runTreeController.getRunNameForSession(sessionKey);
-        }
-        return null;
+    /** Selects and checks {@code run} in the source tree, so its outputs are listed. */
+    void selectRun(Run run) {
+        runTreeController.selectRun(run);
     }
 
     private void setupWindow(JFrame parentFrame) {
@@ -350,9 +296,9 @@ public class RunManager extends JFrame {
                 if (component instanceof DefaultMutableTreeNode node) {
                     Object userObject = node.getUserObject();
 
-                    if (userObject instanceof RunContextMenuManager.RunInfo runInfo) {
-                        String uid = runInfo.getSession().getKalixcliUid();
-                        return uid;
+                    Run run = LastRunAlias.runBehind(userObject);
+                    if (run != null) {
+                        return run.id().uid();
                     } else if (userObject instanceof DatasetLoaderManager.LoadedDatasetInfo datasetInfo) {
                         return datasetInfo.file.getAbsolutePath();
                     } else if (userObject instanceof DerivedSeriesInfo derived) {
@@ -409,9 +355,9 @@ public class RunManager extends JFrame {
         // holds a LastSeries key, which makes stale-Last data structurally impossible.
         plotDataSet = new DataSet();
         plotDataSet.setLastSeriesResolver(last -> {
-            RunInfoImpl lastRunInfo = lastRunTracker != null ? lastRunTracker.getLastRunInfo() : null;
-            return lastRunInfo != null
-                ? new RunSeries(lastRunInfo.getRunId(), last.baseName())
+            Run lastRun = lastRunTracker != null ? lastRunTracker.getLastRun() : null;
+            return lastRun != null
+                ? new RunSeries(lastRun.id(), last.baseName())
                 : null;
         });
 
@@ -435,7 +381,7 @@ public class RunManager extends JFrame {
 
             @Override
             public java.io.File baseDirectory() {
-                return baseDirectorySupplier != null ? baseDirectorySupplier.get() : null;
+                return baseDirectorySupplier.get();
             }
 
             @Override
@@ -521,7 +467,7 @@ public class RunManager extends JFrame {
             timeSeriesRequestManager,
             datasetSeriesSources,
             () -> lastRunTracker.getGeneration(),
-            () -> lastRunTracker.getLastRunInfo(),
+            () -> lastRunTracker.getLastRun(),
             () -> derivedSeriesController.pixieBackedPoints()
         );
         lastRunTracker = new LastRunTracker(
@@ -535,7 +481,7 @@ public class RunManager extends JFrame {
         );
         runTreeController = new RunTreeController(
             this,
-            stdioTaskManager,
+            runRegistry,
             timeseriesSourceTree,
             treeModel,
             currentRunsNode,
@@ -543,7 +489,7 @@ public class RunManager extends JFrame {
             plotDataSet,
             timeSeriesRequestManager,
             lastRunTracker,
-            fetchCoordinator,
+            source -> derivedSeriesController.onOriginRenamed(source),
             (source, label) -> derivedSeriesController.onOriginRemoved(source, label)
         );
         derivedSeriesController = new DerivedSeriesController(
@@ -581,11 +527,10 @@ public class RunManager extends JFrame {
             treeModel,                        // Tree model
             stdioTaskManager,                 // Task manager
             statusUpdater,                    // Status updater
-            () -> baseDirectorySupplier != null ? baseDirectorySupplier.get() : null,  // Base directory supplier
-            () -> editorTextSupplier != null ? editorTextSupplier.get() : null,        // Editor text supplier
-            runTreeController.sessionToRunNameView(),  // Session to run name map (live)
-            this::refreshRuns,                // Refresh callback
-            this::renameRun,                  // Rename delegate (validation + propagation)
+            baseDirectorySupplier,            // Base directory supplier
+            modelNow,                         // A run's model as it is now, for the diff
+            runRegistry,                      // Owner of the runs
+            runActions,                       // Stop and remove
             this::removeLoadedDataset         // Remove-dataset delegate (pool/cache/tab cleanup)
         );
 
@@ -611,16 +556,13 @@ public class RunManager extends JFrame {
     }
 
     /**
-     * Gets series names from a source (RunInfo, LoadedDatasetInfo, or DerivedSeriesInfo).
+     * Gets series names from a source (Run, LastRunAlias, LoadedDatasetInfo, or DerivedSeriesInfo).
      * Used by OutputsTreeBuilder.
      */
     private List<String> getSeriesNamesFromSource(Object source) {
-        if (source instanceof RunInfoImpl runInfo) {
-            if (runInfo.getSession().getActiveProgram() instanceof RunModelProgram program) {
-                List<String> outputs = program.getOutputsGenerated();
-                return (outputs != null) ? outputs : Collections.emptyList();
-            }
-            return Collections.emptyList();
+        Run run = LastRunAlias.runBehind(source);
+        if (run != null) {
+            return run.outputs();
         } else if (source instanceof DatasetLoaderManager.LoadedDatasetInfo) {
             return getSeriesNamesFromDataset((DatasetLoaderManager.LoadedDatasetInfo) source);
         } else if (source instanceof DerivedSeriesInfo derived) {
@@ -652,106 +594,8 @@ public class RunManager extends JFrame {
      * Used by DatasetLoaderManager.
      */
     private void onDatasetLoaded() {
-        // Refresh the tree to show the newly loaded dataset
-        refreshRuns();
+        // The loader has already inserted the dataset's node.
     }
-
-    /** Renames a run; its derived series' group labels follow. See {@link RunTreeController#renameRun}. */
-    private String renameRun(RunContextMenuManager.RunInfo runInfo, String newName) {
-        String error = runTreeController.renameRun(runInfo, newName);
-        if (error == null) {
-            derivedSeriesController.onOriginRenamed(sourceRefForNode(runInfo));
-        }
-        return error;
-    }
-
-
-    private void setupWindowListeners() {
-        addWindowListener(new WindowAdapter() {
-            @Override
-            public void windowOpened(WindowEvent e) {
-                // Event-based updates, no timer needed
-                refreshRuns();
-            }
-
-            @Override
-            public void windowClosed(WindowEvent e) {
-                // Unregister session listener to prevent memory leak
-                if (sessionEventListener != null && stdioTaskManager != null) {
-                    stdioTaskManager.getSessionManager().removeSessionEventListener(sessionEventListener);
-                }
-                // Cleanup singleton instance
-                instance = null;
-            }
-
-            @Override
-            public void windowIconified(WindowEvent e) {
-                // Event-based updates continue in background
-            }
-
-            @Override
-            public void windowDeiconified(WindowEvent e) {
-                // Refresh to show any changes that occurred while minimized
-                refreshRuns();
-            }
-
-            @Override
-            public void windowActivated(WindowEvent e) {
-                refreshRuns();
-            }
-        });
-    }
-
-    /**
-     * Sets up event-based session monitoring instead of polling.
-     * Subscribes to SessionManager events for immediate notification of state changes.
-     */
-    private void setupSessionEventListener() {
-        // Subscribe to session events from SessionManager
-        sessionEventListener = event -> {
-            SwingUtilities.invokeLater(() -> handleSessionEvent(event));
-        };
-        stdioTaskManager.getSessionManager().addSessionEventListener(sessionEventListener);
-
-        // Do initial population of runs
-        refreshRuns();
-    }
-
-    /**
-     * Handles session state change events from SessionManager.
-     * Called on EDT after marshaling from background thread.
-     *
-     * @param event The session event containing state change information
-     */
-    private void handleSessionEvent(SessionManager.SessionEvent event) {
-        String sessionKey = event.getSessionKey();
-        SessionManager.SessionState newState = event.getNewState();
-
-        // Get the session to check if it's a RunModelProgram
-        Optional<SessionManager.KalixSession> sessionOpt = stdioTaskManager.getSessionManager().getSession(sessionKey);
-        if (sessionOpt.isEmpty()) {
-            return;
-        }
-
-        SessionManager.KalixSession session = sessionOpt.get();
-
-        // Only handle RunModelProgram sessions (filter out optimisation, etc.)
-        if (!(session.getActiveProgram() instanceof RunModelProgram)) {
-            return;
-        }
-
-        // Check if we need to refresh the tree (new session or state changed to READY/ERROR/TERMINATED)
-        if (!runTreeController.hasSession(sessionKey) ||
-            newState == SessionManager.SessionState.READY ||
-            newState == SessionManager.SessionState.ERROR ||
-            newState == SessionManager.SessionState.TERMINATED) {
-
-            // Refresh the runs tree to show the new/updated session
-            refreshRuns();
-        }
-    }
-
-
 
 
     /**
@@ -854,17 +698,9 @@ public class RunManager extends JFrame {
         }
     }
 
-    /**
-     * Refreshes the data source tree with current session states. Delegates to
-     * {@link RunTreeController#refreshRuns}, which marshals itself to the EDT.
-     */
-    public void refreshRuns() {
-        runTreeController.refreshRuns();
-    }
-
     /** The model's folder, where save dialogs start; {@code null} if no model is open. */
     File baseDirectory() {
-        return baseDirectorySupplier != null ? baseDirectorySupplier.get() : null;
+        return baseDirectorySupplier.get();
     }
 
     /**
@@ -950,7 +786,7 @@ public class RunManager extends JFrame {
     /**
      * Constructs the {@link SeriesRef} that identifies the
      * data behind a {@link OutputsTreeBuilder.SeriesLeafNode}. The leaf still carries
-     * the legacy {@code source} object (RunInfoImpl or LoadedDatasetInfo) plus
+     * the {@code source} object (Run, LastRunAlias or LoadedDatasetInfo) plus
      * {@code seriesName} — this helper produces the typed ref from that pair.
      * Will move onto the leaf itself when OutputsTreeBuilder is migrated.
      */
@@ -1030,12 +866,11 @@ public class RunManager extends JFrame {
 
     /**
      * Returns the current display name for a given {@code runId}, or {@code null} if
-     * no run with that id is currently known. Bound into the
-     * {@link com.kalix.ide.flowviz.data.DefaultLabelResolver} at construction time;
-     * delegates to {@link RunTreeController#runNameForId}.
+     * no run with that id is currently held. Bound into the
+     * {@link com.kalix.ide.flowviz.data.DefaultLabelResolver} at construction time.
      */
-    private String runNameForId(long runId) {
-        return runTreeController.runNameForId(runId);
+    private String runNameForId(RunId runId) {
+        return runRegistry.find(runId).map(Run::name).orElse(null);
     }
 
     /** The derived series lookup for {@link DefaultLabelResolver}. */
@@ -1107,14 +942,14 @@ public class RunManager extends JFrame {
     }
 
     /**
-     * The RunInfo, DerivedSeriesInfo and LoadedDatasetInfo objects currently checked in the data
+     * The run, DerivedSeriesInfo and LoadedDatasetInfo objects currently checked in the data
      * source tree, datasets last. Category paths (auto-checked parents) are none, and are skipped.
      */
     private List<Object> checkedSources() {
         List<Object> sources = new ArrayList<>();
         for (TreePath path : timeseriesSourceTree.getCheckedPaths()) {
             Object userObject = ((DefaultMutableTreeNode) path.getLastPathComponent()).getUserObject();
-            if (userObject instanceof RunContextMenuManager.RunInfo
+            if (LastRunAlias.runBehind(userObject) != null
                     || userObject instanceof DerivedSeriesInfo
                     || userObject instanceof DatasetLoaderManager.LoadedDatasetInfo) {
                 sources.add(userObject);
@@ -1226,8 +1061,11 @@ public class RunManager extends JFrame {
      * headers, the root).
      */
     SourceRef sourceRefForNode(Object userObject) {
-        if (userObject instanceof RunInfoImpl runInfo) {
-            return runInfo.isLastAlias() ? new LastSource() : new RunSource(runInfo.getRunId());
+        if (userObject instanceof LastRunAlias) {
+            return new LastSource();
+        }
+        if (userObject instanceof Run run) {
+            return new RunSource(run.id());
         }
         if (userObject instanceof DatasetLoaderManager.LoadedDatasetInfo info) {
             return new DatasetSource(info.file.getAbsolutePath());

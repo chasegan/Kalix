@@ -25,6 +25,7 @@ pip: "pip install kalix==0.5.1"
 - **Breaking:** A rainfall-runoff node with `area = nan` is refused. It used to run, with no flow downstream.
 - New! A moving window length can be a function argument or arithmetic on numbers, such as `fn.smooth(data.flow, 4 * 7)`. See [Functions](https://kalix.org/docs/fn/#bodies).
 - **Breaking:** A function body cannot read a local variable of the block that calls it. Pass the value as an argument. See [Functions](https://kalix.org/docs/fn/#bodies).
+- New! Start a run while another is still going. Each run has a progress ring in the status bar, and the run list beside the rings stops or removes any run. See [Runs in the status bar](https://kalix.org/docs/ide/#runs-in-the-status-bar).
 - Faster runs for models whose expressions combine constants or numbers, such as `const.a * 2` or `1000 / 86.4`.
 - IDE:
     - The linter reports an unknown node parameter as an error, and an output of a missing node as a warning.
@@ -33,5 +34,7 @@ pip: "pip install kalix==0.5.1"
     - Double-click a plot axis title to rename it. See [Interactions](https://kalix.org/docs/ide/#interactions).
     - The model editor highlights both brackets of a pair when the caret is beside one of them. See [Interactions](https://kalix.org/docs/ide/#interactions).
 - Fixes:
+    - A stopped run is shown as stopped and is no longer the last run, and a run whose engine exits is shown as failed.
+    - **Show model changes** in the Run Manager compares a run with the model it was run from, not with the active tab.
     - A canonical save no longer adds constants that the model does not declare.
     - An expression that uses `and`, `or` or `not` is refused with a message that gives the Kalix operator.
