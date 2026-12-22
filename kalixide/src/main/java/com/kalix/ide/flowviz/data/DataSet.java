@@ -1,8 +1,5 @@
 package com.kalix.ide.flowviz.data;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
@@ -10,7 +7,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Function;
 
 /**
@@ -33,16 +29,12 @@ import java.util.function.Function;
  */
 public class DataSet {
 
-    private static final Logger logger = LoggerFactory.getLogger(DataSet.class);
     // Storage keyed by SeriesRef. Insertion order preserved (matches plot series stacking order).
     private final Map<SeriesRef, TimeSeriesData> seriesByRef = new LinkedHashMap<>();
     private long globalMinTime = Long.MAX_VALUE;
     private long globalMaxTime = Long.MIN_VALUE;
     private Double globalMinValue;
     private Double globalMaxValue;
-
-    // Thread-safe list for concurrent access during rendering
-    private final List<DataSetListener> listeners = new CopyOnWriteArrayList<>();
 
     /**
      * Optional alias resolver: maps a {@link LastSeries} ref to whichever stable-identity
@@ -92,8 +84,6 @@ public class DataSet {
      * <p>A {@link LastSeries} ref is redirected to its current alias target (see
      * {@link #lastSeriesResolver}), so "Last" data is stored under the underlying run's
      * stable identity and never goes stale when the Last run changes.</p>
-     *
-     * <p>Listeners are notified with the storage key (the resolved ref).</p>
      */
     public void addSeries(SeriesRef ref, TimeSeriesData data) {
         SeriesRef key = storageKey(ref);
@@ -101,10 +91,8 @@ public class DataSet {
         seriesByRef.put(key, data);
         if (existed) {
             recomputeGlobalBounds();
-            notifyDataChanged();
         } else {
             updateGlobalBounds(data);
-            notifySeriesAdded(key, data);
         }
     }
 
@@ -116,13 +104,11 @@ public class DataSet {
         SeriesRef key = storageKey(ref);
         if (seriesByRef.remove(key) != null) {
             recomputeGlobalBounds();
-            notifySeriesRemoved(key);
         }
     }
 
     /**
-     * Keeps only the series that {@code wanted} names and removes the rest, notifying each
-     * removal. A {@link LastSeries} in {@code wanted} keeps the entry it is stored under (its
+     * Keeps only the series that {@code wanted} names and removes the rest. A {@link LastSeries} in {@code wanted} keeps the entry it is stored under (its
      * current alias target), so a selection of "Last" holds on to the run it shows.
      */
     public void retainSeries(Collection<SeriesRef> wanted) {
@@ -141,21 +127,14 @@ public class DataSet {
         }
         seriesByRef.keySet().removeAll(removed);
         recomputeGlobalBounds();
-        for (SeriesRef ref : removed) {
-            notifySeriesRemoved(ref);
-        }
     }
 
     /**
-     * Removes every series and notifies listeners.
+     * Removes every series.
      */
     public void removeAllSeries() {
-        List<SeriesRef> removed = new ArrayList<>(seriesByRef.keySet());
         seriesByRef.clear();
         resetGlobalBounds();
-        for (SeriesRef ref : removed) {
-            notifySeriesRemoved(ref);
-        }
     }
 
     private void updateGlobalBounds(TimeSeriesData newSeries) {
@@ -226,10 +205,6 @@ public class DataSet {
         return new ArrayList<>(seriesByRef.values());
     }
 
-    public int getSeriesCount() {
-        return seriesByRef.size();
-    }
-
     public boolean isEmpty() {
         return seriesByRef.isEmpty();
     }
@@ -267,50 +242,5 @@ public class DataSet {
 
     public int getTotalPointCount() {
         return seriesByRef.values().stream().mapToInt(TimeSeriesData::getPointCount).sum();
-    }
-
-    // Event listeners for UI updates
-    public interface DataSetListener {
-        void onSeriesAdded(SeriesRef ref, TimeSeriesData data);
-        void onSeriesRemoved(SeriesRef ref);
-        void onDataChanged();
-    }
-
-    public void addListener(DataSetListener listener) {
-        listeners.add(listener);
-    }
-
-    public void removeListener(DataSetListener listener) {
-        listeners.remove(listener);
-    }
-
-    private void notifySeriesAdded(SeriesRef ref, TimeSeriesData data) {
-        for (DataSetListener listener : listeners) {
-            try {
-                listener.onSeriesAdded(ref, data);
-            } catch (Exception e) {
-                logger.warn("Error in DataSet listener", e);
-            }
-        }
-    }
-
-    private void notifySeriesRemoved(SeriesRef ref) {
-        for (DataSetListener listener : listeners) {
-            try {
-                listener.onSeriesRemoved(ref);
-            } catch (Exception e) {
-                logger.warn("Error in DataSet listener", e);
-            }
-        }
-    }
-
-    private void notifyDataChanged() {
-        for (DataSetListener listener : listeners) {
-            try {
-                listener.onDataChanged();
-            } catch (Exception e) {
-                logger.warn("Error in DataSet listener", e);
-            }
-        }
     }
 }

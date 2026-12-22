@@ -146,21 +146,6 @@ public class ViewPort {
     // Viewport manipulation
 
     /**
-     * Zooms both axes by {@code factor} (above 1 zooms in) about the centre of the plot
-     * area: the toolbar and keyboard zoom. The value axis is zoomed in transformed space
-     * about the middle screen row, not about the data-space midpoint -- on LOG or any
-     * other non-linear scale that midpoint sits near the top of the plot, and zooming
-     * about it slid the view upward on every press.
-     */
-    public ViewPort zoom(double factor) {
-        long timeRange = endTimeMs - startTimeMs;
-        long centerTimeMs = startTimeMs + timeRange / 2;
-        long newTimeRange = (long) (timeRange / factor);
-        return zoomValueAxis(factor, 0.5)
-            .withTimeRange(centerTimeMs - newTimeRange / 2, centerTimeMs + newTimeRange / 2);
-    }
-
-    /**
      * This view with the value axis zoomed by {@code factor} (above 1 zooms in) about the
      * value under {@code screenY}, which stays put on screen -- the wheel-zoom contract.
      * Computed in transformed space so the anchor holds on every scale. Returns this view

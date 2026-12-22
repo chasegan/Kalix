@@ -3,9 +3,7 @@ package com.kalix.ide.filedialog;
 import com.kalix.ide.io.CompressedCsvFormat.Compression;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
-import java.util.stream.Collectors;
 
 /**
  * An extension filter for the file dialogs: a label shown in the filter combo and the
@@ -35,22 +33,6 @@ public record FileDialogFilter(String label, List<String> extensions) {
         }
         filters.addAll(List.of(more));
         return filters.toArray(FileDialogFilter[]::new);
-    }
-
-    /**
-     * {@code filters}, led by an "All Supported" filter accepting each of their extensions. An
-     * extension another one already covers ({@code res.csv} by {@code csv}) is left out.
-     */
-    public static FileDialogFilter[] withAllSupported(FileDialogFilter... filters) {
-        List<String> all = Arrays.stream(filters).flatMap(f -> f.extensions().stream()).distinct().toList();
-        List<String> kept = all.stream()
-            .filter(ext -> all.stream().noneMatch(other -> ext.endsWith("." + other)))
-            .toList();
-        String label = kept.stream().map(ext -> "*." + ext).collect(Collectors.joining(", ", "All Supported (", ")"));
-        List<FileDialogFilter> result = new ArrayList<>();
-        result.add(new FileDialogFilter(label, kept));
-        result.addAll(List.of(filters));
-        return result.toArray(FileDialogFilter[]::new);
     }
 
     public boolean accepts(FsEntry entry) {

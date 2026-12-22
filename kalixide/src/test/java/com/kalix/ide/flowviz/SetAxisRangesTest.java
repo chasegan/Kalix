@@ -103,7 +103,7 @@ class SetAxisRangesTest {
     @Test
     void aRowLeftAsFilledIsUntouchedEvenWhenThePlotMovedUnderTheDialog() {
         ViewPort shown = view();
-        panel.zoomIn(); // the plot refits under the open dialog; the rows still show the old ranges
+        PlotWheel.zoomIn(panel); // the plot refits under the open dialog; the rows still show the old ranges
 
         panel.interactionsForTests().applyAxisRanges(
             new long[] {shown.getStartTimeMs(), shown.getEndTimeMs()},
