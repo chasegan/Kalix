@@ -20,8 +20,7 @@ Refs are minted at the *producer* boundary:
 - `OutputsTreeBuilder` — refs are minted when the outputs tree is built: each `SeriesLeafNode` carries a `public final SeriesRef ref` computed at construction (`RunSeries` / `LastSeries` / `DatasetSeries`). `RunManager.seriesRefForLeaf(SeriesLeafNode)` is now a trivial accessor (`return leaf.ref`) used by `onOutputsTreeCheckedChanged` (through `SeriesFetchCoordinator`), `searchAndCollectPaths`, and `getVisibleSeriesKeys` so all read the one ref the leaf was built with.
 - A `Run` (`runs/Run.java`) carries a `RunId`: the uid of its engine session, generated when the run is launched and never changed (ADR-0037 §2). A run's name is a separate field, so a rename does not touch the id — this is the load-bearing fact that makes the whole scheme work.
 - `OptimisationPlotManager` uses two static `DatasetSeries("(optimisation)", ...)` constants for its synthetic series.
-- `FlowVizDataManager` (the file-based viewer's loader) mints `DatasetSeries(file.absolutePath, "filename: column")` refs via `uniqueRefFor` when a CSV/Pixie file is loaded, and inserts them into the window's `DataSet` through the ref API. `FlowVizWindow` receives the refs via the `DataSetListener` callbacks — it never constructs refs itself.
-- File importers (`TimeSeriesCsvImporter`, `PixieReader`) return `NamedSeries(name, data)` pairs — the raw column/series name read from the file, plus nameless data. The name is file *content*, not identity; the consumer (`FlowVizDataManager`, `DatasetLoaderManager`) builds the `SeriesRef` from `(file, name)`.
+- File importers (`TimeSeriesCsvImporter`, `PixieReader`) return `NamedSeries(name, data)` pairs — the raw column/series name read from the file, plus nameless data. The name is file *content*, not identity; the consumer (`DatasetLoaderManager`) builds the `SeriesRef` from `(file, name)`.
 
 ## Where refs flow (storage and consumers)
 
@@ -51,7 +50,7 @@ A single resolver, constructed in `RunManager` (`new DefaultLabelResolver(this::
 
 `CoordinateDisplayManager` does **not** receive a resolver: the hover overlay renders time/value only, no series label. (Earlier revisions carried a dead `labelResolver` field there; it has been removed.)
 
-`OptimisationPlotManager` and `FlowVizWindow` construct their `FlowVizPanel`s outside the `RunManager` → `VisualizationTabManager` wiring, so each installs its own small lambda resolver directly (both project `DatasetSeries` → `baseName`, since their synthetic/file series carry the display name in the baseName already). `DataVizView` (the data viewer's plot mount) hosts its own `VisualizationTabManager` and supplies `new DefaultLabelResolver(id -> null)` through its `VizHost` — dataset refs need no run lookup.
+`OptimisationPlotManager` constructs its `FlowVizPanel` outside the `RunManager` → `VisualizationTabManager` wiring, so it installs its own small lambda resolver directly (it projects `DatasetSeries` → `baseName`, since its synthetic series carry the display name in the baseName already). `DataVizView` (the data viewer's plot mount) hosts its own `VisualizationTabManager` and supplies `new DefaultLabelResolver(id -> null)` through its `VizHost` — dataset refs need no run lookup.
 
 All UI surfaces that need a string call `labelResolver.labelFor(ref)` at render time. Run name lookup is `RunRegistry.find(runId)`, a map lookup.
 
@@ -92,7 +91,6 @@ There is no longer any legacy string-keyed code path — the file-import bridge 
 
 - **`DataSet` is purely ref-keyed.** A single `Map<SeriesRef, TimeSeriesData> seriesByRef` is the only storage. There is no string-keyed API and no second list. `addSeries`/`getSeries`/`hasSeries`/`removeSeries` all take a `SeriesRef`.
 - **File-import boundary — `NamedSeries`.** Importers cannot know a series' `SeriesRef` (that depends on which file/run the consumer is loading into), so they return `NamedSeries(name, data)` — the raw file column name plus nameless data. This is a clean boundary, not a bridge: the name is genuine file content; the consumer constructs the ref. Likewise `PixieWriter.writeToFile` takes `List<NamedSeries>` because a Pixie file stores a name for each series.
-- **`DataSetListener` is ref-typed** — `onSeriesAdded(SeriesRef, TimeSeriesData)`, `onSeriesRemoved(SeriesRef)`, `onDataChanged()`. The ref-keyed `addSeries`/`removeSeries` fire it. Only `FlowVizWindow` subscribes.
 - **`OutputsTreeBuilder.SeriesLeafNode`** carries a `public final SeriesRef ref` computed at construction. It also keeps a `source` object (`Run | LastRunAlias | LoadedDatasetInfo`) for callers that need session lookup. `RunManager.seriesRefForLeaf` is `return leaf.ref`.
 - **A run is one object for its whole life.** A rename sets a field on it. There is no copy-with-a-new-name, so nothing can be left holding the old object.
 
@@ -107,10 +105,9 @@ There is no longer any legacy string-keyed code path — the file-import bridge 
 
 ## Known foot-guns for the auditor
 
-- `LabelResolver` wiring is set-up-time only — plumbed from the owner's `VizHost` (installed via `VisualizationTabManager.setHost`) → FlowVizPanel/StatsTableModel at tab creation. `OptimisationPlotManager` and `FlowVizWindow` build their own `FlowVizPanel`s outside that path and install their own lambda resolvers. If some *other* code path constructs a `FlowVizPanel`/`StatsTableModel` and installs no resolver, the legend / stats column 0 falls through to `String.valueOf(ref)` and shows `"RunSeries[runId=…, baseName=…]"`. That's a wiring bug, not a label bug.
+- `LabelResolver` wiring is set-up-time only — plumbed from the owner's `VizHost` (installed via `VisualizationTabManager.setHost`) → FlowVizPanel/StatsTableModel at tab creation. `OptimisationPlotManager` builds its own `FlowVizPanel` outside that path and installs its own lambda resolver. If some *other* code path constructs a `FlowVizPanel`/`StatsTableModel` and installs no resolver, the legend / stats column 0 falls through to `String.valueOf(ref)` and shows `"RunSeries[runId=…, baseName=…]"`. That's a wiring bug, not a label bug.
 - The `LODManager` cache key uses `ref.toString()`. Record `toString()` is stable and value-equal so this is fine, but anyone introducing a new `SeriesRef` variant must ensure the toString format is unambiguous.
 - `OptimisationPlotManager` uses `"(optimisation)"` as a sentinel datasetId. Treat as a known intentional fiction.
-- `FlowVizDataManager.uniqueRefFor` appends `" (2)"`, `" (3)"`… to the baseName when a `DatasetSeries` ref is already in the pool (same file loaded twice, or colliding display labels). The disambiguation lives in the baseName, so the ref stays unique.
 
 ## Files at a glance
 
@@ -127,6 +124,5 @@ There is no longer any legacy string-keyed code path — the file-import bridge 
 | Undo | `flowviz/FlowVizState.java` (List<SeriesRef>) |
 | Color | `managers/SeriesColorManager.java` (Map<SeriesRef, Color>) |
 | Transforms | `flowviz/transform/TimeSeriesAggregator.java`, `PlotTypeTransformer.java`, `flowviz/stats/TimeSeriesMasker.java` (all return nameless data) |
-| Ref minting | `managers/OutputsTreeBuilder.java` (`SeriesLeafNode.ref`); `FlowVizDataManager.uniqueRefFor` |
+| Ref minting | `managers/OutputsTreeBuilder.java` (`SeriesLeafNode.ref`) |
 | File-import boundary | `io/NamedSeries.java`, `io/TimeSeriesCsvImporter.java`, `io/PixieReader.java`, `io/PixieWriter.java` |
-| FlowViz viewer | `flowviz/FlowVizWindow.java`, `flowviz/FlowVizDataManager.java`, `flowviz/DataPanel.java` (all ref-keyed) |

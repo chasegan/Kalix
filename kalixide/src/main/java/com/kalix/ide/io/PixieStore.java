@@ -45,7 +45,7 @@ import java.util.concurrent.Executors;
  * choice. A window that still holds keys is never affected by another window letting go
  * of its own, and there is nothing to close. A window that holds every series of a file
  * for a long time (the data viewer) keeps its keys too, so that a second window is given
- * the same decoded series. A window that drops its keys after loading (FlowViz) leaves
+ * the same decoded series. A window that drops its keys after loading leaves
  * nothing behind for a second window to share.
  *
  * <p><b>Changed files.</b> The records are only valid for the bytes they were read from.
@@ -134,15 +134,15 @@ public final class PixieStore {
 
     // --- whole-file memory check (issue #430) ---
     //
-    // Shared by the views that decode every series of a file (the data viewer and the
-    // FlowViz window), so a file is judged the same way wherever it is opened. Reads
+    // For a view that decodes every series of a file (the data viewer), so a file is
+    // judged the same way wherever it is opened. Reads
     // the records only. A file over budget should be refused before decoding, pointing
     // the user at the Run Manager, which decodes only the series that are plotted.
 
     /**
      * Estimated peak bytes per point for a whole-file load: 17 held per point
      * (timestamp, value, validity flag) plus 8 for the view's own working
-     * structures (the data viewer's union time index; plot headroom in FlowViz).
+     * structures (the data viewer's union time index).
      */
     private static final long WHOLE_LOAD_BYTES_PER_POINT = 25;
 

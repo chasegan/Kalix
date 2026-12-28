@@ -78,8 +78,6 @@ import com.kalix.ide.utils.DialogUtils;
  */
 public class PlotInteractionManager {
 
-    // Zoom and pan constants
-    private static final double ZOOM_FACTOR = UIConstants.Zoom.ZOOM_FACTOR;
     /** How far out from the plot edge an axis can be grabbed, in pixels. */
     private static final int AXIS_GRAB_DEPTH = 50;
     /** Pixels a press must move before it is an axis drag rather than a click (as the Key's). */
@@ -562,7 +560,7 @@ public class PlotInteractionManager {
      * refitted to its own series over the new time window, and a manual one shows the
      * range the gesture gave it. An auto-ranged axis with nothing showable in the window
      * keeps the range it has: a stock default can be off the scale (-1 on LOG). Every
-     * navigation -- wheel, pan, the zoom buttons, a time-axis drag or paste -- lands here,
+     * navigation -- wheel, pan, a time-axis drag or paste -- lands here,
      * so the one rule holds for all of them, and is shown ({@link #show}).
      */
     private void navigate(ViewPort navigated) {
@@ -600,20 +598,6 @@ public class PlotInteractionManager {
         Rectangle plotArea = plotAreaSupplier.get();
         viewportUpdater.accept(view.withPlotArea(plotArea.x, plotArea.y, plotArea.width, plotArea.height));
         panel.repaint();
-    }
-
-    /** Zooms in about the plot centre: X, and any manual value axis; the auto-ranged ones refit. */
-    public void zoomIn() {
-        ViewPort currentViewport = viewportSupplier.get();
-        if (currentViewport == null) return;
-        navigate(currentViewport.zoom(ZOOM_FACTOR));
-    }
-
-    /** Zooms out about the plot centre: X, and any manual value axis; the auto-ranged ones refit. */
-    public void zoomOut() {
-        ViewPort currentViewport = viewportSupplier.get();
-        if (currentViewport == null) return;
-        navigate(currentViewport.zoom(1.0 / ZOOM_FACTOR));
     }
 
     /**

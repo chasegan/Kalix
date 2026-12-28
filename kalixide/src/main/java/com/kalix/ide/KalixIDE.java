@@ -12,7 +12,6 @@ import com.kalix.ide.constants.AppConstants;
 import com.kalix.ide.dialogs.PreferencesDialog;
 import com.kalix.ide.diff.DiffWindow;
 import com.kalix.ide.filedialog.KalixFileDialog;
-import com.kalix.ide.flowviz.FlowVizWindow;
 import com.kalix.ide.io.CompressedCsvFormat;
 import com.kalix.ide.linter.LinterPreferencesPanel;
 import com.kalix.ide.linter.SchemaManager;
@@ -1589,11 +1588,6 @@ public class KalixIDE extends JFrame implements MenuBarBuilder.MenuBarCallbacks 
     }
 
     @Override
-    public void flowViz() {
-        FlowVizWindow.createNewWindow();
-    }
-
-    @Override
     public void showParameterSheet() {
         // Single-instance: if already open, bring to front
         if (parameterSheetWindow != null && parameterSheetWindow.isDisplayable()) {
@@ -1671,13 +1665,6 @@ public class KalixIDE extends JFrame implements MenuBarBuilder.MenuBarCallbacks 
         // Follow mode resolves to the application theme's node theme.
         Runnable onNodeThemeChanged = () -> setNodeTheme(ThemePreferences.effectiveNodeTheme());
 
-        Runnable onFlowVizPreferencesChanged = () -> {
-            // Update all open FlowViz windows with new preferences
-            for (FlowVizWindow window : FlowVizWindow.getOpenWindows()) {
-                window.reloadPreferences();
-            }
-        };
-
         LinterPreferencesPanel linterPage = new LinterPreferencesPanel(schemaManager, textEditor.getLinterManager());
 
         ThemePreferencePage themePage = new ThemePreferencePage(themeManager, onNodeThemeChanged);
@@ -1699,7 +1686,7 @@ public class KalixIDE extends JFrame implements MenuBarBuilder.MenuBarCallbacks 
             new FontPreferencePage(ThemeManager::notifyFontSizeChanged),
             linterPage,
             new NodeDiagramPreferencePage(this::setTrackpadNavigation),
-            new DataVisualizationPreferencePage(onFlowVizPreferencesChanged),
+            new DataVisualizationPreferencePage(),
             new KalixCliPreferencePage(),
             new IntegrationsPreferencePage()
         );

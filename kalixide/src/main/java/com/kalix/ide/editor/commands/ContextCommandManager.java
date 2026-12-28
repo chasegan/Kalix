@@ -76,9 +76,6 @@ public class ContextCommandManager {
      */
     private void registerCommands() {
         // ----- INPUT FILE COMMANDS -----
-        // Register plot command (appears at root level, before refactoring commands)
-        registry.register(new PlotInputFileCommand(modelFileSupplier, parentFrame));
-
         // Register reveal in file manager command
         registry.register(new RevealInputFileCommand(modelFileSupplier, parentFrame));
 

@@ -715,18 +715,6 @@ public class FlowVizPanel extends JPanel {
         g2d.dispose();
     }
     
-    public void zoomIn() {
-        if (plotInteractionManager != null) {
-            plotInteractionManager.zoomIn();
-        }
-    }
-
-    public void zoomOut() {
-        if (plotInteractionManager != null) {
-            plotInteractionManager.zoomOut();
-        }
-    }
-    
     /** Fits both axes to the data; a hidden page fits when shown. */
     public void zoomToFit() {
         if (deferFit(Fit.ALL)) {
@@ -746,11 +734,6 @@ public class FlowVizPanel extends JPanel {
         }
     }
 
-    public void resetView() {
-        zoomToFitData();
-        repaint();
-    }
-    
     public void saveData() {
         rebuildDisplayDataSet(); // current even when saved from another page
         if (plotInteractionManager != null) {

@@ -1,7 +1,6 @@
 package com.kalix.ide.flowviz;
 
 import com.kalix.ide.constants.AppShortcut;
-import com.kalix.ide.constants.UIConstants;
 import com.kalix.ide.flowviz.data.DataSet;
 import com.kalix.ide.flowviz.data.DatasetSeries;
 import com.kalix.ide.flowviz.data.TimeSeriesData;
@@ -248,15 +247,21 @@ class FlowVizPanelRightAxisTest {
 
     @Test
     void navigationRefitsTheAutoRangedAxisAndZoomsTheManualOne() {
+        panel.setSize(800, 600); // the wheel acts only inside the plot area
+        panel.zoomToFit();
         panel.model().update(st -> st.withAutoRangeAll(true));
         panel.model().update(st -> st.withSeriesOnRightAxis(large, true));
         panel.model().update(st -> st.withAutoRange(Axis.Y, false));
         ViewPort before = view();
-        ViewPort zoomedBoth = before.zoom(UIConstants.Zoom.ZOOM_FACTOR);
+        Point centre = PlotWheel.centre(panel);
+        // Two notches: one only takes off the margin the fit left around the data
+        ViewPort zoomedBoth = before;
+        for (int notch = 0; notch < 2; notch++) {
+            zoomedBoth = zoomedBoth.zoomValueAxis(PlotWheel.NOTCH, centre.y).zoomTimeAxis(PlotWheel.NOTCH, centre.x);
+            PlotWheel.zoomIn(panel);
+        }
 
-        panel.zoomIn();
-
-        assertEquals(zoomedBoth.getStartTimeMs(), view().getStartTimeMs(), "X zooms about the centre");
+        assertEquals(zoomedBoth.getStartTimeMs(), view().getStartTimeMs(), "X zooms about the cursor");
         assertEquals(zoomedBoth.getMinValue(), view().getMinValue(), "the manual left axis zooms with the gesture");
         assertEquals(zoomedBoth.getMaxValue(), view().getMaxValue());
         // Only large's middle point (1500) is left in the narrower window

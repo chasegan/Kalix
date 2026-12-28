@@ -21,7 +21,7 @@ public final class PreferenceKeys {
     // ==== FILE-BASED PREFERENCES (kalix_prefs.json) ====
     // Portable settings, shared between users/machines.
 
-    /** FlowViz coordinate display toggle. */
+    /** Whether a new plot shows the cursor's coordinates. */
     public static final Pref<Boolean> FLOWVIZ_SHOW_COORDINATES =
         Pref.fileBoolean("flowviz.showCoordinates", false);
 

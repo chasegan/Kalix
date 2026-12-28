@@ -4,8 +4,6 @@ import com.kalix.ide.runs.TestRunIds;
 
 import org.junit.jupiter.api.Test;
 
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -54,32 +52,5 @@ class DataSetRetainTest {
 
         assertTrue(pool.hasSeries(run), "stored under the run, kept through the alias");
         assertFalse(pool.hasSeries(A));
-    }
-
-    @Test
-    void eachRemovalIsNotified() {
-        DataSet pool = new DataSet();
-        pool.addSeries(A, series(1));
-        pool.addSeries(B, series(2));
-        List<SeriesRef> removed = new ArrayList<>();
-        pool.addListener(new DataSet.DataSetListener() {
-            @Override
-            public void onSeriesAdded(SeriesRef ref, TimeSeriesData data) {
-            }
-
-            @Override
-            public void onSeriesRemoved(SeriesRef ref) {
-                removed.add(ref);
-            }
-
-            @Override
-            public void onDataChanged() {
-            }
-        });
-
-        pool.retainSeries(Set.of());
-
-        assertEquals(List.of(A, B), removed);
-        assertTrue(pool.isEmpty());
     }
 }

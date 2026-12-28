@@ -169,7 +169,7 @@ public class ToolBarBuilder {
         toolBar.add(createToolBarButton(
             "Run Manager",
             AppConstants.TOOLBAR_SESSIONS_TOOLTIP,
-            ThemedIcon.of(FontAwesomeSolid.SERVER, AppConstants.TOOLBAR_ICON_SIZE),
+            ThemedIcon.of(FontAwesomeSolid.CHART_LINE, AppConstants.TOOLBAR_ICON_SIZE),
             e -> callbacks.showRunManager()
         ));
 
@@ -178,13 +178,6 @@ public class ToolBarBuilder {
             AppConstants.TOOLBAR_OPTIMISER_TOOLTIP,
             ThemedIcon.of(FontAwesomeSolid.DICE_D20, AppConstants.TOOLBAR_ICON_SIZE),
             e -> callbacks.showOptimisation()
-        ));
-
-        toolBar.add(createToolBarButton(
-            "FlowViz",
-            AppConstants.TOOLBAR_FLOWVIZ_TOOLTIP,
-            ThemedIcon.of(FontAwesomeSolid.CHART_LINE, AppConstants.TOOLBAR_ICON_SIZE),
-            e -> callbacks.flowViz()
         ));
 
         toolBar.addSeparator();

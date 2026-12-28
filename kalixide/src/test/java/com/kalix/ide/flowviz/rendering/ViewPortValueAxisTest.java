@@ -17,11 +17,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class ViewPortValueAxisTest {
 
     private static final long DAY = 86_400_000L;
+    private static final int WIDTH = 600;
     private static final int HEIGHT = 400;
     private static final double REL = 1e-9;
 
     private static ViewPort viewport(double min, double max, YAxisScale scale) {
-        return new ViewPort(0, DAY, min, max, 0, 0, 600, HEIGHT, scale, XAxisType.TIME);
+        return new ViewPort(0, DAY, min, max, 0, 0, WIDTH, HEIGHT, scale, XAxisType.TIME);
     }
 
     private static double decades(ViewPort v) {
@@ -68,27 +69,11 @@ class ViewPortValueAxisTest {
         assertEquals(span / 1.1, decades(zoomedIn), REL * span, "zooming back in works from the stopped view");
     }
 
-    /** Zooming about the data-space midpoint slid a LOG view upward on every button press. */
-    @Test
-    void buttonZoomHoldsTheMiddleOfThePlotOnEveryScale() {
-        for (YAxisScale scale : YAxisScale.values()) {
-            ViewPort v = viewport(1, 10_000, scale);
-            double middle = v.screenYToValue(HEIGHT / 2);
-            ViewPort in = v.zoom(2.0);
-            ViewPort out = v.zoom(0.5);
-            assertEquals(middle, in.screenYToValue(HEIGHT / 2), Math.abs(middle) * REL, scale + " zoom in moved the centre");
-            assertEquals(middle, out.screenYToValue(HEIGHT / 2), Math.abs(middle) * REL, scale + " zoom out moved the centre");
-            assertEquals(decades(v) / 2, decades(in), REL * decades(v), scale + " zoom in halves the span");
-            assertEquals(decades(v) * 2, decades(out), REL * decades(v), scale + " zoom out doubles the span");
-            assertEquals(DAY / 2, in.getTimeRangeMs(), 1, scale + " time axis zooms too");
-        }
-    }
-
     @Test
     void zoomAndPanRefuseAStepThatOverflowsTheScale() {
         ViewPort v = viewport(1, 1e300, YAxisScale.LOG);
 
-        ViewPort zoomedOut = v.zoom(1 / 1.1);
+        ViewPort zoomedOut = v.zoomValueAxis(1 / 1.1, HEIGHT / 2).zoomTimeAxis(1 / 1.1, WIDTH / 2);
         assertEquals(1.0, zoomedOut.getMinValue());
         assertEquals(1e300, zoomedOut.getMaxValue());
         assertEquals((long) (DAY * 1.1), zoomedOut.getTimeRangeMs(), 2, "the time axis still zooms");

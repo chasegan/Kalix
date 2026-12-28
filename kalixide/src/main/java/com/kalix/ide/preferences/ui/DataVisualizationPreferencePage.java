@@ -15,27 +15,18 @@ import java.awt.GridBagConstraints;
 import java.awt.Insets;
 
 /**
- * Data and visualization preferences page: FlowViz display options and the
- * STDIO wire format.
- *
- * <p>(Formerly the misnamed {@code CompressionPreferencePanel}.)
+ * Data and visualization preferences page: plot display options and the
+ * STDIO wire format. A plot reads these when it is made, so a change shows in new plots.
  */
 public class DataVisualizationPreferencePage extends AbstractPreferencePage {
-
-    private final Runnable onFlowVizPreferencesChanged;
 
     private JCheckBox showCoordinatesCheckBox;
     private JCheckBox autoYModeCheckBox;
     private JTextField logScaleMinField;
     private JComboBox<String> stdioFormatComboBox;
 
-    /**
-     * @param onFlowVizPreferencesChanged notified after any FlowViz-relevant
-     *                                    preference changes, so open windows can reload
-     */
-    public DataVisualizationPreferencePage(Runnable onFlowVizPreferencesChanged) {
+    public DataVisualizationPreferencePage() {
         super("Data & Visualization");
-        this.onFlowVizPreferencesChanged = onFlowVizPreferencesChanged;
         initializePanel();
     }
 
@@ -57,14 +48,11 @@ public class DataVisualizationPreferencePage extends AbstractPreferencePage {
 
         // Show coordinates setting
         gbc.gridx = 0; gbc.gridy = 1; gbc.gridwidth = GridBagConstraints.REMAINDER; gbc.weightx = 1.0; gbc.fill = GridBagConstraints.HORIZONTAL;
-        showCoordinatesCheckBox = new JCheckBox("Show coordinates in FlowViz");
-        showCoordinatesCheckBox.setToolTipText("Display current cursor position in FlowViz charts");
+        showCoordinatesCheckBox = new JCheckBox("Show coordinates in new plots");
+        showCoordinatesCheckBox.setToolTipText("Display the cursor position in new plots");
         showCoordinatesCheckBox.setSelected(PreferenceKeys.FLOWVIZ_SHOW_COORDINATES.get());
         showCoordinatesCheckBox.addActionListener(e -> {
             PreferenceKeys.FLOWVIZ_SHOW_COORDINATES.set(showCoordinatesCheckBox.isSelected());
-
-            // Notify callback to update FlowViz windows
-            onFlowVizPreferencesChanged.run();
         });
         formPanel.add(showCoordinatesCheckBox, gbc);
 
@@ -75,9 +63,6 @@ public class DataVisualizationPreferencePage extends AbstractPreferencePage {
         autoYModeCheckBox.setSelected(PreferenceKeys.FLOWVIZ_AUTO_Y_MODE.get());
         autoYModeCheckBox.addActionListener(e -> {
             PreferenceKeys.FLOWVIZ_AUTO_Y_MODE.set(autoYModeCheckBox.isSelected());
-
-            // Notify callback to update FlowViz windows
-            onFlowVizPreferencesChanged.run();
         });
         formPanel.add(autoYModeCheckBox, gbc);
 
@@ -132,9 +117,6 @@ public class DataVisualizationPreferencePage extends AbstractPreferencePage {
             double value = Double.parseDouble(logScaleMinField.getText().trim());
             if (value > 0 && value != PreferenceKeys.PLOT_LOG_SCALE_MIN_THRESHOLD.get()) {
                 PreferenceKeys.PLOT_LOG_SCALE_MIN_THRESHOLD.set(value);
-
-                // Notify callback to update FlowViz windows
-                onFlowVizPreferencesChanged.run();
             }
         } catch (NumberFormatException ex) {
             // Invalid input - don't save

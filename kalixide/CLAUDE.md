@@ -167,13 +167,10 @@ Comprehensive refactoring using manager pattern:
 
 **Code Reductions:**
 - PlotPanel: 910 → 246 lines (73% reduction)
-- FlowVizWindow: 817 → 412 lines (50% reduction)
 
 **Manager Classes:**
 - `CoordinateDisplayManager` - Mouse hover display with binary search optimization
 - `PlotInteractionManager` - Mouse interactions, zooming, panning, context menus
-- `FlowVizMenuManager` - Menu system and keyboard shortcuts
-- `FlowVizDataManager` - CSV/Pixie import/export with progress tracking
 
 **Architecture Benefits:**
 - Callback-based communication for loose coupling
@@ -343,7 +340,7 @@ Key files: `KalixIniFoldParser.java`, `KalixTextArea.java`
 ### Plot axes (#505)
 - `Axis` (X, Y, Y2) names the plot's axes; `Axis.label(rightAxisInUse)` is the one spelling ("Y axis", "Y axis (left)", "Y axis (right)") for menus, Key and dialog.
 - Auto-range is a flag per value axis on `FlowVizState`. The right axis' flag is true whenever there is no right axis, so a new one is born auto-ranged and states compare equal through its absence. The toolbar toggle is `withAutoRangeAll`/`isAutoRangeAll`; the preference `flowviz.autoYMode` is only the default for new plots (ADR-0015).
-- Every navigation (wheel, pan, zoom buttons, time-axis drag or paste, the dialog's time change) goes through `PlotInteractionManager.navigate`: auto-ranged axes refit to the window, manual ones move with the gesture, axes the dialog was given explicitly are left as typed. `show` is the one way a view lands.
+- Every navigation (wheel, pan, time-axis drag or paste, the dialog's time change) goes through `PlotInteractionManager.navigate`: auto-ranged axes refit to the window, manual ones move with the gesture, axes the dialog was given explicitly are left as typed. `show` is the one way a view lands.
 - The plot's context menu offers one submenu per axis (Fit to data, Set range…, Copy range, Paste range, Rename…, and Auto-range on the Y axes), the right axis' only while it exists: ADR-0002 §6, third grammar.
 - Axis titles (#542): `AxisTitles` on `FlowVizState` holds the user's title per axis (null follows the default: X by the axis shown, Y and Y2 by `PlotType`), so a rename is undoable and never saved (ADR-0015). A plot-type change that changes `PlotType.xAxisType()` drops the X title in the same step; the Y titles stay. They are resolved at paint time; the renderer records where each landed, and a double-click there renames instead of fitting.
 
@@ -355,12 +352,10 @@ Systematic refactoring addressing code smells:
 - **UIConstants class**: Centralized magic numbers with documentation
 - **SLF4J logging**: Replaced System.out with structured logging framework
 - **Import organization**: no wildcard imports (see below)
-- **FlowVizActionManager**: Extracted action delegation logic (219 lines)
 
 **Files Created:**
 - `MapRenderer.java` - Stateless rendering operations
 - `UIConstants.java` - Centralized constants with nested organization
-- `FlowVizActionManager.java` - Action delegation and view management
 - `logging.properties` - Logging configuration (SLF4J over java.util.logging, slf4j-jdk14)
 
 ### No Wildcard Imports (August 2026)

@@ -70,7 +70,6 @@ public class MenuBarBuilder {
         /** The active document's map, or {@code null} if it has none. */
         MapPanel getActiveMapPanel();
         void setNodeTheme(NodeTheme.Theme theme);
-        void flowViz();
         void showAbout();
         void updateStatus(String message);
         
@@ -433,7 +432,6 @@ public class MenuBarBuilder {
         toolsMenu.setMnemonic(KeyEvent.VK_T);
         toolsMenu.add(createMenuItem("Parameter Sheet", e -> callbacks.showParameterSheet()));
         toolsMenu.addSeparator();
-        toolsMenu.add(createMenuItem("FlowViz", e -> callbacks.flowViz()));
         toolsMenu.add(createMenuItem("KalixCLI sessions", e -> callbacks.showSessionManager()));
         return toolsMenu;
     }
