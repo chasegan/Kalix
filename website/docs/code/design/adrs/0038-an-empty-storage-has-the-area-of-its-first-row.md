@@ -21,7 +21,8 @@ node in `2_pioneer_val` gives its second row 0.001 ML and 2 km2. A table of
 that kind at Talgai Weir once sent the solver to a volume of 7e12 ML
 (`src/tests/test_storage_floor_blowup.rs`).
 
-An area at zero volume brings a new case. Evaporation and seepage on that
+An empty storage area above zero brings a new case. Evaporation and seepage
+on that
 area can ask for more water than the storage has. A 1 km2 tank under 5 mm of
 evaporation asks for 5 ML on every dry day. The question was what an empty
 storage's area is, and what its losses are when the water runs out.
@@ -53,6 +54,7 @@ Chosen option: **3**. A flat floor is written as it is, rain is counted
 where it falls, and no result records water that did not move.
 
 1. **The first row is the empty storage, and its area may be above zero.**
+   That area is the empty storage area.
    The area must be finite and not negative, because rain and losses are
    multiplied by it
    ([ADR-0034](0034-let-each-property-accept-or-refuse-nan-and-inf.md) §2).
@@ -72,7 +74,7 @@ where it falls, and no result records water that did not move.
    takes the water held before anything else.
 5. **Pond demand can take the timestep's rain.** It is met from the water
    held and the inflow, as before. Demand still unmet takes
-   `min(unmet, net rain × first-row area)`, where net rain is rain less
+   `min(unmet, net rain × empty storage area)`, where net rain is rain less
    evaporation and seepage. A release could already reach that rain, and a
    pond demand should too.
 6. **A forced-level timestep is not limited.** Evaporation and seepage are
@@ -91,7 +93,8 @@ where it falls, and no result records water that did not move.
 
 ### Consequences
 
-- ✅ An empty storage with a first-row area fills from rain alone, and a
+- ✅ An empty storage whose empty storage area is above zero fills from rain
+  alone, and a
   thin first segment is no longer needed.
 - ✅ The node balance closes on every timestep that is not forced: the change
   in volume is inflow plus `rain_vol`, less `evap_vol`, `seep_vol`,
@@ -104,7 +107,7 @@ where it falls, and no result records water that did not move.
 - ❌ A storage whose pond demand is unmet pays for the test of §5. On a copy
   of speed test 7 with a pond demand unmet on every timestep, simulation
   time was +0.5% against main, where a second copy of main was −0.1%.
-- ❌ The cost of a first-row area above zero has no baseline, because main
+- ❌ The cost of an empty storage area above zero has no baseline, because main
   refuses such a table.
 - ❌ On a forced-level timestep an empty storage with an area reports
   `evap × area` of evaporation, and `adjustment_volume` creates that water
@@ -112,7 +115,8 @@ where it falls, and no result records water that did not move.
   dry day.
 - ❌ Area on the other rows is still not checked. A negative area, or one
   that shrinks as volume rises, is accepted as before.
-- ❌ A first-row area on a valley dam counts rain twice where the dry bed's
+- ❌ An empty storage area above zero on a valley dam counts rain twice
+  where the dry bed's
   runoff is already in the inflow. The modeller chooses the area.
 
 ## Pros and cons of the options
@@ -160,13 +164,13 @@ dimensions = Level [m], Volume [ML], Area [km2], Spill [ML],
 ## Enforcement
 
 - **Structural** — §1: `initialise` in `src/nodes/storage_node.rs` refuses a
-  first-row area that is negative or not finite.
-- **Held by test** — §2 to §6: `src/tests/test_storage_bed_area.rs`, which
+  empty storage area that is negative or not finite.
+- **Held by test** — §2 to §6: `src/tests/test_empty_storage_area.rs`, which
   checks the node balance on every step of every test, and
-  `src/tests/test_storage_bed_area_fuzz.rs`, which compares 36,000 steps
+  `src/tests/test_empty_storage_area_fuzz.rs`, which compares 36,000 steps
   with an independent calculation on both solver paths.
 - **Held by test** — §7:
-  `r7_results_with_no_bed_area_are_bit_identical_with_the_engine_before_this_work`
+  `r7_results_with_no_empty_storage_area_are_bit_identical_with_the_engine_before_this_work`
   holds checksums taken from the engine before this change.
 
 ## Links and references

@@ -1209,13 +1209,13 @@ impl StorageNode {
     }
 
     /// Lets pond demand that the stored water could not meet take this timestep's net
-    /// rain on the empty bed: rain less evaporation and seepage, on the first-row area.
+    /// rain on the empty storage: rain less evaporation and seepage, on the empty storage area.
     /// What it takes leaves the working volume before the solve, which then stands
-    /// below zero by that much and is made up by the rain. A first-row area of 0 has no
+    /// below zero by that much and is made up by the rain. An empty storage area of 0 has no
     /// rain to give. Inlined, and not marked cold: a storage that is empty often has
     /// unmet pond demand on many of its timesteps (ADR-0004 §3.4).
     #[inline]
-    fn divert_net_rain_on_empty_bed(&mut self, pond_demand: f64, net_rain_mm: f64) {
+    fn divert_net_rain_on_empty_storage(&mut self, pond_demand: f64, net_rain_mm: f64) {
         let net_rain_vol = net_rain_mm * self.dimensions.get_value(0, AREA);
         if net_rain_vol > 0.0 {
             let diversion = (pond_demand - self.pond_diversion).min(net_rain_vol);
@@ -1238,8 +1238,8 @@ impl StorageNode {
     ///     taking `&mut self` and one more field on the node, ran 3% to 7% slower on
     ///     tests 4, 10 and 11. It executed no more instructions, so count is no guide.
     ///   * Deciding the dry-out before the solve, behind a flag set at initialise,
-    ///     matched this placement on tables with no first-row area. On copies of
-    ///     tests 4 and 7 with a first-row area it ran 2.0% and 0.8% slower.
+    ///     matched this placement where the empty storage area is zero. On copies of
+    ///     tests 4 and 7 with one above zero it ran 2.0% and 0.8% slower.
     ///   * This limiter out of line and `#[cold]`, called whenever a timestep ended
     ///     empty, cost about 1% on 7_fields. Inlined, and skipped where the area is
     ///     zero, 7_fields runs at the speed of main.
@@ -1291,14 +1291,14 @@ impl Node for StorageNode {
             let message = format!("Error in node '{}'. Storage dimension table must begin with volume=0.", self.name);
             return Err(message);
         }
-        // The first-row area is the bed an empty storage presents to rain, evaporation
+        // The empty storage area is the surface an empty storage presents to rain, evaporation
         // and seepage. It may be 0. Each of them is multiplied by it, so it must be finite,
         // and a negative area would turn rain into a loss (ADR-0034 §2).
-        let bed_area = self.dimensions.get_value(0, AREA);
-        if !bed_area.is_finite() || bed_area < 0_f64 {
+        let empty_storage_area = self.dimensions.get_value(0, AREA);
+        if !empty_storage_area.is_finite() || empty_storage_area < 0_f64 {
             let message = format!(
                 "Error in node '{}'. Storage dimension table must begin with an area that is finite and not negative, but was {}.",
-                self.name, bed_area
+                self.name, empty_storage_area
             );
             return Err(message);
         }
@@ -1676,10 +1676,10 @@ impl Node for StorageNode {
                 self.seep_vol = seep_mm * area_km2;
             } else {
                 // Pond demand the stored water did not meet may also take this timestep's
-                // net rain on the empty bed. Only a solved timestep reaches this: a forced
+                // net rain on the empty storage. Only a solved timestep reaches this: a forced
                 // one is in the arm above (ADR-0038 §6).
                 if self.pond_diversion < pond_demand {
-                    self.divert_net_rain_on_empty_bed(pond_demand, net_rain_mm);
+                    self.divert_net_rain_on_empty_storage(pond_demand, net_rain_mm);
                 }
 
                 // Solve backward Euler
@@ -1687,7 +1687,7 @@ impl Node for StorageNode {
                     self.solve_backward_euler(self.volume, net_rain_mm, data_cache);
                 area_km2 = solver_area_km2;
 
-                // Climate volumes on the solved area, which is the first-row area when the
+                // Climate volumes on the solved area, which is the empty storage area when the
                 // storage ends empty
                 self.rain_vol = rain_mm * area_km2;
                 self.evap_vol = evap_mm * area_km2;
@@ -1805,8 +1805,8 @@ impl Node for StorageNode {
     /// diversion takes precedence over other fluxes. This means we can rely on:
     ///      * being able to extract the full start-of-day storage volume (at least)
     ///      * plus inflow if we know it
-    ///      * plus rainfall in excess of seep and evap on the empty bed, which is
-    ///        the dimensions table's first-row area (none where that area is 0)
+    ///      * plus rainfall in excess of seep and evap on the empty storage, which is
+    ///        the dimensions table's empty storage area (none where that area is 0)
     ///      * that a large demand will leave volume = 0 at the end of the day
     fn remove_dsflow(&mut self, outlet: u8) -> f64 {
         let idx = outlet as usize;

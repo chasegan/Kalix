@@ -1,8 +1,8 @@
-// Storage: a dimensions table whose first row has area > 0 (a "bed area").
+// Storage: a dimensions table whose first row has area > 0 (a "empty storage area").
 //
 // Until this work the first row had to be (level, 0, 0, 0), so an empty
 // storage had no surface and could never fill by rain alone. These tests pin
-// the behaviour agreed for a first-row area A0 > 0. Units: mm x km2 = ML.
+// the behaviour agreed for an empty storage area above zero, written A0. Units: mm x km2 = ML.
 //
 //   R1  Load: A0 may be > 0; it must be finite and not negative.
 //   R2  Solved timestep: rain is credited in full on area(v_end), with
@@ -11,14 +11,14 @@
 //       them: then together they equal the water actually lost, shared in
 //       proportion to their rates. The node balance closes on every step.
 //   R3  Both solver paths give the same answers for the same physics.
-//   R4  Pond demand may also take same-step net rain on the empty bed.
+//   R4  Pond demand may also take same-step net rain on the empty storage.
 //   R5  Forced level is unchanged: fluxes at the forced volume, not limited.
 //   R6  `exists` = 0 is unchanged; a storage that comes back empty fills by rain.
-//   R7  Nothing changes for a table whose first-row area is 0.
+//   R7  Nothing changes for a table whose empty storage area is 0.
 //
 // Every expected number is derived in the comment beside it. None is copied
 // from the engine. The fuzz, continuity and golden tests are in
-// test_storage_bed_area_fuzz.rs, which reuses the rig and the oracle below.
+// test_empty_storage_area_fuzz.rs, which reuses the rig and the oracle below.
 //
 // Private node state (area, rain_vol, evap_vol, seep_vol, pond_diversion,
 // adjustment_volume, level) is read through the node's own recorders, by
@@ -38,7 +38,7 @@ use crate::numerical::table::Table;
 
 pub(crate) type Rows = &'static [[f64; 4]];
 
-/// The docs example table with a bed area of 1 km2.
+/// The docs example table with an empty storage area of 1 km2.
 /// On the first segment area(v) = 1 + v/1000.
 pub(crate) const T: Rows = &[
     [80.0, 0.0, 1.0, 0.0],
@@ -47,7 +47,7 @@ pub(crate) const T: Rows = &[
     [90.2, 1020.0, 2.0, 1e8],
 ];
 
-/// The docs example table as published: first-row area 0. area(v) = v/500.
+/// The docs example table as published: empty storage area 0. area(v) = v/500.
 pub(crate) const DOCS: Rows = &[
     [80.0, 0.0, 0.0, 0.0],
     [90.0, 1000.0, 2.0, 0.0],
@@ -62,8 +62,8 @@ pub(crate) const TANK: Rows = &[
     [3.1, 3100.0, 1.0, 1e8],
 ];
 
-/// Talgai Weir (test_storage_floor_blowup.rs) with a first-row area of 0.01.
-pub(crate) const TALGAI_BED: Rows = &[
+/// Talgai Weir (test_storage_floor_blowup.rs) with an empty storage area of 0.01.
+pub(crate) const TALGAI_WITH_AREA: Rows = &[
     [0.0, 0.0, 0.01, 0.0],
     [406.5, 0.001, 0.01, 0.0],
     [407.0, 1.0, 0.01, 0.0],
@@ -75,7 +75,7 @@ pub(crate) const TALGAI_BED: Rows = &[
     [413.0, 985.0, 0.42, 1.0e9],
 ];
 
-/// Talgai Weir exactly as in test_storage_floor_blowup.rs: first-row area 0.
+/// Talgai Weir exactly as in test_storage_floor_blowup.rs: empty storage area 0.
 pub(crate) const TALGAI: Rows = &[
     [0.0, 0.0, 0.0, 0.0],
     [406.5, 0.001, 0.01, 0.0],
@@ -89,7 +89,7 @@ pub(crate) const TALGAI: Rows = &[
 ];
 
 pub(crate) const TOL: f64 = 1e-9;
-pub(crate) const NAME: &str = "bed";
+pub(crate) const NAME: &str = "dam";
 
 pub(crate) fn table(rows: Rows) -> Table {
     let csv: String = rows.iter().flatten().map(|x| format!("{x:e},")).collect();
@@ -369,7 +369,7 @@ pub(crate) fn oracle(rows: Rows, v_start: f64, d: &Drive) -> Expect {
     let net = d.rain - d.evap - d.seep;
     let demand: f64 = d.dues.iter().sum();
 
-    // Inflow, then the pond: stored water first, then net rain on the empty bed (R4).
+    // Inflow, then the pond: stored water first, then net rain on the empty storage (R4).
     let w0 = v_start + d.usflow;
     let from_store = d.pond.min(w0);
     let from_rain = (d.pond - from_store).min((net * a0).max(0.0));
@@ -439,7 +439,7 @@ fn init_error(first_row: [f64; 4]) -> Result<(), String> {
 }
 
 fn assert_area_error(result: Result<(), String>) {
-    let message = result.expect_err("initialise should reject this first-row area");
+    let message = result.expect_err("initialise should reject this empty storage area");
     assert!(message.contains(NAME), "the error should name the node: {message}");
     assert!(message.to_lowercase().contains("area"), "the error should concern area: {message}");
 }
@@ -473,25 +473,25 @@ fn r1_an_infinite_first_row_area_is_rejected() {
 }
 
 #[test]
-fn r1_a_bed_area_does_not_excuse_a_first_row_volume_above_zero() {
+fn r1_a_empty_storage_area_does_not_excuse_a_first_row_volume_above_zero() {
     let message = init_error([80.0, 5.0, 1.0, 0.0]).expect_err("volume must begin at 0");
     assert!(message.contains(NAME) && message.contains("volume"), "{message}");
 }
 
 #[test]
-fn r1_a_bed_area_does_not_excuse_a_first_row_spill_above_zero() {
+fn r1_a_empty_storage_area_does_not_excuse_a_first_row_spill_above_zero() {
     let message = init_error([80.0, 0.0, 1.0, 3.0]).expect_err("spill must begin at 0");
     assert!(message.contains(NAME) && message.contains("spill"), "{message}");
 }
 
-fn bed_model_ini(first_row_area: &str) -> String {
+fn model_ini_with_area(first_row_area: &str) -> String {
     format!(
         r#"
 [kalix]
 start = 2020-01-01
 end = 2020-01-03
 
-[node.bed]
+[node.dam]
 type = storage
 loc = 0, 0
 rain = 10
@@ -507,10 +507,10 @@ type = gauge
 loc = 0, 10
 
 [outputs]
-node.bed.volume
-node.bed.area
-node.bed.rain_vol
-node.bed.ds_1
+node.dam.volume
+node.dam.area
+node.dam.rain_vol
+node.dam.ds_1
 "#
     )
 }
@@ -518,18 +518,18 @@ node.bed.ds_1
 /// The whole route a modeller takes: model file, configure, run.
 /// Each day v = (v_prev + 10) / 0.99, from v = v_prev + 10 x (1 + v/1000).
 #[test]
-fn r1_a_model_file_with_a_bed_area_runs_and_fills_by_rain() {
-    let mut model = IniModelIO::read_model_string(&bed_model_ini("1")).expect("model should load");
+fn r1_a_model_file_with_a_empty_storage_area_runs_and_fills_by_rain() {
+    let mut model = IniModelIO::read_model_string(&model_ini_with_area("1")).expect("model should load");
     model.configure().expect("model should configure");
     model.run().expect("model should run");
     let series = |model: &mut crate::model::Model, name: &str| -> Vec<f64> {
         let idx = model.data_cache.get_series_idx(name, false).unwrap_or_else(|| panic!("missing {name}"));
         model.data_cache.series(idx).values.clone()
     };
-    let volume = series(&mut model, "node.bed.volume");
-    let area = series(&mut model, "node.bed.area");
-    let rain_vol = series(&mut model, "node.bed.rain_vol");
-    let ds_1 = series(&mut model, "node.bed.ds_1");
+    let volume = series(&mut model, "node.dam.volume");
+    let area = series(&mut model, "node.dam.area");
+    let rain_vol = series(&mut model, "node.dam.rain_vol");
+    let ds_1 = series(&mut model, "node.dam.ds_1");
     assert_eq!(volume.len(), 3);
     let mut v = 0.0;
     for day in 0..3 {
@@ -543,12 +543,12 @@ fn r1_a_model_file_with_a_bed_area_runs_and_fills_by_rain() {
 }
 
 #[test]
-fn r1_a_model_file_with_a_negative_bed_area_does_not_run() {
-    let result = IniModelIO::read_model_string(&bed_model_ini("-1")).map_err(|e| e.to_string()).and_then(|mut model| {
+fn r1_a_model_file_with_a_negative_empty_storage_area_does_not_run() {
+    let result = IniModelIO::read_model_string(&model_ini_with_area("-1")).map_err(|e| e.to_string()).and_then(|mut model| {
         model.configure()?;
         model.run()
     });
-    let message = result.expect_err("a negative first-row area must stop the model");
+    let message = result.expect_err("a negative empty storage area must stop the model");
     assert!(message.contains(NAME), "the error should name the node: {message}");
     assert!(message.to_lowercase().contains("area"), "the error should concern area: {message}");
 }
@@ -619,16 +619,16 @@ fn r2_filling_by_rain_does_not_depend_on_the_solver_warm_start() {
 }
 
 /// With nothing driving it an empty storage stays empty, and the area
-/// reported is the bed's.
+/// reported is the empty storage area.
 #[test]
-fn r2_an_idle_empty_storage_reports_the_bed_area_and_no_fluxes() {
+fn r2_an_idle_empty_storage_reports_the_empty_storage_area_and_no_fluxes() {
     check_t(0.0, Drive::default(), Expect { area: 1.0, ..Default::default() });
 }
 
-/// Rain on the bed is 10 x 1 = 10 ML. The order of 25 takes all of it, so the
+/// Rain on the empty storage area is 10 x 1 = 10 ML. The order of 25 takes all of it, so the
 /// storage ends empty.
 #[test]
-fn r2_an_order_can_take_the_rain_that_falls_on_the_empty_bed() {
+fn r2_an_order_can_take_the_rain_that_falls_on_the_empty_storage() {
     check_t(0.0, Drive { rain: 10.0, dues: ds1(25.0), ..Default::default() },
             Expect { area: 1.0, rain_vol: 10.0, ds: ds1(10.0), ..Default::default() });
 }
@@ -698,7 +698,7 @@ fn r2_evaporation_comes_before_a_release_that_empties_the_storage() {
             Expect { area: 1.0, evap_vol: 5.0, ds: ds1(15.0), ..Default::default() });
 }
 
-/// Held 20, evap 3 + seep 2 = 5 on the bed, in full. The order gets 15.
+/// Held 20, evap 3 + seep 2 = 5 on the empty storage area, in full. The order gets 15.
 #[test]
 fn r2_evaporation_and_seepage_both_come_before_a_release() {
     check_t(20.0, Drive { evap: 3.0, seep: 2.0, dues: ds1(100.0), ..Default::default() },
@@ -728,7 +728,7 @@ fn r2_a_bone_dry_storage_loses_nothing() {
             Expect { area: 1.0, ..Default::default() });
 }
 
-/// Held 9 + rain 4 = 13 on the bed. Losses 2 + 1 = 3 in full leave 10. The
+/// Held 9 + rain 4 = 13 on the empty storage area. Losses 2 + 1 = 3 in full leave 10. The
 /// releases take it in outlet order: ds_1 6 of 6, ds_2 4 of 7, ds_3 nothing.
 /// ds_2 carries a due, so this runs on the plain path and on the slack rating.
 #[test]
@@ -755,15 +755,15 @@ fn r2_a_flat_floored_tank_fills_by_rain() {
     }
 }
 
-/// Talgai with a 0.01 km2 bed. Area is 0.01 from 0 to 1 ML, so 10 mm is
+/// Talgai with an empty storage area of 0.01 km2. Area is 0.01 from 0 to 1 ML, so 10 mm is
 /// 0.1 ML, and 8 mm of evaporation from 0.05 ML held takes only that 0.05.
 #[test]
-fn r2_a_small_weir_bed_fills_by_rain_and_dries_by_evaporation() {
+fn r2_a_small_weir_with_an_empty_storage_area_fills_by_rain_and_dries_by_evaporation() {
     for path in BOTH {
-        let wet = Rig::new(TALGAI_BED, path).step(Drive { rain: 10.0, ..Default::default() });
+        let wet = Rig::new(TALGAI_WITH_AREA, path).step(Drive { rain: 10.0, ..Default::default() });
         assert_out(&wet, &Expect { v: 0.1, area: 0.01, rain_vol: 0.1, ..Default::default() },
                    &format!("{path:?} wet"));
-        let dry = Rig::holding(TALGAI_BED, path, 0.05).step(Drive { evap: 8.0, ..Default::default() });
+        let dry = Rig::holding(TALGAI_WITH_AREA, path, 0.05).step(Drive { evap: 8.0, ..Default::default() });
         assert_out(&dry, &Expect { area: 0.01, evap_vol: 0.05, ..Default::default() },
                    &format!("{path:?} dry"));
     }
@@ -927,9 +927,9 @@ fn r3_losses_are_limited_under_a_rating_with_no_capacity_at_the_floor() {
 // R4. Pond demand
 // ===========================================================================
 
-/// Net rain on the empty bed is 10 x 1 = 10 ML, and the pond takes all of it.
+/// Net rain on the empty storage is 10 x 1 = 10 ML, and the pond takes all of it.
 #[test]
-fn r4_the_pond_takes_net_rain_from_the_empty_bed() {
+fn r4_the_pond_takes_net_rain_on_the_empty_storage() {
     check_t(0.0, Drive { rain: 10.0, pond: 100.0, ..Default::default() },
             Expect { area: 1.0, rain_vol: 10.0, pond: 10.0, ..Default::default() });
 }
@@ -1000,7 +1000,7 @@ fn r4_a_pond_demand_met_from_storage_takes_no_rain() {
 }
 
 /// The 2 held meets part of the pond's 5, and the 3 still unmet is less than
-/// the 10 of rain on the first-row area, so the pond takes all 5. The solve
+/// the 10 of rain on the empty storage area, so the pond takes all 5. The solve
 /// then starts 3 below zero: v = -3 + 10 x (1 + v/1000), so v = 7/0.99.
 #[test]
 fn r4_a_pond_demand_partly_met_from_storage_takes_the_rest_from_the_rain() {
@@ -1103,7 +1103,7 @@ fn r5_the_pond_takes_no_rain_on_a_forced_step() {
 
 /// While it does not exist the storage passes its contents and inflow down
 /// ds_1 (7 + 3 = 10), has no surface (area 0) and no climate volumes, and the
-/// pond gets nothing, whatever the rain, evaporation and bed area.
+/// pond gets nothing, whatever the rain, evaporation and empty storage area.
 #[test]
 fn r6_a_storage_that_does_not_exist_has_no_area_and_no_climate_volumes() {
     for path in BOTH {
@@ -1135,13 +1135,13 @@ fn r6_a_storage_that_comes_back_into_existence_empty_fills_by_rain() {
 }
 
 // ===========================================================================
-// R7. A first-row area of 0 behaves as it always has.
+// R7. An empty storage area of 0 behaves as it always has.
 // ===========================================================================
 
 /// The docs example table: an empty storage has no surface, so rain on it is
 /// nothing and it stays empty, step after step.
 #[test]
-fn r7_an_empty_storage_with_no_bed_area_stays_empty_in_the_rain() {
+fn r7_an_empty_storage_with_no_empty_storage_area_stays_empty_in_the_rain() {
     for path in BOTH {
         let mut rig = Rig::new(DOCS, path);
         for step in 1..=3 {
@@ -1151,10 +1151,10 @@ fn r7_an_empty_storage_with_no_bed_area_stays_empty_in_the_rain() {
     }
 }
 
-/// With no bed area there is no rain on the empty bed for the pond or for an
+/// With no empty storage area there is no rain on the empty storage for the pond or for an
 /// order to take.
 #[test]
-fn r7_the_pond_and_orders_get_no_rain_with_no_bed_area() {
+fn r7_the_pond_and_orders_get_no_rain_with_no_empty_storage_area() {
     for path in BOTH {
         let o = Rig::new(DOCS, path)
             .step(Drive { rain: 10.0, pond: 100.0, dues: ds1(25.0), ..Default::default() });
@@ -1162,11 +1162,11 @@ fn r7_the_pond_and_orders_get_no_rain_with_no_bed_area() {
     }
 }
 
-/// With no bed area a storage cannot be emptied by evaporation in one step:
+/// With no empty storage area a storage cannot be emptied by evaporation in one step:
 /// area(v) = v/500, so v = 2 - 5 x v/500 and v = 2/1.01. Evaporation is in
 /// full on that area, as it always was.
 #[test]
-fn r7_evaporation_with_no_bed_area_is_in_full_on_the_solved_area() {
+fn r7_evaporation_with_no_empty_storage_area_is_in_full_on_the_solved_area() {
     let v = 2.0 / 1.01;
     let area = v / 500.0;
     for path in BOTH {
@@ -1175,10 +1175,10 @@ fn r7_evaporation_with_no_bed_area_is_in_full_on_the_solved_area() {
     }
 }
 
-/// An order that empties a storage with no bed area leaves no surface, so
+/// An order that empties a storage with no empty storage area leaves no surface, so
 /// there is no rain and no evaporation: the order gets the 20 held.
 #[test]
-fn r7_a_storage_with_no_bed_area_drained_by_an_order_has_no_climate_volumes() {
+fn r7_a_storage_with_no_empty_storage_area_drained_by_an_order_has_no_climate_volumes() {
     for path in BOTH {
         let o = Rig::holding(DOCS, path, 20.0)
             .step(Drive { rain: 10.0, evap: 5.0, dues: ds1(100.0), ..Default::default() });
@@ -1216,7 +1216,7 @@ fn run_against_oracle(rows: Rows, path: Path, v0: f64, days: &[Drive]) -> Vec<Ou
 ///   day 10: the same fill as day 0
 /// Over the run, rain_vol - evap_vol summed is the volume at the end.
 #[test]
-fn scenario_wet_and_dry_spells_on_a_sloping_bed() {
+fn scenario_wet_and_dry_spells_on_a_sloping_floor() {
     let wet = [0usize, 1, 10, 11, 20];
     let days: Vec<Drive> = (0..30)
         .map(|i| Drive { rain: if wet.contains(&i) { 8.0 } else { 0.0 }, evap: 4.0, ..Default::default() })
@@ -1232,7 +1232,7 @@ fn scenario_wet_and_dry_spells_on_a_sloping_bed() {
         }
         assert!((out[4].evap_vol - v3).abs() <= TOL, "{path:?}: day 4 evaporates what was left");
         for day in 5..10 {
-            assert!(out[day].evap_vol == 0.0, "{path:?} day {day}: a bone-dry bed evaporates nothing");
+            assert!(out[day].evap_vol == 0.0, "{path:?} day {day}: a bone-dry storage evaporates nothing");
         }
         let rain: f64 = out.iter().map(|o| o.rain_vol).sum();
         let evap: f64 = out.iter().map(|o| o.evap_vol).sum();
@@ -1280,7 +1280,7 @@ fn scenario_a_pond_and_an_order_on_a_tank_that_is_usually_dry() {
     }
 }
 
-/// Talgai with a 0.01 km2 bed through showers, a flow pulse and a long dry
+/// Talgai with an empty storage area of 0.01 km2 through showers, a flow pulse and a long dry
 /// spell with a small order. Its first segment is 0.001 ML deep and the next
 /// 1 ML, both at 0.01 km2, so the storage crosses rows as it wets and dries.
 #[test]
@@ -1296,7 +1296,7 @@ fn scenario_a_small_weir_through_showers_a_pulse_and_a_dry_spell() {
         })
         .collect();
     for path in BOTH {
-        let out = run_against_oracle(TALGAI_BED, path, 0.0, &days);
+        let out = run_against_oracle(TALGAI_WITH_AREA, path, 0.0, &days);
         // Day 0 by hand: net 0.5 mm on 0.01 km2 is 0.005 ML kept.
         assert!((out[0].v - 0.005).abs() <= TOL, "{path:?} day 0: got {}", out[0].v);
         // Days 1 and 2 keep 0.005 more each: 0.015. Day 3 loses 5.5 mm x 0.01
@@ -1306,7 +1306,7 @@ fn scenario_a_small_weir_through_showers_a_pulse_and_a_dry_spell() {
         // Day 8, dry: 0.05 mm of rain is 0.0005 ML, all evaporated or seeped, 10:1.
         assert!((out[8].evap_vol - 0.0005 * 5.0 / 5.5).abs() <= TOL, "{path:?} day 8: {}", out[8].evap_vol);
         assert!((out[8].seep_vol - 0.0005 * 0.5 / 5.5).abs() <= TOL, "{path:?} day 8: {}", out[8].seep_vol);
-        // Day 12: the pulse of 3 arrives on a dry bed and ends above 1 ML,
+        // Day 12: the pulse of 3 arrives at an empty storage and ends above 1 ML,
         // where area(v) = 0.01 + 0.04 x (v - 1)/24. With s = 5.5 x 0.04/24,
         // v = 3 - 5.5 x area(v) gives v = (2.945 + s)/(1 + s), about 2.927.
         let s = 5.5 * 0.04 / 24.0;

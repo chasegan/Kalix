@@ -79,7 +79,7 @@ ds_1 = my_other_node
 | forced\_level | Evaluated `forced_level` input [m], as supplied. |
 | adjustment\_volume | Water that forcing created (positive) or destroyed (negative) this timestep [ML]. |
 | sid\_flux | Storage inflow derivation [ML]. It is `adjustment_volume` on the interior of a forced run. It is NaN on the first forced step and wherever the storage is not forced. With no modelled upstream inflow it is the derived inflow. With one it is the residual, and the derived total is `usflow + adjustment_volume`. |
-| area | Area of the water surface at the end of the timestep [km2]. An empty storage has the area of the first row of its dimensions table. |
+| area | Area of the water surface at the end of the timestep [km2]. An empty storage has its empty storage area, which is the area of the first row of its dimensions table. |
 | initial\_volume | The declared `initial_volume` value, static for the whole run. See [Static node properties](referencing-model-results.md#static-node-properties). |
 
 A result that is not written is missing for the whole run. An `[outputs]` entry for it gives no column, and a lagged reference such as `node.weir.forecast_volume[-1, 0]` reads its default on every timestep.
@@ -99,10 +99,10 @@ The `dimensions` table gives the level, volume, surface area and spill of the st
 
 #### The empty storage
 
-The first row is the storage with no water in it. Its area is the surface that an empty storage presents to rain, evaporation and seepage.
+The first row is the storage with no water in it. Its area is the empty storage area. That is the surface an empty storage presents to rain, evaporation and seepage.
 
-- **Area of zero.** An empty storage has no surface for rain to fall on. This suits a valley dam, where rain on the dry bed is usually counted in the inflow.
-- **Area above zero.** Rain falls on that area, so an empty storage can fill from rain alone. This suits a storage with a flat floor, such as a ring tank, a turkey's nest dam or a lined storage.
+- **Empty storage area of zero.** An empty storage has no surface for rain to fall on. This suits a valley dam, where rain on the dry bed is usually counted in the inflow.
+- **Empty storage area above zero.** Rain falls on that area, so an empty storage can fill from rain alone. This suits a storage with a flat floor, such as a ring tank, a turkey's nest dam or a lined storage.
 
 Rain is counted in full. Evaporation and seepage take only the water available, which is the water held after inflow and pond demand, plus the rain. Where they ask for more, the storage ends the timestep empty and they share the water in proportion to their rates. The `evap_vol` and `seep_vol` results record the water taken.
 
@@ -136,7 +136,7 @@ The mass balance over the timestep is:
 
 **Outlets are capacity curves.** Every `ds_N_outlet` form defines the outlet's maximum release as a function of level. The capacity is evaluated at the end-of-timestep level, as spill is. A bare MOL is a step from zero to unlimited. A MOL with a capacity is a step from zero to that capacity. A rating table is any non-decreasing piecewise-linear curve. Each outlet releases `min(order, capacity(li))`. Outlets interact only through the solved level. Joint demand pulls the level down, and each outlet's release tapers or cuts as the level passes its curve.
 
-**Solution.** The mass balance is one equation in `Vi`, and it is monotone. Outflow never falls as volume rises, which is why rating capacities must be non-decreasing. The solver first brackets the dimension-table segment that holds the solution. This is a binary row search, warm-started from the previous timestep. The solver then solves in closed form. Every term is piecewise linear within a segment, so each candidate branch is a linear equation and needs no iteration. A step capacity makes the outflow jump. When the balance lands inside a jump, the volume parks on the step's level and the stepping outlets share the residual in the priority order ds\_1 → ds\_4. A demand that exceeds the water available drains the storage to empty. Where the first row has an area, evaporation and seepage that exceed the water available also drain the storage to empty. In every case the releases and the end-of-timestep volume reconcile to machine precision.
+**Solution.** The mass balance is one equation in `Vi`, and it is monotone. Outflow never falls as volume rises, which is why rating capacities must be non-decreasing. The solver first brackets the dimension-table segment that holds the solution. This is a binary row search, warm-started from the previous timestep. The solver then solves in closed form. Every term is piecewise linear within a segment, so each candidate branch is a linear equation and needs no iteration. A step capacity makes the outflow jump. When the balance lands inside a jump, the volume parks on the step's level and the stepping outlets share the residual in the priority order ds\_1 → ds\_4. A demand that exceeds the water available drains the storage to empty. Where the empty storage area is above zero, evaporation and seepage that exceed the water available also drain the storage to empty. In every case the releases and the end-of-timestep volume reconcile to machine precision.
 
 **Orders near the spill level.** The ds\_1 pathway carries both the uncontrolled spill and the controlled releases, so its outflow term is `max(spill(V), order)`. That function has a kink at the volume where the interpolated spill curve crosses the order. The solver detects when the equilibrium falls on a dimension-table segment that contains this crossing, and solves the correct branch. Below the crossing the release equals the order, and spill passes within it. Above the crossing the spill governs and exceeds the order. This keeps the end-of-timestep volume consistent with the released flow. Interpolating straight across the kink would destroy water on days when a storage sits just above full supply level with orders comparable to the spill.
 

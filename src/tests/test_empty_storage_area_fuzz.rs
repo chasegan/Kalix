@@ -1,12 +1,12 @@
-// Storage with a bed area (first-row area > 0): the closure fuzz, continuity
-// across the dry-out threshold, and the pin on tables with no bed area.
-// The rules, the rig and the oracle are in test_storage_bed_area.rs.
+// Storage with an empty storage area above zero: the closure fuzz, continuity
+// across the dry-out threshold, and the pin on tables with no empty storage area.
+// The rules, the rig and the oracle are in test_empty_storage_area.rs.
 //
 // The fuzz is deterministic: a hand-rolled LCG with fixed seeds, no
 // dependencies. A failure prints the table, the case number and the drive, so
 // it can be replayed as a one-step test.
-use super::test_storage_bed_area::{
-    assert_out, ds1, oracle, Drive, Out, Path, Rig, Rows, BOTH, DOCS, T, TALGAI, TALGAI_BED, TANK, TOL,
+use super::test_empty_storage_area::{
+    assert_out, ds1, oracle, Drive, Out, Path, Rig, Rows, BOTH, DOCS, T, TALGAI, TALGAI_WITH_AREA, TANK, TOL,
 };
 
 /// Knuth's MMIX linear congruential generator.
@@ -59,7 +59,7 @@ impl Lcg {
 /// (table, its name, the volume scale the drives are sized to). The scales
 /// keep every case far below the spillway, which the oracle does not cover:
 /// at most scale + 3 steps x (scale + 20 mm x the largest area).
-const BED_TABLES: [(Rows, &str, f64); 3] = [(T, "T", 25.0), (TANK, "TANK", 25.0), (TALGAI_BED, "TALGAI_BED", 0.4)];
+const AREA_TABLES: [(Rows, &str, f64); 3] = [(T, "T", 25.0), (TANK, "TANK", 25.0), (TALGAI_WITH_AREA, "TALGAI_WITH_AREA", 0.4)];
 
 fn assert_same(a: &Out, b: &Out, ctx: &str) {
     let pairs = [
@@ -72,7 +72,7 @@ fn assert_same(a: &Out, b: &Out, ctx: &str) {
     }
 }
 
-/// Random three-step runs on every bed table. Each step is run on the plain
+/// Random three-step runs on every table with an empty storage area. Each step is run on the plain
 /// path, on the slack-rating path, and (when ds_2 carries no due) on the
 /// unused-MOL path. On every step, on every path:
 /// - the checks in `Rig::step`: closure to 1e-9, volume and flows not
@@ -84,8 +84,8 @@ fn assert_same(a: &Out, b: &Out, ctx: &str) {
 /// Each path starts each step from the same volume, so a disagreement is
 /// about that one step.
 #[test]
-fn fuzz_closure_and_the_oracle_hold_on_bed_tables_on_both_solver_paths() {
-    for (t, (rows, name, scale)) in BED_TABLES.into_iter().enumerate() {
+fn fuzz_closure_and_the_oracle_hold_with_an_empty_storage_area_on_both_solver_paths() {
+    for (t, (rows, name, scale)) in AREA_TABLES.into_iter().enumerate() {
         let mut rng = Lcg(0x5EED_0000 + t as u64);
         let (mut emptied, mut limited, mut rain_to_pond) = (0, 0, 0);
         for case in 0..4000 {
@@ -129,7 +129,7 @@ fn fuzz_closure_and_the_oracle_hold_on_bed_tables_on_both_solver_paths() {
 /// Checks as above, with each path following its own volume.
 #[test]
 fn fuzz_closure_holds_over_longer_runs_with_the_state_carried() {
-    for (t, (rows, name, scale)) in BED_TABLES.into_iter().enumerate() {
+    for (t, (rows, name, scale)) in AREA_TABLES.into_iter().enumerate() {
         let mut rng = Lcg(0xCA11_0000 + t as u64);
         for case in 0..400 {
             let v0 = rng.volume(scale);
@@ -193,7 +193,7 @@ fn continuity_volume_and_evaporation_are_continuous_across_the_dry_out_threshold
 }
 
 /// The same threshold with an order of 100 and seepage. T holding W, evap 3,
-/// seep 2: losses ask 5 on the bed.
+/// seep 2: losses ask 5 on the empty storage area.
 ///   W <= 5: evap_vol = 0.6 x W, seep_vol = 0.4 x W, ds_1 = 0
 ///   W >= 5: losses in full (3 and 2), ds_1 = W - 5
 /// The storage is empty either side.
@@ -235,14 +235,14 @@ fn continuity_the_pond_take_is_continuous_as_demand_passes_the_net_rain() {
 }
 
 // ---------------------------------------------------------------------------
-// R7. Tables with no bed area
+// R7. Tables with no empty storage area
 // ---------------------------------------------------------------------------
 
 /// The oracle and every check in `Rig::step` also hold on the docs table as
-/// published (first-row area 0), where the oracle's bed terms all vanish.
-/// This passes before the bed-area work and must pass after it.
+/// published (empty storage area 0), where the oracle's empty storage terms all vanish.
+/// This passes before the empty storage area work and must pass after it.
 #[test]
-fn r7_fuzz_closure_and_the_oracle_hold_with_no_bed_area() {
+fn r7_fuzz_closure_and_the_oracle_hold_with_no_empty_storage_area() {
     let mut rng = Lcg(0xD0C5);
     for case in 0..4000 {
         let ds_2 = case % 2 == 0;
@@ -272,7 +272,7 @@ fn fold(hash: &mut u64, o: &Out) {
     }
 }
 
-fn no_bed_area_checksum(rows: Rows, scale: f64, seed: u64) -> u64 {
+fn no_empty_storage_area_checksum(rows: Rows, scale: f64, seed: u64) -> u64 {
     let mut rng = Lcg(seed);
     let mut hash = 0xCBF2_9CE4_8422_2325u64;
     for path in [Path::Plain, Path::UnusedMol, Path::SlackRating] {
@@ -291,20 +291,20 @@ fn no_bed_area_checksum(rows: Rows, scale: f64, seed: u64) -> u64 {
 }
 
 /// "Nothing changes" taken literally: 7,200 steps on each of the docs table
-/// and the Talgai table as they are today (first-row area 0), on all three
-/// paths, must give the results the engine gave before the bed-area work, bit
+/// and the Talgai table as they are today (empty storage area 0), on all three
+/// paths, must give the results the engine gave before the empty storage area work, bit
 /// for bit.
 ///
 /// These two constants are the one place in these files where the expected
 /// value is the engine's own: they were captured from the engine at commit
-/// c0b06e1e, before the change. A storage with no bed area that differs in
+/// c0b06e1e, before the change. A storage with no empty storage area that differs in
 /// any bit of volume, level, area, a climate volume, the pond diversion or a
 /// release fails here. If a later, deliberate change to the solver moves
 /// them, recapture them in that change and say so.
 #[test]
-fn r7_results_with_no_bed_area_are_bit_identical_with_the_engine_before_this_work() {
-    assert_eq!(no_bed_area_checksum(DOCS, 25.0, 0xA0), DOCS_CHECKSUM, "the docs table");
-    assert_eq!(no_bed_area_checksum(TALGAI, 0.4, 0xA1), TALGAI_CHECKSUM, "the Talgai table");
+fn r7_results_with_no_empty_storage_area_are_bit_identical_with_the_engine_before_this_work() {
+    assert_eq!(no_empty_storage_area_checksum(DOCS, 25.0, 0xA0), DOCS_CHECKSUM, "the docs table");
+    assert_eq!(no_empty_storage_area_checksum(TALGAI, 0.4, 0xA1), TALGAI_CHECKSUM, "the Talgai table");
 }
 
 const DOCS_CHECKSUM: u64 = 0xFCBB_0D51_15B2_5A46;
