@@ -53,18 +53,23 @@ Chosen option: **3**. A flat floor is written as it is, rain is counted
 where it falls, and no result records water that did not move.
 
 1. **The first row is the empty storage, and its area may be above zero.**
-   The area must be finite and not negative. The first row still has zero
-   volume and no spill.
+   The area must be finite and not negative, because rain and losses are
+   multiplied by it
+   ([ADR-0034](0034-let-each-property-accept-or-refuse-nan-and-inf.md) §2).
+   The first row still has zero volume and no spill.
 2. **Rain is counted in full**, as `rain × area` at the end-of-timestep
    volume. On a storage that ends empty that area is the first row's.
 3. **Evaporation and seepage take only the water available.** That water is
    what the storage held after inflow and pond demand, plus the rain. Where
    they ask for more, the storage ends the timestep empty and they share the
    water in proportion to their rates. `evap_vol` and `seep_vol` record the
-   water taken.
+   water taken, so the node's own figure is still its outflow less its inflow
+   ([ADR-0022](0022-mass-balance-is-what-the-links-carry.md) §3).
 4. **At the empty storage, losses come first.** The rain covers evaporation
    and seepage, then pond demand, then the releases in the order `ds_1` to
-   `ds_4`.
+   `ds_4`. This continues the solved balance, in which the losses are part of
+   the equation and a release takes the water they leave. Pond demand still
+   takes the water held before anything else.
 5. **Pond demand can take the timestep's rain.** It is met from the water
    held and the inflow, as before. Demand still unmet takes
    `min(unmet, net rain × first-row area)`, where net rain is rain less
@@ -75,9 +80,10 @@ where it falls, and no result records water that did not move.
    water the storage did not hold. Pond demand takes no rain on such a
    timestep. A storage forced empty has a range of inflows consistent with
    the observation, the case is rare in storage inflow derivation, and
-   leaving the forced path alone is the least code.
+   leaving the forced path alone is the least code (Manifesto §2.8).
 7. **A table that begins with area zero gives the results it gave before**,
-   bit for bit.
+   bit for bit. Modellers compare a run with a pinned baseline, and this
+   change gives them no reason to re-pin one.
 8. **Rejected: scaling rain with the losses** (option 2). On a dry flat floor
    with 3 mm of rain and 8 mm of potential evaporation, 3 mm falls and 3 mm
    evaporates. Option 2 records zero for both. The net is the same and the
@@ -90,10 +96,16 @@ where it falls, and no result records water that did not move.
 - ✅ The node balance closes on every timestep that is not forced: the change
   in volume is inflow plus `rain_vol`, less `evap_vol`, `seep_vol`,
   `pond_diversion` and the releases.
-- ✅ No cost in the step. Against main, the median simulation time of speed
-  tests 4, 5, 7, 10, 11 and 13 was −1.0% to −0.3%, where a second copy of
-  main was −0.5% to +0.3%. 100 interleaved runs, one machine, load average
-  about 3.
+- ✅ There is no measurable cost for a table that begins with area zero. The
+  step gains two tests. Against main at `c0b06e1e`, the median simulation
+  time of speed tests 4, 5, 7, 10, 11 and 13 was −1.0% to −0.3%, where a
+  second copy of main was −0.5% to +0.3%. These are medians of 100
+  interleaved runs on one machine (Apple M5), at a load average of about 3.
+- ❌ A storage whose pond demand is unmet pays for the test of §5. On a copy
+  of speed test 7 with a pond demand unmet on every timestep, simulation
+  time was +0.5% against main, where a second copy of main was −0.1%.
+- ❌ The cost of a first-row area above zero has no baseline, because main
+  refuses such a table.
 - ❌ On a forced-level timestep an empty storage with an area reports
   `evap × area` of evaporation, and `adjustment_volume` creates that water
   (§6). Storage inflow derivation then reports an inflow on each observed
@@ -107,7 +119,7 @@ where it falls, and no result records water that did not move.
 
 ### Option 1: Keep the area at zero
 
-- ✅ No change, and evaporation can never empty a storage.
+- ✅ Nothing changes, and evaporation can never empty a storage.
 - ❌ A flat floor cannot be written. The thin-segment workaround hides the
   intent and makes a segment on which the balance is not monotone.
 
@@ -123,7 +135,8 @@ where it falls, and no result records water that did not move.
 - ✅ The gross figures are those of a flat floor that dries during the
   timestep.
 - ✅ eWater Source documents the same treatment for a flat-bottomed storage.
-- ❌ One test per storage per timestep, measured above.
+- ❌ The step gains two tests on each solved timestep. Their cost is measured
+  above.
 
 ## Worked example
 
