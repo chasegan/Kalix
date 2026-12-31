@@ -9,38 +9,34 @@ assets:
 pip: "pip install kalix==0.5.1"
 ---
 
-- New! Write the model file in any case: section headers (`[Kalix]`, `[NODE.dam]`), keys (`Type =`), keywords (`BY_SIZE`) and the names you define (`[table.Rating]`, `Twice(X)`). Kalix stores names in lowercase, so mass-balance reports and a canonical save show them in lowercase. See [Case](https://kalix.org/docs/conventions/#case) (#522).
-- Stricter model checks. **Breaking:** models that break these rules are now refused (#522):
-    - `[kalix]` takes only `version`, `start` and `end`.
-    - A `data.*` reference must match one column. See [Referencing input data](https://kalix.org/docs/referencing-input-data/).
-    - A list value has no empty or extra part (`loc = 1, 2,,`, `order_through = true, 3`).
-    - A constant name starts with a letter.
-    - An `[outputs]` entry written `Data.` is checked as a `data.` one is.
-- **Breaking:** A `[const]` key is written without the `const.` prefix, so `const.k = 2` becomes `k = 2`. Expressions still refer to `const.k`. See [Constants](https://kalix.org/docs/constants/#rules).
-- A bare name in `[data]` declares an input in any case, so `Rain` does what `rain` does. **Breaking:** to read a file called `Rain`, write `./Rain`. See [Declaring an input with no file](https://kalix.org/docs/input-data/#declaring-an-input-with-no-file).
-- A `data.*` reference that matches nothing is refused with the names it could have used. An unclosed quote in a CSV header is reported as one.
-- **Breaking:** A node table whose first row starts with a sign or a decimal point (`-2.5`, `.5`) keeps that row. It used to be dropped, so results can change. See [Tables](https://kalix.org/docs/conventions/#tables).
-- **Breaking:** An optimisation setting that Kalix cannot read, such as `n_threads = four`, is refused. See [Optimisation from the CLI](https://kalix.org/tutorials/12-optimisation-cli/).
-- New! Write `nan` and `inf` in any expression, such as `if(node.a.dsflow < 10, 0, inf)`. **Breaking:** neither can name a local variable, a function, a parameter or an optimisation term. See [Missing and infinite values](https://kalix.org/docs/dynamic-expressions/#missing-and-infinite-values).
-- **Breaking:** A rainfall-runoff node with `area = nan` is refused. It used to run, with no flow downstream.
-- New! A moving window length can be a function argument or arithmetic on numbers, such as `fn.smooth(data.flow, 4 * 7)`. See [Functions](https://kalix.org/docs/fn/#bodies).
-- **Breaking:** A function body cannot read a local variable of the block that calls it. Pass the value as an argument. See [Functions](https://kalix.org/docs/fn/#bodies).
-- New! Start a run while another is still going. Each run has a progress ring in the status bar, and the run list beside the rings stops or removes any run. See [Runs in the status bar](https://kalix.org/docs/ide/#runs-in-the-status-bar).
-- New! A storage can have an area when it is empty, so an empty storage can fill due to rainfall. See [The empty storage](https://kalix.org/docs/storage/#the-empty-storage).
-- New! A storage's `rain`, `evap` and `seep` can be negative, so `rain` can carry a net rainfall series and `evap` a net evaporation series. See [Negative rates](https://kalix.org/docs/storage/#negative-rates).
-- Faster runs for models whose expressions combine constants or numbers, such as `const.a * 2` or `1000 / 86.4`.
-- Revised writing style throughout web docs.
+- Run manager and plotting enhancements!
+    - The main IDE window now shows each run (concurrent or sequential) using a progress ring in the status bar. See [Runs in the status bar](https://kalix.org/docs/ide/#runs-in-the-status-bar).
+- Storage node:
+    - New! Empty storages can have area > 0. This allows an empty storage to fill due to rainfall. See [The empty storage](https://kalix.org/docs/storage/#the-empty-storage).
+    - New! Storage `rain`, `evap` and `seep` values can be negative, so `rain` can carry a net rainfall series and `evap` a net evaporation series. See [Negative rates](https://kalix.org/docs/storage/#negative-rates).
+- Improved expressions:
+    - Breaking change: For consistency, `[const]` keys must now be defined without the `const.` prefix, i.e. use `k = 2` instead of `const.k = 2` to define a constant called `k`. Expressions still refer to them as `const.k`. See [Constants](https://kalix.org/docs/constants/#rules).
+    - Constants are folded in at load time, meaning expressions that combine multiple constants or numbers, such as `const.a * 2` or `1000 / 86.4`, are now faster.
+    - New! You may now use `nan` and `inf` in expressions, e.g. `if(node.a.dsflow < 10, 0, inf)`. See [Missing and infinite values](https://kalix.org/docs/dynamic-expressions/#missing-and-infinite-values).
+    - New! A moving window length can be a function argument or arithmetic on numbers, such as `fn.smooth(data.flow, 4 * 7)`. See [Functions](https://kalix.org/docs/fn/#bodies).
+    - Functions are now strictly scoped and do not inherit local variables of the blocks that call them. See [Functions](https://kalix.org/docs/fn/#bodies).
 - IDE:
-    - The linter reports an unknown node parameter as an error, and an output of a missing node as a warning.
-    - The linter, map and editor read the model in any case, and renaming a node or input alias updates every spelling of it.
-    - Completions offer the column names Kalix reads from a data file. See [CSV files](https://kalix.org/docs/input-data/#csv-files).
+    - Linter improvements.
+    - Auto-complete offers column names Kalix sees in your data files. See [CSV files](https://kalix.org/docs/input-data/#csv-files).
     - Double-click a plot axis title to rename it. See [Interactions](https://kalix.org/docs/ide/#interactions).
     - The model editor highlights both brackets of a pair when the caret is beside one of them. See [Interactions](https://kalix.org/docs/ide/#interactions).
     - Removed the obsolete plotting tool.
-    - Minor IDE updates.
-- Fixes:
-    - A stopped run is shown as stopped and is no longer the last run, and a run whose engine exits is shown as failed.
+- Stricter checks:
+    - Lists must not have empty or extra parts (`loc = 1, 2,,`).
+    - Invalid optimisation settings, e.g. `n_threads = four`, are now refused with an error. See [Optimisation from the CLI](https://kalix.org/tutorials/12-optimisation-cli/).
+    - `[kalix]` only has three allowed properties: `version`, `start` and `end`.
+    - `data.*` references that match nothing are refused with a helpful message. See [Referencing input data](https://kalix.org/docs/referencing-input-data/).
+- Other minor fixes:
+    - Better case-invariance throughout the model file. See [Case](https://kalix.org/docs/conventions/#case) (#522).
+    - The IDE now behaves the same under any regional settings.
+    - Fixed mistake where signs or decimal points at the start of a table (e.g. `-2.5`, `.5`) were previously read as a header. See [Tables](https://kalix.org/docs/conventions/#tables).
     - **Show model changes** in the Run Manager compares a run with the model it was run from, not with the active tab.
-    - A canonical save no longer adds constants that the model does not declare.
-    - An expression that uses `and`, `or` or `not` is refused with a message that gives the Kalix operator.
-    - The IDE behaves the same under any regional settings.
+    - IDE dependencies updated. There are some very minor visual changes that nobody will notice.
+- Web!
+    - Revised writing style throughout web docs.
+- Happy 2027 everybody!!!
