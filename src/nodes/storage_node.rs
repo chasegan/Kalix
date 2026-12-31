@@ -1212,10 +1212,9 @@ impl StorageNode {
     /// rain on the empty bed: rain less evaporation and seepage, on the first-row area.
     /// What it takes leaves the working volume before the solve, which then stands
     /// below zero by that much and is made up by the rain. A first-row area of 0 has no
-    /// rain to give. Out of line, so that the flow phase of a storage whose pond demand
-    /// is met holds one test and a call (ADR-0004 §3.1).
-    #[cold]
-    #[inline(never)]
+    /// rain to give. Inlined, and not marked cold: a storage that is empty often has
+    /// unmet pond demand on many of its timesteps (ADR-0004 §3.4).
+    #[inline]
     fn divert_net_rain_on_empty_bed(&mut self, pond_demand: f64, net_rain_mm: f64) {
         let net_rain_vol = net_rain_mm * self.dimensions.get_value(0, AREA);
         if net_rain_vol > 0.0 {
@@ -1639,12 +1638,6 @@ impl Node for StorageNode {
             // Net rainfall rate
             let net_rain_mm = rain_mm - evap_mm - seep_mm;
 
-            // Demand the stored water did not meet may also take this timestep's net rain
-            // on the empty bed. Not when the level is forced: that step is not solved.
-            if self.pond_diversion < pond_demand && !self.is_forcing_level {
-                self.divert_net_rain_on_empty_bed(pond_demand, net_rain_mm);
-            }
-
             if self.is_forcing_level {
                 // Clamp to minimum volume - unphysical.
                 let floor_vol = self.dimensions.get_value(0, VOLU);
@@ -1682,6 +1675,13 @@ impl Node for StorageNode {
                 self.evap_vol = evap_mm * area_km2;
                 self.seep_vol = seep_mm * area_km2;
             } else {
+                // Pond demand the stored water did not meet may also take this timestep's
+                // net rain on the empty bed. Only a solved timestep reaches this: a forced
+                // one is in the arm above (ADR-0038 §6).
+                if self.pond_diversion < pond_demand {
+                    self.divert_net_rain_on_empty_bed(pond_demand, net_rain_mm);
+                }
+
                 // Solve backward Euler
                 let (v_final, ds_flows, spill, row, solver_area_km2) = 
                     self.solve_backward_euler(self.volume, net_rain_mm, data_cache);
