@@ -38,8 +38,8 @@ ds_1 = my_other_node
 | target\_level (optional) | Target level [m]. The storage places orders upstream to hold its level near the target. See [Target level or volume](#target-level-or-volume). It cannot be given together with `target_volume`. It has no effect when `order_through = true`, and the linter warns. Example: `target_level = if(sim.month>8, 8.0, 9.5)` |
 | target\_volume (optional) | Target volume [ML]. It is an alternative to `target_level` for a target that is a volume. It orders as the equivalent `target_level` would. It cannot be given together with `target_level`. It has no effect when `order_through = true`, and the linter warns. Example: `target_volume = 12000` |
 | forecast\_volume\_adjustment (optional) | Volume [ML] added to the forecast that a target storage orders against. The forecast is the `forecast_volume` result. The adjustment is the net water you expect the storage to gain (positive) or lose (negative) between now and the arrival of today's order. A forecast inflow and a planned diversion are examples. The orders already en route and today's downstream orders are counted separately. The adjustment is the total over the order travel time, not a daily rate, and it is evaluated every timestep. A positive value lowers the order. It applies to either kind of target and requires one (`target_level` or `target_volume`). It has no effect when `order_through = true`, and the linter warns. Default is zero. Example: `forecast_volume_adjustment = 0.8 * data.fc_csv.by_name.inflow_next_3_days` |
-| pond\_demand (optional) | On-pond demand [ML]. Example: `pond_demand = 15.0 * data.patterns_csv.by_name.amenities` |
-| dimensions (compulsory) | A table of level (m), volume (ML), area (km2) and spill (ML/timestep). See [Table parameters](parameter-types.md). Example: `dimensions = 90, 0, 0, 0, 91, 100, 1, 0, 91.1, 101, 1, 1e8, 92, 102, 1, 1e8` |
+| pond\_demand (optional) | On-pond demand [ML]. It is met from the water held and the inflow. Demand still unmet can take the timestep's rain on an empty storage. See [The empty storage](#the-empty-storage). Example: `pond_demand = 15.0 * data.patterns_csv.by_name.amenities` |
+| dimensions (compulsory) | A table of level (m), volume (ML), area (km2) and spill (ML/timestep). The first row is the empty storage. See [Dimensions table](#dimensions-table) and [Table parameters](parameter-types.md). Example: `dimensions = 90, 0, 0, 0, 91, 100, 1, 0, 91.1, 101, 1, 1e8, 92, 102, 1, 1e8` |
 | ds\_1\_outlet, ds\_2\_outlet, ds\_3\_outlet, ds\_4\_outlet (optional) | The outlet capacity on the corresponding link (ds\_1, ds\_2 and so on) as a function of level. It takes three forms. A minimum operating level (MOL) alone, as in `ds_1_outlet = 81.1`, gives zero capacity at or below 81.1 m and unlimited capacity above it. A MOL and a capacity [ML/timestep], as in `ds_1_outlet = 81.1, 120`, gives zero capacity at or below 81.1 m and 120 above it. A rating table of level and capacity pairs, as in `ds_2_outlet = 80, 0, 81, 0, 81.5, 100, 82, 100`, interpolates capacity linearly in level between points and holds it flat beyond the ends. A repeated level is a step. Levels must lie within the level range of the dimensions table, and capacities must be non-decreasing. Orders on ds\_1 may be partly or fully met by unregulated spills. The other links carry no spill. An undefined outlet is unlimited. |
 | ds\_1\_force\_release, ds\_2\_force\_release, ds\_3\_force\_release, ds\_4\_force\_release (optional) | Forced release through the corresponding outlet [ML/timestep]. It overrides the order-driven release. The outlet's capacity curve and the water available still limit it. Spill counts toward the forced amount on ds\_1, as it does toward an order. Where `ds_2`, `ds_3` or `ds_4` has no link, a forced release through that outlet leaves the model at the storage. The `ds_N_force_release` result records the release asked for. To record what was released, give the outlet a link. Example: `ds_1_force_release = data.ops_csv.by_name.release` |
 | exists (optional) | Whether the storage exists this timestep. A value of 0 or NaN means it does not exist, and any other value means it does. A storage that does not exist ignores its outlets and passes inflows straight through ds\_1. On the timestep it stops existing, any stored water also drains through ds\_1. It still propagates orders as it otherwise would. By default the storage always exists. Example: `exists = if(sim.year < 1985, 0, 1)` |
@@ -57,8 +57,8 @@ ds_1 = my_other_node
 | evap | Input evapotranspiration [mm] |
 | seep | Input seepage [mm] |
 | rain\_vol | Rainfall volume [ML] |
-| evap\_vol | Evaporation volume [ML] |
-| seep\_vol | Seepage volume [ML] |
+| evap\_vol | Evaporation volume [ML]. It is the water taken, which is less than `evap × area` where a storage ends the timestep empty without enough water. See [The empty storage](#the-empty-storage). |
+| seep\_vol | Seepage volume [ML]. It is the water taken, as for `evap_vol`. |
 | pond\_demand | On-pond demand [ML]. |
 | pond\_diversion | Diversion associated with the pond demand [ML] |
 | ds\_1, ds\_2, etc | Downstream flow [ML] on link ds\_1 (outlet + spill), ds\_2 (outlet), and so on. The results of `ds_2`, `ds_3` and `ds_4` are recorded only where the outlet has a link. The exception is the `ds_N_force_release` result, which records the release asked for. |
@@ -79,12 +79,38 @@ ds_1 = my_other_node
 | forced\_level | Evaluated `forced_level` input [m], as supplied. |
 | adjustment\_volume | Water that forcing created (positive) or destroyed (negative) this timestep [ML]. |
 | sid\_flux | Storage inflow derivation [ML]. It is `adjustment_volume` on the interior of a forced run. It is NaN on the first forced step and wherever the storage is not forced. With no modelled upstream inflow it is the derived inflow. With one it is the residual, and the derived total is `usflow + adjustment_volume`. |
-| area | Area of the water surface at the end of the timestep [km2] |
+| area | Area of the water surface at the end of the timestep [km2]. An empty storage has the area of the first row of its dimensions table. |
 | initial\_volume | The declared `initial_volume` value, static for the whole run. See [Static node properties](referencing-model-results.md#static-node-properties). |
 
 A result that is not written is missing for the whole run. An `[outputs]` entry for it gives no column, and a lagged reference such as `node.weir.forecast_volume[-1, 0]` reads its default on every timestep.
 
 ## How the node works
+
+### Dimensions table
+
+The `dimensions` table gives the level, volume, surface area and spill of the storage. Each row is one level. Between rows, level, area and spill are interpolated linearly in volume.
+
+**Rules for the table.** The model will not run unless these rules hold.
+
+- The table has at least two rows.
+- The first row has zero volume and no spill.
+- The first row's area is a finite number and is not negative.
+- Volume strictly increases down the table.
+
+#### The empty storage
+
+The first row is the storage with no water in it. Its area is the surface that an empty storage presents to rain, evaporation and seepage.
+
+- **Area of zero.** An empty storage has no surface for rain to fall on. This suits a valley dam, where rain on the dry bed is usually counted in the inflow.
+- **Area above zero.** Rain falls on that area, so an empty storage can fill from rain alone. This suits a storage with a flat floor, such as a ring tank, a turkey's nest dam or a lined storage.
+
+Rain is counted in full. Evaporation and seepage take only the water available, which is the water held after inflow and pond demand, plus the rain. Where they ask for more, the storage ends the timestep empty and they share the water in proportion to their rates. The `evap_vol` and `seep_vol` results record the water taken.
+
+For example, a tank with a flat floor of 1 km2 holds 2 ML. On a timestep with 3 mm of rain and 8 mm of evaporation, `rain_vol` is 3 ML and evaporation asks for 8 ML. Only 5 ML is available, so `evap_vol` is 5 ML and the tank ends empty.
+
+Pond demand is met first from the water held and the inflow. On an empty storage the rain then covers evaporation and seepage, then any pond demand still unmet, then the releases in the order ds\_1 to ds\_4.
+
+A timestep with a `forced_level` is not limited in this way. Evaporation and seepage are `rate × area` at the forced level, and `adjustment_volume` covers the water the storage did not hold. Pond demand takes no rain on such a timestep.
 
 ### Solver
 
@@ -102,13 +128,15 @@ Storages are simulated with the Backward Euler method. Every flux over the times
 
 - outlet releases → `qout,i = see below`
 
+Evaporation and seepage are less than these on a timestep that ends with the storage empty. See [The empty storage](#the-empty-storage).
+
 The mass balance over the timestep is:
 
 `Vi = Vi−1 + ri − ei − wi + qin,i − si − qout,i`
 
 **Outlets are capacity curves.** Every `ds_N_outlet` form defines the outlet's maximum release as a function of level. The capacity is evaluated at the end-of-timestep level, as spill is. A bare MOL is a step from zero to unlimited. A MOL with a capacity is a step from zero to that capacity. A rating table is any non-decreasing piecewise-linear curve. Each outlet releases `min(order, capacity(li))`. Outlets interact only through the solved level. Joint demand pulls the level down, and each outlet's release tapers or cuts as the level passes its curve.
 
-**Solution.** The mass balance is one equation in `Vi`, and it is monotone. Outflow never falls as volume rises, which is why rating capacities must be non-decreasing. The solver first brackets the dimension-table segment that holds the solution. This is a binary row search, warm-started from the previous timestep. The solver then solves in closed form. Every term is piecewise linear within a segment, so each candidate branch is a linear equation and needs no iteration. A step capacity makes the outflow jump. When the balance lands inside a jump, the volume parks on the step's level and the stepping outlets share the residual in the priority order ds\_1 → ds\_4. A demand that exceeds the water available drains the storage to empty. In every case the releases and the end-of-timestep volume reconcile to machine precision.
+**Solution.** The mass balance is one equation in `Vi`, and it is monotone. Outflow never falls as volume rises, which is why rating capacities must be non-decreasing. The solver first brackets the dimension-table segment that holds the solution. This is a binary row search, warm-started from the previous timestep. The solver then solves in closed form. Every term is piecewise linear within a segment, so each candidate branch is a linear equation and needs no iteration. A step capacity makes the outflow jump. When the balance lands inside a jump, the volume parks on the step's level and the stepping outlets share the residual in the priority order ds\_1 → ds\_4. A demand that exceeds the water available drains the storage to empty. Where the first row has an area, so do evaporation and seepage that exceed it. In every case the releases and the end-of-timestep volume reconcile to machine precision.
 
 **Orders near the spill level.** The ds\_1 pathway carries both the uncontrolled spill and the controlled releases, so its outflow term is `max(spill(V), order)`. That function has a kink at the volume where the interpolated spill curve crosses the order. The solver detects when the equilibrium falls on a dimension-table segment that contains this crossing, and solves the correct branch. Below the crossing the release equals the order, and spill passes within it. Above the crossing the spill governs and exceeds the order. This keeps the end-of-timestep volume consistent with the released flow. Interpolating straight across the kink would destroy water on days when a storage sits just above full supply level with orders comparable to the spill.
 
