@@ -186,9 +186,14 @@ dimensions = Level [m], Volume [ML], Area [km2], Spill [ML],
 - **Held by test** — §9: the `r8_` tests in
   `src/tests/test_empty_storage_area.rs`, with 16,000 random steps of signed
   rates on both solver paths.
-- **Held by test** — §7:
-  `r7_results_with_no_empty_storage_area_are_bit_identical_with_the_engine_before_this_work`
-  holds checksums taken from the engine before this change.
+- **Held by test** — §7, to a tolerance:
+  `r7_fuzz_closure_and_the_oracle_hold_with_no_empty_storage_area` compares
+  12,000 steps on a table that begins with area zero with an independent
+  calculation, to 1e-9. The simulation regression suite compares 120 models
+  with their baselines, to a relative 1e-5.
+- **Checked once** — §7, bit for bit: when the change was made, 14,400 random
+  steps on two such tables gave results identical in every bit to those of
+  the engine at `c0b06e1e`. No standing test holds this.
 
 ## Links and references
 
