@@ -115,16 +115,19 @@ where it falls, and no result records water that did not move.
   `pond_diversion` and the releases.
 - ✅ There is no measurable cost for a table that begins with area zero. The
   step gains two tests. Against main at `c0b06e1e`, the median simulation
-  time of speed tests 4, 5, 7, 10, 11 and 13 was −1.0% to −0.3%, where a
-  second copy of main was −0.5% to +0.3%. These are medians of 100
-  interleaved runs on one machine (Apple M5), at a load average of about 3.
+  time of speed tests 4, 5, 7, 10, 11 and 13 was −0.5% to +0.5%, where a
+  second copy of main was −0.2% to +0.3%. Instructions retired rose by 0.1%
+  at most. These are medians of 100 interleaved runs of the engine at
+  `a5d588f4` on one machine (Apple M5), at a load average between 2 and 3.
 - ❌ A storage whose pond demand is unmet pays for the test of §5. On a copy
   of speed test 7 with a pond demand unmet on every timestep, simulation
-  time was +0.5% against main, where a second copy of main was −0.1%.
-- ❌ Counting each flux by its direction (§8) costs about 0.4% of simulation
-  time on a copy of speed test 7 whose 25 storages have an empty storage
-  area above zero and end every timestep empty. That is the median of 150
-  interleaved runs against the same code without §8.
+  time was +0.5% and +0.9% against main in two sets of runs, where a second
+  copy of main was −0.1% and +0.1%.
+- ❌ Counting each flux by its direction (§8) costs 0.4% to 0.8% of
+  simulation time on a copy of speed test 7 whose 25 storages have an empty
+  storage area above zero and end every timestep empty. That is the range of
+  the medians of three sets of 100 to 150 interleaved runs against the same
+  code without §8.
 - ❌ The cost of an empty storage area above zero has no baseline, because
   main refuses such a table.
 - ❌ On a forced-level timestep an empty storage whose empty storage area is
