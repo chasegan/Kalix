@@ -21,11 +21,11 @@ node in `2_pioneer_val` gives its second row 0.001 ML and 2 km2. A table of
 that kind at Talgai Weir once sent the solver to a volume of 7e12 ML
 (`src/tests/test_storage_floor_blowup.rs`).
 
-An empty storage area above zero brings a new case. Evaporation and seepage
-on that
-area can ask for more water than the storage has. A 1 km2 tank under 5 mm of
-evaporation asks for 5 ML on every dry day. The question was what an empty
-storage's area is, and what its losses are when the water runs out.
+The area in the first row is the empty storage area. One above zero brings
+a new case. Evaporation and seepage on that area can ask for more water than
+the storage has. A 1 km2 tank under 5 mm of evaporation asks for 5 ML on
+every dry day. The question was what an empty storage's area is, and what
+its losses are when the water runs out.
 
 ## Decision drivers
 
@@ -54,13 +54,13 @@ Chosen option: **3**. A flat floor is written as it is, rain is counted
 where it falls, and no result records water that did not move.
 
 1. **The first row is the empty storage, and its area may be above zero.**
-   That area is the empty storage area.
-   The area must be finite and not negative, because rain and losses are
-   multiplied by it
+   That area is the empty storage area. It must be finite and not negative,
+   because rain and losses are multiplied by it
    ([ADR-0034](0034-let-each-property-accept-or-refuse-nan-and-inf.md) §2).
    The first row still has zero volume and no spill.
 2. **Rain is counted in full**, as `rain × area` at the end-of-timestep
-   volume. On a storage that ends empty that area is the first row's.
+   volume. On a storage that ends empty that area is the empty storage
+   area. §8 covers rain that is negative.
 3. **Evaporation and seepage take only the water available.** That water is
    what the storage held after inflow and pond demand, plus the rain. Where
    they ask for more, the storage ends the timestep empty and they share the
@@ -83,30 +83,31 @@ where it falls, and no result records water that did not move.
    timestep. A storage forced empty has a range of inflows consistent with
    the observation, the case is rare in storage inflow derivation, and
    leaving the forced path alone is the least code (Manifesto §2.8).
-7. **A table that begins with area zero gives the results it gave before**,
-   bit for bit. Modellers compare a run with a pinned baseline, and this
-   change gives them no reason to re-pin one.
-8. **Rejected: scaling rain with the losses** (option 2). On a dry flat floor
-   with 3 mm of rain and 8 mm of potential evaporation, 3 mm falls and 3 mm
-   evaporates. Option 2 records zero for both. The net is the same and the
-   gross figures are wrong.
-9. **On a storage, a negative rate runs the other way.** Negative rain takes water, and
-   negative evaporation or seepage adds it, as each already did in a storage
-   that holds water. At the empty storage each flux counts by its direction.
-   A gain is counted in full, and whatever runs as a loss shares the water
-   available by rate. A modeller can then give `rain` a net rainfall series,
-   or `evap` a net evaporation series. This differs from
+7. **This change moves no result for a table that begins with area zero.**
+   Modellers compare a run with a pinned baseline, and this change gives
+   them no reason to re-pin one. When the change was made, 14,400 random
+   steps on two such tables gave results identical in every bit to those of
+   the engine at `c0b06e1e`. No standing test compares bit for bit.
+8. **On a storage, a negative rate runs the other way.** Negative rain takes
+   water, and negative evaporation or seepage adds it, as each already did
+   in a storage that holds water. At the empty storage each flux counts by
+   its direction. A gain is counted in full, and whatever runs as a loss
+   shares the water available by rate. A modeller can then give `rain` a net
+   rainfall series, or `evap` a net evaporation series. This differs from
    [ADR-0023](0023-negative-inputs-add-no-water.md), where a negative inflow
    adds no water, because a net climate series is meant to carry both signs.
    This clause covers the storage node only. Negative rain and evaporation
    on other nodes are not decided here.
+9. **Rejected: scaling rain with the losses** (option 2). On a dry flat floor
+   with 3 mm of rain and 8 mm of potential evaporation, 3 mm falls and 3 mm
+   evaporates. Option 2 records zero for both. The net is the same and the
+   gross figures are wrong.
 
 ### Consequences
 
 - ✅ An empty storage whose empty storage area is above zero fills from rain
-  alone, and a
-  thin first segment is no longer needed.
-- ✅ The node balance closes on every timestep that is not forced: the change
+  alone, and a thin first segment is no longer needed.
+- ✅ The node balance closes on every timestep that is not forced. The change
   in volume is inflow plus `rain_vol`, less `evap_vol`, `seep_vol`,
   `pond_diversion` and the releases.
 - ✅ There is no measurable cost for a table that begins with area zero. The
@@ -117,13 +118,14 @@ where it falls, and no result records water that did not move.
 - ❌ A storage whose pond demand is unmet pays for the test of §5. On a copy
   of speed test 7 with a pond demand unmet on every timestep, simulation
   time was +0.5% against main, where a second copy of main was −0.1%.
-- ❌ Counting each flux by its direction (§9) costs a storage that ends the
-  timestep empty about 0.4%. That is the median on a copy of speed test 7
-  whose 25 storages have an empty storage area above zero and end every
-  timestep empty, against the same code without §9.
-- ❌ The cost of an empty storage area above zero has no baseline, because main
-  refuses such a table.
-- ❌ On a forced-level timestep an empty storage with an area reports
+- ❌ Counting each flux by its direction (§8) costs about 0.4% of simulation
+  time on a copy of speed test 7 whose 25 storages have an empty storage
+  area above zero and end every timestep empty. That is the median of 150
+  interleaved runs against the same code without §8.
+- ❌ The cost of an empty storage area above zero has no baseline, because
+  main refuses such a table.
+- ❌ On a forced-level timestep an empty storage whose empty storage area is
+  above zero reports
   `evap × area` of evaporation, and `adjustment_volume` creates that water
   (§6). Storage inflow derivation then reports an inflow on each observed
   dry day.
@@ -177,23 +179,21 @@ dimensions = Level [m], Volume [ML], Area [km2], Spill [ML],
 
 ## Enforcement
 
-- **Structural** — §1: `initialise` in `src/nodes/storage_node.rs` refuses a
-  empty storage area that is negative or not finite.
+- **Structural** — §1: `initialise` in `src/nodes/storage_node.rs` refuses
+  an empty storage area that is negative or not finite.
 - **Held by test** — §2 to §6: `src/tests/test_empty_storage_area.rs`, which
   checks the node balance on every step of every test, and
-  `src/tests/test_empty_storage_area_fuzz.rs`, which compares 36,000 steps
+  `src/tests/test_empty_storage_area_fuzz.rs`, which compares 48,000 steps
   with an independent calculation on both solver paths.
-- **Held by test** — §9: the `r8_` tests in
+- **Held by test** — §8: the `r8_` tests in
   `src/tests/test_empty_storage_area.rs`, with 16,000 random steps of signed
   rates on both solver paths.
-- **Held by test** — §7, to a tolerance:
-  `r7_fuzz_closure_and_the_oracle_hold_with_no_empty_storage_area` compares
-  12,000 steps on a table that begins with area zero with an independent
-  calculation, to 1e-9. The simulation regression suite compares 120 models
-  with their baselines, to a relative 1e-5.
-- **Checked once** — §7, bit for bit: when the change was made, 14,400 random
-  steps on two such tables gave results identical in every bit to those of
-  the engine at `c0b06e1e`. No standing test holds this.
+- **Held by test** — §7, to a tolerance.
+  `r7_fuzz_closure_and_the_oracle_hold_with_an_empty_storage_area_of_zero`
+  compares 12,000 steps on a table that begins with area zero with an
+  independent calculation, to 1e-9. The simulation regression suite compares
+  the mass balance report of each of its 40 models with a baseline, to a
+  relative 1e-5.
 
 ## Links and references
 
