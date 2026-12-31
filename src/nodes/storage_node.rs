@@ -1230,7 +1230,20 @@ impl StorageNode {
     /// Each loss was set to its rate x area, so scaling both alike shares the water in
     /// proportion to their rates. The solvers have already cut the releases to what the
     /// losses leave, so the node balance closes. Inlined, and not marked cold: a farm
-    /// storage is empty often, so this runs on many of its timesteps (ADR-0004 §4).
+    /// storage is empty often, so this runs on many of its timesteps (ADR-0004 §3.4).
+    ///
+    /// The rule is ADR-0038 §3. Its placement here, after either solver, was measured
+    /// against two others that passed the same tests (2026-12-31, speed suite, medians
+    /// of 100 to 150 interleaved runs against main):
+    ///   * Noting the shortfall inside each solver's floor branch, with the solvers
+    ///     taking `&mut self` and one more field on the node, ran 3% to 7% slower on
+    ///     tests 4, 10 and 11. It executed no more instructions, so count is no guide.
+    ///   * Deciding the dry-out before the solve, behind a flag set at initialise,
+    ///     matched this placement on tables with no first-row area. On copies of
+    ///     tests 4 and 7 with a first-row area it ran 2.0% and 0.8% slower.
+    ///   * This limiter out of line and `#[cold]`, called whenever a timestep ended
+    ///     empty, cost about 1% on 7_fields. Inlined, and skipped where the area is
+    ///     zero, 7_fields runs at the speed of main.
     #[inline]
     fn limit_losses_to(&mut self, available: f64) {
         let available = available.max(0.0);
