@@ -90,6 +90,14 @@ where it falls, and no result records water that did not move.
    with 3 mm of rain and 8 mm of potential evaporation, 3 mm falls and 3 mm
    evaporates. Option 2 records zero for both. The net is the same and the
    gross figures are wrong.
+9. **A negative rate runs the other way.** Negative rain takes water, and
+   negative evaporation or seepage adds it, as each already did in a storage
+   that holds water. At the empty storage each flux counts by its direction.
+   A gain is counted in full, and whatever runs as a loss shares the water
+   available by rate. A modeller can then give `rain` a net rainfall series,
+   or `evap` a net evaporation series. This differs from
+   [ADR-0023](0023-negative-inputs-add-no-water.md), where a negative inflow
+   adds no water, because a net climate series is meant to carry both signs.
 
 ### Consequences
 
@@ -107,6 +115,10 @@ where it falls, and no result records water that did not move.
 - ❌ A storage whose pond demand is unmet pays for the test of §5. On a copy
   of speed test 7 with a pond demand unmet on every timestep, simulation
   time was +0.5% against main, where a second copy of main was −0.1%.
+- ❌ Counting each flux by its direction (§9) costs a storage that ends the
+  timestep empty about 0.4%. That is the median on a copy of speed test 7
+  whose 25 storages have an empty storage area above zero and end every
+  timestep empty, against the same code without §9.
 - ❌ The cost of an empty storage area above zero has no baseline, because main
   refuses such a table.
 - ❌ On a forced-level timestep an empty storage with an area reports
@@ -169,6 +181,9 @@ dimensions = Level [m], Volume [ML], Area [km2], Spill [ML],
   checks the node balance on every step of every test, and
   `src/tests/test_empty_storage_area_fuzz.rs`, which compares 36,000 steps
   with an independent calculation on both solver paths.
+- **Held by test** — §9: the `r8_` tests in
+  `src/tests/test_empty_storage_area.rs`, with 16,000 random steps of signed
+  rates on both solver paths.
 - **Held by test** — §7:
   `r7_results_with_no_empty_storage_area_are_bit_identical_with_the_engine_before_this_work`
   holds checksums taken from the engine before this change.
