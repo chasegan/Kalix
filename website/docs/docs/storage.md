@@ -110,6 +110,8 @@ For example, a tank with a flat floor of 1 km2 holds 2 ML. On a timestep with 3 
 
 Pond demand is met first from the water held and the inflow. On an empty storage the rain then covers evaporation and seepage, then any pond demand still unmet, then the releases in the order ds\_1 to ds\_4.
 
+A negative rate runs the other way. Negative rain takes water, and negative evaporation or seepage adds it. This lets `rain` carry a net rainfall series, or `evap` a net evaporation series. At an empty storage each of the three counts by its direction. A gain is counted in full, and whatever takes water shares the water available.
+
 A timestep with a `forced_level` is not limited in this way. Evaporation and seepage are `rate × area` at the forced level, and `adjustment_volume` covers the water the storage did not hold. Pond demand takes no rain on such a timestep.
 
 ### Solver
