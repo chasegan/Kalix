@@ -813,7 +813,7 @@
         "dimensions": {
           "type": "string",
           "list": true,
-          "description": "Storage dimensions: Level m, Volume ML, Area km2, Spill ML (no validation on value)"
+          "description": "Storage dimensions: Level m, Volume ML, Area km2, Spill ML; the first row is the empty storage, with volume 0, spill 0 and an area of 0 or more (no validation on value)"
         },
         "rain": {
           "type": "function_expression",
