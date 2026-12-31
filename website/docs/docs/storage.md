@@ -30,9 +30,9 @@ ds_1 = my_other_node
 | [node.?] (compulsory) | Start of the node declaration. It creates a node and names it. See [Node names](conventions.md#node-names). Example: `[node.my_inflow_node]` |
 | type (compulsory) | The node type, which is `storage` for this node. Example: `type = storage` |
 | loc (compulsory) | The location of the node in Cartesian coordinates. Example: `loc = 20, 30` |
-| rain (optional) | Rainfall data [mm]. Default is zero. Example: `rain = data.rex_rain_csv.by_name.value` |
-| evap (optional) | Potential evapotranspiration data [mm]. Default is zero. Example: `evap = data.rex_mpot_csv.by_name.value` |
-| seep (optional) | Seepage rate [mm]. Default is zero. Example: `seep = 0.82` |
+| rain (optional) | Rainfall data [mm]. Default is zero. A negative value takes water. See [Negative rates](#negative-rates). Example: `rain = data.rex_rain_csv.by_name.value` |
+| evap (optional) | Potential evapotranspiration data [mm]. Default is zero. A negative value adds water. See [Negative rates](#negative-rates). Example: `evap = data.rex_mpot_csv.by_name.value` |
+| seep (optional) | Seepage rate [mm]. Default is zero. A negative value adds water. See [Negative rates](#negative-rates). Example: `seep = 0.82` |
 | initial\_volume (optional) | Initial volume [ML]. Default is zero. Example: `initial_volume = 14000` |
 | order\_through (optional) | Boolean flag. When true, the storage passes downstream orders upstream unchanged. See [Order through](#order-through). Default is false. Example: `order_through = true` |
 | target\_level (optional) | Target level [m]. The storage places orders upstream to hold its level near the target. See [Target level or volume](#target-level-or-volume). It cannot be given together with `target_volume`. It has no effect when `order_through = true`, and the linter warns. Example: `target_level = if(sim.month>8, 8.0, 9.5)` |
@@ -110,9 +110,13 @@ For example, a tank with a flat floor of 1 km2 holds 2 ML. On a timestep with 3 
 
 Pond demand is met first from the water held and the inflow. On an empty storage the rain then covers evaporation and seepage, then any pond demand still unmet, then the releases in the order ds\_1 to ds\_4.
 
-A negative rate runs the other way. Negative rain takes water, and negative evaporation or seepage adds it. This lets `rain` carry a net rainfall series, or `evap` a net evaporation series. At an empty storage each of the three counts by its direction. A gain is counted in full, and whatever takes water shares the water available.
-
 A timestep with a `forced_level` is not limited in this way. Evaporation and seepage are `rate × area` at the forced level, and `adjustment_volume` covers the water the storage did not hold. Pond demand takes no rain on such a timestep.
+
+### Negative rates
+
+The `rain`, `evap` and `seep` properties may be negative. A negative rate runs the other way. Negative rain takes water, and negative evaporation or seepage adds it. This lets `rain` carry a net rainfall series, or `evap` a net evaporation series.
+
+At an empty storage each of the three counts by its direction. A gain is counted in full. Those that take water share the water available in proportion to their rates. See [The empty storage](#the-empty-storage).
 
 ### Solver
 
@@ -130,7 +134,7 @@ Storages are simulated with the Backward Euler method. Every flux over the times
 
 - outlet releases → `qout,i = see below`
 
-Evaporation and seepage can be less than these where the storage ends the timestep empty without the water to cover them. See [The empty storage](#the-empty-storage).
+Evaporation and seepage can be less than these where the storage ends the timestep empty without the water to cover them. So can negative rain. See [The empty storage](#the-empty-storage).
 
 The mass balance over the timestep is:
 
