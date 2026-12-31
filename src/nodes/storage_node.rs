@@ -1297,7 +1297,7 @@ impl Node for StorageNode {
         let bed_area = self.dimensions.get_value(0, AREA);
         if !bed_area.is_finite() || bed_area < 0_f64 {
             let message = format!(
-                "Error in node '{}'. Storage dimension table must begin with an area that is finite and not negative, but it was {}.",
+                "Error in node '{}'. Storage dimension table must begin with an area that is finite and not negative, but was {}.",
                 self.name, bed_area
             );
             return Err(message);
