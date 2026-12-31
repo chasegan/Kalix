@@ -29,6 +29,7 @@ pip: "pip install kalix==0.5.1"
 - New! A storage can have an area when it is empty, so an empty storage can fill due to rainfall. See [The empty storage](https://kalix.org/docs/storage/#the-empty-storage).
 - New! A storage's `rain`, `evap` and `seep` can be negative, so `rain` can carry a net rainfall series and `evap` a net evaporation series. See [Negative rates](https://kalix.org/docs/storage/#negative-rates).
 - Faster runs for models whose expressions combine constants or numbers, such as `const.a * 2` or `1000 / 86.4`.
+- Revised writing style throughout web docs.
 - IDE:
     - The linter reports an unknown node parameter as an error, and an output of a missing node as a warning.
     - The linter, map and editor read the model in any case, and renaming a node or input alias updates every spelling of it.
