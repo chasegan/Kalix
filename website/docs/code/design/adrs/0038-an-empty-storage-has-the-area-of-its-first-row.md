@@ -96,8 +96,11 @@ where it falls, and no result records water that did not move.
    rainfall series, or `evap` a net evaporation series. This differs from
    [ADR-0023](0023-negative-inputs-add-no-water.md), where a negative inflow
    adds no water, because a net climate series is meant to carry both signs.
-   This clause covers the storage node only. Negative rain and evaporation
-   on other nodes are not decided here.
+   This clause covers a storage's `rain`, `evap` and `seep` only. Elsewhere
+   a negative rate is not supported unless the property's documentation says
+   so, and Kalix does not check for one
+   ([ADR-0023](0023-negative-inputs-add-no-water.md), amendment of
+   2026-12-04).
 9. **Rejected: scaling rain with the losses** (option 2). On a dry flat floor
    with 3 mm of rain and 8 mm of potential evaporation, 3 mm falls and 3 mm
    evaporates. Option 2 records zero for both. The net is the same and the
