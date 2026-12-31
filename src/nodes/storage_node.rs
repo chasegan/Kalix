@@ -1229,10 +1229,9 @@ impl StorageNode {
     /// the timestep empty had to lose: what it held before the solve, plus the rain.
     /// Each loss was set to its rate x area, so scaling both alike shares the water in
     /// proportion to their rates. The solvers have already cut the releases to what the
-    /// losses leave, so the node balance closes. Out of line, so that the flow phase of
-    /// a storage holding water has one test and a call (ADR-0004 §3.1).
-    #[cold]
-    #[inline(never)]
+    /// losses leave, so the node balance closes. Inlined, and not marked cold: a farm
+    /// storage is empty often, so this runs on many of its timesteps (ADR-0004 §4).
+    #[inline]
     fn limit_losses_to(&mut self, available: f64) {
         let available = available.max(0.0);
         let losses = self.evap_vol + self.seep_vol;
@@ -1683,8 +1682,9 @@ impl Node for StorageNode {
 
                 // A storage that ends empty may not have had the water its losses ask for.
                 // The losses then take only the water available, shared by rate. Here
-                // self.volume is still the volume the solve began with.
-                if v_final == 0.0 {
+                // self.volume is still the volume the solve began with. An empty storage
+                // with no area has no losses to limit, and it skips this.
+                if v_final == 0.0 && area_km2 > 0.0 {
                     self.limit_losses_to(self.volume + self.rain_vol);
                 }
                 
