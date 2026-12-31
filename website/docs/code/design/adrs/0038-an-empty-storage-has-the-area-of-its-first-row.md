@@ -90,7 +90,7 @@ where it falls, and no result records water that did not move.
    with 3 mm of rain and 8 mm of potential evaporation, 3 mm falls and 3 mm
    evaporates. Option 2 records zero for both. The net is the same and the
    gross figures are wrong.
-9. **A negative rate runs the other way.** Negative rain takes water, and
+9. **On a storage, a negative rate runs the other way.** Negative rain takes water, and
    negative evaporation or seepage adds it, as each already did in a storage
    that holds water. At the empty storage each flux counts by its direction.
    A gain is counted in full, and whatever runs as a loss shares the water
@@ -98,6 +98,8 @@ where it falls, and no result records water that did not move.
    or `evap` a net evaporation series. This differs from
    [ADR-0023](0023-negative-inputs-add-no-water.md), where a negative inflow
    adds no water, because a net climate series is meant to carry both signs.
+   This clause covers the storage node only. Negative rain and evaporation
+   on other nodes are not decided here.
 
 ### Consequences
 
