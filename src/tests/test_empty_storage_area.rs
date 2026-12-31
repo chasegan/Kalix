@@ -75,19 +75,6 @@ pub(crate) const TALGAI_WITH_AREA: Rows = &[
     [413.0, 985.0, 0.42, 1.0e9],
 ];
 
-/// Talgai Weir exactly as in test_storage_floor_blowup.rs: empty storage area 0.
-pub(crate) const TALGAI: Rows = &[
-    [0.0, 0.0, 0.0, 0.0],
-    [406.5, 0.001, 0.01, 0.0],
-    [407.0, 1.0, 0.01, 0.0],
-    [408.0, 25.0, 0.05, 0.0],
-    [409.1, 92.0, 0.09, 0.0],
-    [410.0, 215.0, 0.15, 0.0],
-    [411.0, 395.0, 0.21, 0.0],
-    [412.0, 640.0, 0.28, 0.0],
-    [413.0, 985.0, 0.42, 1.0e9],
-];
-
 pub(crate) const TOL: f64 = 1e-9;
 pub(crate) const NAME: &str = "dam";
 

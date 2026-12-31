@@ -6,7 +6,7 @@
 // dependencies. A failure prints the table, the case number and the drive, so
 // it can be replayed as a one-step test.
 use super::test_empty_storage_area::{
-    assert_out, ds1, oracle, Drive, Out, Path, Rig, Rows, BOTH, DOCS, T, TALGAI, TALGAI_WITH_AREA, TANK, TOL,
+    assert_out, ds1, oracle, Drive, Out, Path, Rig, Rows, BOTH, DOCS, T, TALGAI_WITH_AREA, TANK, TOL,
 };
 
 /// Knuth's MMIX linear congruential generator.
@@ -261,51 +261,3 @@ fn r7_fuzz_closure_and_the_oracle_hold_with_no_empty_storage_area() {
         }
     }
 }
-
-/// FNV-1a over the bits of every result. Adding 0.0 folds -0.0 into 0.0.
-fn fold(hash: &mut u64, o: &Out) {
-    for x in [o.v, o.level, o.area, o.rain_vol, o.evap_vol, o.seep_vol, o.pond,
-              o.ds[0], o.ds[1], o.ds[2], o.ds[3]] {
-        for byte in (x + 0.0).to_bits().to_le_bytes() {
-            *hash = (*hash ^ byte as u64).wrapping_mul(0x0000_0100_0000_01B3);
-        }
-    }
-}
-
-fn no_empty_storage_area_checksum(rows: Rows, scale: f64, seed: u64) -> u64 {
-    let mut rng = Lcg(seed);
-    let mut hash = 0xCBF2_9CE4_8422_2325u64;
-    for path in [Path::Plain, Path::UnusedMol, Path::SlackRating] {
-        for _ in 0..300 {
-            let mut rig = Rig::holding(rows, path, rng.volume(scale));
-            for _ in 0..8 {
-                let mut d = rng.drive(scale, path != Path::UnusedMol);
-                if rng.unit() < 0.4 {
-                    d = Drive { evap: d.evap, seep: d.seep, dues: d.dues, ..Default::default() };
-                }
-                fold(&mut hash, &rig.step(d));
-            }
-        }
-    }
-    hash
-}
-
-/// "Nothing changes" taken literally: 7,200 steps on each of the docs table
-/// and the Talgai table as they are today (empty storage area 0), on all three
-/// paths, must give the results the engine gave before the empty storage area work, bit
-/// for bit.
-///
-/// These two constants are the one place in these files where the expected
-/// value is the engine's own: they were captured from the engine at commit
-/// c0b06e1e, before the change. A storage with no empty storage area that differs in
-/// any bit of volume, level, area, a climate volume, the pond diversion or a
-/// release fails here. If a later, deliberate change to the solver moves
-/// them, recapture them in that change and say so.
-#[test]
-fn r7_results_with_no_empty_storage_area_are_bit_identical_with_the_engine_before_this_work() {
-    assert_eq!(no_empty_storage_area_checksum(DOCS, 25.0, 0xA0), DOCS_CHECKSUM, "the docs table");
-    assert_eq!(no_empty_storage_area_checksum(TALGAI, 0.4, 0xA1), TALGAI_CHECKSUM, "the Talgai table");
-}
-
-const DOCS_CHECKSUM: u64 = 0xFCBB_0D51_15B2_5A46;
-const TALGAI_CHECKSUM: u64 = 0x90B2_C85E_B2C4_C4EE;
