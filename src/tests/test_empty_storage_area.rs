@@ -1424,6 +1424,38 @@ fn r8_a_release_gets_what_signed_losses_leave() {
     }
 }
 
+/// The pond's rain take is of net rain, and net rain counts each rate by its
+/// sign. On an empty tank with no rain, negative evaporation of 4 is a gain of
+/// 4 ML, and a pond demand of 10 takes all of it (ADR-0038 §5, §8).
+#[test]
+fn r8_negative_evaporation_feeds_the_pond_on_an_empty_storage() {
+    for path in BOTH {
+        let mut rig = Rig::new(TANK, path);
+        let n = &mut rig.node;
+        n.evap_mm_input = konst(-4.0);
+        n.pond_demand_input = konst(10.0);
+        n.run_flow_phase(&mut rig.dc, &mut rig.acc);
+        let v = n.volume;
+        let r = rig.idx.map(|i| rig.dc.get_current_value(i));
+        let (rain_vol, evap_vol, seep_vol, pond) = (r[2], r[3], r[4], r[5]);
+        let ctx = format!("{path:?}: v {v} rain_vol {rain_vol} evap_vol {evap_vol} seep_vol {seep_vol} pond {pond}");
+        assert!((pond - 4.0).abs() <= TOL, "the pond takes the 4 ML: {ctx}");
+        assert!((evap_vol + 4.0).abs() <= TOL, "the gain is in full: {ctx}");
+        assert!(v == 0.0 && rain_vol == 0.0 && seep_vol == 0.0, "nothing else moves: {ctx}");
+        // 0 = rain_vol - evap_vol - seep_vol - pond
+        assert!((rain_vol - evap_vol - seep_vol - pond - v).abs() <= TOL, "the node balance closes: {ctx}");
+    }
+}
+
+/// Negative seepage of 2 is a gain of 2, in full, as negative evaporation is.
+/// With the 1 held that is 3 available to an evaporation of 5, which takes the 3.
+#[test]
+fn r8_negative_seepage_is_a_gain_in_full() {
+    for path in BOTH {
+        assert_signed(signed_step(TANK, path, 1.0, 0.0, 5.0, -2.0, 0.0), [0.0, 0.0, 3.0, -2.0], "negative seep");
+    }
+}
+
 /// Random signed rates on T and TANK, on both solver paths. signed_step checks
 /// closure. Here: each flux has the sign of its rate and is no larger than its
 /// rate x area, a gain is in full, and losses fall short only where the storage
