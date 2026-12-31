@@ -33,6 +33,9 @@ mod test_order_accounts;
 mod test_account_committed;
 mod test_regulated_user_order_factor;
 mod test_storage_floor_blowup;
+// Storage: a dimensions table whose first row has area > 0
+mod test_storage_bed_area;
+mod test_storage_bed_area_fuzz;
 mod test_storage_spill_order_kink;
 mod test_storage_mol;
 #[allow(dead_code)] // helpers are used by #[test] fns only; silences the non-test lib pass
