@@ -90,6 +90,7 @@ repository has the complete record.
 
 Newest first.
 
+- [ADR-0038 — An empty storage has the area of its first row, and its losses take only the water available](0038-an-empty-storage-has-the-area-of-its-first-row.md)
 - [ADR-0037 — A run has one owner outside any window, and one id from launch](0037-a-run-has-one-owner-and-one-id.md)
 - [ADR-0036 — A function cannot read its caller's local variables](0036-a-function-cannot-read-its-callers-locals.md)
 - [ADR-0035 — A clean lint does not guarantee that the model runs](0035-a-clean-lint-does-not-guarantee-a-run.md)

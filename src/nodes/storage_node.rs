@@ -1207,6 +1207,57 @@ impl StorageNode {
         }
         self.dsflow = self.ds_flows.iter().sum();
     }
+
+    /// Lets pond demand that the stored water could not meet take this timestep's net
+    /// rain on the empty storage: rain less evaporation and seepage, on the empty storage area.
+    /// The empty storage area is the area in the first row of the dimensions table.
+    /// What it takes leaves the working volume before the solve, which then stands
+    /// below zero by that much and is made up by the rain. An empty storage area of 0 has no
+    /// rain to give. Inlined, and not marked cold: a storage that is empty often has
+    /// unmet pond demand on many of its timesteps (ADR-0004 §4).
+    #[inline]
+    fn divert_net_rain_on_empty_storage(&mut self, pond_demand: f64, net_rain_mm: f64) {
+        let net_rain_vol = net_rain_mm * self.dimensions.get_value(0, AREA);
+        if net_rain_vol > 0.0 {
+            let diversion = (pond_demand - self.pond_diversion).min(net_rain_vol);
+            self.pond_diversion += diversion;
+            self.volume -= diversion;
+        }
+    }
+
+    /// Limits the losses of a storage that ended the timestep empty to the water
+    /// available: `held`, the volume before the solve, plus the gains. Rain is a gain,
+    /// and evaporation and seepage are losses. A negative rate runs the other way, so
+    /// each flux counts by its direction (ADR-0038 §8). Gains stay in full. Each loss
+    /// was set to its rate x area, so scaling them alike shares the water in proportion
+    /// to their rates. The solvers have already cut the releases to what the losses
+    /// leave, so the node balance closes. Inlined, and not marked cold: a farm storage
+    /// is empty often, so this runs on many of its timesteps (ADR-0004 §4).
+    ///
+    /// The rule is ADR-0038 §3. Its placement here, after either solver, was measured
+    /// against other arrangements that passed the same tests (2026-12-31, speed suite,
+    /// medians of 100 to 150 interleaved runs):
+    ///   * Noting the shortfall inside each solver's floor branch, with the solvers
+    ///     taking `&mut self` and one more field on the node, ran 3% to 7% slower than
+    ///     main on tests 4, 10 and 11.
+    ///   * Deciding the dry-out before the solve, behind a flag set at initialise, ran
+    ///     within 1% of this placement where the empty storage area is zero. On a copy
+    ///     of test 4 with one above zero it ran 2.0% slower.
+    ///   * This limiter out of line and `#[cold]`, called whenever a timestep ended
+    ///     empty, cost about 1% on 7_fields. Inlined, and skipped where the area is
+    ///     zero, 7_fields runs at the speed of main.
+    #[inline]
+    fn limit_losses_to(&mut self, held: f64) {
+        let gains = self.rain_vol.max(0.0) - self.evap_vol.min(0.0) - self.seep_vol.min(0.0);
+        let losses = self.evap_vol.max(0.0) + self.seep_vol.max(0.0) - self.rain_vol.min(0.0);
+        let available = (held + gains).max(0.0);
+        if losses > available {
+            let share = available / losses;
+            if self.rain_vol < 0.0 { self.rain_vol *= share; }
+            if self.evap_vol > 0.0 { self.evap_vol *= share; }
+            if self.seep_vol > 0.0 { self.seep_vol *= share; }
+        }
+    }
 }
 
 impl Node for StorageNode {
@@ -1245,8 +1296,15 @@ impl Node for StorageNode {
             let message = format!("Error in node '{}'. Storage dimension table must begin with volume=0.", self.name);
             return Err(message);
         }
-        if self.dimensions.get_value(0, AREA) != 0_f64 {
-            let message = format!("Error in node '{}'. Storage dimension table must begin with area=0.", self.name);
+        // The empty storage area is the surface an empty storage presents to rain, evaporation
+        // and seepage. It may be 0. Each of them is multiplied by it, so it must be finite,
+        // and a negative area would turn rain into a loss (ADR-0034 §2).
+        let empty_storage_area = self.dimensions.get_value(0, AREA);
+        if !empty_storage_area.is_finite() || empty_storage_area < 0_f64 {
+            let message = format!(
+                "Error in node '{}'. Storage dimension table must begin with an area that is finite and not negative, but was {}.",
+                self.name, empty_storage_area
+            );
             return Err(message);
         }
         // Spill at the empty row would release water the storage doesn't
@@ -1578,8 +1636,7 @@ impl Node for StorageNode {
             // Add upstream inflows
             self.volume += self.usflow;
 
-            // Handle pond diversion first (highest priority)
-            // If we empty the storage, there is no rainfall accessible this timestep since AREA=0.
+            // Handle pond diversion first (highest priority): it takes the stored water
             self.pond_diversion = pond_demand.min(self.volume);
             self.volume -= self.pond_diversion;
             
@@ -1616,11 +1673,38 @@ impl Node for StorageNode {
                 self.ds_flows = ds_flows;
                 self.dsflow = self.ds_flows.iter().sum();
                 self.sid_adjustment_volume = solver_adjustment_volume;
+
+                // Climate volumes at the forced volume. They are not limited to the water
+                // available: the adjustment volume answers for it (see solve_forced_level).
+                self.rain_vol = rain_mm * area_km2;
+                self.evap_vol = evap_mm * area_km2;
+                self.seep_vol = seep_mm * area_km2;
             } else {
+                // Pond demand the stored water did not meet may also take this timestep's
+                // net rain on the empty storage. Only a solved timestep reaches this: a forced
+                // one is in the arm above (ADR-0038 §6).
+                if self.pond_diversion < pond_demand {
+                    self.divert_net_rain_on_empty_storage(pond_demand, net_rain_mm);
+                }
+
                 // Solve backward Euler
                 let (v_final, ds_flows, spill, row, solver_area_km2) = 
                     self.solve_backward_euler(self.volume, net_rain_mm, data_cache);
                 area_km2 = solver_area_km2;
+
+                // Climate volumes on the solved area, which is the empty storage area when the
+                // storage ends empty
+                self.rain_vol = rain_mm * area_km2;
+                self.evap_vol = evap_mm * area_km2;
+                self.seep_vol = seep_mm * area_km2;
+
+                // A storage that ends empty may not have had the water its losses ask for.
+                // The losses then take only the water available, shared by rate. Here
+                // self.volume is still the volume the solve began with. Where the
+                // empty storage area is zero there are no losses to limit, and the step skips this.
+                if v_final == 0.0 && area_km2 > 0.0 {
+                    self.limit_losses_to(self.volume);
+                }
                 
                 // Update warm-start cache for next timestep (expects upper bracket)
                 self.previous_istop = row + 1;
@@ -1633,10 +1717,6 @@ impl Node for StorageNode {
                 self.dsflow = self.ds_flows.iter().sum();
                 self.sid_adjustment_volume = 0.0;
             }
-            // Compute climate volumes using solved area
-            self.rain_vol = rain_mm * area_km2;
-            self.evap_vol = evap_mm * area_km2;
-            self.seep_vol = seep_mm * area_km2;
         }
 
         // A forced release through an outlet with no link has left the storage, and there is
@@ -1730,7 +1810,8 @@ impl Node for StorageNode {
     /// diversion takes precedence over other fluxes. This means we can rely on:
     ///      * being able to extract the full start-of-day storage volume (at least)
     ///      * plus inflow if we know it
-    ///      * plus rainfall in excess of seep and evap
+    ///      * plus rainfall in excess of seep and evap on the empty storage area (none
+    ///        where that area is 0)
     ///      * that a large demand will leave volume = 0 at the end of the day
     fn remove_dsflow(&mut self, outlet: u8) -> f64 {
         let idx = outlet as usize;

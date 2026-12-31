@@ -127,3 +127,15 @@ what the expression gave.
   +0.5%, 0.0% to +0.4% and −0.6% to +0.3%. Tests 4 and 10 ran none of the
   guarded code. The guards were removed on that measurement (Manifesto
   §2.4). A modeller who may have a negative demand writes `max(x, 0)`.
+- *2026-12-31* — The general rule, stated. A negative rate is not supported
+  unless the property's documentation says so. Kalix does not check for
+  one, because a check in the step is paid for by every model (Manifesto
+  §2.4, and the measurements in the entry above). A negative value in an
+  unsupported place may give a result that is plainly wrong, or stop the
+  run. Either is acceptable. The documented exceptions are the four inputs
+  of this ADR, a storage's `rain`, `evap` and `seep`
+  ([ADR-0038](0038-an-empty-storage-has-the-area-of-its-first-row.md) §8),
+  and a routing node's `evap`
+  ([Routing](../../../docs/routing.md#reach-losses-and-dead-storage)). An
+  exception is decided for one property at a time, and written on that
+  property's page.

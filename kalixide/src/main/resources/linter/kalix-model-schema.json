@@ -813,7 +813,7 @@
         "dimensions": {
           "type": "string",
           "list": true,
-          "description": "Storage dimensions: Level m, Volume ML, Area km2, Spill ML (no validation on value)"
+          "description": "Storage dimensions: Level m, Volume ML, Area km2, Spill ML; the first row is the empty storage, with volume 0, spill 0 and an empty storage area of 0 or more (no validation on value)"
         },
         "rain": {
           "type": "function_expression",
@@ -1004,7 +1004,7 @@
         "dimensions": {
           "type": "string",
           "list": true,
-          "description": "Reach dimensions: flow ML, dead storage volume ML, area km2 (optional header row); first row must be 0, 0, 0; dead storage volumes at zero flow and flows above zero strictly increasing, with the full dead storage volume repeated; requires evap"
+          "description": "Reach dimensions: flow ML, dead storage volume ML, area km2 (optional header row); first row has flow 0 and dead storage volume 0, with the area of the empty reach; dead storage volumes at zero flow and flows above zero strictly increasing, with the full dead storage volume repeated; requires evap"
         }
       }
     },
