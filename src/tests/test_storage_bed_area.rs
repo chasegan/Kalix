@@ -999,6 +999,17 @@ fn r4_a_pond_demand_met_from_storage_takes_no_rain() {
             Expect { v, area, rain_vol: 10.0 * area, pond: 4.0, ..Default::default() });
 }
 
+/// The 2 held meets part of the pond's 5, and the 3 still unmet is less than
+/// the 10 of rain on the first-row area, so the pond takes all 5. The solve
+/// then starts 3 below zero: v = -3 + 10 x (1 + v/1000), so v = 7/0.99.
+#[test]
+fn r4_a_pond_demand_partly_met_from_storage_takes_the_rest_from_the_rain() {
+    let v = 7.0 / 0.99;
+    let area = 1.0 + v / 1000.0;
+    check_t(2.0, Drive { rain: 10.0, pond: 5.0, ..Default::default() },
+            Expect { v, area, rain_vol: 10.0 * area, pond: 5.0, ..Default::default() });
+}
+
 /// STORED WATER IS THE POND'S FIRST. R4 keeps today's rule that the pond
 /// takes min(demand, volume after inflow) before anything else, so with 20
 /// held and a demand of 100 the pond takes all 20 and evaporation, which
