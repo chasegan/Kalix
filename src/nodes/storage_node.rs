@@ -1210,6 +1210,7 @@ impl StorageNode {
 
     /// Lets pond demand that the stored water could not meet take this timestep's net
     /// rain on the empty storage: rain less evaporation and seepage, on the empty storage area.
+    /// The empty storage area is the area in the first row of the dimensions table.
     /// What it takes leaves the working volume before the solve, which then stands
     /// below zero by that much and is made up by the rain. An empty storage area of 0 has no
     /// rain to give. Inlined, and not marked cold: a storage that is empty often has
@@ -1227,7 +1228,7 @@ impl StorageNode {
     /// Limits the losses of a storage that ended the timestep empty to the water
     /// available: `held`, the volume before the solve, plus the gains. Rain is a gain,
     /// and evaporation and seepage are losses. A negative rate runs the other way, so
-    /// each flux counts by its direction (ADR-0038 §9). Gains stay in full. Each loss
+    /// each flux counts by its direction (ADR-0038 §8). Gains stay in full. Each loss
     /// was set to its rate x area, so scaling them alike shares the water in proportion
     /// to their rates. The solvers have already cut the releases to what the losses
     /// leave, so the node balance closes. Inlined, and not marked cold: a farm storage
@@ -1699,8 +1700,8 @@ impl Node for StorageNode {
 
                 // A storage that ends empty may not have had the water its losses ask for.
                 // The losses then take only the water available, shared by rate. Here
-                // self.volume is still the volume the solve began with. An empty storage
-                // with no area has no losses to limit, and it skips this.
+                // self.volume is still the volume the solve began with. Where the
+                // empty storage area is zero there are no losses to limit, and the step skips this.
                 if v_final == 0.0 && area_km2 > 0.0 {
                     self.limit_losses_to(self.volume);
                 }
@@ -1809,8 +1810,8 @@ impl Node for StorageNode {
     /// diversion takes precedence over other fluxes. This means we can rely on:
     ///      * being able to extract the full start-of-day storage volume (at least)
     ///      * plus inflow if we know it
-    ///      * plus rainfall in excess of seep and evap on the empty storage, which is
-    ///        the dimensions table's empty storage area (none where that area is 0)
+    ///      * plus rainfall in excess of seep and evap on the empty storage area (none
+    ///        where that area is 0)
     ///      * that a large demand will leave volume = 0 at the end of the day
     fn remove_dsflow(&mut self, outlet: u8) -> f64 {
         let idx = outlet as usize;

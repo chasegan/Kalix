@@ -1,5 +1,5 @@
 // Storage with an empty storage area above zero: the closure fuzz, continuity
-// across the dry-out threshold, and the pin on tables with no empty storage area.
+// across the dry-out threshold, and the oracle fuzz on a table with an empty storage area of zero.
 // The rules, the rig and the oracle are in test_empty_storage_area.rs.
 //
 // The fuzz is deterministic: a hand-rolled LCG with fixed seeds, no
@@ -235,14 +235,14 @@ fn continuity_the_pond_take_is_continuous_as_demand_passes_the_net_rain() {
 }
 
 // ---------------------------------------------------------------------------
-// R7. Tables with no empty storage area
+// R7. A table with an empty storage area of zero
 // ---------------------------------------------------------------------------
 
 /// The oracle and every check in `Rig::step` also hold on the docs table as
 /// published (empty storage area 0), where the oracle's empty storage terms all vanish.
 /// This passes before the empty storage area work and must pass after it.
 #[test]
-fn r7_fuzz_closure_and_the_oracle_hold_with_no_empty_storage_area() {
+fn r7_fuzz_closure_and_the_oracle_hold_with_an_empty_storage_area_of_zero() {
     let mut rng = Lcg(0xD0C5);
     for case in 0..4000 {
         let ds_2 = case % 2 == 0;

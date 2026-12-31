@@ -1,12 +1,14 @@
-// Storage: a dimensions table whose first row has area > 0 (a "empty storage area").
+// Storage: the empty storage area, which is the area in the first row of the
+// dimensions table, and what a storage does when that area is above zero.
 //
 // Until this work the first row had to be (level, 0, 0, 0), so an empty
 // storage had no surface and could never fill by rain alone. These tests pin
-// the behaviour agreed for an empty storage area above zero, written A0. Units: mm x km2 = ML.
+// the behaviour agreed for an empty storage area above zero. Units: mm x km2 = ML.
 //
-//   R1  Load: A0 may be > 0; it must be finite and not negative.
+//   R1  Load: the empty storage area may be above zero; it must be finite and
+//       not negative.
 //   R2  Solved timestep: rain is credited in full on area(v_end), with
-//       area(0) = A0. Evaporation and seepage are evap x area and seep x area,
+//       area(0) the empty storage area. Evaporation and seepage are evap x area and seep x area,
 //       except when the storage ends the step empty without the water to cover
 //       them: then together they equal the water actually lost, shared in
 //       proportion to their rates. The node balance closes on every step.
@@ -15,9 +17,10 @@
 //   R5  Forced level is unchanged: fluxes at the forced volume, not limited.
 //   R6  `exists` = 0 is unchanged; a storage that comes back empty fills by rain.
 //   R7  Nothing changes for a table whose empty storage area is 0.
+//   R8  A negative rate runs the other way (ADR-0038 §8).
 //
 // Every expected number is derived in the comment beside it. None is copied
-// from the engine. The fuzz, continuity and golden tests are in
+// from the engine. The fuzz and continuity tests are in
 // test_empty_storage_area_fuzz.rs, which reuses the rig and the oracle below.
 //
 // Private node state (area, rain_vol, evap_vol, seep_vol, pond_diversion,
@@ -352,14 +355,14 @@ fn check_t(v0: f64, d: Drive, e: Expect) {
 // ---------------------------------------------------------------------------
 
 pub(crate) fn oracle(rows: Rows, v_start: f64, d: &Drive) -> Expect {
-    let a0 = rows[0][2];
+    let empty_area = rows[0][2];
     let net = d.rain - d.evap - d.seep;
     let demand: f64 = d.dues.iter().sum();
 
     // Inflow, then the pond: stored water first, then net rain on the empty storage (R4).
     let w0 = v_start + d.usflow;
     let from_store = d.pond.min(w0);
-    let from_rain = (d.pond - from_store).min((net * a0).max(0.0));
+    let from_rain = (d.pond - from_store).min((net * empty_area).max(0.0));
     let w = w0 - from_store - from_rain;
     let pond = from_store + from_rain;
 
@@ -370,8 +373,8 @@ pub(crate) fn oracle(rows: Rows, v_start: f64, d: &Drive) -> Expect {
         // The demands exceed the water there is: the storage ends empty.
         // Evaporation and seepage come first, limited to the water available
         // and shared by rate; the releases then take what is left, in order.
-        let available = w + d.rain * a0;
-        let loss = ((d.evap + d.seep) * a0).min(available.max(0.0));
+        let available = w + d.rain * empty_area;
+        let loss = ((d.evap + d.seep) * empty_area).min(available.max(0.0));
         let share = |rate: f64| if loss > 0.0 { loss * rate / (d.evap + d.seep) } else { 0.0 };
         let mut left = available - loss;
         let mut ds = [0.0; 4];
@@ -381,8 +384,8 @@ pub(crate) fn oracle(rows: Rows, v_start: f64, d: &Drive) -> Expect {
         }
         return Expect {
             v: 0.0,
-            area: a0,
-            rain_vol: d.rain * a0,
+            area: empty_area,
+            rain_vol: d.rain * empty_area,
             evap_vol: share(d.evap),
             seep_vol: share(d.seep),
             pond,
@@ -432,46 +435,46 @@ fn assert_area_error(result: Result<(), String>) {
 }
 
 #[test]
-fn r1_a_first_row_area_above_zero_loads() {
+fn r1_an_empty_storage_area_above_zero_loads() {
     assert_eq!(init_error([80.0, 0.0, 1.0, 0.0]), Ok(()));
     assert_eq!(init_error([80.0, 0.0, 1e-6, 0.0]), Ok(()));
 }
 
 #[test]
-fn r1_a_first_row_area_of_zero_still_loads() {
+fn r1_an_empty_storage_area_of_zero_still_loads() {
     assert_eq!(init_error([80.0, 0.0, 0.0, 0.0]), Ok(()));
 }
 
 #[test]
-fn r1_a_negative_first_row_area_is_rejected() {
+fn r1_a_negative_empty_storage_area_is_rejected() {
     assert_area_error(init_error([80.0, 0.0, -0.5, 0.0]));
     assert_area_error(init_error([80.0, 0.0, -1e-12, 0.0]));
 }
 
 #[test]
-fn r1_a_nan_first_row_area_is_rejected() {
+fn r1_a_nan_empty_storage_area_is_rejected() {
     assert_area_error(init_error([80.0, 0.0, f64::NAN, 0.0]));
 }
 
 #[test]
-fn r1_an_infinite_first_row_area_is_rejected() {
+fn r1_an_infinite_empty_storage_area_is_rejected() {
     assert_area_error(init_error([80.0, 0.0, f64::INFINITY, 0.0]));
     assert_area_error(init_error([80.0, 0.0, f64::NEG_INFINITY, 0.0]));
 }
 
 #[test]
-fn r1_a_empty_storage_area_does_not_excuse_a_first_row_volume_above_zero() {
+fn r1_an_empty_storage_area_does_not_excuse_a_first_row_volume_above_zero() {
     let message = init_error([80.0, 5.0, 1.0, 0.0]).expect_err("volume must begin at 0");
     assert!(message.contains(NAME) && message.contains("volume"), "{message}");
 }
 
 #[test]
-fn r1_a_empty_storage_area_does_not_excuse_a_first_row_spill_above_zero() {
+fn r1_an_empty_storage_area_does_not_excuse_a_first_row_spill_above_zero() {
     let message = init_error([80.0, 0.0, 1.0, 3.0]).expect_err("spill must begin at 0");
     assert!(message.contains(NAME) && message.contains("spill"), "{message}");
 }
 
-fn model_ini_with_area(first_row_area: &str) -> String {
+fn model_ini_with_area(empty_storage_area: &str) -> String {
     format!(
         r#"
 [kalix]
@@ -483,7 +486,7 @@ type = storage
 loc = 0, 0
 rain = 10
 dimensions = Level [m], Volume [ML], Area [km2], Spill [ML],
-             80.0,      0,           {first_row_area}, 0,
+             80.0,      0,           {empty_storage_area}, 0,
              90.0,      1000,        2,          0,
              90.1,      1010,        2,          1e8,
              90.2,      1020,        2,          1e8
@@ -505,7 +508,7 @@ node.dam.ds_1
 /// The whole route a modeller takes: model file, configure, run.
 /// Each day v = (v_prev + 10) / 0.99, from v = v_prev + 10 x (1 + v/1000).
 #[test]
-fn r1_a_model_file_with_a_empty_storage_area_runs_and_fills_by_rain() {
+fn r1_a_model_file_with_an_empty_storage_area_runs_and_fills_by_rain() {
     let mut model = IniModelIO::read_model_string(&model_ini_with_area("1")).expect("model should load");
     model.configure().expect("model should configure");
     model.run().expect("model should run");
@@ -542,7 +545,7 @@ fn r1_a_model_file_with_a_negative_empty_storage_area_does_not_run() {
 
 // ===========================================================================
 // R2. Solved timestep. Each case runs on both solver paths (R3).
-// Table T: A0 = 1 km2, area(v) = 1 + v/1000.
+// Table T: empty storage area 1 km2, area(v) = 1 + v/1000.
 // ===========================================================================
 
 /// v = 10 x (1 + v/1000), so v = 10/0.99. All of it is rain.
@@ -1128,7 +1131,7 @@ fn r6_a_storage_that_comes_back_into_existence_empty_fills_by_rain() {
 /// The docs example table: an empty storage has no surface, so rain on it is
 /// nothing and it stays empty, step after step.
 #[test]
-fn r7_an_empty_storage_with_no_empty_storage_area_stays_empty_in_the_rain() {
+fn r7_an_empty_storage_with_an_empty_storage_area_of_zero_stays_empty_in_the_rain() {
     for path in BOTH {
         let mut rig = Rig::new(DOCS, path);
         for step in 1..=3 {
@@ -1138,10 +1141,10 @@ fn r7_an_empty_storage_with_no_empty_storage_area_stays_empty_in_the_rain() {
     }
 }
 
-/// With no empty storage area there is no rain on the empty storage for the pond or for an
+/// With an empty storage area of zero there is no rain on the empty storage for the pond or for an
 /// order to take.
 #[test]
-fn r7_the_pond_and_orders_get_no_rain_with_no_empty_storage_area() {
+fn r7_the_pond_and_orders_get_no_rain_with_an_empty_storage_area_of_zero() {
     for path in BOTH {
         let o = Rig::new(DOCS, path)
             .step(Drive { rain: 10.0, pond: 100.0, dues: ds1(25.0), ..Default::default() });
@@ -1149,11 +1152,11 @@ fn r7_the_pond_and_orders_get_no_rain_with_no_empty_storage_area() {
     }
 }
 
-/// With no empty storage area a storage cannot be emptied by evaporation in one step:
+/// With an empty storage area of zero a storage cannot be emptied by evaporation in one step:
 /// area(v) = v/500, so v = 2 - 5 x v/500 and v = 2/1.01. Evaporation is in
 /// full on that area, as it always was.
 #[test]
-fn r7_evaporation_with_no_empty_storage_area_is_in_full_on_the_solved_area() {
+fn r7_evaporation_with_an_empty_storage_area_of_zero_is_in_full_on_the_solved_area() {
     let v = 2.0 / 1.01;
     let area = v / 500.0;
     for path in BOTH {
@@ -1162,10 +1165,10 @@ fn r7_evaporation_with_no_empty_storage_area_is_in_full_on_the_solved_area() {
     }
 }
 
-/// An order that empties a storage with no empty storage area leaves no surface, so
+/// An order that empties a storage with an empty storage area of zero leaves no surface, so
 /// there is no rain and no evaporation: the order gets the 20 held.
 #[test]
-fn r7_a_storage_with_no_empty_storage_area_drained_by_an_order_has_no_climate_volumes() {
+fn r7_a_storage_with_an_empty_storage_area_of_zero_drained_by_an_order_has_no_climate_volumes() {
     for path in BOTH {
         let o = Rig::holding(DOCS, path, 20.0)
             .step(Drive { rain: 10.0, evap: 5.0, dues: ds1(100.0), ..Default::default() });
@@ -1317,7 +1320,7 @@ fn scenario_wet_and_dry_spells_below_a_mol() {
 
 
 // ---------------------------------------------------------------------------
-// R8. A negative rate runs the other way (ADR-0038 §9). Negative rain takes
+// R8. A negative rate runs the other way (ADR-0038 §8). Negative rain takes
 // water, and negative evaporation or seepage adds it. At the empty storage
 // each flux counts by its direction: gains are in full, and whatever runs as
 // a loss shares the water available in proportion to its rate.
