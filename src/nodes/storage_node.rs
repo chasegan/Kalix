@@ -1224,12 +1224,14 @@ impl StorageNode {
         }
     }
 
-    /// Limits evaporation and seepage to `available`, the water a storage that ended
-    /// the timestep empty had to lose: what it held before the solve, plus the rain.
-    /// Each loss was set to its rate x area, so scaling both alike shares the water in
-    /// proportion to their rates. The solvers have already cut the releases to what the
-    /// losses leave, so the node balance closes. Inlined, and not marked cold: a farm
-    /// storage is empty often, so this runs on many of its timesteps (ADR-0004 §3.4).
+    /// Limits the losses of a storage that ended the timestep empty to the water
+    /// available: `held`, the volume before the solve, plus the gains. Rain is a gain,
+    /// and evaporation and seepage are losses. A negative rate runs the other way, so
+    /// each flux counts by its direction (ADR-0038 §9). Gains stay in full. Each loss
+    /// was set to its rate x area, so scaling them alike shares the water in proportion
+    /// to their rates. The solvers have already cut the releases to what the losses
+    /// leave, so the node balance closes. Inlined, and not marked cold: a farm storage
+    /// is empty often, so this runs on many of its timesteps (ADR-0004 §3.4).
     ///
     /// The rule is ADR-0038 §3. Its placement here, after either solver, was measured
     /// against two others that passed the same tests (2026-12-31, speed suite, medians
@@ -1244,13 +1246,15 @@ impl StorageNode {
     ///     empty, cost about 1% on 7_fields. Inlined, and skipped where the area is
     ///     zero, 7_fields runs at the speed of main.
     #[inline]
-    fn limit_losses_to(&mut self, available: f64) {
-        let available = available.max(0.0);
-        let losses = self.evap_vol + self.seep_vol;
+    fn limit_losses_to(&mut self, held: f64) {
+        let gains = self.rain_vol.max(0.0) - self.evap_vol.min(0.0) - self.seep_vol.min(0.0);
+        let losses = self.evap_vol.max(0.0) + self.seep_vol.max(0.0) - self.rain_vol.min(0.0);
+        let available = (held + gains).max(0.0);
         if losses > available {
             let share = available / losses;
-            self.evap_vol *= share;
-            self.seep_vol *= share;
+            if self.rain_vol < 0.0 { self.rain_vol *= share; }
+            if self.evap_vol > 0.0 { self.evap_vol *= share; }
+            if self.seep_vol > 0.0 { self.seep_vol *= share; }
         }
     }
 }
@@ -1698,7 +1702,7 @@ impl Node for StorageNode {
                 // self.volume is still the volume the solve began with. An empty storage
                 // with no area has no losses to limit, and it skips this.
                 if v_final == 0.0 && area_km2 > 0.0 {
-                    self.limit_losses_to(self.volume + self.rain_vol);
+                    self.limit_losses_to(self.volume);
                 }
                 
                 // Update warm-start cache for next timestep (expects upper bracket)

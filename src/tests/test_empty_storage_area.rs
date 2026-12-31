@@ -1327,3 +1327,156 @@ fn scenario_wet_and_dry_spells_below_a_mol() {
         assert_out(&o, &e, &format!("day {day}"));
     }
 }
+
+
+// ---------------------------------------------------------------------------
+// R8. A negative rate runs the other way (ADR-0038 §9). Negative rain takes
+// water, and negative evaporation or seepage adds it. At the empty storage
+// each flux counts by its direction: gains are in full, and whatever runs as
+// a loss shares the water available in proportion to its rate.
+//
+// Rig::step asserts that rain is a gain and that losses are not negative, so
+// these tests drive the node themselves. All use TANK, whose area is 1 km2 at
+// every volume, so each mm is 1 ML.
+// ---------------------------------------------------------------------------
+
+/// One step with signed rates. Returns (end volume, rain_vol, evap_vol,
+/// seep_vol, area, ds_1), having checked that the node balance closes and
+/// that nothing is negative that cannot be.
+fn signed_step(rows: Rows, path: Path, held: f64, rain: f64, evap: f64, seep: f64, due: f64) -> [f64; 6] {
+    let mut rig = Rig::holding(rows, path, held);
+    let n = &mut rig.node;
+    n.rain_mm_input = konst(rain);
+    n.evap_mm_input = konst(evap);
+    n.seep_mm_input = konst(seep);
+    n.ds_orders_due = [due, 0.0, 0.0, 0.0];
+    n.run_flow_phase(&mut rig.dc, &mut rig.acc);
+    let ds_1 = n.remove_dsflow(0);
+    let v = n.volume;
+    let r = rig.idx.map(|i| rig.dc.get_current_value(i));
+    let (area, rain_vol, evap_vol, seep_vol) = (r[1], r[2], r[3], r[4]);
+    let ctx = format!("{path:?} held {held} rain {rain} evap {evap} seep {seep} due {due}: v {v} rain_vol {rain_vol} evap_vol {evap_vol} seep_vol {seep_vol} ds_1 {ds_1}");
+    for x in [v, area, rain_vol, evap_vol, seep_vol, ds_1] {
+        assert!(x.is_finite(), "every result must be finite: {ctx}");
+    }
+    assert!(v >= 0.0 && ds_1 >= 0.0, "volume and flow must not be negative: {ctx}");
+    let residual = (v - held) - (rain_vol - evap_vol - seep_vol - ds_1);
+    assert!(residual.abs() <= TOL, "the node balance must close, residual {residual:e}: {ctx}");
+    [v, rain_vol, evap_vol, seep_vol, area, ds_1]
+}
+
+fn assert_signed(got: [f64; 6], want: [f64; 4], ctx: &str) {
+    for (g, w) in got.iter().zip(want.iter()) {
+        assert!((g - w).abs() <= TOL, "{ctx}: got {got:?}, want (v, rain_vol, evap_vol, seep_vol) = {want:?}");
+    }
+}
+
+/// Negative rain of 5 asks for 5 ML and the tank holds 2. It takes the 2.
+#[test]
+fn r8_negative_rain_takes_only_the_water_held() {
+    for path in BOTH {
+        assert_signed(signed_step(TANK, path, 2.0, -5.0, 0.0, 0.0, 0.0), [0.0, -2.0, 0.0, 0.0], "negative rain");
+    }
+}
+
+/// Negative rain of 5 and evaporation of 3 are both losses: 8 asked of the 6
+/// held, so each gets 6/8 of its rate. Rain -3.75, evaporation 2.25.
+#[test]
+fn r8_negative_rain_shares_a_shortfall_with_evaporation_by_rate() {
+    for path in BOTH {
+        assert_signed(signed_step(TANK, path, 6.0, -5.0, 3.0, 0.0, 0.0), [0.0, -3.75, 2.25, 0.0], "rain and evap as losses");
+    }
+}
+
+/// An empty tank has nothing for negative rain or evaporation to take.
+#[test]
+fn r8_losses_of_either_sign_take_nothing_from_an_empty_storage() {
+    for path in BOTH {
+        assert_signed(signed_step(TANK, path, 0.0, -5.0, 3.0, 0.0, 0.0), [0.0, 0.0, 0.0, 0.0], "empty");
+    }
+}
+
+/// Negative evaporation of 2 is a gain of 2, in full. With the 1 held that is
+/// 3 available to a seepage of 5, which takes the 3.
+#[test]
+fn r8_negative_evaporation_is_a_gain_in_full() {
+    for path in BOTH {
+        assert_signed(signed_step(TANK, path, 1.0, 0.0, -2.0, 5.0, 0.0), [0.0, 0.0, -2.0, 3.0], "negative evap");
+    }
+}
+
+/// Rain of 3 and negative evaporation of 2 give 5 to an empty tank, and a
+/// seepage of 8 takes the 5.
+#[test]
+fn r8_rain_and_negative_evaporation_together_feed_the_seepage() {
+    for path in BOTH {
+        assert_signed(signed_step(TANK, path, 0.0, 3.0, -2.0, 8.0, 0.0), [0.0, 3.0, -2.0, 5.0], "two gains");
+    }
+}
+
+/// Away from the empty storage nothing is limited: 1 held, rain -1, evaporation
+/// -4 and seepage 2 change the volume by -1 + 4 - 2 = +1, to 2.
+#[test]
+fn r8_signed_rates_are_in_full_where_the_storage_holds_water() {
+    for path in BOTH {
+        assert_signed(signed_step(TANK, path, 1.0, -1.0, -4.0, 2.0, 0.0), [2.0, -1.0, -4.0, 2.0], "interior");
+    }
+}
+
+/// A release gets what the losses leave, whatever their signs: 10 held, negative
+/// rain of 4 and evaporation of 3 take 7, and an order of 100 gets the 3 left.
+#[test]
+fn r8_a_release_gets_what_signed_losses_leave() {
+    for path in BOTH {
+        let got = signed_step(TANK, path, 10.0, -4.0, 3.0, 0.0, 100.0);
+        assert_signed(got, [0.0, -4.0, 3.0, 0.0], "losses then release");
+        assert!((got[5] - 3.0).abs() <= TOL, "ds_1 should be 3, got {}", got[5]);
+    }
+}
+
+/// Random signed rates on T and TANK, on both solver paths. signed_step checks
+/// closure. Here: each flux has the sign of its rate and is no larger than its
+/// rate x area, a gain is in full, and losses fall short only where the storage
+/// ends empty, in proportion to their rates.
+#[test]
+fn r8_fuzz_signed_rates_close_and_limit_only_losses() {
+    let mut state: u64 = 0x2545_F491_4F6C_DD1D;
+    let mut next = || {
+        state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        ((state >> 11) as f64) / ((1u64 << 53) as f64)
+    };
+    for rows in [T, TANK] {
+        for path in BOTH {
+            for _ in 0..4000 {
+                let held = if next() < 0.3 { 0.0 } else { 20.0 * next() };
+                let rate = |u: f64, z: f64| if z < 0.25 { 0.0 } else { 20.0 * u - 10.0 };
+                let (rain, evap, seep) = (rate(next(), next()), rate(next(), next()), rate(next(), next()));
+                let due = if next() < 0.3 { 15.0 * next() } else { 0.0 };
+                let [v, rain_vol, evap_vol, seep_vol, area, _] = signed_step(rows, path, held, rain, evap, seep, due);
+                let ctx = format!("{path:?} held {held} rain {rain} evap {evap} seep {seep} due {due}");
+                // (flux, rate, true where a positive rate is a gain)
+                let fluxes = [(rain_vol, rain, true), (evap_vol, evap, false), (seep_vol, seep, false)];
+                let mut short = [0.0; 3];
+                for (k, (flux, rate, gain_when_positive)) in fluxes.into_iter().enumerate() {
+                    let full = rate * area;
+                    assert!(flux * full >= 0.0 && flux.abs() <= full.abs() + 1e-12, "sign and size: {ctx}");
+                    let is_gain = (rate > 0.0) == gain_when_positive;
+                    if is_gain {
+                        assert!((flux - full).abs() <= 1e-12, "a gain is in full: {ctx}");
+                    } else if full != 0.0 {
+                        short[k] = 1.0 - flux / full;
+                    }
+                }
+                let limited: Vec<f64> = fluxes.iter().zip(short.iter())
+                    .filter(|((_, rate, gain_when_positive), _)| *rate != 0.0 && ((*rate > 0.0) != *gain_when_positive))
+                    .map(|(_, s)| *s).collect();
+                if limited.iter().any(|s| *s > 1e-9) {
+                    assert!(v == 0.0, "losses fall short only where the storage ends empty: {ctx}");
+                    for s in &limited {
+                        assert!((s - limited[0]).abs() <= 1e-9, "losses share in proportion to their rates: {ctx}");
+                    }
+                }
+            }
+        }
+    }
+}
