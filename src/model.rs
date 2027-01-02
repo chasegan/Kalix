@@ -1664,56 +1664,19 @@ impl Model {
         Ok(len)
     }
 
-    /// Read again, from its file, every input that comes from one.
-    ///
-    /// A loaded model holds its data and does not watch the disk: a file
-    /// changed after the model was read has no effect until this is called,
-    /// or the model is read again. Data supplied in memory, and an alias
-    /// declared with no data, are left as they are. If a file cannot be read
-    /// the model's inputs are unchanged.
-    pub fn reload_input_files(&mut self) -> Result<(), KalixIoError> {
-        let mut reloaded = Vec::with_capacity(self.input_sources.len());
-        for source in &self.input_sources {
-            reloaded.push(match source {
-                TimeseriesInputDefinition::FileDefinition { origin: SourceOrigin::File { path, alias }, .. } => {
-                    TimeseriesInputDefinition::FileDefinition {
-                        origin: source.origin(),
-                        columns: self.read_input_file(path, alias.as_deref())?,
-                    }
-                }
-                other => other.clone(),
-            });
-        }
-        self.input_sources = reloaded;
-        // The data cache still holds the old values until the model is configured again.
-        self.configured = false;
-        Ok(())
-    }
-
-    /// Add the input that one `[data]` line declares.
-    ///
-    /// `kept` holds inputs already in memory, from the model this one is
-    /// being rebuilt from. An input there with the same origin, which is to
-    /// say the same `[data]` line, is taken as it is: a file is not read
-    /// again, and data supplied in memory stays. Otherwise a file is read,
-    /// and a bare alias is declared with no data. `kept` is empty when a
-    /// model is read for the first time.
-    pub fn add_input_source(
-        &mut self,
-        origin: SourceOrigin,
-        kept: &[TimeseriesInputDefinition],
-    ) -> Result<(), KalixIoError> {
-        if let Some(source) = kept.iter().find(|source| source.origin() == origin) {
-            self.input_sources.push(source.clone());
-            return Ok(());
-        }
-        match origin {
-            SourceOrigin::Alias(alias) => self.declare_alias(&alias),
-            SourceOrigin::File { path, alias } => {
-                self.load_input_data(&path, alias.as_deref())?;
+    /// Every input of this model, with each one that comes from a file read
+    /// again from that file. Data supplied in memory, and an alias declared
+    /// with no data, come back as they are. The model is not changed.
+    pub(crate) fn reread_input_files(&self) -> Result<Vec<TimeseriesInputDefinition>, KalixIoError> {
+        self.input_sources.iter().map(|source| match source {
+            TimeseriesInputDefinition::FileDefinition { origin: SourceOrigin::File { path, alias }, .. } => {
+                Ok(TimeseriesInputDefinition::FileDefinition {
+                    origin: source.origin(),
+                    columns: self.read_input_file(path, alias.as_deref())?,
+                })
             }
-        }
-        Ok(())
+            other => Ok(other.clone()),
+        }).collect()
     }
 
     /// Check execution order.

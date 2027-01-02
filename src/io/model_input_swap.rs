@@ -3,10 +3,11 @@
 //! (the INI DOM).
 
 use crate::io::error::KalixIoError;
+use crate::io::ini_model_io::IniModelIO;
 use crate::misc::misc_functions::sanitize_name;
 use crate::model::Model;
 use crate::timeseries::Timeseries;
-use crate::timeseries_input::{SourceOrigin, TimeseriesInput, TimeseriesInputDefinition};
+use crate::timeseries_input::{TimeseriesInput, TimeseriesInputDefinition};
 
 /// One named column of in-memory data, sharing the `start_timestamp`/`step_size`
 /// passed alongside it. The Python layer is responsible for pulling this out of
@@ -32,12 +33,17 @@ pub enum SetInputError {
 ///
 /// Every input that comes from a file is read from its file. Data supplied
 /// with `set_input()` stays, since it did not come from a file. The model is
-/// then checked as a patch checks it, so a file that no longer has a series
-/// the model refers to is refused. `model` itself is never changed: a caller
+/// then rebuilt from its text with those inputs, as a patch that changed
+/// nothing would rebuild it, and checked the same way. So the new model holds
+/// no results from an earlier run, and a file that no longer has a series the
+/// model refers to is refused. `model` itself is never changed: a caller
 /// swaps the new model in on success.
 pub fn reload_data(model: &Model) -> Result<Model, KalixIoError> {
-    let mut reloaded = model.clone_for_new_model();
-    reloaded.reload_input_files()?;
+    let text = model.ini_document.as_ref()
+        .ok_or_else(|| KalixIoError::Validate("There is no model to reload data for - load one first.".to_string()))?
+        .to_string();
+    let inputs = model.reread_input_files()?;
+    let mut reloaded = IniModelIO::rebuild_model(model, &text, &inputs)?;
     reloaded.validate_model_structure().map_err(KalixIoError::Validate)?;
     Ok(reloaded)
 }
@@ -74,11 +80,7 @@ pub fn set_input(
     // Preserve how this source re-declares itself in the INI so a save/
     // to_string() round trip keeps naming the file or bare alias it stands in
     // for, exactly as it did before the data was supplied.
-    let origin = match &model.input_sources[source_idx] {
-        TimeseriesInputDefinition::Declaration { alias } => SourceOrigin::Alias(alias.clone()),
-        TimeseriesInputDefinition::FileDefinition { origin, .. } => origin.clone(),
-        TimeseriesInputDefinition::InMemoryDefinition { origin, .. } => origin.clone(),
-    };
+    let origin = model.input_sources[source_idx].origin();
 
     let ts_columns = columns
         .into_iter()

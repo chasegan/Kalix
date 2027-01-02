@@ -86,24 +86,26 @@ impl IniModelIO {
     /// * `Err(String)` - Error message describing parsing failure, validation error, or
     ///   unsupported format version.
     pub fn read_model_string_with_working_directory(ini_string: &str, working_directory: Option<std::path::PathBuf>) -> Result<Model, KalixIoError> {
-        Self::read_model_string_keeping_inputs(ini_string, working_directory, &[])
+        let ini_doc = IniDocument::parse(ini_string).map_err(KalixIoError::Parse)?;
+        Self::ini_doc_to_model_with_working_directory(ini_doc, working_directory)
     }
 
-    /// Parses a model from a string, as
-    /// [`read_model_string_with_working_directory`](Self::read_model_string_with_working_directory)
-    /// does, for a model that is being rebuilt from one already loaded.
+    /// Rebuilds a loaded model from new text.
     ///
-    /// `kept_inputs` are the loaded model's inputs. An input whose `[data]`
-    /// line is the same in `ini_string` is taken from them as it is: its file
-    /// is not read again, and data supplied in memory stays. An input whose
-    /// line is new or changed is read from its file.
-    pub fn read_model_string_keeping_inputs(
+    /// The text is parsed in full and a new model is built from it, in
+    /// `previous`'s working directory. `inputs` are the inputs the new model
+    /// may take in place of reading their files: an input whose `[data]` line
+    /// is the same in `ini_string` is taken from them as it is, and one whose
+    /// line is new or changed is read from its file (ADR-0040). A patch
+    /// passes `previous`'s own inputs. `reload_data` passes them with the
+    /// files read again.
+    pub(crate) fn rebuild_model(
+        previous: &Model,
         ini_string: &str,
-        working_directory: Option<std::path::PathBuf>,
-        kept_inputs: &[TimeseriesInputDefinition],
+        inputs: &[TimeseriesInputDefinition],
     ) -> Result<Model, KalixIoError> {
         let ini_doc = IniDocument::parse(ini_string).map_err(KalixIoError::Parse)?;
-        Self::ini_doc_to_model_keeping_inputs(ini_doc, working_directory, kept_inputs)
+        Self::ini_doc_to_model_keeping_inputs(ini_doc, Some(previous.working_directory.clone()), inputs)
     }
 
     /// Converts an ini document to a hydrological model.
@@ -143,7 +145,7 @@ impl IniModelIO {
 
     /// Converts an ini document to a model, taking the inputs in
     /// `kept_inputs` in place of reading their files. See
-    /// [`read_model_string_keeping_inputs`](Self::read_model_string_keeping_inputs).
+    /// [`rebuild_model`](Self::rebuild_model).
     fn ini_doc_to_model_keeping_inputs(
         ini_doc: IniDocument,
         working_directory: Option<std::path::PathBuf>,

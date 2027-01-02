@@ -48,11 +48,7 @@ fn apply_patch<F: FnOnce(&mut IniDocument, IniDocument) -> Result<(), PatchError
 
     mutate(&mut model_ini_doc, patch_ini)?;
 
-    let mut patched_model = IniModelIO::read_model_string_keeping_inputs(
-        &model_ini_doc.to_string(),
-        Some(model.working_directory.clone()),
-        &model.input_sources,
-    )?;
+    let mut patched_model = IniModelIO::rebuild_model(model, &model_ini_doc.to_string(), &model.input_sources)?;
 
     // Reject poorly configured models
     patched_model

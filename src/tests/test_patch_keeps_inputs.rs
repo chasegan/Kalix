@@ -215,3 +215,33 @@ fn reload_data_is_refused_when_a_file_is_gone_or_has_lost_a_series() {
     assert!(reload_data(&model).is_err());
     assert_eq!(held(&model), [Some(1.0)]);
 }
+
+/// A reloaded model is rebuilt, so it holds nothing from an earlier run. The
+/// file here becomes shorter, and the model has no end date of its own.
+#[test]
+fn reload_data_after_a_run_holds_no_results_from_that_run() {
+    let files = Files::new("reload_after_a_run");
+    let text = "[kalix]\n\n[data]\n./rain.csv\n\n[node.n0]\ntype = inflow\nloc = 0, 0\n\
+                inflow = data.rain_csv.by_name.flow\n\n[outputs]\nnode.n0.dsflow\n";
+    let mut model = IniModelIO::read_model_string_with_working_directory(text, Some(files.0.clone())).unwrap();
+    model.configure().unwrap();
+    model.run().unwrap();
+    let recorded = |model: &Model| {
+        let idx = model.data_cache.get_existing_series_idx("node.n0.dsflow").unwrap();
+        model.data_cache.series(idx).values.clone()
+    };
+    assert_eq!(recorded(&model), [1.0; 5]);
+
+    // Three days now, where there were five.
+    std::fs::write(files.0.join("rain.csv"), "Date,flow\n2000-01-01,2\n2000-01-02,2\n2000-01-03,2\n").unwrap();
+    let mut reloaded = reload_data(&model).unwrap();
+    assert!(!reloaded.configured);
+    reloaded.configure().unwrap();
+    reloaded.run().unwrap();
+    assert_eq!(recorded(&reloaded), [2.0; 3]);
+}
+
+#[test]
+fn reload_data_is_refused_for_a_model_with_no_text() {
+    assert!(reload_data(&Model::new()).is_err());
+}

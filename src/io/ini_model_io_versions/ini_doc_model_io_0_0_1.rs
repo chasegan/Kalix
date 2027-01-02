@@ -62,6 +62,33 @@ pub(crate) const NODE_STATIC_F64_PROPERTIES: &[(&str, &str)] = &[
     ("field", "efficiency"),
 ];
 
+/// Add to `model` the input that one `[data]` line declares.
+///
+/// This is the one place that decides whether an input is kept or read
+/// (ADR-0040). `kept` holds the inputs of the model this one is being rebuilt
+/// from. An input there with the same origin, which is to say the same
+/// `[data]` line, is taken as it is: a file is not read again, and data
+/// supplied in memory stays. Otherwise a file is read, and a bare alias is
+/// declared with no data. `kept` is empty when a model is read for the first
+/// time.
+fn add_input(
+    model: &mut Model,
+    origin: SourceOrigin,
+    kept: &[TimeseriesInputDefinition],
+) -> Result<(), KalixIoError> {
+    if let Some(source) = kept.iter().find(|source| source.origin() == origin) {
+        model.input_sources.push(source.clone());
+        return Ok(());
+    }
+    match origin {
+        SourceOrigin::Alias(alias) => model.declare_alias(&alias),
+        SourceOrigin::File { path, alias } => {
+            model.load_input_data(&path, alias.as_deref())?;
+        }
+    }
+    Ok(())
+}
+
 /// Converts INI-doc to Model struct.
 /// Returns Model on success, error message on failure.
 ///
@@ -70,8 +97,8 @@ pub(crate) const NODE_STATIC_F64_PROPERTIES: &[(&str, &str)] = &[
 /// * `working_directory` - Optional working directory for resolving relative paths.
 ///   If None, uses the current working directory.
 /// * `kept_inputs` - Inputs already in memory that the model takes in place
-///   of reading their files (see `Model::add_input_source`). Empty when a
-///   model is read for the first time.
+///   of reading their files (see `add_input`). Empty when a model is read for
+///   the first time.
 pub fn ini_doc_to_model_0_0_1(
     ini_doc: IniDocument,
     working_directory: Option<PathBuf>,
@@ -452,9 +479,7 @@ pub fn ini_doc_to_model_0_0_1(
                     // Aliased file path: name is the alias, value is the file path
                     SourceOrigin::File { path: ini_property.value.clone(), alias: Some(name.to_ascii_lowercase()) }
                 };
-                // An input the model being rebuilt already holds under this
-                // same line is kept, and its file is not read again.
-                model.add_input_source(origin, kept_inputs)
+                add_input(&mut model, origin, kept_inputs)
                     .map_err(|e| e.with_context(&format!("Error on line {}: ", ini_property.line_number)))?;
             }
         } else if section_key == "const" {
