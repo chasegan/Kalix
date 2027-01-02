@@ -171,14 +171,19 @@ pub fn optimise_from_file(
 
     let optimised_model_ini = IniModelIO::model_to_string(&problem.model);
 
+    // With no candidate that could run there is no optimised model, and
+    // nothing is written. The outcome still goes back to the caller, with
+    // `success` false and the optimiser's message.
+    let found = result.found_a_model_that_runs();
+
     // Optionally write the optimised model to disk.
-    if let Some(path) = save_model_path {
+    if let (Some(path), true) = (save_model_path, found) {
         std::fs::write(path, &optimised_model_ini)
             .map_err(|e| format!("Failed to write optimised model to '{}': {}", path, e))?;
     }
 
     // Optionally write the results-summary file requested by the config.
-    if let Some(output_path) = &config.output_file {
+    if let (Some(output_path), true) = (&config.output_file, found) {
         use std::fmt::Write as _;
         let mut output = String::new();
         writeln!(&mut output, "=== Kalix Optimisation Results ===").unwrap();

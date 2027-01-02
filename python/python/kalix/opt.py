@@ -112,6 +112,9 @@ def optimise(
         If given, the optimised model is written to this path as an ``.ini``
         file (mirrors the CLI's ``-s/--save-model``). The optimised model is
         also always returned under the ``"optimised_model_ini"`` key regardless.
+        Nothing is written when no candidate could be run. ``"success"`` is
+        then ``False``, ``"best_objective"`` is infinity, and the model
+        returned is not one that runs.
     progress
         Controls progress feedback during the run:
 

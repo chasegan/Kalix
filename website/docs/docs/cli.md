@@ -143,6 +143,8 @@ Run an optimisation. The alias is `opt`.
 `-s`, `--save-model <SAVE_MODEL>`
 :   Path for the optimised model file (`.ini`).
 
+If no candidate can be run, there is no optimised model. Nothing is saved, and the command exits with status 1. This happens when every parameter set in the search range is infeasible.
+
 `-h`, `--help`
 :   Print help.
 

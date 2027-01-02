@@ -548,6 +548,14 @@ fn main() {
             println!("Message: {}", result.message);
             println!("Function evaluations: {}", result.n_evaluations);
             println!("Best objective value: {:.6}", result.best_objective);
+
+            // With no candidate that could run there are no optimised
+            // parameters to report, and no model to save.
+            if !result.found_a_model_that_runs() {
+                eprintln!("Error: no candidate could be run, so there is no optimised model. Nothing was saved.");
+                std::process::exit(1);
+            }
+
             println!("\nOptimized Parameters (normalized [0,1]):");
             let gene_names = problem_mut.config.gene_names();
             for (i, val) in result.best_params.iter().enumerate() {
