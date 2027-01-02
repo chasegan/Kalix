@@ -17,7 +17,7 @@ use crate::numerical::table::Table;
 use crate::model::{ExecItem, Model, RasSlotItem, VarBlock, VarDef, VarPhase};
 use crate::misc::link_helper::LinkHelper;
 use crate::timeseries_input::{SourceOrigin, TimeseriesInputDefinition};
-use crate::tid::utils::{date_string_to_u64_flexible, u64_to_date_string_for_step_size};
+use crate::tid::utils::{date_string_to_u64_flexible, u64_to_date_string_by_value};
 use crate::misc::misc_functions::{is_valid_variable_name, is_valid_bare_name, is_valid_name_segment, parse_csv_to_bool_option_u8, parse_plain_index, split_list, true_or_false, require_non_empty, format_vec_as_multiline_table, set_property_if_not_empty, set_property_unless_default, format_f64};
 use crate::nodes::{NodeEnum, blackhole_node::BlackholeNode, confluence_node::ConfluenceNode, gauge_node::GaugeNode, loss_node::LossNode, splitter_node::SplitterNode, regulated_user_node::RegulatedUserNode, field_node::{FieldNode, CropSlot, crop_slot_property, MAX_CROPS}, unregulated_user_node::UnregulatedUserNode, gr4j_node::Gr4jNode, inflow_node::InflowNode, routing_node::{RoutingNode, RoutingSpec}, sacramento_node::SacramentoNode, storage_node::StorageNode, order_control_node::OrderControlNode, awbm_node::AwbmNode, surm_node::SurmNode, gr4jsg_node::Gr4jsgNode, Node};
 use crate::hydrology::rainfall_runoff::gr4j::Gr4Variant;
@@ -1801,12 +1801,11 @@ pub fn render_canonical_0_0_1(model: &Model) -> IniDocument {
     // The value alone decides. The timestep must not: a model does not know
     // it until it is configured, so the same model would be written one way
     // at load and another after a run.
-    const WHOLE_DAYS: u64 = 86400;
     if let Some(start_timestamp) = model.configuration.specified_sim_start_timestamp {
-        ini_doc.set_property("kalix", "start", &u64_to_date_string_for_step_size(start_timestamp, WHOLE_DAYS));
+        ini_doc.set_property("kalix", "start", &u64_to_date_string_by_value(start_timestamp));
     }
     if let Some(end_timestamp) = model.configuration.specified_sim_end_timestamp {
-        ini_doc.set_property("kalix", "end", &u64_to_date_string_for_step_size(end_timestamp, WHOLE_DAYS));
+        ini_doc.set_property("kalix", "end", &u64_to_date_string_by_value(end_timestamp));
     }
 
     // List all input sources, one [data] line each. Each source knows how it
