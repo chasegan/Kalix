@@ -89,10 +89,14 @@ returns a result dictionary:
 |---|---|
 | `best_objective` | best objective value found (lower is better) |
 | `n_evaluations` | number of function evaluations performed |
-| `success` | whether the optimiser terminated successfully |
+| `success` | whether the optimiser terminated successfully (always `True`: see below) |
 | `message` | the optimiser's termination message |
 | `parameters` | optimised parameters as `{target: physical_value}` |
 | `optimised_model_ini` | the optimised model serialised back to an INI string |
+
+`optimise` raises `RuntimeError` if the config or the model cannot be read, or
+if none of the optimiser's first set of candidates could be run. It writes no
+file in that case.
 
 Two keyword-only options mirror the CLI's flags:
 
@@ -386,6 +390,13 @@ exactly what `patch()` takes back, down to the bare-line convention, so
 `[outputs]` and `[data]` round-trip the same way. `replace` above swaps the
 section for the snapshot wholesale; `merge` would apply only the keys the
 snapshot still carries.
+
+#### Threads
+
+`run()`, `patch()` and `reload_data()` release the GIL, so threads that each
+work on a model of their own run side by side. Give each thread its own
+`copy()`. While one of those calls is working on a model, a call on the same
+model from another thread raises `RuntimeError`.
 
 #### Serialisation and copying
 

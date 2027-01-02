@@ -148,9 +148,10 @@ def optimise(
     ------
     RuntimeError
         If the config or the model cannot be read, if a parameter address
-        names nothing in the model, or if no candidate could be run. The last
-        happens when every parameter set in the search range is infeasible.
-        There is then no optimised model, and no file is written.
+        names nothing in the model, or if none of the optimiser's first set
+        of candidates could be run. The usual cause of the last is a search
+        range in which most parameter sets are infeasible. There is then no
+        optimised model, and no file is written.
 
     Notes
     -----

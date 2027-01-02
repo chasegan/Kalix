@@ -133,7 +133,7 @@ The table lists every key in the dictionary:
 | --- | --- |
 | `best_objective` | The best objective value found (float, lower is better). |
 | `n_evaluations` | Number of model runs performed (int). |
-| `success` | Whether the optimiser terminated successfully (bool). |
+| `success` | Whether the optimiser terminated successfully (bool). It is always `True`, because `kalix.optimise()` raises an error when it finds no model. |
 | `message` | The optimiser's termination message (str). |
 | `parameters` | The optimised parameters as a `{target: physical_value}` dict. |
 | `parameters_from_ratios` | The parameters that mapped ratios set, as an `{address: value}` dict. It is empty when no ratio is mapped. |

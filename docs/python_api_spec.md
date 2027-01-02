@@ -20,10 +20,12 @@ and issues #30 and #249.
    object itself, so calls string together:
    `model.patch(s).run().get_outputs()`. Data comes out only through
    accessors.
-2. **One write path.** All model modification goes through `patch()` (with
-   `load_string()` for wholesale definition). There are no per-property
-   setters. Any future convenience setters must be thin sugar that builds a
-   snippet and calls `patch()` — the semantics never fork.
+2. **One write path.** All modification of the model's definition goes
+   through `patch()` (with `load_string()` for wholesale definition). There
+   are no per-property setters (ADR-0039). Any future convenience setters
+   must be thin sugar that builds a snippet and calls `patch()` — the
+   semantics never fork. Data is not the definition: `set_input()` supplies
+   it and `reload_data()` reads it again, and neither changes the text.
 3. **Atomic modification.** Every patch re-parses and re-validates the entire
    merged model. On any failure the original model is untouched (parse into a
    new object, swap on success). A `Model` that exists is always a valid
@@ -539,8 +541,8 @@ the complaint*, not how far through the file the engine had got.
 
 | Type | Raised by |
 |---|---|
-| `ModelParseError` | `load_file()`, `load_string()`, `patch()` — a value in the content could not be read |
-| `ModelValidationError` | the same three, when the model they describe doesn't hold together; `run()`, when the model cannot be configured; `set_input()` given data with no rows or only one |
+| `ModelParseError` | `load_file()`, `load_string()`, `patch()` — a value in the content could not be read; `reload_data()`, when a data file could not be understood |
+| `ModelValidationError` | the same three, when the model they describe doesn't hold together; `run()`, when the model cannot be configured; `set_input()` given data with no rows or only one; `reload_data()`, when a file no longer holds a series the model refers to |
 | `SimulationError` | `run()`, when the simulation itself fails |
 | `KalixKeyError` | `get()`, `get_section()`, `get_outputs()` naming an output that isn't there (with `missing_ok=False`), `patch(mode="delete")` (with `missing_ok=False`), `set_input()` on an undeclared alias |
 | `KalixRuntimeError` | `get_outputs()`/`get_mass_balance()` before `run()`; `get_outputs()` on an output whose recorded series is a length other than the run's; `to_string()`/`save()`/`patch()` on a model with no INI document |
@@ -576,7 +578,7 @@ The engine keeps the four apart as typed variants (`OutputLookupError` in
 |---|---|
 | `load_file()`, `load_string()` | `get_section()`, `get()`, `sections()`, `has_section()` |
 | `patch()` | `to_string()` |
-| `set_input()` | `get_outputs()`, `get_mass_balance()` |
+| `set_input()`, `reload_data()` | `get_outputs()`, `get_mass_balance()` |
 | `run()`, `save()` | `copy()` (returns the new `Model`) |
 
 ```python
@@ -600,6 +602,9 @@ results = (
   success — the same retained-DOM machinery that powers lossless resave.
 - `run()` releases the GIL (as `simulate()`/`optimise()` already do);
   progress callbacks re-acquire it per report, mirroring `optimise()`.
+  `patch()` and `reload_data()` release it too. While one of the three is
+  working on a model, a call on the same model from another thread is
+  refused with `RuntimeError`, so each thread needs its own `copy()`.
 - Series cross the boundary as numpy arrays + int64 unix-second timestamps,
   assembled into pandas on the Python side (the `read_pixie` pattern).
 

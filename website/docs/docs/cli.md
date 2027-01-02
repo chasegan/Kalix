@@ -143,8 +143,6 @@ Run an optimisation. The alias is `opt`.
 `-s`, `--save-model <SAVE_MODEL>`
 :   Path for the optimised model file (`.ini`).
 
-If no candidate can be run, there is no optimised model. Nothing is saved, and the command exits with status 1. This happens when every parameter set in the search range is infeasible.
-
 `-h`, `--help`
 :   Print help.
 
@@ -153,6 +151,8 @@ If no candidate can be run, there is no optimised model. Nothing is saved, and t
 ```console
 $ kalix optimise config.ini model.ini -s calibrated_model.ini
 ```
+
+The optimiser starts from a first set of candidates. If none of them can be run, there is no optimised model. Nothing is saved, and the command exits with status 1. The usual cause is a search range in which most parameter sets are [infeasible](optimisable-parameters.md#validation-and-infeasible-candidates).
 
 ## kalix resave
 

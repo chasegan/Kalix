@@ -75,7 +75,7 @@ Two points apply to these ranges:
 
 - Calibration. Model calibration uses these ranges as bounds to help find the optimal parameter values for a given model application.
 
-X1, X3 and X4 must be greater than zero, and X2 must be a finite number. A run stops at the start with an error that names the parameter if one is not. The ranges above that begin at 0 mm do not include 0 itself.
+X1, X3 and X4 must be greater than zero. X2 may be any number, but not `nan` or `inf`. Kalix refuses a GR4J node that breaks either rule, with an error that names the parameter. The ranges above that begin at 0 mm do not include 0.
 
 ## Daily (GR4J) and sub-daily (GR4H) formulations
 
