@@ -326,7 +326,8 @@ Like `patch()`, supplying new input data invalidates any prior run's results,
 so `run()` again before reading outputs.
 
 Supplied data stays until it is supplied again. A `patch()` keeps every input
-whose `[data]` line it does not change, and that includes supplied data.
+it does not name, and that includes supplied data. To go back to the file,
+name the input's `[data]` line in a patch.
 
 #### Data files changed on disk
 
@@ -340,7 +341,11 @@ model.reload_data().run()
 
 `reload_data()` reads every input that comes from a file, keeps what earlier
 patches changed, and leaves data supplied with `set_input()` alone. A patch
-that changes an input's `[data]` line reads that one file.
+that names an input's `[data]` line reads that one file:
+
+```python
+model.patch({"data": {"climate": "./climate.csv"}})
+```
 
 #### Inspecting the model
 

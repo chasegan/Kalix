@@ -27,9 +27,8 @@ and issues #30 and #249.
 3. **Atomic modification.** Every patch re-parses and re-validates the entire
    merged model. On any failure the original model is untouched (parse into a
    new object, swap on success). A `Model` that exists is always a valid
-   model. The data is the one thing a patch does not rebuild: an input whose
-   `[data]` line the patch leaves alone is kept as the model holds it
-   (ADR-0040).
+   model. The data is the one thing a patch does not rebuild: an input the
+   patch does not name is kept as the model holds it (ADR-0040).
 4. **The INI text is the model.** The API reads and writes the same grammar
    the user sees in model files and docs. No parallel naming scheme, no
    second schema to maintain. New engine features are scriptable from Python
@@ -335,21 +334,25 @@ for *what* the model needs, while `set_input()` decides *where the values
 come from* for this session.
 
 That precedence lasts until the data is supplied again. `patch()` builds a
-new model by reparsing the merged INI (§4.6), and keeps every input whose
-`[data]` line the patch does not change (ADR-0040). Supplied data is such an
-input, whether it stands in for a file or fills a bare declaration, so it
-carries across a patch:
+new model by reparsing the merged INI (§4.6), and keeps every input the patch
+does not name (ADR-0040). Supplied data is such an input, whether it stands
+in for a file or fills a bare declaration, so it carries across a patch:
 
 ```python
 m.set_input("climate_data", df).patch({"node.myreach": {"lag": "2"}}).run()
 ```
 
-A patch that changes the alias's `[data]` line names a different source, and
-that source is read from its file.
+A patch that names the alias's `[data]` line reads that input from its file,
+even when the line says nothing new. That is how to go back to the file:
 
-The same rule means a patch does not read a data file again. A file edited on
-disk after the model was loaded is picked up by `reload_data()`, which reads
-every file-backed input again and leaves supplied data alone:
+```python
+m.patch({"data": {"climate_data": "climate.csv"}})
+```
+
+The same rule means a patch does not read a data file it does not name. A
+file edited on disk after the model was loaded is picked up by
+`reload_data()`, which reads every file-backed input again and leaves
+supplied data alone:
 
 ```python
 m.reload_data().run()

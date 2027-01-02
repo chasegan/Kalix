@@ -1,4 +1,4 @@
-"""Tests for the rule that a patch keeps the inputs it does not change, and
+"""Tests for the rule that a patch keeps the inputs it does not name, and
 for Model.reload_data(), which reads the data files again."""
 from __future__ import annotations
 
@@ -75,14 +75,18 @@ def test_reload_data_clears_the_results_of_an_earlier_run(model):
         model.get_outputs()
 
 
-def test_a_patch_reads_a_file_when_it_changes_the_data_line(model, tmp_path):
+def test_a_patch_reads_the_file_of_an_input_it_names(model, tmp_path):
     _write_data(tmp_path / "rain.csv", 2)
     _write_data(tmp_path / "other.csv", 10)
-    model.patch({"data": {"rain": "./other.csv"}})
-    assert _total(model) == 50
-    # Pointing back at the first file is a change too, so it is read now.
+    # An unrelated patch does not read the edited file.
+    model.patch({"const": {"k": 1}})
+    assert _total(model) == 5
+    # Naming the line reads it, though the line says nothing new.
     model.patch({"data": {"rain": "./rain.csv"}})
     assert _total(model) == 10
+    # Naming it with another file reads that one.
+    model.patch({"data": {"rain": "./other.csv"}})
+    assert _total(model) == 50
 
 
 def test_a_patch_keeps_data_supplied_over_a_file(model):
@@ -95,15 +99,21 @@ def test_a_patch_keeps_data_supplied_over_a_file(model):
     assert model.get("data.rain") == "./rain.csv"
 
 
+def test_naming_the_line_goes_back_to_the_file_after_set_input(model):
+    model.set_input("rain", _frame(7))
+    assert _total(model) == 35
+    model.patch({"data": {"rain": "./rain.csv"}})
+    assert _total(model) == 5
+
+
 def test_reload_data_leaves_supplied_data_alone(model, tmp_path):
     model.set_input("rain", _frame(7))
     _write_data(tmp_path / "rain.csv", 2)
     model.reload_data()
     assert _total(model) == 35
-    # Changing the input's line goes back to a file.
-    _write_data(tmp_path / "other.csv", 10)
-    model.patch({"data": {"rain": "./other.csv"}})
-    assert _total(model) == 50
+    # Naming the input's line goes back to the file, as it now is on disk.
+    model.patch({"data": {"rain": "./rain.csv"}})
+    assert _total(model) == 10
 
 
 def test_reload_data_failure_leaves_the_model_untouched(model, tmp_path):

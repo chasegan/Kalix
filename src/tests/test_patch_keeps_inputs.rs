@@ -1,5 +1,5 @@
-//! A patch keeps every input whose `[data]` line it does not change, and
-//! `reload_data` reads the files again.
+//! A patch keeps every input it does not name, and `reload_data` reads the
+//! files again (ADR-0040).
 
 use crate::io::ini_model_io::IniModelIO;
 use crate::io::model_input_swap::{reload_data, set_input, InMemoryColumn};
@@ -85,38 +85,42 @@ fn a_patch_that_leaves_data_alone_does_not_read_the_files_again() {
 }
 
 #[test]
-fn a_patch_reads_the_input_whose_line_it_changes_and_keeps_the_rest() {
-    let files = Files::new("changes_one_line");
+fn a_patch_reads_the_inputs_it_names_and_keeps_the_rest() {
+    let files = Files::new("names_one_line");
     let model = files.model(&["./rain.csv", "other = ./other.csv"],
         &["data.rain_csv.by_name.flow", "data.other.by_name.flow"]);
     files.write("rain.csv", "flow", 2.0);
     files.write("third.csv", "flow", 300.0);
 
+    // `other` is named, with a different file. rain.csv is not named.
     let patched = patch_merge(&model, "[data]\nother = ./third.csv\n").unwrap();
-    // `other` now names a different file, so it is read. rain.csv is not.
     assert_eq!(held(&patched), [Some(1.0), Some(300.0)]);
 
-    // The same path written again is the same line, and is kept.
+    // Naming a line reads its file, though the line says nothing new.
     files.write("third.csv", "flow", 301.0);
-    let again = patch_merge(&patched, "[data]\nother = ./third.csv\n").unwrap();
-    assert_eq!(held(&again), [Some(1.0), Some(300.0)]);
+    let again = patch_merge(&patched, "[data]\nOther = ./third.csv\n").unwrap();
+    assert_eq!(held(&again), [Some(1.0), Some(301.0)]);
+
+    // So does naming a line with no alias.
+    let unaliased = patch_merge(&again, "[data]\n./rain.csv\n").unwrap();
+    assert_eq!(held(&unaliased), [Some(2.0), Some(301.0)]);
 
     // A line the patch adds is read.
     let added = patch_merge(&patched, "[data]\nextra = ./other.csv\n").unwrap();
     assert_eq!(held(&added), [Some(1.0), Some(300.0), Some(100.0)]);
 }
 
+/// Replacing the section names every line in it.
 #[test]
-fn replacing_the_data_section_keeps_the_lines_that_are_the_same() {
+fn replacing_the_data_section_reads_every_file_it_lists() {
     let files = Files::new("replaces_the_section");
     let model = files.model(&["./rain.csv", "other = ./other.csv"],
         &["data.rain_csv.by_name.flow", "data.other.by_name.flow"]);
     files.write("rain.csv", "flow", 2.0);
     files.write("other.csv", "flow", 200.0);
-    files.write("third.csv", "flow", 300.0);
 
-    let patched = patch_replace(&model, "[data]\n./rain.csv\nother = ./third.csv\n").unwrap();
-    assert_eq!(held(&patched), [Some(1.0), Some(300.0)]);
+    let patched = patch_replace(&model, "[data]\n./rain.csv\nother = ./other.csv\n").unwrap();
+    assert_eq!(held(&patched), [Some(2.0), Some(200.0)]);
 }
 
 /// The defect this rule fixes: data supplied over an aliased file was
@@ -135,7 +139,10 @@ fn a_patch_keeps_data_supplied_over_a_file() {
     // The text still names the file the data stands in for.
     assert!(IniModelIO::model_to_string(&patched).contains("rain = ./rain.csv"));
 
-    // Naming a different file for the alias is a change, and that file is read.
+    // Naming the line goes back to the file: the one it names, or another.
+    let back = patch_merge(&patched, "[data]\nrain = ./rain.csv\n").unwrap();
+    assert_eq!(held(&back), [Some(1.0)]);
+    assert!(matches!(back.input_sources[0], TimeseriesInputDefinition::FileDefinition { .. }));
     let repointed = patch_merge(&patched, "[data]\nrain = ./other.csv\n").unwrap();
     assert_eq!(held(&repointed), [Some(100.0)]);
 }
@@ -149,6 +156,10 @@ fn a_patch_keeps_data_supplied_for_a_bare_alias_and_keeps_an_unfilled_one() {
     let patched = patch_merge(&model, UNRELATED).unwrap();
     assert_eq!(held(&patched), [Some(9.0), None]);
     assert!(matches!(patched.input_sources[1], TimeseriesInputDefinition::Declaration { .. }));
+
+    // Naming the bare alias declares it afresh, with no data.
+    let renamed = patch_merge(&patched, "[data]\nfilled =\n").unwrap();
+    assert_eq!(held(&renamed), [None, None]);
 }
 
 #[test]

@@ -43,6 +43,7 @@ pub fn reload_data(model: &Model) -> Result<Model, KalixIoError> {
         .ok_or_else(|| KalixIoError::Validate("There is no model to reload data for - load one first.".to_string()))?
         .to_string();
     let inputs = model.reread_input_files()?;
+    let inputs: Vec<&TimeseriesInputDefinition> = inputs.iter().collect();
     let mut reloaded = IniModelIO::rebuild_model(model, &text, &inputs)?;
     reloaded.validate_model_structure().map_err(KalixIoError::Validate)?;
     Ok(reloaded)

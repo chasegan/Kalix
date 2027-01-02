@@ -1,8 +1,8 @@
 ---
-title: "ADR-0040: A patch keeps the inputs it does not change, and a loaded model does not watch the disk"
+title: "ADR-0040: A patch keeps the inputs it does not name, and a loaded model does not watch the disk"
 ---
 
-# ADR-0040: A patch keeps the inputs it does not change, and a loaded model does not watch the disk
+# ADR-0040: A patch keeps the inputs it does not name, and a loaded model does not watch the disk
 
 - **Status**: Proposed
 - **Date**: 2027-01-02
@@ -35,8 +35,8 @@ rejected.
 
 ## Considered options
 
-1. **Keep every input the patch does not change.** A file is read only when
-   the patch adds or changes its `[data]` line.
+1. **Keep every input the patch does not name.** A file is read only when
+   the patch writes its `[data]` line.
 2. **Keep an input unless its file has changed on disk.** As option 1, with a
    check of each file's size and modified time on every patch.
 3. **Leave the rebuild alone and fix only the lost data.**
@@ -45,13 +45,16 @@ rejected.
 
 Chosen option: **1**.
 
-1. **A patch keeps every input whose `[data]` line it does not change.** The
-   input is kept as the model holds it, with no file read. A line is the same
-   when the alias and the path are the same as written.
-2. **An input whose line a patch adds or changes is read from its file.**
+1. **A patch keeps every input it does not name.** The input is kept as the
+   model holds it, with no file read.
+2. **An input whose `[data]` line a patch names is read from its file.** This
+   holds even when the line says nothing new, so naming a line is how one
+   file is read again. A line names an input by its alias, or by its path
+   when it has no alias. A bare alias that a patch names is declared afresh,
+   with no data.
 3. **Data supplied with `set_input()` is an input like any other.** It is
-   kept under §1, whether it stands in for a file or fills a bare alias. It
-   is replaced when the patch changes that alias's line.
+   kept under §1, whether it stands in for a file or fills a bare alias. A
+   patch that names its line goes back to the file under §2.
 4. **Everything else about a patch is unchanged.** The text is parsed in
    full, the whole model is validated, and a refused patch leaves the model
    as it was.
@@ -76,7 +79,7 @@ Chosen option: **1**.
 
 ## Pros and cons of the options
 
-### Option 1: Keep every input the patch does not change
+### Option 1: Keep every input the patch does not name
 
 - ✅ The rule does not depend on anything outside the model.
 - ✅ The same for a file, supplied data and a bare alias.
@@ -107,6 +110,7 @@ model.set_input("climate", frame)
 model.patch({"const": {"k": 2}})                # the supplied data stays
 
 model.patch({"data": {"climate": "./other.csv"}})   # other.csv is read
+model.patch({"data": {"climate": "./other.csv"}})   # and read again: the line is named
 
 model.reload_data()                       # every data file is read again
 ```

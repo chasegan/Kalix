@@ -287,13 +287,18 @@ class Model:
         Notes
         -----
         A patch rebuilds the model from its text and checks the whole model.
-        It does not read the data files again. An input whose ``[data]`` line
-        the patch leaves alone is kept as the model holds it, and that
-        includes data supplied with `set_input()`. An input whose line the
-        patch adds or changes is read from its file.
+        It keeps every input it does not name. Such an input stays as the
+        model holds it: its file is not read again, and data supplied with
+        `set_input()` stays.
 
-        So a data file edited on disk after the model was loaded is not
-        picked up by a patch. Call `reload_data()` to read the files again.
+        An input whose ``[data]`` line the patch names is read from its file,
+        even when the line says nothing new. So naming a line is how to read
+        one file again, and how to go back to a file after `set_input()`. A
+        bare alias that a patch names is declared afresh, with no data.
+
+        A data file edited on disk after the model was loaded is therefore
+        not picked up by a patch that does not name it. Call `reload_data()`
+        to read every file again.
         """
         if isinstance(patch_content, str):
             # Already a raw INI snippet -- assembled below as-is. Handled first
@@ -561,8 +566,8 @@ class Model:
 
         Every input that comes from a file is read again. Data supplied with
         `set_input()` stays, because it did not come from a file. To go back
-        to a file's data for such an input, patch its ``[data]`` line or load
-        the model again.
+        to the file's data for such an input, name its ``[data]`` line in a
+        patch.
 
         Returns
         -------
@@ -598,7 +603,7 @@ class Model:
         To read a file with such a name, write it as a path (``./rain``).
 
         Supplied data stays until it is supplied again. A later `patch()`
-        keeps it unless the patch changes that input's ``[data]`` line, and
+        keeps it unless the patch names that input's ``[data]`` line, and
         `reload_data()` leaves it alone.
 
         Parameters

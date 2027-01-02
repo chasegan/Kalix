@@ -62,22 +62,37 @@ pub(crate) const NODE_STATIC_F64_PROPERTIES: &[(&str, &str)] = &[
     ("field", "efficiency"),
 ];
 
+/// The input a `[data]` line declares: its key, and its value, which is
+/// empty for a bare line. See the three forms where the section is read.
+pub(crate) fn data_line_origin(key: &str, value: &str) -> SourceOrigin {
+    if !value.is_empty() {
+        // Aliased file path: the key is the alias, the value is the file path
+        SourceOrigin::File { path: value.to_string(), alias: Some(key.to_ascii_lowercase()) }
+    } else if is_valid_bare_name(key) {
+        // Declared input with no backing data — must be supplied before a
+        // run, else configure() rejects it.
+        SourceOrigin::Alias(key.to_ascii_lowercase())
+    } else {
+        // Direct file path (no alias)
+        SourceOrigin::File { path: key.to_string(), alias: None }
+    }
+}
+
 /// Add to `model` the input that one `[data]` line declares.
 ///
 /// This is the one place that decides whether an input is kept or read
-/// (ADR-0040). `kept` holds the inputs of the model this one is being rebuilt
-/// from. An input there with the same origin, which is to say the same
-/// `[data]` line, is taken as it is: a file is not read again, and data
-/// supplied in memory stays. Otherwise a file is read, and a bare alias is
-/// declared with no data. `kept` is empty when a model is read for the first
-/// time.
+/// (ADR-0040). `kept` holds inputs already in memory that the model may take.
+/// An input there with the same origin, which is to say the same `[data]`
+/// line, is taken as it is: a file is not read again, and data supplied in
+/// memory stays. Otherwise a file is read, and a bare alias is declared with
+/// no data. `kept` is empty when a model is read for the first time.
 fn add_input(
     model: &mut Model,
     origin: SourceOrigin,
-    kept: &[TimeseriesInputDefinition],
+    kept: &[&TimeseriesInputDefinition],
 ) -> Result<(), KalixIoError> {
     if let Some(source) = kept.iter().find(|source| source.origin() == origin) {
-        model.input_sources.push(source.clone());
+        model.input_sources.push((*source).clone());
         return Ok(());
     }
     match origin {
@@ -102,7 +117,7 @@ fn add_input(
 pub fn ini_doc_to_model_0_0_1(
     ini_doc: IniDocument,
     working_directory: Option<PathBuf>,
-    kept_inputs: &[TimeseriesInputDefinition],
+    kept_inputs: &[&TimeseriesInputDefinition],
 ) -> Result<Model, KalixIoError> {
 
     // Create a new model
@@ -466,19 +481,7 @@ pub fn ini_doc_to_model_0_0_1(
                 // name (a letter, then letters, digits and underscores, in any
                 // case) is a declaration, and anything else is a file path. A
                 // file with such a name is listed as `./name`.
-                let origin = if ini_property.value.is_empty() {
-                    if is_valid_bare_name(&name) {
-                        // Declared input with no backing data — must be supplied
-                        // before a run, else configure() rejects it.
-                        SourceOrigin::Alias(name.to_ascii_lowercase())
-                    } else {
-                        // Direct file path (no alias)
-                        SourceOrigin::File { path: name.clone(), alias: None }
-                    }
-                } else {
-                    // Aliased file path: name is the alias, value is the file path
-                    SourceOrigin::File { path: ini_property.value.clone(), alias: Some(name.to_ascii_lowercase()) }
-                };
+                let origin = data_line_origin(&name, &ini_property.value);
                 add_input(&mut model, origin, kept_inputs)
                     .map_err(|e| e.with_context(&format!("Error on line {}: ", ini_property.line_number)))?;
             }

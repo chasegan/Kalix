@@ -1,11 +1,13 @@
 //! Applies patch strings that mutate a Model's `IniDocument` (the parsed INI DOM),
 //! reparsing the result into a brand-new `Model`. The new model keeps the
-//! inputs whose `[data]` lines the patch did not change.
+//! inputs the patch did not name.
 
 use crate::io::custom_ini_parser::IniDocument;
 use crate::io::error::KalixIoError;
 use crate::io::ini_model_io::IniModelIO;
+use crate::io::ini_model_io_versions::ini_doc_model_io_0_0_1::data_line_origin;
 use crate::model::Model;
+use crate::timeseries_input::{SourceOrigin, TimeseriesInputDefinition};
 
 /// Helper enum to qualify the methods of failure.
 #[derive(Debug, thiserror::Error)]
@@ -26,12 +28,12 @@ pub enum PatchError {
 ///
 /// The model's text is reparsed in full and the whole model is rebuilt from
 /// it and validated. An invalid patch is therefore rejected, and leaves the
-/// original model as it was. The inputs are the one thing not rebuilt: an
-/// input whose `[data]` line the patch leaves alone is kept as the model
-/// holds it, so its file is not read again and data supplied with
-/// `set_input()` stays. An input whose line the patch adds or changes is read
-/// from its file. This function is on the cold path, not called during
-/// simulation.
+/// original model as it was. The inputs are the one thing not rebuilt
+/// (ADR-0040). A patch keeps every input it does not name: the input stays
+/// as the model holds it, so its file is not read again and data supplied
+/// with `set_input()` stays. An input whose `[data]` line the patch names is
+/// read from its file, whether or not the line says anything new. This
+/// function is on the cold path, not called during simulation.
 fn apply_patch<F: FnOnce(&mut IniDocument, IniDocument) -> Result<(), PatchError>>(
     model: &Model,
     patch_string: &str,
@@ -46,9 +48,19 @@ fn apply_patch<F: FnOnce(&mut IniDocument, IniDocument) -> Result<(), PatchError
         .unwrap_or(Err(PatchError::EmptyModel))?;
     let patch_ini = IniDocument::parse(patch_string).map_err(KalixIoError::Parse)?;
 
+    // The inputs the patch names, by the `[data]` lines it writes.
+    let named: Vec<SourceOrigin> = patch_ini.get_section("data")
+        .map(|section| section.properties.values()
+            .map(|line| data_line_origin(&line.key, &line.value))
+            .collect())
+        .unwrap_or_default();
+    let kept: Vec<&TimeseriesInputDefinition> = model.input_sources.iter()
+        .filter(|source| !named.contains(&source.origin()))
+        .collect();
+
     mutate(&mut model_ini_doc, patch_ini)?;
 
-    let mut patched_model = IniModelIO::rebuild_model(model, &model_ini_doc.to_string(), &model.input_sources)?;
+    let mut patched_model = IniModelIO::rebuild_model(model, &model_ini_doc.to_string(), &kept)?;
 
     // Reject poorly configured models
     patched_model

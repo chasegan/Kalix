@@ -94,15 +94,15 @@ impl IniModelIO {
     ///
     /// The text is parsed in full and a new model is built from it, in
     /// `previous`'s working directory. `inputs` are the inputs the new model
-    /// may take in place of reading their files: an input whose `[data]` line
-    /// is the same in `ini_string` is taken from them as it is, and one whose
-    /// line is new or changed is read from its file (ADR-0040). A patch
-    /// passes `previous`'s own inputs. `reload_data` passes them with the
-    /// files read again.
+    /// may take in place of reading their files: each is taken as it is when
+    /// `ini_string` has its `[data]` line, and any other line is read from
+    /// its file (ADR-0040). A patch passes the inputs of `previous` that it
+    /// does not name. `reload_data` passes all of them, with the files read
+    /// again.
     pub(crate) fn rebuild_model(
         previous: &Model,
         ini_string: &str,
-        inputs: &[TimeseriesInputDefinition],
+        inputs: &[&TimeseriesInputDefinition],
     ) -> Result<Model, KalixIoError> {
         let ini_doc = IniDocument::parse(ini_string).map_err(KalixIoError::Parse)?;
         Self::ini_doc_to_model_keeping_inputs(ini_doc, Some(previous.working_directory.clone()), inputs)
@@ -149,7 +149,7 @@ impl IniModelIO {
     fn ini_doc_to_model_keeping_inputs(
         ini_doc: IniDocument,
         working_directory: Option<std::path::PathBuf>,
-        kept_inputs: &[TimeseriesInputDefinition],
+        kept_inputs: &[&TimeseriesInputDefinition],
     ) -> Result<Model, KalixIoError> {
 
         // Read kalix software version and model ini version
