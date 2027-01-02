@@ -96,13 +96,13 @@ fn add_input(
 /// * `ini_doc` - The parsed INI document
 /// * `working_directory` - Optional working directory for resolving relative paths.
 ///   If None, uses the current working directory.
-/// * `kept_inputs` - Inputs already in memory that are offered to the model
+/// * `offered_inputs` - Inputs already in memory that are offered to the model
 ///   in place of reading their files (see `add_input`). Empty when a model is
 ///   read for the first time.
 pub(crate) fn ini_doc_to_model_0_0_1(
     ini_doc: IniDocument,
     working_directory: Option<PathBuf>,
-    kept_inputs: &[&TimeseriesInputDefinition],
+    offered_inputs: &[&TimeseriesInputDefinition],
 ) -> Result<Model, KalixIoError> {
 
     // Create a new model
@@ -456,7 +456,7 @@ pub(crate) fn ini_doc_to_model_0_0_1(
             // -------------------------------------------------------------------------------------
             for ini_property in ini_section.properties {
                 let origin = SourceOrigin::from_data_line(&ini_property.key, &ini_property.value);
-                add_input(&mut model, origin, kept_inputs)
+                add_input(&mut model, origin, offered_inputs)
                     .map_err(|e| e.with_context(&format!("Error on line {}: ", ini_property.line_number)))?;
             }
         } else if section_key == "const" {

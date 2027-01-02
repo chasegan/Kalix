@@ -79,8 +79,9 @@ Chosen option: **1**.
   loaded model already ignored such an edit on `run()`, and `reload_data()`
   now asks for it by name.
 - ❌ A patch that writes the whole `[data]` section names every line in it.
-  `model.patch(model.to_string())` therefore reads every file again, and
-  data supplied with `set_input()` gives way to the files.
+  `model.patch(model.to_string())` therefore reads every file again. Data
+  supplied over a file gives way to the file, and data supplied for a bare
+  alias has to be supplied again.
 - ❌ A patch succeeds when the file behind a kept input has since been
   changed or deleted. The model holds the data, so it still runs.
 - ❌ A patch copies the inputs it keeps into the new model.

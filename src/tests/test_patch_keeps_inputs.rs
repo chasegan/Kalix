@@ -130,8 +130,16 @@ fn a_patch_that_removes_the_data_a_node_needs_is_refused() {
     let files = Files::new("removes_needed_data");
     let mut model = files.model(&["rain = ./rain.csv"], &["data.rain.by_name.flow"]);
     supply(&mut model, "rain", 7.0);
-    assert!(patch_delete(&model, "[data]\n", false).is_err());
-    assert!(patch_replace(&model, "[data]\nother = ./other.csv\n").is_err());
+    let refused = |result: Result<Model, crate::io::model_patch::PatchError>| match result {
+        Ok(_) => panic!("the patch was accepted"),
+        Err(e) => e.to_string(),
+    };
+    for error in [
+        refused(patch_delete(&model, "[data]\n", false)),
+        refused(patch_replace(&model, "[data]\nother = ./other.csv\n")),
+    ] {
+        assert!(error.contains("data.rain.by_name.flow") && error.contains("not found"), "{error}");
+    }
     assert_eq!(held(&model), [Some(7.0)]);
 }
 

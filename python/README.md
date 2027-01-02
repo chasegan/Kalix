@@ -352,8 +352,9 @@ model.patch({"data": {"climate": "./climate.csv"}})
 ```
 
 A patch that writes the whole `[data]` section, as `model.patch(model.to_string())`
-does, names every line in it. Every file is then read again, and supplied data
-gives way to the files.
+does, names every line in it. Every file is then read again. Data supplied over
+a file gives way to the file, and data supplied for a bare alias has to be
+supplied again.
 
 #### Inspecting the model
 

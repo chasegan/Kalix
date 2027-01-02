@@ -150,9 +150,9 @@ def optimise(
         If the config or the model cannot be read, if a parameter address
         names nothing in the model, or if none of the optimiser's initial
         population of candidates could be run. That happens when every
-        candidate in it is infeasible, as when a search range lies outside a
-        parameter's valid range. There is then no optimised model, and no
-        file is written.
+        candidate in it is infeasible. A search range that lies wholly or
+        mostly outside the values a node accepts can cause it. There is then
+        no optimised model, and no file is written.
 
     Notes
     -----

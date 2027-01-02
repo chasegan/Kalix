@@ -105,7 +105,7 @@ impl IniModelIO {
         inputs: &[&TimeseriesInputDefinition],
     ) -> Result<Model, KalixIoError> {
         let ini_doc = IniDocument::parse(ini_string).map_err(KalixIoError::Parse)?;
-        Self::ini_doc_to_model_keeping_inputs(ini_doc, Some(previous.working_directory.clone()), inputs)
+        Self::ini_doc_to_model_offered_inputs(ini_doc, Some(previous.working_directory.clone()), inputs)
     }
 
     /// Converts an ini document to a hydrological model.
@@ -140,16 +140,16 @@ impl IniModelIO {
     /// * `Err(String)` - Error message describing parsing failure, validation error, or
     ///   unsupported format version.
     pub fn ini_doc_to_model_with_working_directory(ini_doc: IniDocument, working_directory: Option<std::path::PathBuf>) -> Result<Model, KalixIoError> {
-        Self::ini_doc_to_model_keeping_inputs(ini_doc, working_directory, &[])
+        Self::ini_doc_to_model_offered_inputs(ini_doc, working_directory, &[])
     }
 
-    /// Converts an ini document to a model, taking the inputs in
-    /// `kept_inputs` in place of reading their files. See
+    /// Converts an ini document to a model that may take the inputs in
+    /// `offered_inputs` in place of reading their files. See
     /// [`rebuild_model`](Self::rebuild_model).
-    fn ini_doc_to_model_keeping_inputs(
+    fn ini_doc_to_model_offered_inputs(
         ini_doc: IniDocument,
         working_directory: Option<std::path::PathBuf>,
-        kept_inputs: &[&TimeseriesInputDefinition],
+        offered_inputs: &[&TimeseriesInputDefinition],
     ) -> Result<Model, KalixIoError> {
 
         // Read kalix software version and model ini version
@@ -162,7 +162,7 @@ impl IniModelIO {
         if (ini_version == software_version) ||
             (ini_version == "no-version") {
             // Use main reader function
-            ini_doc_to_model_0_0_1(ini_doc, working_directory, kept_inputs)
+            ini_doc_to_model_0_0_1(ini_doc, working_directory, offered_inputs)
         } else {
             // Abort with error message
             Err(KalixIoError::Validate(format!("Wrong version! Kalix version = {}, but model specifies version = {}.", software_version, ini_version)))

@@ -404,8 +404,9 @@ m.get_outputs([...], missing_ok=True)    # zero-fill anything absent (§7.1)
   `m.patch({"outputs": {"node.x.dsflow": ""}}).run()`.
 - Calling `get_outputs()` before any successful run raises.
 - Results do not outlive the model they describe. `run()` replaces them;
-  anything that redefines the model — `patch()`, `load_file()`,
-  `load_string()`, `set_input()` — discards them, and `get_outputs()` raises
+  anything that redefines the model or its data — `patch()`, `load_file()`,
+  `load_string()`, `set_input()`, `reload_data()` — discards them, and
+  `get_outputs()` raises
   `KalixRuntimeError` until the next `run()`. **Retrieve before you
   modify.** This is deliberately stricter than the no-locking principle
   requires: serving a *pre-patch* run's results against a *post-patch*
