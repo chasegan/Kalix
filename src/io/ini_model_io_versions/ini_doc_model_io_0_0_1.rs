@@ -1758,14 +1758,17 @@ pub fn render_canonical_0_0_1(model: &Model) -> IniDocument {
         ini_doc.set_property("kalix", "version", &version);
     }
 
-    // Set start and end dates if specified. Midnight daily models stay as YYYY-MM-DD;
-    // sub-daily or off-midnight (e.g. 9am) ones use ISO datetime so the time of day isn't lost.
-    let sim_stepsize = model.configuration.sim_stepsize;
+    // Set start and end dates if specified. A timestamp is written as a bare
+    // date only when it is midnight, and with its time otherwise (ADR-0012 §2).
+    // The value alone decides. The timestep must not: a model does not know
+    // it until it is configured, so the same model would be written one way
+    // at load and another after a run.
+    const WHOLE_DAYS: u64 = 86400;
     if let Some(start_timestamp) = model.configuration.specified_sim_start_timestamp {
-        ini_doc.set_property("kalix", "start", &u64_to_date_string_for_step_size(start_timestamp, sim_stepsize));
+        ini_doc.set_property("kalix", "start", &u64_to_date_string_for_step_size(start_timestamp, WHOLE_DAYS));
     }
     if let Some(end_timestamp) = model.configuration.specified_sim_end_timestamp {
-        ini_doc.set_property("kalix", "end", &u64_to_date_string_for_step_size(end_timestamp, sim_stepsize));
+        ini_doc.set_property("kalix", "end", &u64_to_date_string_for_step_size(end_timestamp, WHOLE_DAYS));
     }
 
     // List all input sources, one [data] line each. Each source knows how it
