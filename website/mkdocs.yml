@@ -247,6 +247,7 @@ nav:
               - "0037 A run has one owner outside any window, and one id from launch": code/design/adrs/0037-a-run-has-one-owner-and-one-id.md
               - "0038 An empty storage has the area of its first row, and its losses take only the water available": code/design/adrs/0038-an-empty-storage-has-the-area-of-its-first-row.md
               - "0039 Python changes a model through patch, and does not set parameters by address": code/design/adrs/0039-python-changes-a-model-through-patch.md
+              - "0040 A patch keeps the inputs it does not change, and a loaded model does not watch the disk": code/design/adrs/0040-a-patch-keeps-the-inputs-it-does-not-change.md
           - Website:
               - code/design/website/index.md
   # Contact (docs/contact.md) runs inside the Material theme but hides both

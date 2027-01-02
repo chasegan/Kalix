@@ -105,9 +105,10 @@ costs.
 
 - ✅ One way to change a model from Python, with one set of rules.
 - ✅ A model's text and the model do not come apart.
-- ❌ A Python loop over a small model with large data files pays to read
-  those files again on every patch. Making `patch()` keep loaded data would
-  remove that cost. It is not decided here.
+- ❌ A Python loop over a small model with large data files paid to read
+  those files again on every patch.
+  [ADR-0040](0040-a-patch-keeps-the-inputs-it-does-not-change.md) removes
+  that cost.
 - ❌ Setting a ratio, a rainfall weight or a table slope from Python means
   working out the model's own property and patching that.
 
@@ -154,5 +155,6 @@ a setter is answered by citing this ADR.
 - Issue: [#548](https://github.com/chasegan/Kalix/issues/548)
 - The first version is kept on the branch `feat/exposed-parameters`. It is
   not for merge.
+- Related: [ADR-0040](0040-a-patch-keeps-the-inputs-it-does-not-change.md)
 
 ## Amendments

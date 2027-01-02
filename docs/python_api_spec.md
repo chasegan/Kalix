@@ -27,7 +27,9 @@ and issues #30 and #249.
 3. **Atomic modification.** Every patch re-parses and re-validates the entire
    merged model. On any failure the original model is untouched (parse into a
    new object, swap on success). A `Model` that exists is always a valid
-   model.
+   model. The data is the one thing a patch does not rebuild: an input whose
+   `[data]` line the patch leaves alone is kept as the model holds it
+   (ADR-0040).
 4. **The INI text is the model.** The API reads and writes the same grammar
    the user sees in model files and docs. No parallel naming scheme, no
    second schema to maintain. New engine features are scriptable from Python
@@ -332,26 +334,31 @@ file is not read); the declaration in the INI remains the source of truth
 for *what* the model needs, while `set_input()` decides *where the values
 come from* for this session.
 
-That precedence is scoped to *this model*. `patch()` builds a new model by
-reparsing the merged INI (§4.6), and the INI is the complete manifest
-(§6.1) — so a file-backed alias comes back file-backed, and an override
-supplied for it does not carry across the patch. Data supplied for a bare
-declaration *does* survive, because there is nothing for the reparse to
-fall back to: dropping it would leave the new model declared-but-unsupplied
-and unable to run at all. Both follow from the same rule — the reparsed
-model gets whatever the INI says, and `set_input()` state is re-applied only
-where the INI leaves a hole. Re-supply a file-backed override after
-patching:
+That precedence lasts until the data is supplied again. `patch()` builds a
+new model by reparsing the merged INI (§4.6), and keeps every input whose
+`[data]` line the patch does not change (ADR-0040). Supplied data is such an
+input, whether it stands in for a file or fills a bare declaration, so it
+carries across a patch:
 
 ```python
-m.patch({"node.myreach": {"lag": "2"}}).set_input("climate_data", df).run()
+m.set_input("climate_data", df).patch({"node.myreach": {"lag": "2"}}).run()
 ```
 
-Flagged, not settled: the asymmetry is defensible but it is quiet — the
-model reverts to real file data rather than failing, so a forgotten
-re-`set_input()` runs against the wrong inputs without complaint. Revisit
-if that bites in practice; the alternative is to carry file-backed
-overrides across a patch the way declarations already are.
+A patch that changes the alias's `[data]` line names a different source, and
+that source is read from its file.
+
+The same rule means a patch does not read a data file again. A file edited on
+disk after the model was loaded is picked up by `reload_data()`, which reads
+every file-backed input again and leaves supplied data alone:
+
+```python
+m.reload_data().run()
+```
+
+This was once the other way. Supplied data for a file-backed alias did not
+carry across a patch, while data for a bare declaration did, and the model
+went back to the file's data without complaint. That was flagged here as
+unsettled, and ADR-0040 settles it.
 
 Open question (flagged, not settled): whether supplied inputs participate in
 automatic simulation-period determination the way critical file inputs do

@@ -325,6 +325,23 @@ the alias. Values are coerced to float64.
 Like `patch()`, supplying new input data invalidates any prior run's results,
 so `run()` again before reading outputs.
 
+Supplied data stays until it is supplied again. A `patch()` keeps every input
+whose `[data]` line it does not change, and that includes supplied data.
+
+#### Data files changed on disk
+
+A loaded model holds its data and does not watch the disk. Neither `run()` nor
+`patch()` reads a data file again, so a file edited after the model was loaded
+has no effect until you ask for it:
+
+```python
+model.reload_data().run()
+```
+
+`reload_data()` reads every input that comes from a file, keeps what earlier
+patches changed, and leaves data supplied with `set_input()` alone. A patch
+that changes an input's `[data]` line reads that one file.
+
 #### Inspecting the model
 
 The model's INI document is readable without serialising it back out:
