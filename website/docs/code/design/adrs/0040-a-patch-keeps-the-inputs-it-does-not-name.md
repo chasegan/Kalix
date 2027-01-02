@@ -49,17 +49,20 @@ Chosen option: **1**.
    model holds it, with no file read.
 2. **An input whose `[data]` line a patch names is read from its file.** This
    holds even when the line says nothing new, so naming a line is how one
-   file is read again. A line names an input by its alias, or by its path
-   when it has no alias. A bare alias that a patch names is declared afresh,
-   with no data.
+   file is read again. A line names an input by its alias, in any case, or
+   by its path as written when it has no alias. A bare alias that a patch
+   names is declared afresh, with no data.
 3. **Data supplied with `set_input()` is an input like any other.** It is
    kept under §1, whether it stands in for a file or fills a bare alias. A
    patch that names its line goes back to the file under §2.
 4. **Everything else about a patch is unchanged.** The text is parsed in
    full, the whole model is validated, and a refused patch leaves the model
    as it was.
-5. **A loaded model does not watch the disk.** Neither `run()` nor `patch()`
-   reads a data file again. `run()` never did.
+5. **A loaded model does not watch the disk.** The engine reads a data file
+   when it loads the model, when a patch names the file's line, and when
+   `reload_data()` is called. It reads one at no other time. `run()` has
+   never read one. KalixIDE watches files for its own purposes, and loads a
+   model afresh for each run.
 6. **`reload_data()` reads the files again on request.** It reads every
    input that comes from a file, keeps what patches changed, and leaves
    supplied data alone. It is refused as a whole if a file cannot be read or
@@ -75,6 +78,8 @@ Chosen option: **1**.
   changes what a patch did. It is accepted because a loaded model already
   ignored such an edit on `run()`, and `reload_data()` now asks for it by
   name.
+- ❌ A patch succeeds when the file behind a kept input has since been
+  changed or deleted. The model holds the data, so it still runs.
 - ❌ A patch copies the inputs it keeps into the new model.
 
 ## Pros and cons of the options
@@ -88,9 +93,11 @@ Chosen option: **1**.
 ### Option 2: Keep an input unless its file has changed on disk
 
 - ✅ A patch still picks up an edited file.
-- ❌ The rule depends on the file system's clock, and on every file being
-  checked at every patch.
-- ❌ It keeps a behaviour that `run()` never had.
+- ❌ It keeps a behaviour that `run()` never had, so a model would watch
+  the disk on one call and not on another.
+- ❌ A file still being written by another program could be picked up
+  half-written in the middle of a loop.
+- ❌ The rule depends on the file system's clock.
 
 ### Option 3: Leave the rebuild alone and fix only the lost data
 
@@ -115,29 +122,35 @@ model.patch({"data": {"climate": "./other.csv"}})   # and read again: the line i
 model.reload_data()                       # every data file is read again
 ```
 
-A loop of `patch()` and `run()`, in microseconds for each pass, as the
-median of three runs against main. Every case gave the same results as main.
+A loop of `patch()` and `run()`, in microseconds for each pass, against
+main. The first two models are the median of five rounds and the third of
+three. Every case gave the same results as main.
 
 | Model | Threads | Before | After |
 | --- | --- | --- | --- |
-| One GR4J catchment, 88 years, one data file | 1 | 3,760 | 1,815 |
-| | 4 | 2,140 | 534 |
-| Nine nodes, three data files | 1 | 3,500 | 117 |
-| | 4 | 3,490 | 60 |
+| One GR4J catchment, 88 years, one data file | 1 | 3,760 | 1,820 |
+| | 4 | 2,120 | 536 |
+| Nine nodes, three data files | 1 | 3,445 | 114 |
+| | 4 | 3,475 | 58 |
 | 100 Sacramento nodes, two data files | 1 | 302,000 | 299,000 |
 | | 4 | 89,000 | 88,000 |
 
-The patch alone fell from 1,972 to 42 microseconds on the first model, from
-3,440 to 91 on the second, and from 5,160 to 1,764 on the third. The last
-row is within the spread of main measured against itself. The gain with
-four threads also rests on `patch()` releasing the GIL, as `run()` does.
+The patch alone fell from 1,975 to 39 microseconds on the first model, from
+3,420 to 87 on the second, and from 5,160 to 1,764 on the third. The last
+row of the table is within the spread of main measured against itself. The
+gain with four threads also rests on `patch()` releasing the GIL, as `run()`
+does, and it varies with how busy the machine is: a review on a loaded
+machine measured the second row at about 690.
 
 ## Enforcement
 
 **Structural.** One function decides, for each `[data]` line, whether an
-input is kept or read: `Model::add_input_source`. Nothing after the rebuild
-puts inputs back. `src/tests/test_patch_keeps_inputs.rs` and
-`python/tests/test_reload_data.py` hold each clause.
+input is kept or read: `add_input`, beside the `[data]` loader. A patch and
+`reload_data()` both reach it through `IniModelIO::rebuild_model`, and
+nothing after the rebuild puts inputs back.
+`src/tests/test_patch_keeps_inputs.rs` and `python/tests/test_reload_data.py`
+hold each clause, including that `patch()` and `reload_data()` release the
+GIL.
 
 ## Links and references
 
@@ -147,3 +160,5 @@ puts inputs back. `src/tests/test_patch_keeps_inputs.rs` and
 - Issue: [#548](https://github.com/chasegan/Kalix/issues/548)
 
 ## Amendments
+
+*None yet.*

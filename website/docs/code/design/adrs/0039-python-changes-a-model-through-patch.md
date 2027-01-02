@@ -55,16 +55,41 @@ first.
 2. **The optimisable parameters stay the optimiser's.** They are addresses
    for the `[parameters]` section of an optimisation. Python is not given
    them.
-3. **This decision may be overturned.** The balance of the costs and benefits
-   below may change. Overturning it needs a superseding ADR, with new
+3. **The performance advantage is marginal once a patch keeps its data.**
+   The in-place route was up to 2.1 times faster than `patch()` as it then
+   was. Nearly all of that gap was one cost: a patch read the model's data
+   files again. [ADR-0040](0040-a-patch-keeps-the-inputs-it-does-not-name.md)
+   removes that cost. The measurements are below. This reason rests on
+   ADR-0040 being in force.
+4. **A sampler written in Python does not need the engine's parameters.**
+   Some optimisable parameters are reparameterised for the benefit of the
+   built-in optimiser: Sacramento's ratios, the rainfall weights, and the
+   slopes of a table. `patch()` cannot set those. A sampler in Python chooses
+   its own search space and writes the model's own properties, so it can
+   explore any space it wants without them.
+5. **It added technical debt.** The review of the first version found these
+   costs.
+    - A second write path, whose rules differ from those of `patch()`. A
+      patch is refused as a whole and leaves the model valid. A set in place
+      could be refused on one value after earlier values of the same call
+      were written.
+    - The model's text falls behind the model. A set in place changes the
+      model and not the text kept from load. Every reader of the text then
+      has to render the model first, which cost milliseconds for each
+      property read on a large model, or the text has to be marked as out of
+      date.
+    - Values that do not survive being read and set back. A ratio over zero
+      has no value, and reading every parameter from one model and setting
+      it on another wrote a value that is not a number.
+6. **This decision may be overturned.** The balance of the costs and benefits
+   in §3 to §5 may change. Overturning it needs a superseding ADR, with new
    measurements on models of the kind modellers run, and with the costs in
-   the reasons below answered. It is not to be done without careful
-   consideration.
+   §5 answered. It is not to be done without careful consideration.
 
-The three reasons are these.
+### Measurements
 
-**The performance advantage was marginal.** The in-place route was measured
-against `patch()` followed by a run, on one thread.
+The in-place route against `patch()` followed by a run, on one thread, with
+`patch()` as it was before ADR-0040.
 
 | Model | `patch` and run, against set in place and run |
 | --- | --- |
@@ -73,33 +98,10 @@ against `patch()` followed by a run, on one thread.
 | 100 Sacramento nodes and 2 data files | 1.05 times slower |
 | 500 GR4J nodes | 1.01 times slower |
 
-The gap is large only where the run is short. Nearly all of it is one cost:
-a patch reads the model's data files again, which took 99% of the time of a
-patch on the first model. A trial `patch()` that kept the data already loaded
-came within 1% to 12% of the in-place route, which was inside the noise of
-the measurement. So the advantage of the in-place route over what `patch()`
-can be made to do is marginal.
-
-**A sampler written in Python does not need the engine's parameters.** Some
-optimisable parameters are reparameterised for the benefit of the built-in
-optimiser: Sacramento's ratios, the rainfall weights, and the slopes of a
-table. `patch()` cannot set those. A sampler in Python chooses its own search
-space and writes the model's own properties, so it can explore any space it
-wants without them.
-
-**It added technical debt.** The review of the first version found these
-costs.
-
-- A second write path, whose rules differ from those of `patch()`. A patch
-  is refused as a whole and leaves the model valid. A set in place could be
-  refused on one value after earlier values of the same call were written.
-- The model's text falls behind the model. A set in place changes the model
-  and not the text kept from load. Every reader of the text then has to
-  render the model first, which cost milliseconds for each property read on
-  a large model, or the text has to be marked as out of date.
-- Values that do not survive being read and set back. A ratio over zero has
-  no value, and reading every parameter from one model and setting it on
-  another wrote a value that is not a number.
+The gap is large only where the run is short. Reading the data files took
+98% of the time of a patch on the first model. With ADR-0040, a patch and a
+run take about 1,820 microseconds on that model, where the in-place route
+took about 1,780.
 
 ### Consequences
 
@@ -158,3 +160,5 @@ a setter is answered by citing this ADR.
 - Related: [ADR-0040](0040-a-patch-keeps-the-inputs-it-does-not-name.md)
 
 ## Amendments
+
+*None yet.*
