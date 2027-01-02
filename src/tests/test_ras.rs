@@ -85,6 +85,54 @@ action  = set_full
     assert_eq!(balance(&model, "a1"), 42.0, "month resolved from [const]");
 }
 
+/// A constant set after load is the month the run uses, and the month a
+/// saved model gives on reload. The optimiser sets constants this way.
+#[test]
+fn test_ras_water_year_month_follows_a_const_set_after_load() {
+    let ini = format!(r#"
+[kalix]
+start = 2020-06-28
+end = 2020-09-03
+
+[const]
+wy = 7
+
+[acc.g1]
+accounts = name, size, initial,
+           a1, 42, 2,
+
+[ras.rollover]
+targets = acc.g1
+trigger = start_water_year(const.wy)
+action  = set_full
+{TAIL}ras.rollover.fired
+"#);
+    let fired_on = |model: &mut crate::model::Model| -> Vec<usize> {
+        series(model, "ras.rollover.fired").iter().enumerate()
+            .filter(|(_, &fired)| fired == 1.0).map(|(step, _)| step).collect()
+    };
+    // As loaded: fires on 1 July, the fourth step.
+    let mut model = run(&ini);
+    assert_eq!(fired_on(&mut model), [3]);
+
+    // Set to September and run again: fires on 1 September and not in July.
+    model.data_cache.constants.set_value("const.wy", 9.0);
+    model.run().unwrap();
+    let september = fired_on(&mut model);
+    assert_eq!(september.len(), 1);
+    assert_ne!(september, [3]);
+
+    // The saved text says September, and runs the same way.
+    let saved = crate::io::ini_model_io::IniModelIO::model_to_string(&model);
+    assert!(saved.contains("wy = 9"), "{saved}");
+    assert_eq!(fired_on(&mut run(&saved)), september);
+
+    // A value that is not a month stops the run, and names the constant.
+    model.data_cache.constants.set_value("const.wy", 13.0);
+    let error = model.run().unwrap_err();
+    assert!(error.contains("[ras.rollover]") && error.contains("const.wy is 13"), "{error}");
+}
+
 #[test]
 fn test_ras_expression_trigger_is_level_semantic() {
     // scale(0.5) while src flows. RAS triggers run before the flow phase, so

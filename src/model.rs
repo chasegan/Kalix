@@ -1060,6 +1060,7 @@ impl Model {
         //Initialise the water management systems
         self.account_manager.initialize(&mut self.data_cache);
         for ras in &mut self.ras_systems {
+            ras.prepare_trigger(&self.data_cache)?;
             ras.initialize_recorders(&mut self.data_cache);
         }
 

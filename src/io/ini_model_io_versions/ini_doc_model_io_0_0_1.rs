@@ -3,7 +3,7 @@ use crate::data_management::constants_cache::CONST_PREFIX;
 use crate::hydrology::accounts::account::Account;
 use crate::hydrology::accounts::account_manager::{AccountGroup, AccountManager, ACCOUNT_SERIES_FIELDS, GROUP_SERIES_FIELDS};
 use crate::hydrology::accounts::account_tree::{duplicate_account_message, is_combination, parse_combination, unknown_account_message, AccountsProperty};
-use crate::hydrology::allocation_systems::ras::{DistributeBy, RasAction, RasSystem, RasTrigger};
+use crate::hydrology::allocation_systems::ras::{water_year_month, DistributeBy, RasAction, RasSystem, RasTrigger};
 use crate::hydrology::crop::{Crop, KcCurve};
 use crate::io::csv_io::{csv_string_to_f64_vec, csv_to_string_vec};
 use crate::io::error::KalixIoError;
@@ -2445,20 +2445,22 @@ fn parse_ras_trigger(s: &str, model: &mut Model, line: usize) -> Result<RasTrigg
     }
     if let Some(inner) = strip_prefix_ignore_case(trimmed, "start_water_year(").and_then(|r| r.strip_suffix(')')) {
         let arg = inner.trim();
-        let month_value = if let Ok(m) = arg.parse::<f64>() {
-            m
+        let (month_value, constant) = if let Ok(m) = arg.parse::<f64>() {
+            (m, None)
         } else if strip_prefix_ignore_case(arg, CONST_PREFIX).is_some() {
-            model.data_cache.constants.get_value_by_name(arg)
-                .map_err(|e| format!("Error on line {}: {}", line, e))?
+            let value = model.data_cache.constants.get_value_by_name(arg)
+                .map_err(|e| format!("Error on line {}: {}", line, e))?;
+            // Kept, so the month is read again at the start of each run
+            // (RasTrigger::prepare_for_run).
+            let idx = model.data_cache.constants.get_idx(arg).expect("the constant was just read by name");
+            (value, Some((idx, arg.to_lowercase())))
         } else {
             return Err(format!("Error on line {}: Invalid start_water_year month '{}': \
                 must be a number 1-12 or a const.* reference", line, arg));
         };
-        let month = month_value as u8;
-        if month_value.fract() != 0.0 || !(1..=12).contains(&month) {
-            return Err(format!("Error on line {}: start_water_year month must be a whole number 1-12, got {}", line, month_value));
-        }
-        return Ok(RasTrigger::StartWaterYear(month));
+        let month = water_year_month(month_value, arg)
+            .map_err(|_| format!("Error on line {}: start_water_year month must be a whole number 1-12, got {}", line, month_value))?;
+        return Ok(RasTrigger::StartWaterYear { month, constant });
     }
     // Anything else lowers as an expression
     let input = DynamicInput::from_string(trimmed, &mut model.data_cache, true, None)
