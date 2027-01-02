@@ -2106,23 +2106,6 @@ impl Model {
         }
     }
 
-    /// Update a node's parameter in the attached INI document
-    /// This is typically used after parameter optimisation
-    pub fn update_node_parameter_in_ini(
-        &mut self,
-        node_name: &str,
-        param_name: &str,
-        value: &str,
-    ) -> Result<(), String> {
-        if let Some(ref mut ini_doc) = self.ini_document {
-            let section_name = format!("node.{}", node_name);
-            ini_doc.set_property(&section_name, param_name, value);
-            Ok(())
-        } else {
-            Err("Model does not have an attached INI document".to_string())
-        }
-    }
-
     /// Save the model's INI document to a file
     /// This preserves the original formatting for unchanged properties
     pub fn save_ini_to_file(&self, path: &str) -> Result<(), String> {
