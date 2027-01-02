@@ -74,10 +74,13 @@ Chosen option: **1**.
 - ✅ A patch costs what the model costs to rebuild, not what its data costs
   to read. The worked example gives the measurements.
 - ✅ One rule for every kind of input. The fix-up for supplied data is gone.
-- ❌ A data file edited on disk is no longer picked up by a patch. This
-  changes what a patch did. It is accepted because a loaded model already
-  ignored such an edit on `run()`, and `reload_data()` now asks for it by
-  name.
+- ❌ A data file edited on disk is no longer picked up by a patch that
+  does not name it. This changes what a patch did. It is accepted because a
+  loaded model already ignored such an edit on `run()`, and `reload_data()`
+  now asks for it by name.
+- ❌ A patch that writes the whole `[data]` section names every line in it.
+  `model.patch(model.to_string())` therefore reads every file again, and
+  data supplied with `set_input()` gives way to the files.
 - ❌ A patch succeeds when the file behind a kept input has since been
   changed or deleted. The model holds the data, so it still runs.
 - ❌ A patch copies the inputs it keeps into the new model.
@@ -140,14 +143,17 @@ The patch alone fell from 1,975 to 39 microseconds on the first model, from
 row of the table is within the spread of main measured against itself. The
 gain with four threads also rests on `patch()` releasing the GIL, as `run()`
 does, and it varies with how busy the machine is: a review on a loaded
-machine measured the second row at about 690.
+machine measured the GR4J catchment on four threads at about 690.
 
 ## Enforcement
 
-**Structural.** One function decides, for each `[data]` line, whether an
-input is kept or read: `add_input`, beside the `[data]` loader. A patch and
-`reload_data()` both reach it through `IniModelIO::rebuild_model`, and
-nothing after the rebuild puts inputs back.
+**Structural.** A model is rebuilt in one place, `IniModelIO::rebuild_model`,
+and a patch and `reload_data()` both go through it. The caller says which
+inputs it offers: a patch offers those it does not name, and `reload_data()`
+offers every input with its file read again. The `[data]` loader takes an
+offered input for a line, or reads the file. Nothing after the rebuild puts
+inputs back. `SourceOrigin::from_data_line` gives the input a line declares,
+for the patch and for the loader alike.
 `src/tests/test_patch_keeps_inputs.rs` and `python/tests/test_reload_data.py`
 hold each clause, including that `patch()` and `reload_data()` release the
 GIL.

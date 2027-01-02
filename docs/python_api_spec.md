@@ -335,7 +335,7 @@ file is not read); the declaration in the INI remains the source of truth
 for *what* the model needs, while `set_input()` decides *where the values
 come from* for this session.
 
-That precedence lasts until the data is supplied again. `patch()` builds a
+That precedence outlasts a patch. `patch()` builds a
 new model by reparsing the merged INI (§4.6), and keeps every input the patch
 does not name (ADR-0040). Supplied data is such an input, whether it stands
 in for a file or fills a bare declaration, so it carries across a patch:
@@ -545,7 +545,7 @@ the complaint*, not how far through the file the engine had got.
 | `ModelValidationError` | the same three, when the model they describe doesn't hold together; `run()`, when the model cannot be configured; `set_input()` given data with no rows or only one; `reload_data()`, when a file no longer holds a series the model refers to |
 | `SimulationError` | `run()`, when the simulation itself fails |
 | `KalixKeyError` | `get()`, `get_section()`, `get_outputs()` naming an output that isn't there (with `missing_ok=False`), `patch(mode="delete")` (with `missing_ok=False`), `set_input()` on an undeclared alias |
-| `KalixRuntimeError` | `get_outputs()`/`get_mass_balance()` before `run()`; `get_outputs()` on an output whose recorded series is a length other than the run's; `to_string()`/`save()`/`patch()` on a model with no INI document |
+| `KalixRuntimeError` | `get_outputs()`/`get_mass_balance()` before `run()`; `get_outputs()` on an output whose recorded series is a length other than the run's; `to_string()`/`save()`/`patch()`/`reload_data()` on a model with no INI document |
 
 The split within `get_outputs()` is the general rule in miniature. Three
 different things can go wrong with a requested name and all three are the
@@ -602,9 +602,10 @@ results = (
   success — the same retained-DOM machinery that powers lossless resave.
 - `run()` releases the GIL (as `simulate()`/`optimise()` already do);
   progress callbacks re-acquire it per report, mirroring `optimise()`.
-  `patch()` and `reload_data()` release it too. While one of the three is
-  working on a model, a call on the same model from another thread is
-  refused with `RuntimeError`, so each thread needs its own `copy()`.
+  `patch()` and `reload_data()` release it too. A model is not shared
+  between threads: when two threads call into the same model at once, one
+  of the calls is refused with `RuntimeError`, so each thread needs its own
+  `copy()`.
 - Series cross the boundary as numpy arrays + int64 unix-second timestamps,
   assembled into pandas on the Python side (the `read_pixie` pattern).
 

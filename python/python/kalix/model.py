@@ -299,6 +299,9 @@ class Model:
         A data file edited on disk after the model was loaded is therefore
         not picked up by a patch that does not name it. Call `reload_data()`
         to read every file again.
+
+        A patch that writes the whole ``[data]`` section names every line in
+        it. ``model.patch(model.to_string())`` is such a patch.
         """
         if isinstance(patch_content, str):
             # Already a raw INI snippet -- assembled below as-is. Handled first
@@ -560,9 +563,10 @@ class Model:
         """Read the model's data files again from disk.
 
         A loaded model holds its data and does not watch the disk. A data
-        file changed after the model was loaded has no effect on `run()` or
-        on `patch()` until this is called. Everything else about the model
-        stays as it is, including what earlier patches changed.
+        file changed after the model was loaded has no effect on `run()`, or
+        on a `patch()` that does not name it, until this is called. The
+        model's definition stays as it is, including what earlier patches
+        changed. The results of an earlier run are discarded.
 
         Every input that comes from a file is read again. Data supplied with
         `set_input()` stays, because it did not come from a file. To go back
@@ -582,6 +586,8 @@ class Model:
             If a data file could not be understood.
         kalix.ModelValidationError
             If a file no longer holds a series the model refers to.
+        kalix.KalixRuntimeError
+            If this `Model` is empty -- load a model first.
 
         In every failing case this `Model` is left exactly as it was.
         """
@@ -602,9 +608,8 @@ class Model:
         underscores, in any case) is a declaration, whatever files exist.
         To read a file with such a name, write it as a path (``./rain``).
 
-        Supplied data stays until it is supplied again. A later `patch()`
-        keeps it unless the patch names that input's ``[data]`` line, and
-        `reload_data()` leaves it alone.
+        A later `patch()` keeps supplied data unless the patch names that
+        input's ``[data]`` line, and `reload_data()` leaves it alone.
 
         Parameters
         ----------

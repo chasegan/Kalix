@@ -51,7 +51,7 @@ def _total(model):
     return float(model.run().get_outputs(SERIES).iloc[:, 0].sum())
 
 
-def test_a_file_edited_on_disk_is_not_read_by_run_or_by_patch(model, tmp_path):
+def test_a_file_edited_on_disk_is_not_read_by_run_or_by_a_patch_that_does_not_name_it(model, tmp_path):
     assert _total(model) == 5
     _write_data(tmp_path / "rain.csv", 2)
     assert _total(model) == 5

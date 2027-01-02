@@ -57,10 +57,11 @@ first.
    them.
 3. **The performance advantage is marginal once a patch keeps its data.**
    The in-place route was up to 2.1 times faster than `patch()` as it then
-   was. Nearly all of that gap was one cost: a patch read the model's data
-   files again. [ADR-0040](0040-a-patch-keeps-the-inputs-it-does-not-name.md)
-   removes that cost. The measurements are below. This reason rests on
-   ADR-0040 being in force.
+   was. On the model where the gap was largest, nearly all of it was one
+   cost: a patch read the model's data files again.
+   [ADR-0040](0040-a-patch-keeps-the-inputs-it-does-not-name.md) removes that
+   cost. The measurements are below. This reason rests on ADR-0040 being in
+   force.
 4. **A sampler written in Python does not need the engine's parameters.**
    Some optimisable parameters are reparameterised for the benefit of the
    built-in optimiser: Sacramento's ratios, the rainfall weights, and the

@@ -34,7 +34,7 @@ Candidate values are applied to the model as they are. Some nodes check their pa
 
 Not every parameter is checked. A value outside a parameter's valid range may run and give a wrong result.
 
-The optimiser starts from a first set of candidates. If none of them can be run, the optimisation stops. There is no optimised model, and nothing is saved.
+The optimiser starts from an initial population of candidates. If none of them can be run, the optimisation stops. There is no optimised model, and nothing is saved.
 
 ## Constants (`const.*`)
 

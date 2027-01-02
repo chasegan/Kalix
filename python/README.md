@@ -95,8 +95,8 @@ returns a result dictionary:
 | `optimised_model_ini` | the optimised model serialised back to an INI string |
 
 `optimise` raises `RuntimeError` if the config or the model cannot be read, or
-if none of the optimiser's first set of candidates could be run. It writes no
-file in that case.
+if none of the optimiser's initial population of candidates could be run. It
+writes no file in that case.
 
 Two keyword-only options mirror the CLI's flags:
 
@@ -329,27 +329,31 @@ the alias. Values are coerced to float64.
 Like `patch()`, supplying new input data invalidates any prior run's results,
 so `run()` again before reading outputs.
 
-Supplied data stays until it is supplied again. A `patch()` keeps every input
-it does not name, and that includes supplied data. To go back to the file,
-name the input's `[data]` line in a patch.
+A `patch()` keeps every input it does not name, and that includes supplied
+data. To go back to the file, name the input's `[data]` line in a patch.
 
 #### Data files changed on disk
 
-A loaded model holds its data and does not watch the disk. Neither `run()` nor
-`patch()` reads a data file again, so a file edited after the model was loaded
-has no effect until you ask for it:
+A loaded model holds its data and does not watch the disk. `run()` does not
+read a data file, and `patch()` reads only the files it names. So a file
+edited after the model was loaded has no effect until you ask for it:
 
 ```python
 model.reload_data().run()
 ```
 
 `reload_data()` reads every input that comes from a file, keeps what earlier
-patches changed, and leaves data supplied with `set_input()` alone. A patch
-that names an input's `[data]` line reads that one file:
+patches changed, and leaves data supplied with `set_input()` alone. It
+discards the results of an earlier run. A patch that names an input's `[data]`
+line reads that one file:
 
 ```python
 model.patch({"data": {"climate": "./climate.csv"}})
 ```
+
+A patch that writes the whole `[data]` section, as `model.patch(model.to_string())`
+does, names every line in it. Every file is then read again, and supplied data
+gives way to the files.
 
 #### Inspecting the model
 
@@ -395,8 +399,8 @@ snapshot still carries.
 
 `run()`, `patch()` and `reload_data()` release the GIL, so threads that each
 work on a model of their own run side by side. Give each thread its own
-`copy()`. While one of those calls is working on a model, a call on the same
-model from another thread raises `RuntimeError`.
+`copy()`. A model is not for sharing between threads: when two threads call
+into the same model at once, one of the calls raises `RuntimeError`.
 
 #### Serialisation and copying
 
