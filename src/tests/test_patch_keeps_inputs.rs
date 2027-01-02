@@ -158,8 +158,8 @@ fn a_patch_keeps_data_supplied_for_a_bare_alias_and_keeps_an_unfilled_one() {
     assert!(matches!(patched.input_sources[1], TimeseriesInputDefinition::Declaration { .. }));
 
     // Naming the bare alias declares it afresh, with no data.
-    let renamed = patch_merge(&patched, "[data]\nfilled =\n").unwrap();
-    assert_eq!(held(&renamed), [None, None]);
+    let named = patch_merge(&patched, "[data]\nfilled =\n").unwrap();
+    assert_eq!(held(&named), [None, None]);
 }
 
 #[test]

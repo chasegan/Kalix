@@ -1,7 +1,7 @@
 use crate::io::error::KalixIoError;
 use crate::io::{oldpixie, pixie};
 use crate::timeseries::Timeseries;
-use crate::misc::misc_functions::sanitize_name;
+use crate::misc::misc_functions::{is_valid_bare_name, sanitize_name};
 use std::path::Path;
 
 /// How an input source declares itself in `[data]` — the source's identity,
@@ -17,6 +17,29 @@ pub enum SourceOrigin {
 }
 
 impl SourceOrigin {
+    /// The origin a `[data]` line declares, from its key and its value. The
+    /// value is empty for a bare line. This is the inverse of
+    /// [`ini_entry`](Self::ini_entry). A line takes one of three forms:
+    ///
+    /// 1. Direct file path: `./path/to/file.csv` (value empty, key is the path)
+    /// 2. Aliased file path: `alias = ./path/to/file.csv`
+    /// 3. Alias declaration: `alias =` (value empty, key is a bare name)
+    ///
+    /// Forms 1 and 3 both have an empty value, and are told apart by the key
+    /// alone, never by what is on disk: a key that can be a name (a letter,
+    /// then letters, digits and underscores, in any case) is a declaration,
+    /// and anything else is a file path. A file with such a name is listed as
+    /// `./name`. An alias is kept in lower case.
+    pub fn from_data_line(key: &str, value: &str) -> Self {
+        if !value.is_empty() {
+            SourceOrigin::File { path: value.to_string(), alias: Some(key.to_ascii_lowercase()) }
+        } else if is_valid_bare_name(key) {
+            SourceOrigin::Alias(key.to_ascii_lowercase())
+        } else {
+            SourceOrigin::File { path: key.to_string(), alias: None }
+        }
+    }
+
     /// The user-provided alias, if any.
     pub fn alias(&self) -> Option<&str> {
         match self {

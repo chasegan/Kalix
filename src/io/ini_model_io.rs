@@ -96,7 +96,7 @@ impl IniModelIO {
     /// `previous`'s working directory. `inputs` are the inputs the new model
     /// may take in place of reading their files: each is taken as it is when
     /// `ini_string` has its `[data]` line, and any other line is read from
-    /// its file (ADR-0040). A patch passes the inputs of `previous` that it
+    /// its file (ADR-0040 §1, §2). A patch passes the inputs of `previous` that it
     /// does not name. `reload_data` passes all of them, with the files read
     /// again.
     pub(crate) fn rebuild_model(

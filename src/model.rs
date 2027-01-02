@@ -283,8 +283,10 @@ pub struct Model {
     /// what used to be three loosely-coupled fields (the per-column data, the
     /// file paths, and the alias map).
     ///
-    /// Populated: during parsing, via `load_input_data()`/`declare_alias()`;
-    /// a declared alias's data may later be supplied in-memory via `set_input()`.
+    /// Populated: during parsing, one source for each `[data]` line, via
+    /// `load_input_data()`/`declare_alias()` or, when a model is rebuilt,
+    /// taken from the model it is rebuilt from (ADR-0040 §1). A declared
+    /// alias's data may later be supplied in-memory via `set_input()`.
     pub input_sources: Vec<TimeseriesInputDefinition>,
 
     /// Requested recorders from ini document.

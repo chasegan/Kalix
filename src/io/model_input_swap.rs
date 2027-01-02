@@ -1,6 +1,7 @@
-//! Hotswaps in-memory runtime data in for a Model's **declared** inputs, and
-//! reads its data files again, never reading or mutating its `IniDocument`
-//! (the INI DOM).
+//! Changes the data behind a Model's **declared** inputs, and never its
+//! definition: `set_input` supplies data in memory, and `reload_data` reads
+//! the data files again. Neither changes the model's `IniDocument` (the INI
+//! DOM). `reload_data` reads that document, to rebuild the model from it.
 
 use crate::io::error::KalixIoError;
 use crate::io::ini_model_io::IniModelIO;

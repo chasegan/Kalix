@@ -62,36 +62,21 @@ pub(crate) const NODE_STATIC_F64_PROPERTIES: &[(&str, &str)] = &[
     ("field", "efficiency"),
 ];
 
-/// The input a `[data]` line declares: its key, and its value, which is
-/// empty for a bare line. See the three forms where the section is read.
-pub(crate) fn data_line_origin(key: &str, value: &str) -> SourceOrigin {
-    if !value.is_empty() {
-        // Aliased file path: the key is the alias, the value is the file path
-        SourceOrigin::File { path: value.to_string(), alias: Some(key.to_ascii_lowercase()) }
-    } else if is_valid_bare_name(key) {
-        // Declared input with no backing data — must be supplied before a
-        // run, else configure() rejects it.
-        SourceOrigin::Alias(key.to_ascii_lowercase())
-    } else {
-        // Direct file path (no alias)
-        SourceOrigin::File { path: key.to_string(), alias: None }
-    }
-}
-
 /// Add to `model` the input that one `[data]` line declares.
 ///
-/// This is the one place that decides whether an input is kept or read
-/// (ADR-0040). `kept` holds inputs already in memory that the model may take.
-/// An input there with the same origin, which is to say the same `[data]`
+/// `offered` holds inputs already in memory that the model may take
+/// (ADR-0040 §1). One with the same origin, which is to say the same `[data]`
 /// line, is taken as it is: a file is not read again, and data supplied in
 /// memory stays. Otherwise a file is read, and a bare alias is declared with
-/// no data. `kept` is empty when a model is read for the first time.
+/// no data. The caller chooses what to offer: a patch offers the inputs it
+/// does not name, and `reload_data` offers every input with its file read
+/// again. Nothing is offered when a model is read for the first time.
 fn add_input(
     model: &mut Model,
     origin: SourceOrigin,
-    kept: &[&TimeseriesInputDefinition],
+    offered: &[&TimeseriesInputDefinition],
 ) -> Result<(), KalixIoError> {
-    if let Some(source) = kept.iter().find(|source| source.origin() == origin) {
+    if let Some(source) = offered.iter().find(|source| source.origin() == origin) {
         model.input_sources.push((*source).clone());
         return Ok(());
     }
@@ -111,10 +96,10 @@ fn add_input(
 /// * `ini_doc` - The parsed INI document
 /// * `working_directory` - Optional working directory for resolving relative paths.
 ///   If None, uses the current working directory.
-/// * `kept_inputs` - Inputs already in memory that the model takes in place
-///   of reading their files (see `add_input`). Empty when a model is read for
-///   the first time.
-pub fn ini_doc_to_model_0_0_1(
+/// * `kept_inputs` - Inputs already in memory that are offered to the model
+///   in place of reading their files (see `add_input`). Empty when a model is
+///   read for the first time.
+pub(crate) fn ini_doc_to_model_0_0_1(
     ini_doc: IniDocument,
     working_directory: Option<PathBuf>,
     kept_inputs: &[&TimeseriesInputDefinition],
@@ -470,18 +455,7 @@ pub fn ini_doc_to_model_0_0_1(
             // Parsing input data
             // -------------------------------------------------------------------------------------
             for ini_property in ini_section.properties {
-                let name = ini_property.key.clone();
-                // Input entries take three forms:
-                // 1. Direct file path: ./path/to/file.csv (value empty, key is the path)
-                // 2. Aliased file path: alias = ./path/to/file.csv (value is the path, key is the alias)
-                // 3. Alias declaration: alias = <blank> (value empty, key is a bare name)
-                //
-                // Forms 1 and 3 both have an empty value, and are told apart by
-                // the key alone, never by what is on disk: a key that can be a
-                // name (a letter, then letters, digits and underscores, in any
-                // case) is a declaration, and anything else is a file path. A
-                // file with such a name is listed as `./name`.
-                let origin = data_line_origin(&name, &ini_property.value);
+                let origin = SourceOrigin::from_data_line(&ini_property.key, &ini_property.value);
                 add_input(&mut model, origin, kept_inputs)
                     .map_err(|e| e.with_context(&format!("Error on line {}: ", ini_property.line_number)))?;
             }
