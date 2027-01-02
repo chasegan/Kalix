@@ -124,3 +124,25 @@ def test_a_copy_has_its_own_data(model, tmp_path):
     copy.reload_data()
     assert _total(copy) == 10
     assert _total(model) == 5
+
+
+def test_threads_each_patching_a_copy_get_their_own_results(model):
+    """patch() releases the GIL, as run() does. Each thread works on a copy."""
+    import threading
+
+    totals = {}
+
+    def work(k):
+        own = model.copy()
+        for _ in range(50):
+            own.patch({"const": {"k": k}})
+            total = _total(own)
+        totals[k] = total
+
+    threads = [threading.Thread(target=work, args=(k,)) for k in range(1, 9)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert totals == {k: 5.0 * k for k in range(1, 9)}
+    assert _total(model) == 5

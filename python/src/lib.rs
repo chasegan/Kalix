@@ -654,13 +654,30 @@ impl PyModel {
         patch_string: &str,
         mode: PatchMode,
     ) -> PyResult<PyRefMut<'py, Self>> {
-        let new_model = match mode {
-            PatchMode::Merge => patch_merge(&slf.inner, patch_string),
-            PatchMode::Replace => patch_replace(&slf.inner, patch_string),
-            PatchMode::Delete => patch_delete(&slf.inner, patch_string, false),
-            PatchMode::DeleteMissingOk => patch_delete(&slf.inner, patch_string, true),
-        }
-        .map_err(|e| patch_err_to_py(py, e))?;
+        // The GIL is released while the patched model is built, so that
+        // threads each patching a model of their own run side by side, as
+        // they do in `_run`. `slf` is tied to the GIL and cannot cross the
+        // `allow_threads` boundary, so the model goes in as a raw pointer in
+        // a `Send` wrapper. Sound because `allow_threads` runs the closure
+        // inline on this thread, and `slf` holds this object's only borrow
+        // for the whole call: another thread that reaches for the same model
+        // meanwhile is refused with "Already borrowed".
+        struct SendPtr(*const Model);
+        unsafe impl Send for SendPtr {}
+        let model_ptr = SendPtr(&slf.inner as *const Model);
+        let new_model = py
+            .allow_threads(move || {
+                // Capture the whole wrapper, not its non-`Send` field.
+                let model_ptr = model_ptr;
+                let model = unsafe { &*model_ptr.0 };
+                match mode {
+                    PatchMode::Merge => patch_merge(model, patch_string),
+                    PatchMode::Replace => patch_replace(model, patch_string),
+                    PatchMode::Delete => patch_delete(model, patch_string, false),
+                    PatchMode::DeleteMissingOk => patch_delete(model, patch_string, true),
+                }
+            })
+            .map_err(|e| patch_err_to_py(py, e))?;
         slf.inner = new_model;
         slf.has_run = false;
         Ok(slf)
