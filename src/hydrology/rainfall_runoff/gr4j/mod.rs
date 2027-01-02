@@ -88,14 +88,38 @@ impl Gr4j {
     }
     
     
+    /// Checks that the parameters describe a model that can run. Returns the
+    /// first problem found. `model` names the model in the message ("GR4J").
+    ///
+    /// x1 and x3 are store capacities that the model divides by, and x4 is
+    /// the length of the unit hydrographs, so each must be positive. With an
+    /// x4 of zero or less the unit hydrographs have no ordinates, and the
+    /// first step fails on an index.
+    pub fn validate_params(&self, model: &str) -> Result<(), String> {
+        for (name, value) in [("x1", self.x1), ("x3", self.x3), ("x4", self.x4)] {
+            if !(value > 0.0 && value.is_finite()) {
+                return Err(format!("{} parameter {} must be positive, but was {}.", model, name, value));
+            }
+        }
+        if !self.x2.is_finite() {
+            return Err(format!("{} parameter x2 must be finite, but was {}.", model, self.x2));
+        }
+        Ok(())
+    }
+
     /**
      *
      */
     pub fn initialize(&mut self) {
         //Set up the unit hydrograph kernels and stores (OBS! THESE DEPEND ON x4 AND THE VARIANT)
         let uh_exponent = self.variant.uh_exponent();
-        self.uh1_len = self.x4.ceil() as usize;
-        self.uh2_len = (2.0 * self.x4).ceil() as usize;
+        // An x4 that validate_params refuses gets unit hydrographs of no
+        // length here. This runs when a parameter is set, before anything
+        // has checked it, and an infinite x4 would otherwise ask for an
+        // unbounded allocation.
+        let x4_can_run = self.x4 > 0.0 && self.x4.is_finite();
+        self.uh1_len = if x4_can_run { self.x4.ceil() as usize } else { 0 };
+        self.uh2_len = if x4_can_run { (2.0 * self.x4).ceil() as usize } else { 0 };
         self.uh1_ordinates = vec![0.0; self.uh1_len];
         self.uh2_ordinates = vec![0.0; self.uh2_len];
         self.uh1 = vec![0.0; self.uh1_len];

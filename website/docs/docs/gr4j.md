@@ -75,6 +75,8 @@ Two points apply to these ranges:
 
 - Calibration. Model calibration uses these ranges as bounds to help find the optimal parameter values for a given model application.
 
+X1, X3 and X4 must be greater than zero, and X2 must be a finite number. A run stops at the start with an error that names the parameter if one is not. The ranges above that begin at 0 mm do not include 0 itself.
+
 ## Daily (GR4J) and sub-daily (GR4H) formulations
 
 By default the node uses the standard daily **GR4J** model. Setting `variant = gr4h` switches it to **GR4H**, the sub-daily formulation from the airGR package (INRAE). GR4H differs from GR4J only in two constants, which were recalibrated for short timesteps. The unit-hydrograph shape exponent is 2.5 in GR4J and 1.25 in GR4H. The percolation coefficient is 9/4 in GR4J and 21/4 in GR4H.

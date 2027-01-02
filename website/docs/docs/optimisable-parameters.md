@@ -30,7 +30,11 @@ Kalix IDE lists the addresses the loaded model offers, through the engine's `get
 
 The addresses themselves are checked before the optimisation starts. One that names a missing node, or a parameter the node does not have, stops the run with an error.
 
-Candidate values are applied to the model as they are. The engine re-validates all parameters at the start of every run. A candidate is **infeasible** if it fails validation or produces non-finite flows inside the assessment window. It scores an objective of infinity, so it cannot win, but it also gives the optimiser no information. Keep your `lin_range`/`log_range` bounds inside each parameter's valid range so that evaluations are not wasted on infeasible candidates.
+Candidate values are applied to the model as they are. At the start of every run each node checks that it can run with the parameters it holds. A candidate is **infeasible** if it fails a check or produces non-finite flows inside the assessment window. It scores an objective of infinity, so it cannot win, but it also gives the optimiser no information. Keep your `lin_range`/`log_range` bounds inside each parameter's valid range so that evaluations are not wasted on infeasible candidates.
+
+The checks differ from node to node, and not every parameter is checked. A value outside a parameter's valid range is not always refused. It may run and give a wrong result, so the bounds are the modeller's to get right.
+
+If every candidate is infeasible, there is no optimised model and nothing is saved.
 
 ## Constants (`const.*`)
 

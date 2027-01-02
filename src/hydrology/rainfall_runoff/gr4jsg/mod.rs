@@ -74,15 +74,7 @@ impl Gr4jsg {
     /// Checks that the parameters describe a model that can run. Returns the
     /// first problem found.
     pub fn validate_params(&self) -> Result<(), String> {
-        let g = &self.gr4j;
-        for (name, value) in [("x1", g.x1), ("x3", g.x3), ("x4", g.x4)] {
-            if !(value > 0.0 && value.is_finite()) {
-                return Err(format!("GR4JSG parameter {} must be positive, but was {}.", name, value));
-            }
-        }
-        if !g.x2.is_finite() {
-            return Err(format!("GR4JSG parameter x2 must be finite, but was {}.", g.x2));
-        }
+        self.gr4j.validate_params("GR4JSG")?;
         if !(0.0..=1.0).contains(&self.tfrac) {
             return Err(format!("GR4JSG parameter tfrac must lie in [0, 1], but was {}.", self.tfrac));
         }

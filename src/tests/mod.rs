@@ -70,6 +70,9 @@ mod test_read_validation;
 mod test_sacramento_model;
 
 #[cfg(test)]
+mod test_gr4j_params_checked;
+
+#[cfg(test)]
 mod test_kalix_dates_saved;
 
 #[cfg(test)]
