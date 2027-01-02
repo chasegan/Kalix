@@ -76,6 +76,9 @@ mod test_gr4j_params_checked;
 mod test_kalix_dates_saved;
 
 #[cfg(test)]
+mod test_patch_keeps_inputs;
+
+#[cfg(test)]
 mod test_sacramento_node;
 
 #[cfg(test)]

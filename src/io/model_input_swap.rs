@@ -1,6 +1,8 @@
-//! Hotswaps in-memory runtime data in for a Model's **declared** inputs, never
-//! reading or mutating its `IniDocument` (the INI DOM).
+//! Hotswaps in-memory runtime data in for a Model's **declared** inputs, and
+//! reads its data files again, never reading or mutating its `IniDocument`
+//! (the INI DOM).
 
+use crate::io::error::KalixIoError;
 use crate::misc::misc_functions::sanitize_name;
 use crate::model::Model;
 use crate::timeseries::Timeseries;
@@ -24,6 +26,20 @@ pub enum SetInputError {
     /// The data can't be used, e.g. no rows, or one row and so no timestep.
     #[error("{0}")]
     Data(String),
+}
+
+/// Read the model's data files again (`reload_data()`), into a new model.
+///
+/// Every input that comes from a file is read from its file. Data supplied
+/// with `set_input()` stays, since it did not come from a file. The model is
+/// then checked as a patch checks it, so a file that no longer has a series
+/// the model refers to is refused. `model` itself is never changed: a caller
+/// swaps the new model in on success.
+pub fn reload_data(model: &Model) -> Result<Model, KalixIoError> {
+    let mut reloaded = model.clone_for_new_model();
+    reloaded.reload_input_files()?;
+    reloaded.validate_model_structure().map_err(KalixIoError::Validate)?;
+    Ok(reloaded)
 }
 
 /// Supply in-memory data for a declared `[data]` alias (`set_input()`).

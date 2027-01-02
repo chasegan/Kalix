@@ -1628,6 +1628,16 @@ impl Model {
             });
     }
 
+    /// Read the columns of an input file. Resolves the path against the
+    /// model's working directory (absolute, relative and trailhead paths).
+    fn read_input_file(&self, file_path: &str, alias: Option<&str>) -> Result<Vec<TimeseriesInput>, KalixIoError> {
+        let resolved_path = self.resolve_path(file_path).map_err(KalixIoError::Io)?;
+        let resolved_path_str = resolved_path
+            .to_str()
+            .ok_or_else(|| KalixIoError::Io(format!("Invalid path: {}", file_path)))?;
+        TimeseriesInput::load(resolved_path_str, alias)
+    }
+
     /// Load input data from a file and store it as a new input source.
     /// Responsible for remembering how the input was loaded (original path,
     /// alias) and for resolving the path. Construction of the per-column
@@ -1638,14 +1648,7 @@ impl Model {
         file_path: &str,
         alias: Option<&str>,
     ) -> Result<usize, KalixIoError> {
-        // Resolve the path (supports absolute, relative, and trailhead paths)
-        let resolved_path = self.resolve_path(file_path).map_err(KalixIoError::Io)?;
-
-        // Load all the data using the resolved path
-        let resolved_path_str = resolved_path
-            .to_str()
-            .ok_or_else(|| KalixIoError::Io(format!("Invalid path: {}", file_path)))?;
-        let columns = TimeseriesInput::load(resolved_path_str, alias)?;
+        let columns = self.read_input_file(file_path, alias)?;
         let len = columns.len();
 
         // Remember the ORIGINAL file path (for serialization/display), not the
@@ -1659,6 +1662,58 @@ impl Model {
                 columns,
             });
         Ok(len)
+    }
+
+    /// Read again, from its file, every input that comes from one.
+    ///
+    /// A loaded model holds its data and does not watch the disk: a file
+    /// changed after the model was read has no effect until this is called,
+    /// or the model is read again. Data supplied in memory, and an alias
+    /// declared with no data, are left as they are. If a file cannot be read
+    /// the model's inputs are unchanged.
+    pub fn reload_input_files(&mut self) -> Result<(), KalixIoError> {
+        let mut reloaded = Vec::with_capacity(self.input_sources.len());
+        for source in &self.input_sources {
+            reloaded.push(match source {
+                TimeseriesInputDefinition::FileDefinition { origin: SourceOrigin::File { path, alias }, .. } => {
+                    TimeseriesInputDefinition::FileDefinition {
+                        origin: source.origin(),
+                        columns: self.read_input_file(path, alias.as_deref())?,
+                    }
+                }
+                other => other.clone(),
+            });
+        }
+        self.input_sources = reloaded;
+        // The data cache still holds the old values until the model is configured again.
+        self.configured = false;
+        Ok(())
+    }
+
+    /// Add the input that one `[data]` line declares.
+    ///
+    /// `kept` holds inputs already in memory, from the model this one is
+    /// being rebuilt from. An input there with the same origin, which is to
+    /// say the same `[data]` line, is taken as it is: a file is not read
+    /// again, and data supplied in memory stays. Otherwise a file is read,
+    /// and a bare alias is declared with no data. `kept` is empty when a
+    /// model is read for the first time.
+    pub fn add_input_source(
+        &mut self,
+        origin: SourceOrigin,
+        kept: &[TimeseriesInputDefinition],
+    ) -> Result<(), KalixIoError> {
+        if let Some(source) = kept.iter().find(|source| source.origin() == origin) {
+            self.input_sources.push(source.clone());
+            return Ok(());
+        }
+        match origin {
+            SourceOrigin::Alias(alias) => self.declare_alias(&alias),
+            SourceOrigin::File { path, alias } => {
+                self.load_input_data(&path, alias.as_deref())?;
+            }
+        }
+        Ok(())
     }
 
     /// Check execution order.

@@ -841,6 +841,17 @@ impl PyModel {
         Ok(slf)
     }
 
+    /// Read the model's data files again (`reload_data()`). Leaves `self`
+    /// untouched on failure: the files are read into a new model, which is
+    /// swapped in only when it is sound.
+    fn _reload_data<'py>(mut slf: PyRefMut<'py, Self>) -> PyResult<PyRefMut<'py, Self>> {
+        let reloaded = model_input_swap::reload_data(&slf.inner)
+            .map_err(|e| io_err_to_py(e.with_context("Failed to reload data: ")))?;
+        slf.inner = reloaded;
+        slf.has_run = false;
+        Ok(slf)
+    }
+
     /// Supply in-memory data for a declared `[data]` alias (`set_input()`).
     ///
     /// - `column_names`: one per array in `values_per_column`.

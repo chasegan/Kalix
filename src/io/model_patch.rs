@@ -1,12 +1,11 @@
 //! Applies patch strings that mutate a Model's `IniDocument` (the parsed INI DOM),
-//! reparsing the result into a brand-new `Model`.
+//! reparsing the result into a brand-new `Model`. The new model keeps the
+//! inputs whose `[data]` lines the patch did not change.
 
 use crate::io::custom_ini_parser::IniDocument;
 use crate::io::error::KalixIoError;
 use crate::io::ini_model_io::IniModelIO;
-use crate::misc::misc_functions::sanitize_name;
 use crate::model::Model;
-use crate::timeseries_input::TimeseriesInputDefinition;
 
 /// Helper enum to qualify the methods of failure.
 #[derive(Debug, thiserror::Error)]
@@ -23,10 +22,16 @@ pub enum PatchError {
     IoError(#[from] KalixIoError),
 }
 
-/// Helper function for defining the patch functions. Note this is a full
-/// reuild/reparse for safety reasons - an invalid patch is rejected and won't
-/// invalidate the original model. This function is on the cold path, not called
-/// during simulation.
+/// Helper function for defining the patch functions.
+///
+/// The model's text is reparsed in full and the whole model is rebuilt from
+/// it and validated. An invalid patch is therefore rejected, and leaves the
+/// original model as it was. The inputs are the one thing not rebuilt: an
+/// input whose `[data]` line the patch leaves alone is kept as the model
+/// holds it, so its file is not read again and data supplied with
+/// `set_input()` stays. An input whose line the patch adds or changes is read
+/// from its file. This function is on the cold path, not called during
+/// simulation.
 fn apply_patch<F: FnOnce(&mut IniDocument, IniDocument) -> Result<(), PatchError>>(
     model: &Model,
     patch_string: &str,
@@ -43,32 +48,11 @@ fn apply_patch<F: FnOnce(&mut IniDocument, IniDocument) -> Result<(), PatchError
 
     mutate(&mut model_ini_doc, patch_ini)?;
 
-    let mut patched_model = IniModelIO::read_model_string_with_working_directory(
+    let mut patched_model = IniModelIO::read_model_string_keeping_inputs(
         &model_ini_doc.to_string(),
         Some(model.working_directory.clone()),
+        &model.input_sources,
     )?;
-
-    // The above rebuild reparses from INI text, which does not preserve runtime
-    // set_input() data. Restore that data only onto
-    // `TimeseriesInputDefinition::Declaration`s (i.e. no associated file).
-    //
-    // TODO: this only covers set_input() data supplied for a bare declaration.
-    // In-memory data that *overrides an aliased file* is still dropped across a
-    // patch (the rebuilt source is a FileDefinition, which we deliberately leave
-    // untouched). Address before merging: decide how a file-backed override
-    // should survive a patch, and validate its references the same way.
-    for source in &mut patched_model.input_sources {
-        if let TimeseriesInputDefinition::Declaration { alias } = source {
-            let alias_key = sanitize_name(alias);
-            let in_memory = model.input_sources.iter().find(|s| {
-                matches!(s, TimeseriesInputDefinition::InMemoryDefinition { .. })
-                    && s.alias().map(sanitize_name).as_deref() == Some(alias_key.as_str())
-            });
-            if let Some(in_memory) = in_memory {
-                *source = in_memory.clone();
-            }
-        }
-    }
 
     // Reject poorly configured models
     patched_model

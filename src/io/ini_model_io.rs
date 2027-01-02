@@ -1,3 +1,4 @@
+use crate::timeseries_input::TimeseriesInputDefinition;
 use crate::model::Model;
 use crate::io::custom_ini_parser::IniDocument;
 use crate::io::error::KalixIoError;
@@ -85,9 +86,24 @@ impl IniModelIO {
     /// * `Err(String)` - Error message describing parsing failure, validation error, or
     ///   unsupported format version.
     pub fn read_model_string_with_working_directory(ini_string: &str, working_directory: Option<std::path::PathBuf>) -> Result<Model, KalixIoError> {
+        Self::read_model_string_keeping_inputs(ini_string, working_directory, &[])
+    }
+
+    /// Parses a model from a string, as
+    /// [`read_model_string_with_working_directory`](Self::read_model_string_with_working_directory)
+    /// does, for a model that is being rebuilt from one already loaded.
+    ///
+    /// `kept_inputs` are the loaded model's inputs. An input whose `[data]`
+    /// line is the same in `ini_string` is taken from them as it is: its file
+    /// is not read again, and data supplied in memory stays. An input whose
+    /// line is new or changed is read from its file.
+    pub fn read_model_string_keeping_inputs(
+        ini_string: &str,
+        working_directory: Option<std::path::PathBuf>,
+        kept_inputs: &[TimeseriesInputDefinition],
+    ) -> Result<Model, KalixIoError> {
         let ini_doc = IniDocument::parse(ini_string).map_err(KalixIoError::Parse)?;
-        let model = Self::ini_doc_to_model_with_working_directory(ini_doc, working_directory)?;
-        Ok(model)
+        Self::ini_doc_to_model_keeping_inputs(ini_doc, working_directory, kept_inputs)
     }
 
     /// Converts an ini document to a hydrological model.
@@ -122,6 +138,17 @@ impl IniModelIO {
     /// * `Err(String)` - Error message describing parsing failure, validation error, or
     ///   unsupported format version.
     pub fn ini_doc_to_model_with_working_directory(ini_doc: IniDocument, working_directory: Option<std::path::PathBuf>) -> Result<Model, KalixIoError> {
+        Self::ini_doc_to_model_keeping_inputs(ini_doc, working_directory, &[])
+    }
+
+    /// Converts an ini document to a model, taking the inputs in
+    /// `kept_inputs` in place of reading their files. See
+    /// [`read_model_string_keeping_inputs`](Self::read_model_string_keeping_inputs).
+    fn ini_doc_to_model_keeping_inputs(
+        ini_doc: IniDocument,
+        working_directory: Option<std::path::PathBuf>,
+        kept_inputs: &[TimeseriesInputDefinition],
+    ) -> Result<Model, KalixIoError> {
 
         // Read kalix software version and model ini version
         let software_version = env!("KALIX_VERSION");
@@ -133,19 +160,11 @@ impl IniModelIO {
         if (ini_version == software_version) ||
             (ini_version == "no-version") {
             // Use main reader function
-            ini_doc_to_model_0_0_1(ini_doc, working_directory)
+            ini_doc_to_model_0_0_1(ini_doc, working_directory, kept_inputs)
         } else {
             // Abort with error message
             Err(KalixIoError::Validate(format!("Wrong version! Kalix version = {}, but model specifies version = {}.", software_version, ini_version)))
         }
-
-        // match ini_format_version.as_str() {
-        //     "0.0.1" => {
-        //         ini_doc_to_model_0_0_1(ini_doc, working_directory)
-        //     }
-        //     _ => {
-        //     }
-        // }
     }
 
     /// Convert a Model to an INI string

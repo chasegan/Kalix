@@ -283,6 +283,17 @@ class Model:
 
         In every failing case this `Model` is left exactly as it was -- the
         patch is applied to a copy and swapped in only on success.
+
+        Notes
+        -----
+        A patch rebuilds the model from its text and checks the whole model.
+        It does not read the data files again. An input whose ``[data]`` line
+        the patch leaves alone is kept as the model holds it, and that
+        includes data supplied with `set_input()`. An input whose line the
+        patch adds or changes is read from its file.
+
+        So a data file edited on disk after the model was loaded is not
+        picked up by a patch. Call `reload_data()` to read the files again.
         """
         if isinstance(patch_content, str):
             # Already a raw INI snippet -- assembled below as-is. Handled first
@@ -540,6 +551,38 @@ class Model:
         self._inner._save(str(filename))
         return self
 
+    def reload_data(self) -> "Model":
+        """Read the model's data files again from disk.
+
+        A loaded model holds its data and does not watch the disk. A data
+        file changed after the model was loaded has no effect on `run()` or
+        on `patch()` until this is called. Everything else about the model
+        stays as it is, including what earlier patches changed.
+
+        Every input that comes from a file is read again. Data supplied with
+        `set_input()` stays, because it did not come from a file. To go back
+        to a file's data for such an input, patch its ``[data]`` line or load
+        the model again.
+
+        Returns
+        -------
+        Model
+            `self`, for chaining.
+
+        Raises
+        ------
+        OSError
+            If a data file could not be read.
+        kalix.ModelParseError
+            If a data file could not be understood.
+        kalix.ModelValidationError
+            If a file no longer holds a series the model refers to.
+
+        In every failing case this `Model` is left exactly as it was.
+        """
+        self._inner._reload_data()
+        return self
+
     def set_input(self, alias: str, data: "pd.DataFrame | pd.Series") -> "Model":
         """Supply in-memory data for a declared `[data]` alias.
 
@@ -553,6 +596,10 @@ class Model:
         A bare line that can be a name (a letter, then letters, digits and
         underscores, in any case) is a declaration, whatever files exist.
         To read a file with such a name, write it as a path (``./rain``).
+
+        Supplied data stays until it is supplied again. A later `patch()`
+        keeps it unless the patch changes that input's ``[data]`` line, and
+        `reload_data()` leaves it alone.
 
         Parameters
         ----------

@@ -8,7 +8,7 @@ use std::path::Path;
 /// independent of where its values come from (file vs in memory). Every variant
 /// carries at least one name, so a source can *always* be rendered back to an
 /// `[data]` line — there is no nameless state to guard against at render time.
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Eq)]
 pub enum SourceOrigin {
     /// A bare alias declaration (`observed_flows =`), no file behind it.
     Alias(String),
@@ -67,6 +67,16 @@ impl TimeseriesInputDefinition {
             TimeseriesInputDefinition::Declaration { .. } => &[],
             TimeseriesInputDefinition::FileDefinition { columns, .. } => columns,
             TimeseriesInputDefinition::InMemoryDefinition { columns, .. } => columns,
+        }
+    }
+
+    /// How this source declares itself in `[data]`. Two sources with the same
+    /// origin are the same `[data]` line, wherever their values come from.
+    pub fn origin(&self) -> SourceOrigin {
+        match self {
+            TimeseriesInputDefinition::Declaration { alias } => SourceOrigin::Alias(alias.clone()),
+            TimeseriesInputDefinition::FileDefinition { origin, .. } => origin.clone(),
+            TimeseriesInputDefinition::InMemoryDefinition { origin, .. } => origin.clone(),
         }
     }
 

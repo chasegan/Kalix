@@ -16,6 +16,7 @@ use crate::numerical::lookup_table::LookupTable;
 use crate::numerical::table::Table;
 use crate::model::{ExecItem, Model, RasSlotItem, VarBlock, VarDef, VarPhase};
 use crate::misc::link_helper::LinkHelper;
+use crate::timeseries_input::{SourceOrigin, TimeseriesInputDefinition};
 use crate::tid::utils::{date_string_to_u64_flexible, u64_to_date_string_for_step_size};
 use crate::misc::misc_functions::{is_valid_variable_name, is_valid_bare_name, is_valid_name_segment, parse_csv_to_bool_option_u8, parse_plain_index, split_list, true_or_false, require_non_empty, format_vec_as_multiline_table, set_property_if_not_empty, set_property_unless_default, format_f64};
 use crate::nodes::{NodeEnum, blackhole_node::BlackholeNode, confluence_node::ConfluenceNode, gauge_node::GaugeNode, loss_node::LossNode, splitter_node::SplitterNode, regulated_user_node::RegulatedUserNode, field_node::{FieldNode, CropSlot, crop_slot_property, MAX_CROPS}, unregulated_user_node::UnregulatedUserNode, gr4j_node::Gr4jNode, inflow_node::InflowNode, routing_node::{RoutingNode, RoutingSpec}, sacramento_node::SacramentoNode, storage_node::StorageNode, order_control_node::OrderControlNode, awbm_node::AwbmNode, surm_node::SurmNode, gr4jsg_node::Gr4jsgNode, Node};
@@ -68,7 +69,14 @@ pub(crate) const NODE_STATIC_F64_PROPERTIES: &[(&str, &str)] = &[
 /// * `ini_doc` - The parsed INI document
 /// * `working_directory` - Optional working directory for resolving relative paths.
 ///   If None, uses the current working directory.
-pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<PathBuf>) -> Result<Model, KalixIoError> {
+/// * `kept_inputs` - Inputs already in memory that the model takes in place
+///   of reading their files (see `Model::add_input_source`). Empty when a
+///   model is read for the first time.
+pub fn ini_doc_to_model_0_0_1(
+    ini_doc: IniDocument,
+    working_directory: Option<PathBuf>,
+    kept_inputs: &[TimeseriesInputDefinition],
+) -> Result<Model, KalixIoError> {
 
     // Create a new model
     let mut model = Model::new();
@@ -431,21 +439,23 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
                 // name (a letter, then letters, digits and underscores, in any
                 // case) is a declaration, and anything else is a file path. A
                 // file with such a name is listed as `./name`.
-                if ini_property.value.is_empty() {
+                let origin = if ini_property.value.is_empty() {
                     if is_valid_bare_name(&name) {
                         // Declared input with no backing data — must be supplied
                         // before a run, else configure() rejects it.
-                        model.declare_alias(&name.to_ascii_lowercase());
+                        SourceOrigin::Alias(name.to_ascii_lowercase())
                     } else {
                         // Direct file path (no alias)
-                        model.load_input_data(name.as_str(), None)
-                            .map_err(|e| e.with_context(&format!("Error on line {}: ", ini_property.line_number)))?;
+                        SourceOrigin::File { path: name.clone(), alias: None }
                     }
                 } else {
                     // Aliased file path: name is the alias, value is the file path
-                    model.load_input_data(ini_property.value.as_str(), Some(&name.to_ascii_lowercase()))
-                        .map_err(|e| e.with_context(&format!("Error on line {}: ", ini_property.line_number)))?;
-                }
+                    SourceOrigin::File { path: ini_property.value.clone(), alias: Some(name.to_ascii_lowercase()) }
+                };
+                // An input the model being rebuilt already holds under this
+                // same line is kept, and its file is not read again.
+                model.add_input_source(origin, kept_inputs)
+                    .map_err(|e| e.with_context(&format!("Error on line {}: ", ini_property.line_number)))?;
             }
         } else if section_key == "const" {
             // -------------------------------------------------------------------------------------
