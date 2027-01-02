@@ -69,6 +69,37 @@ pub fn format_f64(value: f64) -> String {
     formatted
 }
 
+/// Format an f64 so that it reads back as the same f64.
+///
+/// The notation follows [`format_f64`]: scientific below 1e-4 and from 1e6
+/// up, plain otherwise. The digits do not. `format_f64` rounds to about ten
+/// figures, which suits a number a modeller wrote. This keeps every digit
+/// the value needs, which suits a number an optimiser arrived at.
+///
+/// # Examples:
+/// - 0.5 → "0.5"
+/// - 0.37787955710074755 → "0.37787955710074755"
+/// - 0.00001 → "1e-5"
+/// - 1000000 → "1e+6"
+/// - 1.0 → "1"
+pub fn format_f64_exact(value: f64) -> String {
+    let abs_value = value.abs();
+    if !value.is_finite() || abs_value == 0.0 {
+        return if value.is_finite() { "0".to_string() } else { value.to_string() };
+    }
+    if abs_value < 1e-4 || abs_value >= 1e6 {
+        // `{:e}` writes the shortest mantissa that reads back exactly, and
+        // an exponent with no sign when it is positive.
+        let s = format!("{:e}", value);
+        return match s.split_once('e') {
+            Some((mantissa, exponent)) if !exponent.starts_with('-') => format!("{}e+{}", mantissa, exponent),
+            _ => s,
+        };
+    }
+    // The shortest digits that read back exactly.
+    value.to_string()
+}
+
 pub fn make_result_name(node_name: &str, parameter: &str) -> String {
     format!("node.{node_name}.{parameter}")
 }
