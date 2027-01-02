@@ -107,6 +107,18 @@ impl OptimizationResult {
         self.algorithm_data.insert(key.into(), value);
         self
     }
+
+    /// True when at least one candidate ran and was scored, so that
+    /// `best_params` is a model that runs.
+    ///
+    /// A candidate that cannot run scores infinity. When every candidate
+    /// does, the best objective is still infinity and `best_params` is only
+    /// the first of them: there is no optimised model to save. This is not
+    /// the same as `success`, which is also false for a run that was stopped
+    /// early and still holds a best model worth keeping.
+    pub fn found_a_model_that_runs(&self) -> bool {
+        self.best_objective.is_finite()
+    }
 }
 
 /// Common trait for all optimization algorithms

@@ -283,8 +283,10 @@ pub struct Model {
     /// what used to be three loosely-coupled fields (the per-column data, the
     /// file paths, and the alias map).
     ///
-    /// Populated: during parsing, via `load_input_data()`/`declare_alias()`;
-    /// a declared alias's data may later be supplied in-memory via `set_input()`.
+    /// Populated: during parsing, one source for each `[data]` line, via
+    /// `load_input_data()`/`declare_alias()` or, when a model is rebuilt,
+    /// taken from the model it is rebuilt from (ADR-0040 §1). A declared
+    /// alias's data may later be supplied in-memory via `set_input()`.
     pub input_sources: Vec<TimeseriesInputDefinition>,
 
     /// Requested recorders from ini document.
@@ -1060,6 +1062,7 @@ impl Model {
         //Initialise the water management systems
         self.account_manager.initialize(&mut self.data_cache);
         for ras in &mut self.ras_systems {
+            ras.prepare_trigger(&self.data_cache)?;
             ras.initialize_recorders(&mut self.data_cache);
         }
 
@@ -1627,6 +1630,16 @@ impl Model {
             });
     }
 
+    /// Read the columns of an input file. Resolves the path against the
+    /// model's working directory (absolute, relative and trailhead paths).
+    fn read_input_file(&self, file_path: &str, alias: Option<&str>) -> Result<Vec<TimeseriesInput>, KalixIoError> {
+        let resolved_path = self.resolve_path(file_path).map_err(KalixIoError::Io)?;
+        let resolved_path_str = resolved_path
+            .to_str()
+            .ok_or_else(|| KalixIoError::Io(format!("Invalid path: {}", file_path)))?;
+        TimeseriesInput::load(resolved_path_str, alias)
+    }
+
     /// Load input data from a file and store it as a new input source.
     /// Responsible for remembering how the input was loaded (original path,
     /// alias) and for resolving the path. Construction of the per-column
@@ -1637,14 +1650,7 @@ impl Model {
         file_path: &str,
         alias: Option<&str>,
     ) -> Result<usize, KalixIoError> {
-        // Resolve the path (supports absolute, relative, and trailhead paths)
-        let resolved_path = self.resolve_path(file_path).map_err(KalixIoError::Io)?;
-
-        // Load all the data using the resolved path
-        let resolved_path_str = resolved_path
-            .to_str()
-            .ok_or_else(|| KalixIoError::Io(format!("Invalid path: {}", file_path)))?;
-        let columns = TimeseriesInput::load(resolved_path_str, alias)?;
+        let columns = self.read_input_file(file_path, alias)?;
         let len = columns.len();
 
         // Remember the ORIGINAL file path (for serialization/display), not the
@@ -1658,6 +1664,21 @@ impl Model {
                 columns,
             });
         Ok(len)
+    }
+
+    /// Every input of this model, with each one that comes from a file read
+    /// again from that file. Data supplied in memory, and an alias declared
+    /// with no data, come back as they are. The model is not changed.
+    pub(crate) fn reread_input_files(&self) -> Result<Vec<TimeseriesInputDefinition>, KalixIoError> {
+        self.input_sources.iter().map(|source| match source {
+            TimeseriesInputDefinition::FileDefinition { origin: SourceOrigin::File { path, alias }, .. } => {
+                Ok(TimeseriesInputDefinition::FileDefinition {
+                    origin: source.origin(),
+                    columns: self.read_input_file(path, alias.as_deref())?,
+                })
+            }
+            other => Ok(other.clone()),
+        }).collect()
     }
 
     /// Check execution order.
@@ -2103,23 +2124,6 @@ impl Model {
         } else {
             write_ts(filename, vec_ts)
                 .map_err(|e| format!("Could not write file {}: {}", filename, String::from(e)))
-        }
-    }
-
-    /// Update a node's parameter in the attached INI document
-    /// This is typically used after parameter optimisation
-    pub fn update_node_parameter_in_ini(
-        &mut self,
-        node_name: &str,
-        param_name: &str,
-        value: &str,
-    ) -> Result<(), String> {
-        if let Some(ref mut ini_doc) = self.ini_document {
-            let section_name = format!("node.{}", node_name);
-            ini_doc.set_property(&section_name, param_name, value);
-            Ok(())
-        } else {
-            Err("Model does not have an attached INI document".to_string())
         }
     }
 

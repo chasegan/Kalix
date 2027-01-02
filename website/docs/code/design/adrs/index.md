@@ -90,6 +90,8 @@ repository has the complete record.
 
 Newest first.
 
+- [ADR-0040 — A patch keeps the inputs it does not name, and a loaded model does not watch the disk](0040-a-patch-keeps-the-inputs-it-does-not-name.md)
+- [ADR-0039 — Python changes a model through patch, and does not set parameters by address](0039-python-changes-a-model-through-patch.md)
 - [ADR-0038 — An empty storage has the area of its first row, and its losses take only the water available](0038-an-empty-storage-has-the-area-of-its-first-row.md)
 - [ADR-0037 — A run has one owner outside any window, and one id from launch](0037-a-run-has-one-owner-and-one-id.md)
 - [ADR-0036 — A function cannot read its caller's local variables](0036-a-function-cannot-read-its-callers-locals.md)

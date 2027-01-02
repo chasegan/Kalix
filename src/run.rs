@@ -161,6 +161,13 @@ pub fn optimise_from_file(
         .map_err(|e| e.to_string())?;
     let result = optimiser.optimize(&mut problem, None);
 
+    // With no candidate that could run there is no optimised model. That is
+    // a failure of the call, not a result: the best genes are only the first
+    // candidate tried, and the model they give cannot run.
+    if !result.found_a_model_that_runs() {
+        return Err(format!("{} No candidate could be run, so there is no optimised model.", result.message));
+    }
+
     // Physical parameter values for the best genes.
     let parameters = problem.config.evaluate(&result.best_params);
 

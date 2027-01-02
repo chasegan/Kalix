@@ -283,6 +283,25 @@ class Model:
 
         In every failing case this `Model` is left exactly as it was -- the
         patch is applied to a copy and swapped in only on success.
+
+        Notes
+        -----
+        A patch rebuilds the model from its text and checks the whole model.
+        It keeps every input it does not name. Such an input stays as the
+        model holds it: its file is not read again, and data supplied with
+        `set_input()` stays.
+
+        An input whose ``[data]`` line the patch names is read from its file,
+        even when the line says nothing new. So naming a line is how to read
+        one file again, and how to go back to a file after `set_input()`. A
+        bare alias that a patch names is declared afresh, with no data.
+
+        A data file edited on disk after the model was loaded is therefore
+        not picked up by a patch that does not name it. Call `reload_data()`
+        to read every file again.
+
+        A patch that writes the whole ``[data]`` section names every line in
+        it. ``model.patch(model.to_string())`` is such a patch.
         """
         if isinstance(patch_content, str):
             # Already a raw INI snippet -- assembled below as-is. Handled first
@@ -540,6 +559,41 @@ class Model:
         self._inner._save(str(filename))
         return self
 
+    def reload_data(self) -> "Model":
+        """Read the model's data files again from disk.
+
+        A loaded model holds its data and does not watch the disk. A data
+        file changed after the model was loaded has no effect on `run()`, or
+        on a `patch()` that does not name it, until this is called. The
+        model's definition stays as it is, including what earlier patches
+        changed. The results of an earlier run are discarded.
+
+        Every input that comes from a file is read again. Data supplied with
+        `set_input()` stays, because it did not come from a file. To go back
+        to the file's data for such an input, name its ``[data]`` line in a
+        patch.
+
+        Returns
+        -------
+        Model
+            `self`, for chaining.
+
+        Raises
+        ------
+        OSError
+            If a data file could not be read.
+        kalix.ModelParseError
+            If a data file could not be understood.
+        kalix.ModelValidationError
+            If a file no longer holds a series the model refers to.
+        kalix.KalixRuntimeError
+            If this `Model` is empty -- load a model first.
+
+        In every failing case this `Model` is left exactly as it was.
+        """
+        self._inner._reload_data()
+        return self
+
     def set_input(self, alias: str, data: "pd.DataFrame | pd.Series") -> "Model":
         """Supply in-memory data for a declared `[data]` alias.
 
@@ -553,6 +607,9 @@ class Model:
         A bare line that can be a name (a letter, then letters, digits and
         underscores, in any case) is a declaration, whatever files exist.
         To read a file with such a name, write it as a path (``./rain``).
+
+        A later `patch()` keeps supplied data unless the patch names that
+        input's ``[data]`` line, and `reload_data()` leaves it alone.
 
         Parameters
         ----------

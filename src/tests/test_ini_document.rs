@@ -190,79 +190,6 @@ ds_1 = gr4j_node
 }
 
 #[test]
-fn test_full_model_round_trip() {
-    // This test simulates the optimisation workflow:
-    // 1. Load model from INI
-    // 2. Modify parameters (like after optimisation)
-    // 3. Save to new INI file
-    // 4. Reload and verify changes
-
-    let original_ini = r#"[kalix]
-
-[data]
-./src/tests/example_models/1/rex_rain.csv
-./src/tests/example_models/1/rex_mpot.csv
-
-[node.gr4j_node]
-type = gr4j
-loc = 50.5, 89
-area = 22.8
-rain = data.rex_rain_csv.by_name.value
-evap = data.rex_mpot_csv.by_name.value
-params = 100.0, 2.0, 50.0, 0.5
-
-[node.gauge_node]
-type = gauge
-loc = 100.5, 189
-ds_1 = gr4j_node
-
-[outputs]
-node.gr4j_node.dsflow
-"#;
-
-    // Step 1: Load model
-    let mut model = IniModelIO::read_model_string(original_ini).unwrap();
-
-    // Verify INI document is attached
-    assert!(model.ini_document.is_some());
-
-    // Step 2: Modify parameters (simulating optimisation)
-    model.update_node_parameter_in_ini("gr4j_node", "params", "150.0, 2.5, 55.0, 0.6").unwrap();
-
-    // Step 3: Get the updated INI as a string
-    let updated_ini = model.get_ini_string().unwrap();
-
-    println!("Updated INI:\n{}", updated_ini);
-
-    // Step 4: Reload from the updated string
-    let model2 = IniModelIO::read_model_string(&updated_ini).unwrap();
-
-    // Verify the parameter was updated
-    if let Some(ref ini_doc) = model2.ini_document {
-        assert_eq!(
-            ini_doc.get_property("node.gr4j_node", "params"),
-            Some("150.0, 2.5, 55.0, 0.6")
-        );
-
-        // Verify other properties are unchanged
-        assert_eq!(
-            ini_doc.get_property("node.gr4j_node", "type"),
-            Some("gr4j")
-        );
-        assert_eq!(
-            ini_doc.get_property("node.gr4j_node", "area"),
-            Some("22.8")
-        );
-        assert_eq!(
-            ini_doc.get_property("node.gauge_node", "type"),
-            Some("gauge")
-        );
-    } else {
-        panic!("Model2 should have INI document attached");
-    }
-}
-
-#[test]
 fn test_save_and_reload_from_file() {
     use std::path::Path;
 
@@ -293,22 +220,20 @@ node.simple_node.dsflow
     }
 
     // Load model
-    let mut model = IniModelIO::read_model_string_with_working_directory(original_ini, Some(PathBuf::from( "./src/tests"))).unwrap();
-
-    // Modify a parameter
-    model.update_node_parameter_in_ini("simple_node", "loc", "15.0, 25.0").unwrap();
+    let model = IniModelIO::read_model_string_with_working_directory(original_ini, Some(PathBuf::from( "./src/tests"))).unwrap();
 
     // Save to file
     model.save_ini_to_file(test_file_path).unwrap();
 
+    // The file holds the model's text as it was read
+    assert_eq!(std::fs::read_to_string(test_file_path).unwrap(), original_ini);
+
     // Reload from file
     let model2 = IniModelIO::read_model_file(test_file_path).unwrap();
-
-    // Verify the change
     if let Some(ref ini_doc) = model2.ini_document {
         assert_eq!(
             ini_doc.get_property("node.simple_node", "loc"),
-            Some("15.0, 25.0")
+            Some("10.5, 20.3")
         );
         assert_eq!(
             ini_doc.get_property("node.simple_node", "type"),

@@ -20,14 +20,17 @@ and issues #30 and #249.
    object itself, so calls string together:
    `model.patch(s).run().get_outputs()`. Data comes out only through
    accessors.
-2. **One write path.** All model modification goes through `patch()` (with
-   `load_string()` for wholesale definition). There are no per-property
-   setters. Any future convenience setters must be thin sugar that builds a
-   snippet and calls `patch()` — the semantics never fork.
+2. **One write path.** All modification of the model's definition goes
+   through `patch()` (with `load_string()` for wholesale definition). There
+   are no per-property setters (ADR-0039). Any future convenience setters
+   must be thin sugar that builds a snippet and calls `patch()` — the
+   semantics never fork. Data is not the definition: `set_input()` supplies
+   it and `reload_data()` reads it again, and neither changes the text.
 3. **Atomic modification.** Every patch re-parses and re-validates the entire
    merged model. On any failure the original model is untouched (parse into a
    new object, swap on success). A `Model` that exists is always a valid
-   model.
+   model. The data is the one thing a patch does not rebuild: an input the
+   patch does not name is kept as the model holds it (ADR-0040).
 4. **The INI text is the model.** The API reads and writes the same grammar
    the user sees in model files and docs. No parallel naming scheme, no
    second schema to maintain. New engine features are scriptable from Python
@@ -332,26 +335,35 @@ file is not read); the declaration in the INI remains the source of truth
 for *what* the model needs, while `set_input()` decides *where the values
 come from* for this session.
 
-That precedence is scoped to *this model*. `patch()` builds a new model by
-reparsing the merged INI (§4.6), and the INI is the complete manifest
-(§6.1) — so a file-backed alias comes back file-backed, and an override
-supplied for it does not carry across the patch. Data supplied for a bare
-declaration *does* survive, because there is nothing for the reparse to
-fall back to: dropping it would leave the new model declared-but-unsupplied
-and unable to run at all. Both follow from the same rule — the reparsed
-model gets whatever the INI says, and `set_input()` state is re-applied only
-where the INI leaves a hole. Re-supply a file-backed override after
-patching:
+That precedence outlasts a patch. `patch()` builds a
+new model by reparsing the merged INI (§4.6), and keeps every input the patch
+does not name (ADR-0040). Supplied data is such an input, whether it stands
+in for a file or fills a bare declaration, so it carries across a patch:
 
 ```python
-m.patch({"node.myreach": {"lag": "2"}}).set_input("climate_data", df).run()
+m.set_input("climate_data", df).patch({"node.myreach": {"lag": "2"}}).run()
 ```
 
-Flagged, not settled: the asymmetry is defensible but it is quiet — the
-model reverts to real file data rather than failing, so a forgotten
-re-`set_input()` runs against the wrong inputs without complaint. Revisit
-if that bites in practice; the alternative is to carry file-backed
-overrides across a patch the way declarations already are.
+A patch that names the alias's `[data]` line reads that input from its file,
+even when the line says nothing new. That is how to go back to the file:
+
+```python
+m.patch({"data": {"climate_data": "climate.csv"}})
+```
+
+The same rule means a patch does not read a data file it does not name. A
+file edited on disk after the model was loaded is picked up by
+`reload_data()`, which reads every file-backed input again and leaves
+supplied data alone:
+
+```python
+m.reload_data().run()
+```
+
+This was once the other way. Supplied data for a file-backed alias did not
+carry across a patch, while data for a bare declaration did, and the model
+went back to the file's data without complaint. That was flagged here as
+unsettled, and ADR-0040 settles it.
 
 Open question (flagged, not settled): whether supplied inputs participate in
 automatic simulation-period determination the way critical file inputs do
@@ -392,8 +404,9 @@ m.get_outputs([...], missing_ok=True)    # zero-fill anything absent (§7.1)
   `m.patch({"outputs": {"node.x.dsflow": ""}}).run()`.
 - Calling `get_outputs()` before any successful run raises.
 - Results do not outlive the model they describe. `run()` replaces them;
-  anything that redefines the model — `patch()`, `load_file()`,
-  `load_string()`, `set_input()` — discards them, and `get_outputs()` raises
+  anything that redefines the model or its data — `patch()`, `load_file()`,
+  `load_string()`, `set_input()`, `reload_data()` — discards them, and
+  `get_outputs()` raises
   `KalixRuntimeError` until the next `run()`. **Retrieve before you
   modify.** This is deliberately stricter than the no-locking principle
   requires: serving a *pre-patch* run's results against a *post-patch*
@@ -529,11 +542,11 @@ the complaint*, not how far through the file the engine had got.
 
 | Type | Raised by |
 |---|---|
-| `ModelParseError` | `load_file()`, `load_string()`, `patch()` — a value in the content could not be read |
-| `ModelValidationError` | the same three, when the model they describe doesn't hold together; `run()`, when the model cannot be configured; `set_input()` given data with no rows or only one |
+| `ModelParseError` | `load_file()`, `load_string()`, `patch()` — a value in the content could not be read; `reload_data()`, when a data file could not be understood |
+| `ModelValidationError` | the same three, when the model they describe doesn't hold together; `run()`, when the model cannot be configured; `set_input()` given data with no rows or only one; `reload_data()`, when a file no longer holds a series the model refers to |
 | `SimulationError` | `run()`, when the simulation itself fails |
 | `KalixKeyError` | `get()`, `get_section()`, `get_outputs()` naming an output that isn't there (with `missing_ok=False`), `patch(mode="delete")` (with `missing_ok=False`), `set_input()` on an undeclared alias |
-| `KalixRuntimeError` | `get_outputs()`/`get_mass_balance()` before `run()`; `get_outputs()` on an output whose recorded series is a length other than the run's; `to_string()`/`save()`/`patch()` on a model with no INI document |
+| `KalixRuntimeError` | `get_outputs()`/`get_mass_balance()` before `run()`; `get_outputs()` on an output whose recorded series is a length other than the run's; `to_string()`/`save()`/`patch()`/`reload_data()` on a model with no INI document |
 
 The split within `get_outputs()` is the general rule in miniature. Three
 different things can go wrong with a requested name and all three are the
@@ -566,7 +579,7 @@ The engine keeps the four apart as typed variants (`OutputLookupError` in
 |---|---|
 | `load_file()`, `load_string()` | `get_section()`, `get()`, `sections()`, `has_section()` |
 | `patch()` | `to_string()` |
-| `set_input()` | `get_outputs()`, `get_mass_balance()` |
+| `set_input()`, `reload_data()` | `get_outputs()`, `get_mass_balance()` |
 | `run()`, `save()` | `copy()` (returns the new `Model`) |
 
 ```python
@@ -590,6 +603,10 @@ results = (
   success — the same retained-DOM machinery that powers lossless resave.
 - `run()` releases the GIL (as `simulate()`/`optimise()` already do);
   progress callbacks re-acquire it per report, mirroring `optimise()`.
+  `patch()` and `reload_data()` release it too. A model is not shared
+  between threads: when two threads call into the same model at once, one
+  of the calls is refused with `RuntimeError`, so each thread needs its own
+  `copy()`.
 - Series cross the boundary as numpy arrays + int64 unix-second timestamps,
   assembled into pandas on the Python side (the `read_pixie` pattern).
 

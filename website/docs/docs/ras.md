@@ -49,7 +49,7 @@ expression](dynamic-expressions.md)**:
 | `every_step` | Every timestep. |
 | `start_month` | First timestep of each month. |
 | `start_year` | First timestep of each calendar year. |
-| `start_water_year(m)` | First timestep of month `m` (1–12) each year. `m` may be a literal or a `const.*` reference. |
+| `start_water_year(m)` | First timestep of month `m` (1–12) each year. `m` may be a literal or a `const.*` reference. A constant is read at the start of each run. |
 | *any expression* | Every timestep the expression is non-zero. NaN counts as non-zero, so a trigger that evaluates to NaN fires. Guard a possibly-missing value with `infill(x, 0)`. |
 
 Expression triggers are **level-semantic**. The action applies on every step

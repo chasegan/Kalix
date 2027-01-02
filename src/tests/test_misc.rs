@@ -84,3 +84,29 @@ fn test_format_f64() {
     assert_eq!(format_f64(10.25), "10.25");
 }
 
+#[test]
+fn test_format_f64_exact_reads_back_as_the_same_value() {
+    use crate::misc::misc_functions::format_f64_exact;
+    // Written as format_f64 writes them, where that loses nothing.
+    for (value, written) in [
+        (0.0, "0"), (1.0, "1"), (0.5, "0.5"), (12.34, "12.34"), (-0.5, "-0.5"),
+        (0.0001, "0.0001"), (999999.0, "999999"),
+        (0.00001, "1e-5"), (0.0000123, "1.23e-5"), (1000000.0, "1e+6"), (1234567.0, "1.234567e+6"),
+        (-1000000.0, "-1e+6"), (-0.00001, "-1e-5"),
+    ] {
+        assert_eq!(format_f64_exact(value), written);
+        assert_eq!(format_f64(value), written);
+    }
+    // Every digit is kept where format_f64 would round.
+    assert_eq!(format_f64_exact(0.37787955710074755), "0.37787955710074755");
+    assert_eq!(format_f64(0.37787955710074755), "0.3778795571");
+    assert_eq!(format_f64_exact(0.1 + 0.2), "0.30000000000000004");
+
+    for value in [0.37787955710074755, 0.1 + 0.2, 1.2595985236691585, 1.0 / 3.0, 2.0_f64.powi(-40),
+                  6.02214076e23, 1.0000000000000002e-7, 123456.78901234567, f64::MIN_POSITIVE, f64::MAX, -1.0 / 3.0] {
+        let written = format_f64_exact(value);
+        assert_eq!(written.parse::<f64>().unwrap(), value, "{written}");
+    }
+    assert_eq!(format_f64_exact(f64::NAN), "NaN");
+    assert_eq!(format_f64_exact(f64::INFINITY), "inf");
+}

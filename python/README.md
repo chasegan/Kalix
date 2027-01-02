@@ -89,10 +89,14 @@ returns a result dictionary:
 |---|---|
 | `best_objective` | best objective value found (lower is better) |
 | `n_evaluations` | number of function evaluations performed |
-| `success` | whether the optimiser terminated successfully |
+| `success` | whether the optimiser terminated successfully (always `True`: see below) |
 | `message` | the optimiser's termination message |
 | `parameters` | optimised parameters as `{target: physical_value}` |
 | `optimised_model_ini` | the optimised model serialised back to an INI string |
+
+`optimise` raises `RuntimeError` if the config or the model cannot be read, or
+if none of the optimiser's initial population of candidates could be run. It
+writes no file in that case.
 
 Two keyword-only options mirror the CLI's flags:
 
@@ -325,6 +329,33 @@ the alias. Values are coerced to float64.
 Like `patch()`, supplying new input data invalidates any prior run's results,
 so `run()` again before reading outputs.
 
+A `patch()` keeps every input it does not name, and that includes supplied
+data. To go back to the file, name the input's `[data]` line in a patch.
+
+#### Data files changed on disk
+
+A loaded model holds its data and does not watch the disk. `run()` does not
+read a data file, and `patch()` reads only the files it names. So a file
+edited after the model was loaded has no effect until you ask for it:
+
+```python
+model.reload_data().run()
+```
+
+`reload_data()` reads every input that comes from a file, keeps what earlier
+patches changed, and leaves data supplied with `set_input()` alone. It
+discards the results of an earlier run. A patch that names an input's `[data]`
+line reads that one file:
+
+```python
+model.patch({"data": {"climate": "./climate.csv"}})
+```
+
+A patch that writes the whole `[data]` section, as `model.patch(model.to_string())`
+does, names every line in it. Every file is then read again. Data supplied over
+a file gives way to the file, and data supplied for a bare alias has to be
+supplied again.
+
 #### Inspecting the model
 
 The model's INI document is readable without serialising it back out:
@@ -364,6 +395,13 @@ exactly what `patch()` takes back, down to the bare-line convention, so
 `[outputs]` and `[data]` round-trip the same way. `replace` above swaps the
 section for the snapshot wholesale; `merge` would apply only the keys the
 snapshot still carries.
+
+#### Threads
+
+`run()`, `patch()` and `reload_data()` release the GIL, so threads that each
+work on a model of their own run side by side. Give each thread its own
+`copy()`. A model is not for sharing between threads: when two threads call
+into the same model at once, one of the calls raises `RuntimeError`.
 
 #### Serialisation and copying
 

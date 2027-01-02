@@ -469,6 +469,22 @@ pub fn u64_to_date_string_for_step_size(value: u64, step_size: u64) -> String {
     chrono_date_string(value, needs_time_of_day(value, step_size))
 }
 
+/// Converts a single timestamp to a string by its value alone: a bare date
+/// when it is midnight, and a date with its time otherwise (ADR-0012 §2).
+///
+/// This is for a timestamp that stands alone, such as the start or end of a
+/// model. For the timestamps of a series, use
+/// [`u64_to_date_string_for_step_size`], which keeps every row of a
+/// sub-daily series in one form.
+///
+/// # Returns
+///
+/// * `YYYY-MM-DD` if `value` is at midnight
+/// * `YYYY-MM-DDTHH:MM:SS` otherwise
+pub fn u64_to_date_string_by_value(value: u64) -> String {
+    chrono_date_string(value, !is_midnight(value))
+}
+
 
 pub fn u64_to_year_month_day_and_seconds(value: u64) -> (i32, u32, u32, u32) {
     match DateTime::from_timestamp(wrap_to_i64(value), 0) {
@@ -595,5 +611,15 @@ mod tests {
             assert_eq!(u64_to_date_string_for_step_size(midnight, step), "2020-01-01");
             assert_eq!(u64_to_date_string_for_step_size(nine_am, step), "2020-01-01T09:00:00");
         }
+    }
+
+    #[test]
+    fn a_timestamp_alone_is_written_by_its_value() {
+        let midnight = date_string_to_u64_flexible("2020-01-01").unwrap().0;
+        let nine_am = date_string_to_u64_flexible("2020-01-01T09:00:00").unwrap().0;
+        assert_eq!(u64_to_date_string_by_value(midnight), "2020-01-01");
+        assert_eq!(u64_to_date_string_by_value(nine_am), "2020-01-01T09:00:00");
+        // Where a series on an hourly step writes midnight with its time.
+        assert_eq!(u64_to_date_string_for_step_size(midnight, 3600), "2020-01-01T00:00:00");
     }
 }

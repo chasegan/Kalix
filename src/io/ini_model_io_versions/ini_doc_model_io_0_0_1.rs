@@ -3,7 +3,7 @@ use crate::data_management::constants_cache::CONST_PREFIX;
 use crate::hydrology::accounts::account::Account;
 use crate::hydrology::accounts::account_manager::{AccountGroup, AccountManager, ACCOUNT_SERIES_FIELDS, GROUP_SERIES_FIELDS};
 use crate::hydrology::accounts::account_tree::{duplicate_account_message, is_combination, parse_combination, unknown_account_message, AccountsProperty};
-use crate::hydrology::allocation_systems::ras::{DistributeBy, RasAction, RasSystem, RasTrigger};
+use crate::hydrology::allocation_systems::ras::{water_year_month, DistributeBy, MonthConstant, RasAction, RasSystem, RasTrigger};
 use crate::hydrology::crop::{Crop, KcCurve};
 use crate::io::csv_io::{csv_string_to_f64_vec, csv_to_string_vec};
 use crate::io::error::KalixIoError;
@@ -16,7 +16,8 @@ use crate::numerical::lookup_table::LookupTable;
 use crate::numerical::table::Table;
 use crate::model::{ExecItem, Model, RasSlotItem, VarBlock, VarDef, VarPhase};
 use crate::misc::link_helper::LinkHelper;
-use crate::tid::utils::{date_string_to_u64_flexible, u64_to_date_string_for_step_size};
+use crate::timeseries_input::{SourceOrigin, TimeseriesInputDefinition};
+use crate::tid::utils::{date_string_to_u64_flexible, u64_to_date_string_by_value};
 use crate::misc::misc_functions::{is_valid_variable_name, is_valid_bare_name, is_valid_name_segment, parse_csv_to_bool_option_u8, parse_plain_index, split_list, true_or_false, require_non_empty, format_vec_as_multiline_table, set_property_if_not_empty, set_property_unless_default, format_f64};
 use crate::nodes::{NodeEnum, blackhole_node::BlackholeNode, confluence_node::ConfluenceNode, gauge_node::GaugeNode, loss_node::LossNode, splitter_node::SplitterNode, regulated_user_node::RegulatedUserNode, field_node::{FieldNode, CropSlot, crop_slot_property, MAX_CROPS}, unregulated_user_node::UnregulatedUserNode, gr4j_node::Gr4jNode, inflow_node::InflowNode, routing_node::{RoutingNode, RoutingSpec}, sacramento_node::SacramentoNode, storage_node::StorageNode, order_control_node::OrderControlNode, awbm_node::AwbmNode, surm_node::SurmNode, gr4jsg_node::Gr4jsgNode, Node};
 use crate::hydrology::rainfall_runoff::gr4j::Gr4Variant;
@@ -61,6 +62,33 @@ pub(crate) const NODE_STATIC_F64_PROPERTIES: &[(&str, &str)] = &[
     ("field", "efficiency"),
 ];
 
+/// Add to `model` the input that one `[data]` line declares.
+///
+/// `offered` holds inputs already in memory that the model may take
+/// (ADR-0040 §1). One with the same origin, which is to say the same `[data]`
+/// line, is taken as it is: a file is not read again, and data supplied in
+/// memory stays. Otherwise a file is read, and a bare alias is declared with
+/// no data. The caller chooses what to offer: a patch offers the inputs it
+/// does not name, and `reload_data` offers every input with its file read
+/// again. Nothing is offered when a model is read for the first time.
+fn add_input(
+    model: &mut Model,
+    origin: SourceOrigin,
+    offered: &[&TimeseriesInputDefinition],
+) -> Result<(), KalixIoError> {
+    if let Some(source) = offered.iter().find(|source| source.origin() == origin) {
+        model.input_sources.push((*source).clone());
+        return Ok(());
+    }
+    match origin {
+        SourceOrigin::Alias(alias) => model.declare_alias(&alias),
+        SourceOrigin::File { path, alias } => {
+            model.load_input_data(&path, alias.as_deref())?;
+        }
+    }
+    Ok(())
+}
+
 /// Converts INI-doc to Model struct.
 /// Returns Model on success, error message on failure.
 ///
@@ -68,7 +96,14 @@ pub(crate) const NODE_STATIC_F64_PROPERTIES: &[(&str, &str)] = &[
 /// * `ini_doc` - The parsed INI document
 /// * `working_directory` - Optional working directory for resolving relative paths.
 ///   If None, uses the current working directory.
-pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<PathBuf>) -> Result<Model, KalixIoError> {
+/// * `offered_inputs` - Inputs already in memory that are offered to the model
+///   in place of reading their files (see `add_input`). Empty when a model is
+///   read for the first time.
+pub(crate) fn ini_doc_to_model_0_0_1(
+    ini_doc: IniDocument,
+    working_directory: Option<PathBuf>,
+    offered_inputs: &[&TimeseriesInputDefinition],
+) -> Result<Model, KalixIoError> {
 
     // Create a new model
     let mut model = Model::new();
@@ -420,32 +455,9 @@ pub fn ini_doc_to_model_0_0_1(ini_doc: IniDocument, working_directory: Option<Pa
             // Parsing input data
             // -------------------------------------------------------------------------------------
             for ini_property in ini_section.properties {
-                let name = ini_property.key.clone();
-                // Input entries take three forms:
-                // 1. Direct file path: ./path/to/file.csv (value empty, key is the path)
-                // 2. Aliased file path: alias = ./path/to/file.csv (value is the path, key is the alias)
-                // 3. Alias declaration: alias = <blank> (value empty, key is a bare name)
-                //
-                // Forms 1 and 3 both have an empty value, and are told apart by
-                // the key alone, never by what is on disk: a key that can be a
-                // name (a letter, then letters, digits and underscores, in any
-                // case) is a declaration, and anything else is a file path. A
-                // file with such a name is listed as `./name`.
-                if ini_property.value.is_empty() {
-                    if is_valid_bare_name(&name) {
-                        // Declared input with no backing data — must be supplied
-                        // before a run, else configure() rejects it.
-                        model.declare_alias(&name.to_ascii_lowercase());
-                    } else {
-                        // Direct file path (no alias)
-                        model.load_input_data(name.as_str(), None)
-                            .map_err(|e| e.with_context(&format!("Error on line {}: ", ini_property.line_number)))?;
-                    }
-                } else {
-                    // Aliased file path: name is the alias, value is the file path
-                    model.load_input_data(ini_property.value.as_str(), Some(&name.to_ascii_lowercase()))
-                        .map_err(|e| e.with_context(&format!("Error on line {}: ", ini_property.line_number)))?;
-                }
+                let origin = SourceOrigin::from_data_line(&ini_property.key, &ini_property.value);
+                add_input(&mut model, origin, offered_inputs)
+                    .map_err(|e| e.with_context(&format!("Error on line {}: ", ini_property.line_number)))?;
             }
         } else if section_key == "const" {
             // -------------------------------------------------------------------------------------
@@ -1758,14 +1770,16 @@ pub fn render_canonical_0_0_1(model: &Model) -> IniDocument {
         ini_doc.set_property("kalix", "version", &version);
     }
 
-    // Set start and end dates if specified. Midnight daily models stay as YYYY-MM-DD;
-    // sub-daily or off-midnight (e.g. 9am) ones use ISO datetime so the time of day isn't lost.
-    let sim_stepsize = model.configuration.sim_stepsize;
+    // Set start and end dates if specified. A timestamp is written as a bare
+    // date only when it is midnight, and with its time otherwise (ADR-0012 §2).
+    // The value alone decides. The timestep must not: a model does not know
+    // it until it is configured, so the same model would be written one way
+    // at load and another after a run.
     if let Some(start_timestamp) = model.configuration.specified_sim_start_timestamp {
-        ini_doc.set_property("kalix", "start", &u64_to_date_string_for_step_size(start_timestamp, sim_stepsize));
+        ini_doc.set_property("kalix", "start", &u64_to_date_string_by_value(start_timestamp));
     }
     if let Some(end_timestamp) = model.configuration.specified_sim_end_timestamp {
-        ini_doc.set_property("kalix", "end", &u64_to_date_string_for_step_size(end_timestamp, sim_stepsize));
+        ini_doc.set_property("kalix", "end", &u64_to_date_string_by_value(end_timestamp));
     }
 
     // List all input sources, one [data] line each. Each source knows how it
@@ -2442,20 +2456,22 @@ fn parse_ras_trigger(s: &str, model: &mut Model, line: usize) -> Result<RasTrigg
     }
     if let Some(inner) = strip_prefix_ignore_case(trimmed, "start_water_year(").and_then(|r| r.strip_suffix(')')) {
         let arg = inner.trim();
-        let month_value = if let Ok(m) = arg.parse::<f64>() {
-            m
+        let (month_value, constant) = if let Ok(m) = arg.parse::<f64>() {
+            (m, None)
         } else if strip_prefix_ignore_case(arg, CONST_PREFIX).is_some() {
-            model.data_cache.constants.get_value_by_name(arg)
-                .map_err(|e| format!("Error on line {}: {}", line, e))?
+            let value = model.data_cache.constants.get_value_by_name(arg)
+                .map_err(|e| format!("Error on line {}: {}", line, e))?;
+            // Kept, so the month is read again at the start of each run
+            // (RasTrigger::prepare_for_run).
+            let idx = model.data_cache.constants.get_idx(arg).expect("the constant was just read by name");
+            (value, Some(MonthConstant { idx, name: arg.to_lowercase() }))
         } else {
             return Err(format!("Error on line {}: Invalid start_water_year month '{}': \
                 must be a number 1-12 or a const.* reference", line, arg));
         };
-        let month = month_value as u8;
-        if month_value.fract() != 0.0 || !(1..=12).contains(&month) {
-            return Err(format!("Error on line {}: start_water_year month must be a whole number 1-12, got {}", line, month_value));
-        }
-        return Ok(RasTrigger::StartWaterYear(month));
+        let month = water_year_month(month_value, constant.as_ref().map(|c| c.name.as_str()))
+            .map_err(|message| format!("Error on line {}: {}", line, message))?;
+        return Ok(RasTrigger::StartWaterYear { month, constant });
     }
     // Anything else lowers as an expression
     let input = DynamicInput::from_string(trimmed, &mut model.data_cache, true, None)

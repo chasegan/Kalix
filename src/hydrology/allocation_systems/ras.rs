@@ -12,9 +12,42 @@ pub enum RasTrigger {
     EveryStep,
     StartMonth,
     StartYear,
-    /// Month is resolved at load time (a literal or a const.* reference).
-    StartWaterYear(u8),
+    /// Fires on the first timestep of `month` each year.
+    ///
+    /// The month is written as a literal or as a const.* reference. A
+    /// reference is read again at the start of every run
+    /// (`prepare_for_run`), so a constant set after load, as the optimiser
+    /// sets one, is the month the run uses.
+    StartWaterYear {
+        month: u8,
+        /// The constant the month comes from, when the trigger names one.
+        constant: Option<MonthConstant>,
+    },
     Expression(DynamicInput),
+}
+
+/// The constant a `start_water_year` trigger reads its month from.
+#[derive(Clone)]
+pub struct MonthConstant {
+    /// Its index in the constants table.
+    pub idx: usize,
+    /// Its name as the messages give it ("const.wy").
+    pub name: String,
+}
+
+/// The month a `start_water_year` trigger fires in, from the value given
+/// for it. `constant` is the name of the constant the value was read from,
+/// or `None` for a month written as a number.
+pub fn water_year_month(value: f64, constant: Option<&str>) -> Result<u8, String> {
+    let month = value as u8;
+    if value.fract() != 0.0 || !(1..=12).contains(&month) {
+        let what_it_is = match constant {
+            Some(name) => format!("but {} is {}", name, value),
+            None => format!("got {}", value),
+        };
+        return Err(format!("start_water_year month must be a whole number 1-12, {}", what_it_is));
+    }
+    Ok(month)
 }
 
 impl RasTrigger {
@@ -23,13 +56,23 @@ impl RasTrigger {
             Self::EveryStep => true,
             Self::StartMonth => data_cache.get_timestamp_day() == 1 && data_cache.get_timestamp_seconds() == 0,
             Self::StartYear => data_cache.get_day_of_year() == 1 && data_cache.get_timestamp_seconds() == 0,
-            Self::StartWaterYear(wy_month) => {
+            Self::StartWaterYear { month, .. } => {
                 data_cache.get_timestamp_day() == 1
-                    && data_cache.get_timestamp_month() as u8 == *wy_month
+                    && data_cache.get_timestamp_month() as u8 == *month
                     && data_cache.get_timestamp_seconds() == 0
             }
             Self::Expression(input) => input.get_value(data_cache) != 0.0,
         }
+    }
+
+    /// Read again whatever the trigger takes from the model's constants.
+    /// Called at the start of every run. Fails when a constant no longer
+    /// holds a month.
+    pub fn prepare_for_run(&mut self, data_cache: &DataCache) -> Result<(), String> {
+        if let Self::StartWaterYear { month, constant: Some(constant) } = self {
+            *month = water_year_month(data_cache.constants.get_value(constant.idx), Some(&constant.name))?;
+        }
+        Ok(())
     }
 }
 
@@ -144,6 +187,13 @@ pub struct RasSystem {
 }
 
 impl RasSystem {
+    /// Read the trigger's constants for this run. Called at the start of
+    /// every run, before the first step.
+    pub fn prepare_trigger(&mut self, data_cache: &DataCache) -> Result<(), String> {
+        self.trigger.prepare_for_run(data_cache)
+            .map_err(|message| format!("Error in [ras.{}]: {}", self.name, message))
+    }
+
     /// Resolve the opt-in recorder series (registered by [outputs]), and clear
     /// the standing announcement so a rerun of the same model object does not
     /// start by reporting the previous run's last percentage. Called at the

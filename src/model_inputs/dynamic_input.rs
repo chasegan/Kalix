@@ -28,13 +28,13 @@
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
+use crate::misc::misc_functions::format_f64_exact;
 use crate::data_management::data_cache::DataCache;
 use crate::functions::{parse_function, EvaluationConfig, VariableContext};
 use crate::functions::ast::{ExpressionNode, FunctionRef, Program, evaluate_binary_op, evaluate_unary_op};
 use crate::functions::functions::BuiltinFunction;
 use crate::functions::operators::{BinaryOperator, UnaryOperator};
 use crate::model_inputs::linear_combination::{detect_linear_combination, equal_weight_u_params, invert_stick_breaking_weights};
-use crate::misc::misc_functions::format_f64;
 use crate::numerical::lookup_table::{LookupTable, LookupTable1D, LookupTable2D, TableRegistry};
 
 /// Expand `this.` references in an expression to the full node reference.
@@ -2407,8 +2407,10 @@ impl DynamicInput {
                 let terms: Vec<String> = variable_names.iter()
                     .zip(coefficients.iter())
                     .map(|(var, weight)| {
-                        // Always include the coefficient to maintain LinearCombination on round-trip
-                        format!("{} * {}", format_f64(*weight), var)
+                        // Always include the coefficient to maintain LinearCombination on round-trip.
+                        // A weight is written in full, so the expression reads back as the
+                        // weights that ran. An optimiser sets them to any f64.
+                        format!("{} * {}", format_f64_exact(*weight), var)
                     })
                     .collect();
 

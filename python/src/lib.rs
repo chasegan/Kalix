@@ -519,6 +519,23 @@ enum PatchMode {
     DeleteMissingOk,
 }
 
+/// Carries a pointer to a `PyModel`'s model into a closure that runs with
+/// the GIL released (`Python::allow_threads`), which must be `Send`.
+///
+/// A `PyRefMut` is tied to the GIL and cannot cross that boundary itself.
+/// Sending the pointer is sound in the three methods that do it (`_run`,
+/// `_patch`, `_reload_data`) for two reasons. `allow_threads` runs the
+/// closure inline on the calling thread, so the model never moves to another
+/// thread. And each method holds the object's only borrow for the whole
+/// call, so another thread that reaches for the same model meanwhile is
+/// refused (a RuntimeError, "Already borrowed" or "Already mutably
+/// borrowed") and never sees it half-changed.
+///
+/// It wraps a pointer to a model and nothing else, so that no other type
+/// can be made `Send` through it.
+struct ModelPtr(*mut Model);
+unsafe impl Send for ModelPtr {}
+
 #[pyclass]
 #[pyo3(name = "_Model")]
 struct PyModel {
@@ -615,18 +632,10 @@ impl PyModel {
             cb
         });
 
-        // `slf` (a `PyRefMut`) is tied to the GIL and can't cross an
-        // `allow_threads` closure boundary itself; go via a raw pointer to
-        // `inner`, wrapped so it's `Send`, so only genuinely GIL-free work is
-        // released. Sound because `allow_threads` runs the closure inline on
-        // this same thread -- it just lets *other* Python threads proceed
-        // while the GIL is released, it doesn't hand `inner` to another
-        // thread.
-        struct SendPtr(*mut Model);
-        unsafe impl Send for SendPtr {}
-        let model_ptr = SendPtr(&mut slf.inner as *mut Model);
+        // The GIL is released for the run itself (see `ModelPtr`).
+        let model_ptr = ModelPtr(&mut slf.inner as *mut Model);
         py.allow_threads(move || unsafe {
-            // Force capture of the whole `SendPtr`/`Send` box, not just their
+            // Force capture of the whole `ModelPtr`/`Send` box, not just their
             // inner fields -- Rust 2021's disjoint closure capture would
             // otherwise capture the bare (non-`Send`) field directly and
             // defeat the wrappers.
@@ -654,13 +663,23 @@ impl PyModel {
         patch_string: &str,
         mode: PatchMode,
     ) -> PyResult<PyRefMut<'py, Self>> {
-        let new_model = match mode {
-            PatchMode::Merge => patch_merge(&slf.inner, patch_string),
-            PatchMode::Replace => patch_replace(&slf.inner, patch_string),
-            PatchMode::Delete => patch_delete(&slf.inner, patch_string, false),
-            PatchMode::DeleteMissingOk => patch_delete(&slf.inner, patch_string, true),
-        }
-        .map_err(|e| patch_err_to_py(py, e))?;
+        // The GIL is released while the patched model is built, so that
+        // threads each patching a model of their own work side by side, as
+        // they do in `_run` (see `ModelPtr`).
+        let model_ptr = ModelPtr(&mut slf.inner as *mut Model);
+        let new_model = py
+            .allow_threads(move || {
+                // Capture the whole wrapper, not its non-`Send` field.
+                let model_ptr = model_ptr;
+                let model: &Model = unsafe { &*model_ptr.0 };
+                match mode {
+                    PatchMode::Merge => patch_merge(model, patch_string),
+                    PatchMode::Replace => patch_replace(model, patch_string),
+                    PatchMode::Delete => patch_delete(model, patch_string, false),
+                    PatchMode::DeleteMissingOk => patch_delete(model, patch_string, true),
+                }
+            })
+            .map_err(|e| patch_err_to_py(py, e))?;
         slf.inner = new_model;
         slf.has_run = false;
         Ok(slf)
@@ -838,6 +857,32 @@ impl PyModel {
         slf.inner
             .save_ini_to_file(filename)
             .map_err(PyIOError::new_err)?;
+        Ok(slf)
+    }
+
+    /// Read the model's data files again (`reload_data()`). Leaves `self`
+    /// untouched on failure: the files are read into a new model, which is
+    /// swapped in only when it is sound.
+    fn _reload_data<'py>(mut slf: PyRefMut<'py, Self>, py: Python<'py>) -> PyResult<PyRefMut<'py, Self>> {
+        // As for a patch or a save: an empty model has nothing to act on.
+        if slf.inner.ini_document.is_none() {
+            return Err(error::new_kalix_runtime_error(
+                py,
+                "Reload called on empty model - load one first.",
+            ));
+        }
+        // The GIL is released while the files are read (see `ModelPtr`).
+        let model_ptr = ModelPtr(&mut slf.inner as *mut Model);
+        let reloaded = py
+            .allow_threads(move || {
+                // Capture the whole wrapper, not its non-`Send` field.
+                let model_ptr = model_ptr;
+                let model: &Model = unsafe { &*model_ptr.0 };
+                model_input_swap::reload_data(model)
+            })
+            .map_err(|e| io_err_to_py(e.with_context("Failed to reload data: ")))?;
+        slf.inner = reloaded;
+        slf.has_run = false;
         Ok(slf)
     }
 

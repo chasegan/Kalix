@@ -69,13 +69,16 @@ impl Node for Gr4jNode {
         self.runoff_depth_mm = 0.0;
         self.runoff_volume_megs = 0.0;
 
-        // Initialize the GR4J model
-        self.gr4j_model.initialize();
-        
         // DynamicInput fields are already initialized during parsing
 
         // Checks
         check_catchment_area(&self.name, self.area_km2)?;
+        if let Err(message) = self.gr4j_model.validate_params("GR4J") {
+            return Err(format!("Error in node '{}'. {}", self.name, message));
+        }
+
+        // Initialize the GR4J model (after the checks: the unit hydrographs depend on the parameters)
+        self.gr4j_model.initialize();
 
         // Initialize result recorders
         self.recorder_idx_usflow = recorder(data_cache, &self.name, "usflow");

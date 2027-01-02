@@ -134,7 +134,8 @@ def optimise(
         * ``"best_objective"`` (float): best objective value found, lower is
           better;
         * ``"n_evaluations"`` (int): number of function evaluations performed;
-        * ``"success"`` (bool): whether the optimiser terminated successfully;
+        * ``"success"`` (bool): whether the optimiser terminated successfully.
+          It is always ``True`` here, because a failed optimisation raises;
         * ``"message"`` (str): the optimiser's termination message;
         * ``"parameters"`` (dict): optimised parameters as
           ``{target: physical_value}``, where targets look like
@@ -142,6 +143,16 @@ def optimise(
         * ``"optimised_model_ini"`` (str): the optimised model serialised back
           to an INI string (a lossless round-trip), ready to pass to a future
           loader.
+
+    Raises
+    ------
+    RuntimeError
+        If the config or the model cannot be read, if a parameter address
+        names nothing in the model, or if none of the optimiser's initial
+        population of candidates could be run. That happens when every
+        candidate in it is infeasible. A search range that lies wholly or
+        mostly outside the values a node accepts can cause it. There is then
+        no optimised model, and no file is written.
 
     Notes
     -----
