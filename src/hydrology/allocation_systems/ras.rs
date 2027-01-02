@@ -20,19 +20,32 @@ pub enum RasTrigger {
     /// sets one, is the month the run uses.
     StartWaterYear {
         month: u8,
-        /// The index and name of the constant the month comes from, when the
-        /// trigger names one.
-        constant: Option<(usize, String)>,
+        /// The constant the month comes from, when the trigger names one.
+        constant: Option<MonthConstant>,
     },
     Expression(DynamicInput),
 }
 
+/// The constant a `start_water_year` trigger reads its month from.
+#[derive(Clone)]
+pub struct MonthConstant {
+    /// Its index in the constants table.
+    pub idx: usize,
+    /// Its name as the messages give it ("const.wy").
+    pub name: String,
+}
+
 /// The month a `start_water_year` trigger fires in, from the value written
-/// for it. `written` is how the message shows where the value came from.
+/// for it. `written` is the literal or the constant's name, for the message.
 pub fn water_year_month(value: f64, written: &str) -> Result<u8, String> {
     let month = value as u8;
     if value.fract() != 0.0 || !(1..=12).contains(&month) {
-        return Err(format!("start_water_year month must be a whole number 1-12, but {} is {}", written, value));
+        let what_it_is = if written.parse::<f64>().is_ok() {
+            format!("got {}", value)
+        } else {
+            format!("but {} is {}", written, value)
+        };
+        return Err(format!("start_water_year month must be a whole number 1-12, {}", what_it_is));
     }
     Ok(month)
 }
@@ -56,8 +69,8 @@ impl RasTrigger {
     /// Called at the start of every run. Fails when a constant no longer
     /// holds a month.
     pub fn prepare_for_run(&mut self, data_cache: &DataCache) -> Result<(), String> {
-        if let Self::StartWaterYear { month, constant: Some((idx, name)) } = self {
-            *month = water_year_month(data_cache.constants.get_value(*idx), name)?;
+        if let Self::StartWaterYear { month, constant: Some(constant) } = self {
+            *month = water_year_month(data_cache.constants.get_value(constant.idx), &constant.name)?;
         }
         Ok(())
     }
@@ -174,10 +187,6 @@ pub struct RasSystem {
 }
 
 impl RasSystem {
-    /// Resolve the opt-in recorder series (registered by [outputs]), and clear
-    /// the standing announcement so a rerun of the same model object does not
-    /// start by reporting the previous run's last percentage. Called at the
-    /// start of every run.
     /// Read the trigger's constants for this run. Called at the start of
     /// every run, before the first step.
     pub fn prepare_trigger(&mut self, data_cache: &DataCache) -> Result<(), String> {
@@ -185,6 +194,10 @@ impl RasSystem {
             .map_err(|message| format!("Error in [ras.{}]: {}", self.name, message))
     }
 
+    /// Resolve the opt-in recorder series (registered by [outputs]), and clear
+    /// the standing announcement so a rerun of the same model object does not
+    /// start by reporting the previous run's last percentage. Called at the
+    /// start of every run.
     pub fn initialize_recorders(&mut self, data_cache: &mut DataCache) {
         self.last_pct = 0.0;
         self.last_amount = 0.0;
