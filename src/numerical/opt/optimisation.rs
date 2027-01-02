@@ -207,9 +207,15 @@ impl OptimisationProblem {
             let target = &mapping.target.to_lowercase();
             let parts: Vec<&str> = target.split('.').collect();
             if parts.len() >= 2 && parts[0] == "const" {
-                // Same registration path set_param used, so behaviour
-                // (including creating a not-yet-seen constant) is unchanged.
-                let idx = self.model.data_cache.constants.add_if_needed_and_get_idx(target);
+                // A constant the model does not declare is refused. Nothing
+                // could read it, since a model that refers to an undeclared
+                // constant does not load, so it would be searched to no
+                // effect and then written into the saved model.
+                let idx = self.model.data_cache.constants.get_idx(target)
+                    .ok_or_else(|| format!(
+                        "Cannot optimise '{}': the model has no such constant. Declare it in [const].",
+                        mapping.target
+                    ))?;
                 targets.push(ResolvedTarget::Constant(idx));
             } else if parts.len() == 3 && parts[0] == "node" {
                 let node_name = mapping.target.split('.').nth(1).unwrap_or(parts[1]);
