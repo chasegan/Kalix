@@ -71,6 +71,7 @@ mod test_sacramento_model;
 
 #[cfg(test)]
 mod test_sacramento_node;
+mod test_exposed_params;
 
 #[cfg(test)]
 mod test_model_io_ini;

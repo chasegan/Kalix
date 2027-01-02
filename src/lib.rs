@@ -1,5 +1,6 @@
 
 pub mod apis;
+pub mod exposed_params;
 pub mod misc;
 pub mod functions;
 pub mod hydrology;

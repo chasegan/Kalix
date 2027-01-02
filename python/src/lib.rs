@@ -5,6 +5,7 @@
 
 mod error;
 
+use kalix::exposed_params::{self, ExposedParamError};
 use kalix::io::error::KalixIoError;
 use kalix::io::ini_model_io::IniModelIO;
 use kalix::io::model_input_swap::{self, SetInputError};
@@ -60,6 +61,17 @@ fn patch_err_to_py<'py>(py: Python<'py>, e: PatchError) -> PyErr {
         PatchError::EmptyModel => error::new_kalix_runtime_error(py, e.to_string()),
         PatchError::IoError(io_err) => io_err_to_py(io_err),
         PatchError::ValidationError(_) => error::ModelValidationError::new_err(e.to_string()),
+    }
+}
+
+/// An address the model does not expose is a failed lookup, like a missing
+/// section. Addresses that exist but cannot be set together are a request the
+/// engine refused.
+fn exposed_param_err_to_py(py: Python<'_>, e: ExposedParamError) -> PyErr {
+    if e.is_unknown_address() {
+        error::new_kalix_key_error(py, e.to_string())
+    } else {
+        error::ModelValidationError::new_err(e.to_string())
     }
 }
 
@@ -813,6 +825,37 @@ impl PyModel {
                 ),
             }
         })
+    }
+
+    /// The addresses of the parameters the model exposes.
+    fn _list_exposed_params(&self) -> Vec<String> {
+        exposed_params::list(&self.inner)
+    }
+
+    /// The values of exposed parameters, in the order asked for.
+    fn _get_exposed_params(&self, py: Python<'_>, addresses: Vec<String>) -> PyResult<Vec<f64>> {
+        addresses
+            .iter()
+            .map(|address| {
+                exposed_params::get(&self.inner, address).map_err(|e| exposed_param_err_to_py(py, e))
+            })
+            .collect()
+    }
+
+    /// Set exposed parameters in place. Every address is checked before any
+    /// value is written, so `self` is untouched on failure.
+    fn _set_exposed_params<'py>(
+        mut slf: PyRefMut<'py, Self>,
+        py: Python<'py>,
+        addresses: Vec<String>,
+        values: Vec<f64>,
+    ) -> PyResult<PyRefMut<'py, Self>> {
+        let pairs: Vec<(&str, f64)> = addresses.iter().map(String::as_str).zip(values).collect();
+        exposed_params::set(&mut slf.inner, &pairs).map_err(|e| exposed_param_err_to_py(py, e))?;
+        // Nothing is rendered here. The model's text and its properties are
+        // rendered from its state whenever they are read.
+        slf.has_run = false;
+        Ok(slf)
     }
 
     fn _to_string<'py>(&self, py: Python<'py>) -> PyResult<String> {

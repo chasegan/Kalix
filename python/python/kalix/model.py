@@ -7,7 +7,7 @@ go through `Model` (or the module-level convenience functions below)
 instead.
 """
 from __future__ import annotations
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from typing import Literal, overload
 import numpy as np
 import pandas as pd
@@ -497,6 +497,101 @@ class Model:
             does not exist.
         """
         return self._inner._get_property_by_designation(property_designation)
+
+    def list_exposed_params(self) -> list[str]:
+        """List the addresses of the parameters the model exposes.
+
+        An exposed parameter is a number the engine lets you read and set in
+        place, by address, without rebuilding the model. These are the
+        parameters the optimiser works on. An address is ``"const.<name>"``
+        for a constant or ``"node.<node>.<param>"`` for a node parameter.
+
+        Most exposed parameters are properties as the model file holds them,
+        such as a GR4J node's ``x1``. A few are reparameterised and are not
+        properties of the file: Sacramento's ``sarvaonpctim`` is the ratio of
+        ``sarva`` to ``pctim``, and setting it sets ``sarva``.
+
+        Returns
+        -------
+        list[str]
+            The constants, then each node's parameters in file order.
+        """
+        return self._inner._list_exposed_params()
+
+    def get_exposed_params(
+        self, addresses: str | Iterable[str] | None = None
+    ) -> dict[str, float]:
+        """Read exposed parameters as the model holds them now.
+
+        Parameters
+        ----------
+        addresses
+            One address, several, or ``None`` for every address that
+            `list_exposed_params()` gives. Addresses are matched in any case.
+
+        Returns
+        -------
+        dict[str, float]
+            Address -> value, in the order asked for, keyed as asked. A ratio
+            whose denominator is zero has no value and reads as NaN.
+
+        Raises
+        ------
+        kalix.KalixKeyError
+            If an address names nothing the model exposes.
+        """
+        if addresses is None:
+            addresses = self._inner._list_exposed_params()
+        elif isinstance(addresses, str):
+            addresses = [addresses]
+        else:
+            addresses = list(addresses)
+        return dict(zip(addresses, self._inner._get_exposed_params(addresses)))
+
+    def set_exposed_params(self, values: Mapping[str, float]) -> "Model":
+        """Set exposed parameters in place, without rebuilding the model.
+
+        This does the job of `patch()` for the numbers the model exposes, and
+        is the one to use when a loop sets values and runs many times. The
+        model's text follows: `to_string()`, `get()` and `save()` give the
+        values set here.
+
+        Parameters
+        ----------
+        values
+            Address -> value. Addresses are matched in any case. The values
+            of one call are applied together:
+
+            - A ratio is worked out from the denominator given in the same
+              call, whatever order they are written in. Given alone, it uses
+              the denominator the model holds.
+            - A ratio cannot be given with the parameter it sets.
+
+        Returns
+        -------
+        Model
+            `self`, for chaining.
+
+        Raises
+        ------
+        kalix.KalixKeyError
+            If an address names nothing the model exposes. A constant must
+            already be in ``[const]``.
+        kalix.ModelValidationError
+            If the addresses exist but cannot be set together, or a ratio is
+            given alone while the model holds a zero denominator.
+
+        In every failing case this `Model` is left exactly as it was: every
+        address is checked before any value is written.
+
+        Values are written as given. They are checked when the model next
+        runs, as the values in a model file are, so a value outside a
+        parameter's valid range raises from `run()` and stays in the model
+        until it is set again.
+        """
+        addresses = list(values.keys())
+        self._inner._set_exposed_params(addresses, [float(values[a]) for a in addresses])
+        return self
 
     def to_string(self) -> str:
         """Convert the model back to its INI representation.

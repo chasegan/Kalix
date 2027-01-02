@@ -1,36 +1,32 @@
-//! Read-only queries against a Model's `IniDocument` (the parsed INI DOM).
+//! Read-only queries against a model's text, as a document.
+//!
+//! Each query renders the document from the model's state
+//! (`IniModelIO::model_to_document`), so it answers for the model that runs,
+//! whatever has been set in place since load.
 
 use crate::data_management::constants_cache::CONST_PREFIX;
 use crate::io::custom_ini_parser::{strip_prefix_ignore_case, IniSection};
+use crate::io::ini_model_io::IniModelIO;
 use crate::model::Model;
 
 pub fn list_sections(model: &Model) -> Vec<String> {
-    match model.ini_document {
-        Some(ref ini_document) => ini_document.get_section_names(),
-        None => Vec::new(),
-    }
+    IniModelIO::model_to_document(model)
+        .map_or_else(Vec::new, |doc| doc.get_section_names())
 }
 
 pub fn has_section(model: &Model, section_name: &str) -> bool {
-    model
-        .ini_document
-        .as_ref()
+    IniModelIO::model_to_document(model)
         .is_some_and(|doc| doc.has_section(section_name))
 }
 
-pub fn get_section<'a>(model: &'a Model, section_name: &str) -> Option<&'a IniSection> {
-    model
-        .ini_document
-        .as_ref()
-        .and_then(|doc| doc.get_section(section_name))
+pub fn get_section(model: &Model, section_name: &str) -> Option<IniSection> {
+    IniModelIO::model_to_document(model)
+        .and_then(|doc| doc.get_section(section_name).cloned())
 }
 
 pub fn get_property(model: &Model, section_name: &str, property_name: &str) -> Option<String> {
-    model
-        .ini_document
-        .as_ref()
-        .and_then(|doc| doc.get_property(section_name, property_name))
-        .map(str::to_string)
+    IniModelIO::model_to_document(model)
+        .and_then(|doc| doc.get_property(section_name, property_name).map(str::to_string))
 }
 
 /// Why a dotted `"<section>.<property>"` lookup failed.
@@ -62,17 +58,18 @@ pub fn get_property_by_designation(
             property_designation.to_string(),
         ));
     };
-    if !has_section(model, section_name) {
+    // Rendered once for both questions.
+    let doc = IniModelIO::model_to_document(model);
+    if !doc.as_ref().is_some_and(|doc| doc.has_section(section_name)) {
         return Err(PropertyLookupError::NoSuchSection(
             section_name.to_string(),
         ));
     }
-    get_property(model, section_name, property_name).ok_or_else(|| {
-        PropertyLookupError::NoSuchProperty {
+    doc.and_then(|doc| doc.get_property(section_name, property_name).map(str::to_string))
+        .ok_or_else(|| PropertyLookupError::NoSuchProperty {
             section_name: section_name.to_string(),
             property_name: property_name.to_string(),
-        }
-    })
+        })
 }
 
 #[cfg(test)]

@@ -148,6 +148,22 @@ impl IniModelIO {
         // }
     }
 
+    /// The model as a document, rendered from the model's state: the
+    /// document form of [`model_to_string`](Self::model_to_string).
+    ///
+    /// This is the one way to read a model's text or its properties. A
+    /// section that has not changed since load comes back as the modeller
+    /// wrote it, and a changed one is written afresh, so the result is the
+    /// model that runs, whatever has been set in place. Nothing records
+    /// whether the model has changed: the render works it out each time.
+    ///
+    /// `None` for a model with no attached document, which was not read from
+    /// text.
+    pub fn model_to_document(model: &Model) -> Option<IniDocument> {
+        model.ini_document.as_ref()?;
+        Some(model_to_ini_doc_0_0_1(model))
+    }
+
     /// Convert a Model to an INI string
     pub fn model_to_string(model: &Model) -> String {
         // Get the ini doc

@@ -32,13 +32,10 @@ fn apply_patch<F: FnOnce(&mut IniDocument, IniDocument) -> Result<(), PatchError
     patch_string: &str,
     mutate: F,
 ) -> Result<Model, PatchError> {
-    // Clone ensures that we do not modify the original model's ini_document -
-    // in case the modification is invalid
-    let mut model_ini_doc = model
-        .ini_document
-        .clone()
-        .map(Ok)
-        .unwrap_or(Err(PatchError::EmptyModel))?;
+    // The patch is applied to the model as it is now, rendered from its
+    // state, so a value set in place survives it. The render is a new
+    // document, so an invalid patch leaves the model's own untouched.
+    let mut model_ini_doc = IniModelIO::model_to_document(model).ok_or(PatchError::EmptyModel)?;
     let patch_ini = IniDocument::parse(patch_string).map_err(KalixIoError::Parse)?;
 
     mutate(&mut model_ini_doc, patch_ini)?;

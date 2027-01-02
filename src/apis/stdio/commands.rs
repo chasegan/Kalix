@@ -8,7 +8,6 @@ use crate::io::pixie;
 use chrono;
 use crate::tid;
 use crate::numerical::opt::Optimisable;
-use crate::nodes::Node;
 
 pub trait Command: Send + Sync {
     fn name(&self) -> &str;
@@ -917,28 +916,12 @@ impl Command for GetOptimisableParamsCommand {
         _params: serde_json::Value,
         _progress_sender: Box<dyn Fn(ProgressInfo) + Send + Sync>,
     ) -> Result<serde_json::Value, CommandError> {
-        use crate::numerical::opt::OptimisableComponent;
-
         // Get model and check if it exists
         let model = session.get_model()
             .ok_or(CommandError::ModelNotLoaded)?;
 
-        // Collect optimisable parameters from all components
-        let mut params = Vec::new();
-
-        // Add constants (already prefixed with "const.")
-        for constant_name in model.data_cache.list_params() {
-            params.push(constant_name);
-        }
-
-        // Add node parameters (prefixed with "node."), in file order, each node as named
-        for node in &model.nodes {
-            if let Some(optimisable) = node.optimisable() {
-                for param in optimisable.list_params() {
-                    params.push(format!("node.{}.{}", node.get_name(), param));
-                }
-            }
-        }
+        // Constants, then each node's parameters in file order.
+        let params = crate::exposed_params::list(model);
 
         Ok(serde_json::json!({
             "parameters": params

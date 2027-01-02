@@ -2123,24 +2123,24 @@ impl Model {
         }
     }
 
-    /// Save the model's INI document to a file
-    /// This preserves the original formatting for unchanged properties
+    /// Save the model to a file, as [`get_ini_string`](Self::get_ini_string)
+    /// gives it.
     pub fn save_ini_to_file(&self, path: &str) -> Result<(), String> {
-        if let Some(ref ini_doc) = self.ini_document {
-            let content = ini_doc.to_string();
-            std::fs::write(path, content)
-                .map_err(|e| format!("Failed to write INI file '{}': {}", path, e))
-        } else {
-            Err("Model does not have an attached INI document".to_string())
-        }
+        let content = self.get_ini_string()?;
+        std::fs::write(path, content)
+            .map_err(|e| format!("Failed to write INI file '{}': {}", path, e))
     }
 
-    /// Get the INI document as a string
+    /// The model as text: the method form of `IniModelIO::model_to_string`.
+    ///
+    /// The text is rendered from the model's state, so it is the model that
+    /// runs, whatever has been set in place since load. Sections that have
+    /// not changed come back as the modeller wrote them. Refused for a model
+    /// with no attached document, which was not read from text.
     pub fn get_ini_string(&self) -> Result<String, String> {
-        if let Some(ref ini_doc) = self.ini_document {
-            Ok(ini_doc.to_string())
-        } else {
-            Err("Model does not have an attached INI document".to_string())
+        if self.ini_document.is_none() {
+            return Err("Model does not have an attached INI document".to_string());
         }
+        Ok(crate::io::ini_model_io::IniModelIO::model_to_string(self))
     }
 }

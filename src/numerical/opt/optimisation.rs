@@ -9,6 +9,7 @@
 /// parameter interface to optimisation algorithms.
 
 use std::collections::HashMap;
+use crate::exposed_params::{ExposedParamError, ExposedParamSet, UnseenConstant};
 use crate::model::Model;
 use crate::numerical::mathfn::u64_subtraction;
 use crate::timeseries::{same_phase, Timeseries};
@@ -71,7 +72,7 @@ pub struct OptimisationProblem {
     /// Parameter targets resolved once (first set_params) from their string
     /// addresses to direct indices - no per-evaluation string splitting,
     /// lowercasing, or node lookups.
-    resolved_targets: Option<ResolvedTargets>,
+    resolved_targets: Option<ExposedParamSet>,
 
     /// Simulated-series index per comparison, resolved on first evaluation.
     sim_series_indices: Option<Vec<usize>>,
@@ -111,47 +112,26 @@ impl TermSlots {
     }
 }
 
-/// What target resolution produces, kept together so no part goes stale.
-#[derive(Clone)]
-struct ResolvedTargets {
-    /// One entry per config mapping, in order.
-    targets: Vec<ResolvedTarget>,
-    /// What to set on each candidate, in order: ratios last, so each is
-    /// computed from the candidate's own denominator.
-    steps: Vec<Step>,
-    /// The numerators the mapped ratios set, for reporting.
-    ratios: Vec<RatioParam>,
-}
-
-/// One thing set on the model for each candidate.
-#[derive(Clone)]
-enum Step {
-    /// The mapping at this index, at the candidate's value.
-    Mapped(usize),
-    /// A parameter that is not mapped but is stored together with one that is
-    /// (OptimisableComponent::params_stored_together), at the value it held
-    /// when the targets were resolved.
-    Held { node_idx: usize, param_name: String, value: f64 },
-}
-
-/// A mapped ratio parameter (OptimisableComponent::ratio_of).
-#[derive(Clone)]
-struct RatioParam {
-    /// Its index in the config's mappings.
-    mapping_idx: usize,
-    node_idx: usize,
-    /// The numerator it sets, and its address ("node.name.param").
-    numerator: &'static str,
-    numerator_address: String,
-}
-
-/// A parameter target address, pre-resolved for the evaluation hot path.
-#[derive(Clone)]
-enum ResolvedTarget {
-    /// A constant in the data cache's constants table.
-    Constant(usize),
-    /// A node parameter, applied via OptimisableComponent::set_param.
-    NodeParam { node_idx: usize, param_name: String },
+/// An address problem, worded for a modeller writing a `[parameters]`
+/// section: there a parameter is mapped to a gene, and optimised.
+fn in_the_optimisers_words(error: ExposedParamError) -> String {
+    match error {
+        ExposedParamError::InvalidAddress { address } => format!(
+            "Invalid target address: '{}'. Expected 'node.name.param' or 'const.constant_name'", address),
+        ExposedParamError::NoExposedParams { node, node_type, .. } => format!(
+            "Node '{}' (type: {}) does not support parameter optimisation", node, node_type),
+        ExposedParamError::NotExposed { address, reason } => format!(
+            "Cannot optimise '{}': {}", address, reason),
+        ExposedParamError::UndefinedRatio { address, reason, numerator_address, denominator_address } => format!(
+            "Cannot optimise '{}': {}. Map '{}' as well, map '{}' directly, \
+             or give '{}' a non-zero value in the model.",
+            address, reason, denominator_address, numerator_address, denominator_address),
+        ExposedParamError::Clash { address, other, numerator_address } => format!(
+            "'{}' and '{}' cannot both be mapped: '{}' sets '{}'",
+            address, other, address, numerator_address),
+        // Worded the same for every caller.
+        other => other.to_string(),
+    }
 }
 
 impl OptimisationProblem {
@@ -193,136 +173,15 @@ impl OptimisationProblem {
     }
 
     /// Resolve every mapping's target address ("node.name.param" or
-    /// "const.constant") to a direct index. Runs once per problem; the per-
-    /// evaluation path then applies values by index with no string work.
-    fn resolve_targets(&mut self) -> Result<ResolvedTargets, String> {
-        let n = self.config.mappings.len();
-
-        // Resolve every address first: node names are looked up case-
-        // insensitively, so the checks below compare resolved targets, not
-        // the strings as the modeller spelled them.
-        let mut targets = Vec::with_capacity(n);
-        for mapping in &self.config.mappings {
-            // Folded once here, never in set_param, which runs per candidate
-            let target = &mapping.target.to_lowercase();
-            let parts: Vec<&str> = target.split('.').collect();
-            if parts.len() >= 2 && parts[0] == "const" {
-                // Same registration path set_param used, so behaviour
-                // (including creating a not-yet-seen constant) is unchanged.
-                let idx = self.model.data_cache.constants.add_if_needed_and_get_idx(target);
-                targets.push(ResolvedTarget::Constant(idx));
-            } else if parts.len() == 3 && parts[0] == "node" {
-                let node_name = mapping.target.split('.').nth(1).unwrap_or(parts[1]);
-                let node_idx = self.model.get_node_idx(node_name)
-                    .ok_or_else(|| format!("Node not found: {}", node_name))?;
-                let node = &self.model.nodes[node_idx];
-                if node.optimisable().is_none() {
-                    return Err(format!(
-                        "Node '{}' (type: {}) does not support parameter optimisation",
-                        node_name, node.get_type_as_string()
-                    ));
-                }
-                targets.push(ResolvedTarget::NodeParam {
-                    node_idx,
-                    param_name: parts[2].to_string(),
-                });
-            } else {
-                return Err(format!("Invalid target address: '{}'. Expected 'node.name.param' or 'const.constant_name'", target));
-            }
-        }
-        // The mapping index of the node parameter `name` on node `node_idx`.
-        let mapped = |node_idx: usize, name: &str| -> Option<usize> {
-            targets.iter().position(|t| matches!(t,
-                ResolvedTarget::NodeParam { node_idx: n, param_name } if *n == node_idx && param_name == name))
-        };
-
-        let mut steps = Vec::with_capacity(n);
-        let mut ratios: Vec<RatioParam> = Vec::new();
-        let mut ratio_order = Vec::new();
-        // Nodes whose stored-together parameters are already among the steps.
-        let mut set_together: Vec<usize> = Vec::new();
-        for (i, resolved) in targets.iter().enumerate() {
-            let ResolvedTarget::NodeParam { node_idx, param_name } = resolved else {
-                steps.push(Step::Mapped(i));
-                continue;
-            };
-            let target = &self.config.mappings[i].target;
-            let node_name = target.split('.').nth(1).unwrap();
-            let component = self.model.nodes[*node_idx].optimisable().unwrap();
-            // get_param reads every name set_param can set (see the trait),
-            // so a name that does not read back is refused.
-            match component.ratio_of(param_name) {
-                Some(r) => {
-                    let numerator_address = format!("node.{}.{}", node_name, r.numerator);
-                    let denominator_address = format!("node.{}.{}", node_name, r.denominator);
-                    // A ratio is undefined when the model holds a zero
-                    // denominator, and mapped alone it would search nothing.
-                    // A mapped denominator is written before the ratio on
-                    // every candidate, so the model's value does not matter
-                    // then and is not read.
-                    if mapped(*node_idx, r.denominator).is_none() {
-                        component.get_param(param_name).map_err(|e| format!(
-                            "Cannot optimise '{}': {}. Map '{}' as well, map '{}' directly, \
-                             or give '{}' a non-zero value in the model.",
-                            target, e, denominator_address, numerator_address, denominator_address
-                        ))?;
-                    }
-                    ratio_order.push(i);
-                    ratios.push(RatioParam {
-                        mapping_idx: i,
-                        node_idx: *node_idx,
-                        numerator: r.numerator,
-                        numerator_address,
-                    });
-                }
-                None => {
-                    component.get_param(param_name)
-                        .map_err(|e| format!("Cannot optimise '{}': {}", target, e))?;
-                    let together = component.params_stored_together();
-                    if !together.iter().any(|name| name == param_name) {
-                        steps.push(Step::Mapped(i));
-                    } else if !set_together.contains(node_idx) {
-                        // The parameters stored with this one, in the
-                        // component's order, the first time the node is met.
-                        // Those before the first mapped one are left alone:
-                        // nothing set after them rewrites them.
-                        set_together.push(*node_idx);
-                        let first_mapped = together.iter()
-                            .position(|name| mapped(*node_idx, name).is_some())
-                            .expect("this parameter is among them and is mapped");
-                        for name in together.into_iter().skip(first_mapped) {
-                            match mapped(*node_idx, &name) {
-                                Some(j) => steps.push(Step::Mapped(j)),
-                                None => {
-                                    let value = component.get_param(&name)
-                                        .map_err(|e| format!("Cannot optimise '{}': {}", target, e))?;
-                                    steps.push(Step::Held { node_idx: *node_idx, param_name: name, value });
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // A ratio cannot be mapped with its numerator, nor with another
-        // ratio that sets the same numerator.
-        for r in &ratios {
-            let clash = mapped(r.node_idx, r.numerator)
-                .or_else(|| ratios.iter()
-                    .find(|o| o.node_idx == r.node_idx && o.numerator == r.numerator && o.mapping_idx != r.mapping_idx)
-                    .map(|o| o.mapping_idx));
-            if let Some(other) = clash {
-                let target = &self.config.mappings[r.mapping_idx].target;
-                return Err(format!(
-                    "'{}' and '{}' cannot both be mapped: '{}' sets '{}'",
-                    target, self.config.mappings[other].target, target, r.numerator_address
-                ));
-            }
-        }
-
-        steps.extend(ratio_order.into_iter().map(Step::Mapped));
-        Ok(ResolvedTargets { targets, steps, ratios })
+    /// "const.constant") once. The per-evaluation path then applies values
+    /// by index with no string work.
+    fn resolve_targets(&mut self) -> Result<ExposedParamSet, String> {
+        let addresses: Vec<&str> = self.config.mappings.iter()
+            .map(|mapping| mapping.target.as_str())
+            .collect();
+        // A constant the model has not seen is registered, as it always was.
+        ExposedParamSet::resolve(&mut self.model, &addresses, UnseenConstant::Register)
+            .map_err(in_the_optimisers_words)
     }
 
     /// Resolve the parameter targets now rather than on the first candidate.
@@ -343,24 +202,7 @@ impl OptimisationProblem {
 
         // Physical values in mapping order (no target strings on this path)
         let values = self.config.evaluate_values(genes);
-
-        for step in &resolved.steps {
-            let (node_idx, param_name, value) = match step {
-                Step::Held { node_idx, param_name, value } => (*node_idx, param_name, *value),
-                Step::Mapped(i) => match &resolved.targets[*i] {
-                    ResolvedTarget::Constant(idx) => {
-                        self.model.data_cache.constants.set_value_by_idx(*idx, values[*i]);
-                        continue;
-                    }
-                    ResolvedTarget::NodeParam { node_idx, param_name } => (*node_idx, param_name, values[*i]),
-                },
-            };
-            self.model.nodes[node_idx].optimisable_mut()
-                .expect("checked during target resolution")
-                .set_param(param_name, value)
-                .map_err(|e| format!("Error setting {}: {}", param_name, e))?;
-        }
-        Ok(())
+        resolved.apply(&mut self.model, &values)
     }
 
     /// The numerators the mapped ratios set, as (address, value) read from
@@ -368,18 +210,10 @@ impl OptimisationProblem {
     /// These are not [parameters] targets. Empty until the targets have been
     /// resolved.
     pub fn params_from_ratios(&self) -> Vec<(String, f64)> {
-        let Some(resolved) = &self.resolved_targets else {
-            return Vec::new();
-        };
-        resolved.ratios.iter()
-            .map(|r| {
-                let value = self.model.nodes[r.node_idx].optimisable()
-                    .expect("checked during target resolution")
-                    .get_param(r.numerator)
-                    .expect("a numerator is a plain parameter and always reads back");
-                (r.numerator_address.clone(), value)
-            })
-            .collect()
+        match &self.resolved_targets {
+            Some(resolved) => resolved.set_by_ratios(&self.model),
+            None => Vec::new(),
+        }
     }
 
     /// Align observed and simulated timeseries temporally.
