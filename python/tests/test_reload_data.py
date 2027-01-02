@@ -127,7 +127,7 @@ def test_a_copy_has_its_own_data(model, tmp_path):
 
 
 def test_threads_each_patching_a_copy_get_their_own_results(model):
-    """patch() releases the GIL, as run() does. Each thread works on a copy."""
+    """Each thread works on a copy of the model, and gets its own results."""
     import threading
 
     totals = {}
@@ -146,3 +146,87 @@ def test_threads_each_patching_a_copy_get_their_own_results(model):
         thread.join()
     assert totals == {k: 5.0 * k for k in range(1, 9)}
     assert _total(model) == 5
+
+
+def _refusals_while(model, slow_call, passes=300):
+    """Count how often a second thread is refused the model while `slow_call` holds it.
+
+    A call that kept the GIL would make the second thread wait, and it would
+    never be refused. A call that releases the GIL lets the second thread in,
+    where it finds the model borrowed and is refused with a RuntimeError
+    ("Already mutably borrowed", or "Already borrowed" for a call that changes
+    the model).
+    """
+    import threading
+
+    done = threading.Event()
+    refusals = 0
+
+    def reach_for_the_model():
+        nonlocal refusals
+        while not done.is_set():
+            try:
+                model.has_section("kalix")
+            except RuntimeError as e:
+                if "borrowed" not in str(e):
+                    raise
+                refusals += 1
+
+    other = threading.Thread(target=reach_for_the_model)
+    other.start()
+    try:
+        for i in range(passes):
+            slow_call(i)
+            if refusals:
+                break
+    finally:
+        done.set()
+        other.join()
+    return refusals
+
+
+@pytest.fixture
+def slow_model(model, tmp_path):
+    """The model, with two data files large enough that reading one takes a while."""
+    for name, value in (("rain.csv", 1), ("other.csv", 2)):
+        days = pd.date_range("2000-01-01", periods=20000, freq="D").strftime("%Y-%m-%d")
+        (tmp_path / name).write_text("Date,flow\n" + "".join(f"{day},{value}\n" for day in days))
+    return model.reload_data()
+
+
+def test_patch_releases_the_gil(slow_model):
+    # Each patch names a different file, so each one reads a file.
+    files = ("./other.csv", "./rain.csv")
+    refusals = _refusals_while(slow_model, lambda i: slow_model.patch({"data": {"rain": files[i % 2]}}))
+    assert refusals > 0
+
+
+def test_reload_data_releases_the_gil(slow_model):
+    refusals = _refusals_while(slow_model, lambda i: slow_model.reload_data())
+    assert refusals > 0
+
+
+def test_reload_data_after_a_run_gives_the_new_files_period(tmp_path):
+    """The file becomes shorter. The model has no start or end of its own."""
+    _write_data(tmp_path / "rain.csv", 1)
+    (tmp_path / "model.ini").write_text(textwrap.dedent("""\
+        [kalix]
+
+        [data]
+        rain = ./rain.csv
+
+        [node.src]
+        type = inflow
+        loc = 0, 0
+        inflow = data.rain.by_name.flow
+
+        [outputs]
+        node.src.dsflow
+        """))
+    model = kalix.load_file(tmp_path / "model.ini")
+    assert model.run().get_outputs().shape == (5, 1)
+
+    (tmp_path / "rain.csv").write_text("Date,flow\n2000-01-01,2\n2000-01-02,2\n2000-01-03,2\n")
+    outputs = model.reload_data().run().get_outputs()
+    assert outputs.shape == (3, 1)
+    assert float(outputs.iloc[:, 0].sum()) == 6.0

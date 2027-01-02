@@ -519,6 +519,20 @@ enum PatchMode {
     DeleteMissingOk,
 }
 
+/// Carries a pointer to a `PyModel`'s model into a closure that runs with
+/// the GIL released (`Python::allow_threads`), which must be `Send`.
+///
+/// A `PyRefMut` is tied to the GIL and cannot cross that boundary itself.
+/// Sending the pointer is sound in the three methods that do it (`_run`,
+/// `_patch`, `_reload_data`) for two reasons. `allow_threads` runs the
+/// closure inline on the calling thread, so the model never moves to another
+/// thread. And each method holds the object's only borrow for the whole
+/// call, so another thread that reaches for the same model meanwhile is
+/// refused (a RuntimeError, "Already borrowed" or "Already mutably
+/// borrowed") and never sees it half-changed.
+struct SendPtr<T>(T);
+unsafe impl<T> Send for SendPtr<T> {}
+
 #[pyclass]
 #[pyo3(name = "_Model")]
 struct PyModel {
@@ -622,8 +636,6 @@ impl PyModel {
         // this same thread -- it just lets *other* Python threads proceed
         // while the GIL is released, it doesn't hand `inner` to another
         // thread.
-        struct SendPtr(*mut Model);
-        unsafe impl Send for SendPtr {}
         let model_ptr = SendPtr(&mut slf.inner as *mut Model);
         py.allow_threads(move || unsafe {
             // Force capture of the whole `SendPtr`/`Send` box, not just their
@@ -655,15 +667,8 @@ impl PyModel {
         mode: PatchMode,
     ) -> PyResult<PyRefMut<'py, Self>> {
         // The GIL is released while the patched model is built, so that
-        // threads each patching a model of their own run side by side, as
-        // they do in `_run`. `slf` is tied to the GIL and cannot cross the
-        // `allow_threads` boundary, so the model goes in as a raw pointer in
-        // a `Send` wrapper. Sound because `allow_threads` runs the closure
-        // inline on this thread, and `slf` holds this object's only borrow
-        // for the whole call: another thread that reaches for the same model
-        // meanwhile is refused with "Already borrowed".
-        struct SendPtr(*const Model);
-        unsafe impl Send for SendPtr {}
+        // threads each patching a model of their own work side by side, as
+        // they do in `_run` (see `SendPtr`).
         let model_ptr = SendPtr(&slf.inner as *const Model);
         let new_model = py
             .allow_threads(move || {
@@ -861,8 +866,15 @@ impl PyModel {
     /// Read the model's data files again (`reload_data()`). Leaves `self`
     /// untouched on failure: the files are read into a new model, which is
     /// swapped in only when it is sound.
-    fn _reload_data<'py>(mut slf: PyRefMut<'py, Self>) -> PyResult<PyRefMut<'py, Self>> {
-        let reloaded = model_input_swap::reload_data(&slf.inner)
+    fn _reload_data<'py>(mut slf: PyRefMut<'py, Self>, py: Python<'py>) -> PyResult<PyRefMut<'py, Self>> {
+        // The GIL is released while the files are read (see `SendPtr`).
+        let model_ptr = SendPtr(&slf.inner as *const Model);
+        let reloaded = py
+            .allow_threads(move || {
+                // Capture the whole wrapper, not its non-`Send` field.
+                let model_ptr = model_ptr;
+                model_input_swap::reload_data(unsafe { &*model_ptr.0 })
+            })
             .map_err(|e| io_err_to_py(e.with_context("Failed to reload data: ")))?;
         slf.inner = reloaded;
         slf.has_run = false;
