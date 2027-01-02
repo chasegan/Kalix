@@ -3,7 +3,7 @@
 
 use crate::io::ini_model_io::IniModelIO;
 use crate::io::model_input_swap::{reload_data, set_input, InMemoryColumn};
-use crate::io::model_patch::{patch_merge, patch_replace};
+use crate::io::model_patch::{patch_delete, patch_merge, patch_replace};
 use crate::model::Model;
 use crate::tid::utils::wrap_to_u64;
 use crate::timeseries_input::TimeseriesInputDefinition;
@@ -108,6 +108,31 @@ fn a_patch_reads_the_inputs_it_names_and_keeps_the_rest() {
     // A line the patch adds is read.
     let added = patch_merge(&patched, "[data]\nextra = ./other.csv\n").unwrap();
     assert_eq!(held(&added), [Some(1.0), Some(300.0), Some(100.0)]);
+}
+
+/// The section is found however its header is written.
+#[test]
+fn a_data_header_in_any_case_names_its_lines() {
+    let files = Files::new("header_in_any_case");
+    let model = files.model(&["rain = ./rain.csv"], &["data.rain.by_name.flow"]);
+    for header in ["[DATA]", "[ Data ]", "[data]  # the inputs"] {
+        files.write("rain.csv", "flow", 2.0);
+        let patched = patch_merge(&model, &format!("{header}\nrain = ./rain.csv\n")).unwrap();
+        assert_eq!(held(&patched), [Some(2.0)], "{header}");
+        files.write("rain.csv", "flow", 1.0);
+    }
+}
+
+/// A patch that takes away a line a node still refers to is refused, and the
+/// model keeps its inputs.
+#[test]
+fn a_patch_that_removes_the_data_a_node_needs_is_refused() {
+    let files = Files::new("removes_needed_data");
+    let mut model = files.model(&["rain = ./rain.csv"], &["data.rain.by_name.flow"]);
+    supply(&mut model, "rain", 7.0);
+    assert!(patch_delete(&model, "[data]\n", false).is_err());
+    assert!(patch_replace(&model, "[data]\nother = ./other.csv\n").is_err());
+    assert_eq!(held(&model), [Some(7.0)]);
 }
 
 /// Replacing the section names every line in it.
