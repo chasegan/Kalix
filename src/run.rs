@@ -161,6 +161,13 @@ pub fn optimise_from_file(
         .map_err(|e| e.to_string())?;
     let result = optimiser.optimize(&mut problem, None);
 
+    // With no candidate that could run there is no optimised model. That is
+    // a failure of the call, not a result: the best genes are only the first
+    // candidate tried, and the model they give cannot run.
+    if !result.found_a_model_that_runs() {
+        return Err(format!("{} No candidate could be run, so there is no optimised model.", result.message));
+    }
+
     // Physical parameter values for the best genes.
     let parameters = problem.config.evaluate(&result.best_params);
 
@@ -171,19 +178,14 @@ pub fn optimise_from_file(
 
     let optimised_model_ini = IniModelIO::model_to_string(&problem.model);
 
-    // With no candidate that could run there is no optimised model, and
-    // nothing is written. The outcome still goes back to the caller, with
-    // `success` false and the optimiser's message.
-    let found = result.found_a_model_that_runs();
-
     // Optionally write the optimised model to disk.
-    if let (Some(path), true) = (save_model_path, found) {
+    if let Some(path) = save_model_path {
         std::fs::write(path, &optimised_model_ini)
             .map_err(|e| format!("Failed to write optimised model to '{}': {}", path, e))?;
     }
 
     // Optionally write the results-summary file requested by the config.
-    if let (Some(output_path), true) = (&config.output_file, found) {
+    if let Some(output_path) = &config.output_file {
         use std::fmt::Write as _;
         let mut output = String::new();
         writeln!(&mut output, "=== Kalix Optimisation Results ===").unwrap();

@@ -225,3 +225,70 @@ def test_default_reporter_writes_line_to_tty(monkeypatch):
     assert report is not None
     report({"n_evaluations": 10, "best_objective": 1.5, "elapsed_seconds": 0.1})
     assert "Optimising" in fake.getvalue()
+
+
+# A GR4J catchment on constant rain. GR4J cannot run with x4 of zero or less.
+_GR4J_MODEL = textwrap.dedent("""\
+    [kalix]
+    start = 2020-01-01
+    end = 2020-01-10
+
+    [node.g]
+    type = gr4j
+    loc = 0, 0
+    area = 10
+    rain = 5
+    evap = 2
+    params = 350, 0, 90, 1.7
+
+    [outputs]
+    node.g.dsflow
+    """)
+
+
+def _write_gr4j_fixtures(tmp_path, x4_range):
+    (tmp_path / "model.ini").write_text(_GR4J_MODEL)
+    rows = "\n".join(f"2020-01-{day:02d},{flow}" for day, flow in enumerate([1, 2, 3, 4, 5, 4, 3, 2, 1, 1], 1))
+    (tmp_path / "observed.csv").write_text("Date,obs\n" + rows + "\n")
+    cfg = tmp_path / "opt.ini"
+    cfg.write_text(textwrap.dedent(f"""\
+        [optimisation]
+        objective_expression = term1
+        output_file = {tmp_path / "results.txt"}
+        model_file = {tmp_path / "model.ini"}
+        algorithm = DE
+        population_size = 8
+        termination_evaluations = 40
+        n_threads = 1
+        random_seed = 1
+
+        [term.term1]
+        simulated = node.g.dsflow
+        observed_file = {tmp_path / "observed.csv"}
+        observed_series = obs
+        statistic = RMSE
+
+        [parameters]
+        node.g.x4 = lin_range(g(1), {x4_range})
+        """))
+    return cfg
+
+
+def test_optimise_raises_when_no_candidate_could_run(tmp_path):
+    """Every x4 in the range is infeasible, so there is no optimised model."""
+    cfg = _write_gr4j_fixtures(tmp_path, "-3, -1")
+    out = tmp_path / "tuned.ini"
+    with pytest.raises(RuntimeError, match="No candidate could be run"):
+        kalix.optimise(cfg, save_model=out, progress=False)
+    assert not out.exists()
+    assert not (tmp_path / "results.txt").exists()
+
+
+def test_optimise_returns_success_when_a_candidate_runs(tmp_path):
+    """The same model over a range it can run with: the control for the test above."""
+    cfg = _write_gr4j_fixtures(tmp_path, "0.5, 3")
+    out = tmp_path / "tuned.ini"
+    result = kalix.optimise(cfg, save_model=out, progress=False)
+    assert result["success"] is True
+    assert out.exists()
+    assert (tmp_path / "results.txt").exists()

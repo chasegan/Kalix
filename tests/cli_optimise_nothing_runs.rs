@@ -94,9 +94,10 @@ fn an_optimisation_where_nothing_runs_saves_nothing_and_exits_one() {
     assert!(!String::from_utf8_lossy(&output.stdout).contains("Optimized Parameters"), "{output:?}");
 }
 
-/// The same rule where Python's `kalix.optimise` gets its result.
+/// The same rule where Python's `kalix.optimise` gets its result: the call
+/// fails, and nothing is written.
 #[test]
-fn optimise_from_file_writes_nothing_when_nothing_runs() {
+fn optimise_from_file_fails_and_writes_nothing_when_nothing_runs() {
     let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("optimise_from_file_nothing_runs");
     fs::create_dir_all(&dir).unwrap();
     for leftover in ["saved.ini", "results.txt"] {
@@ -107,11 +108,19 @@ fn optimise_from_file_writes_nothing_when_nothing_runs() {
     fs::write(dir.join("config.ini"), config(&dir, "-3, -1")).unwrap();
     let path = |name: &str| dir.join(name).to_string_lossy().into_owned();
 
-    let outcome = kalix::run::optimise_from_file(
-        &path("config.ini"), Some(&path("model.ini")), Some(&path("saved.ini")), None).unwrap();
-    assert!(!outcome.success);
-    assert!(outcome.best_objective.is_infinite());
-    assert!(outcome.message.contains("all initial evaluations failed"), "{}", outcome.message);
+    let error = kalix::run::optimise_from_file(
+        &path("config.ini"), Some(&path("model.ini")), Some(&path("saved.ini")), None)
+        .err().expect("an optimisation in which nothing runs fails");
+    assert!(error.contains("all initial evaluations failed"), "{error}");
+    assert!(error.contains("No candidate could be run"), "{error}");
     assert!(!dir.join("saved.ini").exists());
     assert!(!dir.join("results.txt").exists());
+
+    // With a range that can run, the same call succeeds and writes both.
+    fs::write(dir.join("config.ini"), config(&dir, "0.5, 3")).unwrap();
+    let outcome = kalix::run::optimise_from_file(
+        &path("config.ini"), Some(&path("model.ini")), Some(&path("saved.ini")), None).unwrap();
+    assert!(outcome.success);
+    assert!(dir.join("saved.ini").exists());
+    assert!(dir.join("results.txt").exists());
 }

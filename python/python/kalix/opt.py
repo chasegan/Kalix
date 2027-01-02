@@ -112,9 +112,6 @@ def optimise(
         If given, the optimised model is written to this path as an ``.ini``
         file (mirrors the CLI's ``-s/--save-model``). The optimised model is
         also always returned under the ``"optimised_model_ini"`` key regardless.
-        Nothing is written when no candidate could be run. ``"success"`` is
-        then ``False``, ``"best_objective"`` is infinity, and the model
-        returned is not one that runs.
     progress
         Controls progress feedback during the run:
 
@@ -137,7 +134,8 @@ def optimise(
         * ``"best_objective"`` (float): best objective value found, lower is
           better;
         * ``"n_evaluations"`` (int): number of function evaluations performed;
-        * ``"success"`` (bool): whether the optimiser terminated successfully;
+        * ``"success"`` (bool): whether the optimiser terminated successfully.
+          It is always ``True`` here, because a failed optimisation raises;
         * ``"message"`` (str): the optimiser's termination message;
         * ``"parameters"`` (dict): optimised parameters as
           ``{target: physical_value}``, where targets look like
@@ -145,6 +143,14 @@ def optimise(
         * ``"optimised_model_ini"`` (str): the optimised model serialised back
           to an INI string (a lossless round-trip), ready to pass to a future
           loader.
+
+    Raises
+    ------
+    RuntimeError
+        If the config or the model cannot be read, if a parameter address
+        names nothing in the model, or if no candidate could be run. The last
+        happens when every parameter set in the search range is infeasible.
+        There is then no optimised model, and no file is written.
 
     Notes
     -----
