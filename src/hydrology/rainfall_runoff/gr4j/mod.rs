@@ -65,6 +65,11 @@ pub struct Gr4j {
     pub routing_store: f64,
 }
 
+/// The test x1, x3 and x4 must pass for the model to run.
+fn is_positive_and_finite(value: f64) -> bool {
+    value > 0.0 && value.is_finite()
+}
+
 impl Gr4j {
     pub fn new() -> Self {
         //Create a struct with preliminary values
@@ -89,20 +94,21 @@ impl Gr4j {
     
     
     /// Checks that the parameters describe a model that can run. Returns the
-    /// first problem found. `model` names the model in the message ("GR4J").
+    /// first problem found. `label` is what the message calls the model
+    /// ("GR4J").
     ///
     /// x1 and x3 are store capacities that the model divides by, and x4 is
     /// the length of the unit hydrographs, so each must be positive. With an
     /// x4 of zero or less the unit hydrographs have no ordinates, and the
     /// first step fails on an index.
-    pub fn validate_params(&self, model: &str) -> Result<(), String> {
+    pub fn validate_params(&self, label: &str) -> Result<(), String> {
         for (name, value) in [("x1", self.x1), ("x3", self.x3), ("x4", self.x4)] {
-            if !(value > 0.0 && value.is_finite()) {
-                return Err(format!("{} parameter {} must be positive, but was {}.", model, name, value));
+            if !is_positive_and_finite(value) {
+                return Err(format!("{} parameter {} must be positive, but was {}.", label, name, value));
             }
         }
         if !self.x2.is_finite() {
-            return Err(format!("{} parameter x2 must be finite, but was {}.", model, self.x2));
+            return Err(format!("{} parameter x2 must be finite, but was {}.", label, self.x2));
         }
         Ok(())
     }
@@ -114,10 +120,12 @@ impl Gr4j {
         //Set up the unit hydrograph kernels and stores (OBS! THESE DEPEND ON x4 AND THE VARIANT)
         let uh_exponent = self.variant.uh_exponent();
         // An x4 that validate_params refuses gets unit hydrographs of no
-        // length here. This runs when a parameter is set, before anything
-        // has checked it, and an infinite x4 would otherwise ask for an
-        // unbounded allocation.
-        let x4_can_run = self.x4 > 0.0 && self.x4.is_finite();
+        // length here, by the same test. This runs when a parameter is set
+        // or the variant is chosen, before anything has checked x4, and an
+        // infinite x4 would otherwise ask for an unbounded allocation. A
+        // model left this way cannot step. It is never run: a node checks
+        // validate_params at the start of every run, before it calls this.
+        let x4_can_run = is_positive_and_finite(self.x4);
         self.uh1_len = if x4_can_run { self.x4.ceil() as usize } else { 0 };
         self.uh2_len = if x4_can_run { (2.0 * self.x4).ceil() as usize } else { 0 };
         self.uh1_ordinates = vec![0.0; self.uh1_len];
