@@ -240,3 +240,76 @@ def test_reload_data_after_a_run_gives_the_new_files_period(tmp_path):
     outputs = model.reload_data().run().get_outputs()
     assert outputs.shape == (3, 1)
     assert float(outputs.iloc[:, 0].sum()) == 6.0
+
+
+def test_reload_data_on_an_empty_model_raises_as_patch_and_save_do():
+    empty = kalix.Model()
+    with pytest.raises(kalix.KalixRuntimeError):
+        empty.reload_data()
+    with pytest.raises(kalix.KalixRuntimeError):
+        empty.patch({"const": {"k": 1}})
+    with pytest.raises(kalix.KalixRuntimeError):
+        empty.save("unused.ini")
+
+
+def test_naming_a_line_with_a_missing_file_raises_and_leaves_the_model(model, tmp_path):
+    model.set_input("rain", _frame(7))
+    (tmp_path / "rain.csv").unlink()
+    # The file is gone. A patch that does not name it still works.
+    model.patch({"const": {"k": 2}})
+    assert _total(model) == 70
+    # One that names it has to read it.
+    with pytest.raises(OSError):
+        model.patch({"data": {"rain": "./rain.csv"}})
+    assert _total(model) == 70
+
+
+def test_replacing_the_data_section_goes_back_to_the_files(model):
+    model.set_input("rain", _frame(7))
+    assert _total(model) == 35
+    model.patch({"data": {"rain": "./rain.csv"}}, mode="replace")
+    assert _total(model) == 5
+
+
+def test_patching_another_section_in_any_mode_keeps_supplied_data(model):
+    model.set_input("rain", _frame(7))
+    model.patch({"const": {"k": 2}}, mode="replace")
+    assert _total(model) == 70
+    model.patch({"node.extra": {"type": "blackhole", "loc": "5, 5"}})
+    model.patch(["node.extra"], mode="delete")
+    assert _total(model) == 70
+
+
+def test_naming_lines_from_a_dict(tmp_path):
+    """An unaliased path and a bare alias are named by a key with an empty value."""
+    _write_data(tmp_path / "rain.csv", 1)
+    (tmp_path / "model.ini").write_text(textwrap.dedent("""\
+        [kalix]
+        start = 2000-01-01
+        end = 2000-01-05
+
+        [data]
+        ./rain.csv
+        obs =
+
+        [node.src]
+        type = inflow
+        loc = 0, 0
+        inflow = data.rain_csv.by_name.flow + data.obs.by_name.flow
+
+        [outputs]
+        node.src.dsflow
+        """))
+    model = kalix.load_file(tmp_path / "model.ini")
+    model.set_input("obs", _frame(10))
+    assert _total(model) == 55
+
+    _write_data(tmp_path / "rain.csv", 2)
+    model.patch({"data": {"./rain.csv": ""}})
+    assert _total(model) == 60
+
+    # Naming the bare alias declares it afresh, so it needs its data again.
+    model.patch({"data": {"obs": ""}})
+    with pytest.raises(kalix.ModelValidationError, match="declared but not supplied"):
+        model.run()
+    assert _total(model.set_input("obs", _frame(10))) == 60
