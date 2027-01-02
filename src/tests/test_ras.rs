@@ -85,6 +85,44 @@ action  = set_full
     assert_eq!(balance(&model, "a1"), 42.0, "month resolved from [const]");
 }
 
+/// A month that is not a whole number from 1 to 12 is refused where the
+/// model is read, with the line, and with the constant's name when the month
+/// comes from one. The name reads the same as it does at the start of a run.
+#[test]
+fn test_ras_bad_water_year_month_is_refused_at_load_by_line_and_name() {
+    let ini = |const_value: &str, trigger: &str| format!(r#"
+[kalix]
+start = 2020-06-28
+end = 2020-07-03
+
+[const]
+wy = {const_value}
+
+[acc.g1]
+accounts = name, size, initial,
+           a1, 42, 2,
+
+[ras.rollover]
+targets = acc.g1
+trigger = {trigger}
+action  = set_full
+{TAIL}"#);
+    let refused = |const_value: &str, trigger: &str| -> String {
+        match crate::io::ini_model_io::IniModelIO::read_model_string(&ini(const_value, trigger)) {
+            Ok(_) => panic!("{trigger} with wy = {const_value} was read"),
+            Err(e) => e.to_string(),
+        }
+    };
+    let literal = refused("7", "start_water_year(13)");
+    assert!(literal.starts_with("Error on line "), "{literal}");
+    assert!(literal.ends_with(": start_water_year month must be a whole number 1-12, got 13"), "{literal}");
+    let fraction = refused("7", "start_water_year(1.5)");
+    assert!(fraction.ends_with("whole number 1-12, got 1.5"), "{fraction}");
+    let constant = refused("13", "start_water_year(Const.WY)");
+    assert!(constant.starts_with("Error on line "), "{constant}");
+    assert!(constant.ends_with(": start_water_year month must be a whole number 1-12, but const.wy is 13"), "{constant}");
+}
+
 /// A constant set after load is the month the run uses, and the month a
 /// saved model gives on reload. The optimiser sets constants this way.
 #[test]

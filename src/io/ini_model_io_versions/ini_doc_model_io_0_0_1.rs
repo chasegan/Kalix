@@ -2469,7 +2469,7 @@ fn parse_ras_trigger(s: &str, model: &mut Model, line: usize) -> Result<RasTrigg
             return Err(format!("Error on line {}: Invalid start_water_year month '{}': \
                 must be a number 1-12 or a const.* reference", line, arg));
         };
-        let month = water_year_month(month_value, arg)
+        let month = water_year_month(month_value, constant.as_ref().map(|c| c.name.as_str()))
             .map_err(|message| format!("Error on line {}: {}", line, message))?;
         return Ok(RasTrigger::StartWaterYear { month, constant });
     }

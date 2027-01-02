@@ -35,15 +35,15 @@ pub struct MonthConstant {
     pub name: String,
 }
 
-/// The month a `start_water_year` trigger fires in, from the value written
-/// for it. `written` is the literal or the constant's name, for the message.
-pub fn water_year_month(value: f64, written: &str) -> Result<u8, String> {
+/// The month a `start_water_year` trigger fires in, from the value given
+/// for it. `constant` is the name of the constant the value was read from,
+/// or `None` for a month written as a number.
+pub fn water_year_month(value: f64, constant: Option<&str>) -> Result<u8, String> {
     let month = value as u8;
     if value.fract() != 0.0 || !(1..=12).contains(&month) {
-        let what_it_is = if written.parse::<f64>().is_ok() {
-            format!("got {}", value)
-        } else {
-            format!("but {} is {}", written, value)
+        let what_it_is = match constant {
+            Some(name) => format!("but {} is {}", name, value),
+            None => format!("got {}", value),
         };
         return Err(format!("start_water_year month must be a whole number 1-12, {}", what_it_is));
     }
@@ -70,7 +70,7 @@ impl RasTrigger {
     /// holds a month.
     pub fn prepare_for_run(&mut self, data_cache: &DataCache) -> Result<(), String> {
         if let Self::StartWaterYear { month, constant: Some(constant) } = self {
-            *month = water_year_month(data_cache.constants.get_value(constant.idx), &constant.name)?;
+            *month = water_year_month(data_cache.constants.get_value(constant.idx), Some(&constant.name))?;
         }
         Ok(())
     }
